@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -89,16 +90,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
-     * @param mpfs3Client   the mpf s3 client
      */
     private MessageAdapterV2Impl(MPFS3Helper mpfS3Helper, ModuleContext moduleContext,
-                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger,
-                                 MPFS3Client mpfs3Client) {
+                                 MPFContextReqsCarrier contextReqs, ContextLogger messageLogger) {
         this.mpfS3Helper = mpfS3Helper;
-        this.mpfs3Client = mpfs3Client;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
+        this.mpfs3Client = null;
     }
 
     /**
@@ -136,14 +135,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext module context
      * @param contextReqs   contextReqs
      * @param messageLogger logger
-     * @param mpfs3Client   the mpf s3 client
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
+    public static Single<MessageAdapterV2Impl> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
                                                                     MPFContextReqsCarrier contextReqs,
-                                                                    ContextLogger messageLogger,
-                                                                    MPFS3Client mpfs3Client) {
-        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger, mpfs3Client));
+                                                                    ContextLogger messageLogger) {
+        return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
     }
 
     /**
@@ -178,6 +175,36 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
+        } else {
+            s3Id = Single.just(uploadMessage.getMessageProcessingId());
+        }
+
+        return s3Id.map(id -> Pair.of(id, message));
+    }
+
+    /**
+     * Upload a message to s3 using the worldview S3 client. Only for use in message client.
+     *
+     * @param moduleContext Module Context
+     * @param message Message object
+     * @param clientRx Worldview S3 client
+     * @param mpfS3Helper MPF S3 Helper
+     * @return Pair of the S3 ID and the message that was uploaded
+     */
+    public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(ModuleContext moduleContext,
+                                                                         MPFPayloadBase message,
+                                                                         S3ClientRx clientRx,
+                                                                         MPFS3Helper mpfS3Helper) {
+        Message uploadMessage = (Message) message;
+        Single<String> s3Id;
+
+        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
+                moduleContext.getAppName())) {
+            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
+                    uploadMessage.getContext().getHeaders());
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
+                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                    clientRx);
         } else {
             s3Id = Single.just(uploadMessage.getMessageProcessingId());
         }

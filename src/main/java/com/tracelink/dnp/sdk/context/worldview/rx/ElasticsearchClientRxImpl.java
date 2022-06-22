@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
+import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ArrayUtils;
@@ -55,8 +57,9 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
-    private final RestHighLevelClient restHighLevelClientRx;
-    private final org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private RestHighLevelClient restHighLevelClientRx;
+    private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private final ElasticsearchClientRxFactory factory;
 
     /**
      * Constructor
@@ -70,6 +73,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
      * @param solutionClient          solutionClient instance
+     * @param factory                 elasticsearchClientRxFactory instance
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
@@ -79,11 +83,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
-                                     SolutionClient solutionClient) {
+                                     SolutionClient solutionClient,
+                                     ElasticsearchClientRxFactory factory
+                                     ) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
                 solutionClient);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
+        this.factory = factory;
+
     }
 
     /**
@@ -110,7 +118,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
-        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
+        Single<BulkResponse> action = initialize()
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
 
@@ -119,7 +128,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
-        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
+        Single<BulkResponse> action = initialize()
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
 
@@ -128,7 +138,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
-        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
+        Single<BulkResponse> action = initialize()
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
 
@@ -136,7 +147,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
-        Single<MultiGetResponse> action = Single.fromCallable(() -> {
+        Single<MultiGetResponse> action = initialize().toSingle(() -> {
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
             var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
@@ -159,7 +170,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
-        Single<BulkResponse> action = Single.fromCallable(() -> {
+        Single<BulkResponse> action = initialize().toSingle(() -> {
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
             var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
@@ -178,7 +189,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        Single<SearchResponse> action = Single.fromCallable(() -> {
+        Single<SearchResponse> action = initialize().toSingle(() -> {
             var queryStringSB = new StringBuilder();
 
             if (isEmpty(queryObject.getSchemaId())) {
@@ -261,7 +272,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
-        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+        return initialize()
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
     }
 
     /**
@@ -273,7 +285,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
-        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+        return initialize()
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
     }
 
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
@@ -392,6 +405,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             return docMap;
                         }
                 ));
+    }
+
+    protected Completable initialize() {
+        return Completable.fromAction(() -> {
+                    restHighLevelClient = factory.getElasticsearchClient();
+                    restHighLevelClientRx = factory.getElasticsearchRxClient();
+                }
+        );
     }
 
     /*

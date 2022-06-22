@@ -1,9 +1,12 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership;
-import com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole;
+import com.tracelink.dnp.pojos.authorization.tokenv2.Permission;
+import com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -74,7 +77,7 @@ public class DnpOpaInput {
     public boolean userBelongsToPrometheusCompany() {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
                 .map(principal -> principal.getValue("CompanyMemberships"))
-                .map(com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class::cast)
+                .map(CompanyMembership[].class::cast)
                 .filter(companies -> companies.length == 1)
                 .map(companies -> companies[0])
                 .map(CompanyMembership::getNetworkNodeId)
@@ -117,21 +120,26 @@ public class DnpOpaInput {
                 .orElse(false);
     }
 
-    private Optional<ApplicationMembership> findAppMembership(String appName, String appOwnerId) {
+    private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(
+            String appName, String appOwnerId) {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
                 .map(principal -> principal.getValue("ApplicationMemberships"))
-                .map(ApplicationMembership[].class::cast)
+                .map(com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class::cast)
                 .flatMap(appMemberships -> Arrays.stream(appMemberships)
                         .filter(membership -> appName.equals(membership.getApplicationName())
                                 && appOwnerId.equals(membership.getApplicationOwnerNetworkNodeId()))
                         .findAny());
     }
 
-    private boolean findSpecialPermission(ApplicationMembership appMembership) {
+    private boolean findSpecialPermission(
+            com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership appMembership) {
+        var principalMap = authorizationSection.getJsonObject("principal").getMap();
+        var roles = (Roles) principalMap.get("Roles");
         return appMembership.getRoles()
                 .stream()
-                .flatMap(accessRole -> accessRole.getPermissions().stream())
-                .anyMatch(permission -> SPECIAL_PERMISSIONS.contains(permission.getPermissionName()));
+                .map(roles::get)
+                .flatMap(role -> role.getApplicationActions().stream())
+                .anyMatch(SPECIAL_PERMISSIONS::contains);
 
     }
 
@@ -256,5 +264,129 @@ public class DnpOpaInput {
             originJson.put("environment", fromMethodInfo.getEnvironment());
         }
         return originJson;
+    }
+
+    /**
+     * translates the principal section of the opa input to token v2 structure.
+     */
+    //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
+    public void translatePrincipalToTokenV2Structure() {
+        logger.debug("Converting the principal section of the opa input to tokenv2 structure");
+        var startTime = System.currentTimeMillis();
+        Try.ofNullable(this.authorizationSection.getJsonObject("principal"))
+                .map(JsonObject::getMap)
+                .map(Claims.class::cast)
+                .peek(this::toTokenV2Claims)
+                .onSuccess(ign ->
+                        logger.info("Successfully transformed opa input principal section structure from "
+                                        + "tokenv3 to tokenv2 in {} ms",
+                                System.currentTimeMillis() - startTime))
+                .onFailure(throwable -> logger.error("Failed to transform opa input principal section structure "
+                        + "from tokenv3 to tokenv2", throwable));
+    }
+
+    private void toTokenV2Claims(Claims tokenV3Claims) {
+        var roles3 = tokenV3Claims.get("Roles", Roles.class);
+
+        if (tokenV3Claims.containsKey("ApplicationMemberships")) {
+            var appMems3 = Arrays.stream(tokenV3Claims.get("ApplicationMemberships",
+                            com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class))
+                    .map(mem3 -> {
+                        var roles2 = mem3.getRoles().stream()
+                                .map(roleId -> {
+                                    var role3 = roles3.get(roleId);
+                                    if (Objects.isNull(role3)) {
+                                        logger.error("Failed to find role with id {} when translating "
+                                                + "opa input from tokenv3 to tokenv2");
+                                        return null;
+                                    } else {
+                                        var actPerm = Lists.newArrayList(role3.getApplicationActions())
+                                                .stream()
+                                                .map(pName -> new Permission().withPermissionName(pName)
+                                                        .withPermissionType("APPLICATION_ACTION"))
+                                                .collect(Collectors.toList());
+
+                                        var expPerm = Lists.newArrayList(role3.getExperienceTasks())
+                                                .stream()
+                                                .map(pName -> new Permission().withPermissionName(pName)
+                                                        .withPermissionType("EXPERIENCE_TASK"))
+                                                .collect(Collectors.toList());
+
+                                        var permissions = Lists.newArrayList(actPerm);
+                                        permissions.addAll(expPerm);
+
+                                        return new AccessRole()
+                                                .withId(roleId)
+                                                .withName(role3.getName())
+                                                .withNetworkNodeId(mem3.getNetworkNodeId())
+                                                .withPermissions(permissions);
+                                    }
+                                })
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toList());
+
+                        return new com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership()
+                                .withId(mem3.getId())
+                                .withServiceId(mem3.getServiceId())
+                                .withNetworkNodeId(mem3.getNetworkNodeId())
+                                .withApplicationOwnerNetworkNodeId(mem3.getApplicationOwnerNetworkNodeId())
+                                .withApplicationName(mem3.getApplicationName())
+                                .withRoles(roles2);
+                    })
+                    .toArray();
+            tokenV3Claims.put("ApplicationMemberships", appMems3);
+        }
+
+
+        if (tokenV3Claims.containsKey("ProcessNetworkMemberships")) {
+            var pnMems3 = Arrays.stream(tokenV3Claims.get("ProcessNetworkMemberships",
+                            com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership[].class))
+                    .map(mem3 -> {
+                        var roles2 = mem3.getRoles().stream()
+                                .map(roleId -> {
+                                    var role3 = roles3.get(roleId);
+                                    if (Objects.isNull(role3)) {
+                                        logger.error("Failed to find role with id {} when translating "
+                                                + "opa input from tokenv3 to tokenv2");
+                                        return null;
+                                    } else {
+                                        var actPerm = Lists.newArrayList(role3.getApplicationActions())
+                                                .stream()
+                                                .map(pName -> new Permission().withPermissionName(pName)
+                                                        .withPermissionType("APPLICATION_ACTION"))
+                                                .collect(Collectors.toList());
+
+                                        var expPerm = Lists.newArrayList(role3.getExperienceTasks())
+                                                .stream()
+                                                .map(pName -> new Permission().withPermissionName(pName)
+                                                        .withPermissionType("EXPERIENCE_TASK"))
+                                                .collect(Collectors.toList());
+
+                                        var permissions = Lists.newArrayList(actPerm);
+                                        permissions.addAll(expPerm);
+
+                                        return new AccessRole()
+                                                .withId(roleId)
+                                                .withName(role3.getName())
+                                                .withNetworkNodeId(mem3.getNetworkNodeId())
+                                                .withPermissions(permissions);
+                                    }
+                                })
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toList());
+
+                        return new com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership()
+                                .withId(mem3.getId())
+                                .withNetworkNodeId(mem3.getNetworkNodeId())
+                                .withProcessNetworkId(mem3.getProcessNetworkId())
+                                .withProcessNetworkName(mem3.getProcessNetworkName())
+                                .withProcessNetworkOwnerNetworkNodeId(mem3.getProcessNetworkOwnerNetworkNodeId())
+                                .withRoles(roles2);
+                    })
+                    .toArray();
+            tokenV3Claims.put("ProcessNetworkMemberships", pnMems3);
+        }
+
+        tokenV3Claims.remove("Roles");
     }
 }

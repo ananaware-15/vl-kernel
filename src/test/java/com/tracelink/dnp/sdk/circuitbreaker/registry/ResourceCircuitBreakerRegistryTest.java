@@ -46,7 +46,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class ResourceCircuitBreakerRegistryTest {
 
     private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private VerticleMessenger verticleMessenger;
     private ContextLogger logger;
 
@@ -79,7 +79,7 @@ public class ResourceCircuitBreakerRegistryTest {
     @After
     public void afterEach() {
         registry.unregisterMessenger(verticleMessenger);
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -89,7 +89,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(circuitBreaker);
 
         // Call get again, should return the same CB instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
@@ -102,10 +102,10 @@ public class ResourceCircuitBreakerRegistryTest {
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(circuitBreaker);
 
         // Remove the breaker
-        registry.removeCircuitBreaker(targetInterface);
+        circuitBreaker.close();
 
         // Get again, should be a new instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
@@ -136,10 +136,10 @@ public class ResourceCircuitBreakerRegistryTest {
         });
 
         // Register some circuit breakers
-        registry.getCircuitBreaker(TLDBClientRx.class);
-        registry.getCircuitBreaker(S3ClientRx.class);
-        breakersToRemove.add(TLDBClientRx.class);
-        breakersToRemove.add(S3ClientRx.class);
+        TLCircuitBreaker tldbBreaker = registry.getCircuitBreaker(TLDBClientRx.class);
+        TLCircuitBreaker s3Breaker = registry.getCircuitBreaker(S3ClientRx.class);
+        breakersToRemove.add(tldbBreaker);
+        breakersToRemove.add(s3Breaker);
 
         // Transition TLDB breaker to OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToOpenState();

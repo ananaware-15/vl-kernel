@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -28,7 +30,6 @@ import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -36,22 +37,22 @@ import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
-import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.spi.cluster.redis.RedisClusterManager;
+import io.vertx.spi.cluster.redis.client.RedisClientConfig;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
-import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -72,7 +73,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -102,7 +102,6 @@ public class TLEventBusClientTest {
     private ContextLogger contextLogger;
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private static String deploymentId;
-    private static TestingServer zkServer;
 
 
     @BeforeClass
@@ -113,7 +112,6 @@ public class TLEventBusClientTest {
         System.out.println("*************************************************************");
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
-        Try.run(() -> zkServer = new TestingServer(2181, true));
     }
 
     @AfterClass
@@ -123,20 +121,19 @@ public class TLEventBusClientTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("*************************************************************");
-        if (Objects.nonNull(zkServer)) {
-            zkServer.stop();
-        }
+
         vertx.undeploy(deploymentId);
         vertx.close();
     }
 
     @SuppressWarnings({"ConstantConditions"})
     @Before
-    public void setUp() throws MalformedURLException {
+    public void setUp() throws MalformedURLException, IOException {
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
-                .map((java.util.function.Function<String, JsonObject>) JsonObject::new).get();
+                .flatMap(JsonObject::fromJson)
+                .get();
         deployConfig.put("deployedAt", "src/test/java/com/tracelink/dnp/sdk/eventClient/testClasses");
 
         moduleContext = ModuleContext.builder()
@@ -150,7 +147,8 @@ public class TLEventBusClientTest {
                 .withDeployedAt(deployConfig.getString("deployedAt"))
                 .build();
 
-        tlCircuitBreakerConfig = TLCircuitBreakerConfig.fromConfig(moduleContext.getConfigMap());
+        tlCircuitBreakerConfig =
+                deployConfig.at("moduleConfigMap.circuitbreakers.default", TLCircuitBreakerConfig.class);
 
         ApplicationContext.init(moduleContext);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
@@ -158,7 +156,16 @@ public class TLEventBusClientTest {
                 .setEnabled(true);
         BackendRegistries.setupBackend(micrometerMetricsOptions);
 
-        ClusterManager mgr = new IgniteClusterManager();
+        // Create mock Redis server
+        RedisServer redisServer = RedisServer.newRedisServer();
+        redisServer.start();
+
+        String host = redisServer.getHost();
+        int port = redisServer.getBindPort();
+
+        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
+        ClusterManager mgr = new RedisClusterManager(redisClientConfig);
+
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
@@ -198,7 +205,7 @@ public class TLEventBusClientTest {
         Thread.currentThread().setContextClassLoader(classLoader);
 
         DeploymentOptions options = new DeploymentOptions();
-        options.setConfig(deployConfig);
+        options.setConfig(new io.vertx.core.json.JsonObject(deployConfig.getMap()));
 
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
@@ -382,7 +389,7 @@ public class TLEventBusClientTest {
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withPrefixLookupManager(prefixLookupManager)
-                .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())
+                .withConfig(new JsonObject())
                 .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
                 .withPolicyVerifier(mock(PolicyVerifier.class))
                 .buildRx()

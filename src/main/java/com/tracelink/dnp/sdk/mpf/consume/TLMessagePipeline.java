@@ -124,7 +124,6 @@ public class TLMessagePipeline {
             mpfKafkaConsumers.add(new MPFKafkaConsumer(vertx, moduleContext, messageHandlerRegistry,
                     consumerConfig, contextReqs, mpfs3Client));
         }
-
         return startHealthCheckTimer()
                 .andThen(startPolls());
     }
@@ -203,7 +202,7 @@ public class TLMessagePipeline {
                     }
                 });
 
-        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+        clearPauseType(pauseType);
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
 
@@ -222,6 +221,15 @@ public class TLMessagePipeline {
                 : Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(MPFKafkaConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
+    }
+
+    /**
+     * Clears pause of specific type.
+     *
+     * @param pauseType PauseType to clear
+     */
+    public void clearPauseType(PauseType pauseType) {
+        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
     }
 
     /**

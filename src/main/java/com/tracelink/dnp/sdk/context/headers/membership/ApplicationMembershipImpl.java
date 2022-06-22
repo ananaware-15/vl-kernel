@@ -28,10 +28,12 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
      * Map an ApplicationMembership from the format AuthZ uses to build the token into the Opus API format.
      *
      * @param authzAppMembership - Application Membership in AuthZ flavor
+     * @param roles              the roles rection of the token
      * @return Application Membership in API flavor
      */
     public static ApplicationMembership from(
-            com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership authzAppMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership authzAppMembership,
+            com.tracelink.dnp.pojos.authorization.tokenv3.Roles roles) {
         return new ApplicationMembershipImpl()
                 .withId(authzAppMembership.getId())
                 .withServiceId(authzAppMembership.getServiceId())
@@ -39,7 +41,12 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
                 .withApplicationName(authzAppMembership.getApplicationName())
                 .withApplicationOwnerNetworkNodeId(authzAppMembership.getApplicationOwnerNetworkNodeId())
                 .withRoles(authzAppMembership.getRoles()
-                        .stream().map(AccessRoleImpl::from).collect(Collectors.toList()));
+                        .stream()
+                        .map(roleId -> roles.get(roleId).withId(roleId))
+                        .map(AccessRoleImpl::from)
+                        .peek(accessRole -> ((AccessRoleImpl) accessRole)
+                                .setNetworkNodeId(authzAppMembership.getNetworkNodeId()))
+                        .collect(Collectors.toList()));
     }
 
     @Override

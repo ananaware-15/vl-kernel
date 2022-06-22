@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -144,18 +146,6 @@ public class MPFS3Client {
         );
     }
 
-    protected String generateKey(String keyRelative, String contextualOwnerId, String publishedDate, String dataspace) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
-                dataspace,
-                GlobalConstants.MPF_SYSTEM_NAME,
-                publishedDate,
-                contextualOwnerId,
-                keyRelative
-        );
-    }
-
     /**
      * Writes an v1 message object to S3
      *
@@ -183,17 +173,12 @@ public class MPFS3Client {
     /**
      * Writes a v2 message object to S3
      *
-     * @param keyRelative           the key
-     * @param contextualOwnerId     the contextualOwnerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param bytes                 the object in bytes
-     * @param dataspace             the dataspace
+     * @param fullKey   Full key of object
+     * @param bytes     the object in bytes
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, String contextualOwnerId,
-                                                      String processingStartedDate, byte[] bytes,
-                                                      String dataspace) {
-        String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
+    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes) {
+//        String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
@@ -236,11 +221,12 @@ public class MPFS3Client {
      * @param keyRelative           the key
      * @param contextualOwnerId     the contextualOwnerId of the message
      * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
+     * @param fullKey               full s3 key
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String contextualOwnerId,
-                                                               String processingStartedDate, String dataspace) {
+                                                               String processingStartedDate,
+                                                               String fullKey) {
         // handle empty relativeKey, contextualOwnerId, or processingStartedDate
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -251,7 +237,6 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKey(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullKey);

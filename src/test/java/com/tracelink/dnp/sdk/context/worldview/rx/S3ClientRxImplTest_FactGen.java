@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
@@ -956,7 +956,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
         PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
                 .thenAnswer(invocation -> {
-                    DatameshPipelineManagerDataMeshFactV1 factMessage = invocation.getArgument(1);
+                    DatameshPipelineManagerDataMeshFactV2 factMessage = invocation.getArgument(1);
                     Assert.assertTrue(!StringUtils.isEmpty(factMessage.getData().getOnBehalfOfApplicationName()));
                     Assert.assertEquals(appName, factMessage.getData().getOnBehalfOfApplicationName());
                     totalFactMessagesPublished++;

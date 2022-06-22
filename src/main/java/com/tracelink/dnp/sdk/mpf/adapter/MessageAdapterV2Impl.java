@@ -137,9 +137,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param messageLogger logger
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapterV2Impl> createUploadMessageAdapter(MPFS3Helper s3Helper, ModuleContext moduleContext,
-                                                                    MPFContextReqsCarrier contextReqs,
-                                                                    ContextLogger messageLogger) {
+    public static Single<MessageAdapterV2Impl> createUploadMessageAdapter(MPFS3Helper s3Helper,
+                                                                          ModuleContext moduleContext,
+                                                                          MPFContextReqsCarrier contextReqs,
+                                                                          ContextLogger messageLogger) {
         return Single.just(new MessageAdapterV2Impl(s3Helper, moduleContext, contextReqs, messageLogger));
     }
 

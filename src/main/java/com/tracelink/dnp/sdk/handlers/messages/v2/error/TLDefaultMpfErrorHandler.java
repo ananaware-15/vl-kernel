@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
@@ -71,7 +70,6 @@ public class TLDefaultMpfErrorHandler implements
                         .withRetrialConfiguration(retrialConfiguration)
                         .withRecurInterval(0)
                         .withTimerName(createTimerName(message.getMessageProcessingId()))
-                        .withRecurIntervalType(null)
                         .withMessageService(message.getPayload().getData().getInitiatingMessageService());
                 timer.withPayload(new Json().decodeValueRelaxed(message.getPayload().getData().getInitiatingPayload(),
                                         GenericTLObject.class)

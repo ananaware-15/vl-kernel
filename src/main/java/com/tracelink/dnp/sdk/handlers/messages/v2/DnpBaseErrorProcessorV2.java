@@ -296,20 +296,15 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
         Single<List<Message>> factList = getFactListMessages(mpfIntermediateMessage, deciderReturn,
                 finalMessageProcessingId, translatedClient);
 
-
-        Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient,
-                mpfIntermediateMessage, deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime);
-
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
 
         Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
                 mpfIntermediateMessage);
 
         return updateS3FileWithContextVariables(mpfIntermediateMessage, deciderReturn)
-                .andThen(Single.zip(factList,  requestMessage, timersInternal,
-                        (facts, requests, timers) -> {
+                .andThen(Single.zip(factList,  timersInternal,
+                        (facts, timers) -> {
                             List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-                            requests.ifPresent(messageList::add);
                             messageList.addAll(timers);
                             return messageList;
                         }));

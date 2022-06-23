@@ -147,8 +147,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return Completable.fromAction(() -> JavaScriptClientSourceCache.initializeModule(moduleContext))
-                .andThen(Completable.defer(this::startAppHealthChecks))
+        return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
                 .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
@@ -163,7 +162,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStop() {
         return Observable.fromIterable(internalDelegates)
                 .flatMapCompletable(InternalDelegate::onStop)
-                .andThen(Completable.fromAction(() -> JavaScriptClientSourceCache.cleanupModule(moduleContext)))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
 

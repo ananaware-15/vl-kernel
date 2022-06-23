@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -16,7 +17,6 @@ import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -78,12 +78,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        JavaScriptClientSourceCache.initializeModule(moduleContext);
-    }
-
-    @After
-    public void afterEach() {
-        JavaScriptClientSourceCache.cleanupModule(moduleContext);
+        ModuleCollection.addItems(moduleContext, new JavaScriptClientSourceCache());
     }
 
     @Test(timeout = TIMEOUT)
@@ -164,7 +159,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String newId = jsClient.cacheSourceCode(cacheId, conversionJs, conversionJsFunctionName);
         assertThat(newId, is(cacheId));
 
-        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(1));
+        JavaScriptClientSourceCache cache = ModuleCollection.getItem(moduleContext, JavaScriptClientSourceCache.class);
+        assertThat(cache.cacheSize(), is(1));
     }
 
     @Test
@@ -211,7 +207,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertNoErrors();
 
         // execute() method does not cache
-        assertThat(JavaScriptClientSourceCache.getInstance(moduleContext).cacheSize(), is(0));
+        JavaScriptClientSourceCache cache = ModuleCollection.getItem(moduleContext, JavaScriptClientSourceCache.class);
+        assertThat(cache.cacheSize(), is(0));
     }
 
     @Test

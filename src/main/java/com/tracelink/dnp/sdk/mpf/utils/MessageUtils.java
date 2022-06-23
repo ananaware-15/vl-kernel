@@ -318,6 +318,14 @@ public class MessageUtils {
         return dnpMessageHeaderInternal;
     }
 
+    /**
+     * The method to preserve the timer specific
+     * information to Internal request header based 
+     *
+     * @param headerV2   HeadersInternalRequestHeaderV2
+     * @param factHolder timerFactHolder with header values
+     * @return DNP Message header
+     */
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {

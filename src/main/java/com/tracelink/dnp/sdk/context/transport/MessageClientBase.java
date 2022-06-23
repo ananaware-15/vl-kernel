@@ -207,8 +207,8 @@ public class MessageClientBase {
                                 factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
-                                factHolder.getPayload(), MessageUtils.
-                                        createTimerMessageInternalRequestHeader(header, factHolder), Optional.empty())
+                                factHolder.getPayload(), MessageUtils
+                        .createTimerMessageInternalRequestHeader(header, factHolder), Optional.empty())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false)));
     }
 

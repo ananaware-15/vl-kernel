@@ -48,6 +48,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import io.vertx.core.json.Json;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -153,10 +154,17 @@ public class TLDBWorkflowHelper {
                 });
     }
 
+    /**
+     * Processes the workflows for object creation from a batch write.
+     *
+     * @param context - dnp context rx
+     * @param helper - workflow batch write helper
+     * @return Workflow batch write helper
+     */
     private static Single<BulkOperationHelper> processBatchWriteCreate(DnpContextRx context,
                                                                        BulkOperationHelper helper) {
         context.log().debug("Processing batch create for jsons: {}", helper.getModifiedJsons());
-        return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
+        return CollectionUtils.isNotEmpty(helper.getModifiedJsons())
                 ? beginMultipleTransitions(context, helper).flatMap(newCreateJsons -> {
                     helper.getJsonMap().replace(FactGenerator.Action.CREATE, newCreateJsons);
                     return Single.just(helper);
@@ -164,27 +172,36 @@ public class TLDBWorkflowHelper {
                 : Single.just(helper);
     }
 
+    /**
+     * Processes the workflows for object updates from a batch write.
+     *
+     * @param context - dnp context rx
+     * @param helper - workflow batch write helper
+     * @return Action map
+     */
     private static Single<Map<FactGenerator.Action, List<String>>> processBatchWriteUpdate(DnpContextRx context,
                                                                                            BulkOperationHelper helper) {
         context.log().debug("Processing batch update for jsons: {}", helper.getModifiedJsons());
-        return helper.getModifiedJsons() != null && !helper.getModifiedJsons().isEmpty()
-                ? bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
-                .map(updatedHelper -> {
-                    List<String> jsons = new ArrayList<>();
-                    if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
-                            && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
-                        jsons = Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE).stream(),
-                                        updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
-                                .collect(Collectors.toList());
-                    } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null) {
-                        jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE);
-                    } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
-                        jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
-                    }
-                    helper.setModifiedJsons(jsons);
-                    return updatedHelper.getJsonMap();
-                })
-                : Single.just(helper.getJsonMap());
+        if (CollectionUtils.isNotEmpty(helper.getModifiedJsons())) {
+            return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
+                    .map(updatedHelper -> {
+                        List<String> jsons = new ArrayList<>();
+                        if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
+                                && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
+                            jsons = Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE).stream(),
+                                            updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
+                                    .collect(Collectors.toList());
+                        } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null) {
+                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE);
+                        } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
+                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
+                        }
+                        helper.setModifiedJsons(jsons);
+                        return updatedHelper.getJsonMap();
+                    });
+        } else {
+            return Single.just(helper.getJsonMap());
+        }
     }
 
     /**

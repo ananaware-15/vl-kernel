@@ -412,8 +412,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                                     + "Failed to publish fact message, factId: " + factId,
                                                 result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                            throw new WvClientException("Failed to publish fact message",
-                                                    result.getCause());
+                                            throw new InternalServerErrorException("Failed to publish fact "
+                                                    + "message and hence failing the transaction", result.getCause());
                                         }
                                     }
                                 }

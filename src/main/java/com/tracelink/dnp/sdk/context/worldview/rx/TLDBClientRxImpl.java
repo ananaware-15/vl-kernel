@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -483,7 +484,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                 .onErrorResumeNext(e -> Completable.fromSingle(Single.just(context)))
                                                 .toSingleDefault(Single.just(context));
                                     } else {
-                                        return result.toSingleDefault(Single.just(context));
+                                        return result
+                                                .onErrorResumeNext(ex -> Completable.fromSingle(Single.error(
+                                                            new InternalServerErrorException("Failed to publish fact "
+                                                            + "message and hence failing the transaction", ex))))
+                                                .toSingleDefault(Single.just(context));
                                     }
                                 }
                             }

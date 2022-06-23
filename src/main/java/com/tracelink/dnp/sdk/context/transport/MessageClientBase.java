@@ -200,9 +200,6 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
-        if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
-            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
-        }
         return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? NotificationMessageUtils.createFactMessageInternal(logger,
@@ -210,7 +207,8 @@ public class MessageClientBase {
                                 factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
-                                factHolder.getPayload(), header, Optional.empty())
+                                factHolder.getPayload(), MessageUtils.createTimerMessageInternalRequestHeader(header,factHolder),
+                                Optional.empty())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false)));
     }
 

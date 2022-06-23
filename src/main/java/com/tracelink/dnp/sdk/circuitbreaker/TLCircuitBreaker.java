@@ -9,11 +9,15 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vavr.CheckedFunction0;
 
 import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -145,14 +149,42 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
-     * Execute the given supplier in the context of the circuit breaker.
+     * Execute a Single supplier in the context of the circuit breaker.
      *
      * @param supplier - Supplier to execute
-     * @param <T>      - Supplier return type
      * @return Supplier result
      */
-    public <T> T execute(Supplier<T> supplier) {
-        return circuitBreaker.executeSupplier(supplier);
+    public Single<?> executeSingle(Supplier<Single<?>> supplier) {
+        return Completable.fromAction(circuitBreaker::acquirePermission)
+                .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
+                .flatMap(start -> supplier.get()
+                        .doOnEvent((res, ex) -> onExecuteEvent(start, res, ex)));
+    }
+
+    /**
+     * Execute a Maybe supplier in the context of the circuit breaker.
+     *
+     * @param supplier - Supplier to execute
+     * @return Supplier result
+     */
+    public Maybe<?> executeMaybe(Supplier<Maybe<?>> supplier) {
+        return Completable.fromAction(circuitBreaker::acquirePermission)
+                .andThen(Maybe.fromCallable(circuitBreaker::getCurrentTimestamp))
+                .flatMap(start -> supplier.get()
+                        .doOnEvent((res, ex) -> onExecuteEvent(start, res, ex)));
+    }
+
+    /**
+     * Execute a Completable supplier in the context of the circuit breaker.
+     *
+     * @param supplier - Supplier to execute
+     * @return Supplier result
+     */
+    public Completable executeCompletable(Supplier<Completable> supplier) {
+        return Completable.fromAction(circuitBreaker::acquirePermission)
+                .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
+                .flatMapCompletable(start -> supplier.get()
+                        .doOnEvent(ex -> onExecuteEvent(start, null, ex)));
     }
 
     /**
@@ -248,6 +280,15 @@ public class TLCircuitBreaker implements Closeable {
             logger.info("Circuit Breaker [{}] explicit state transition due to [{}] transitioning to [{}]",
                     getName(), dependencyName, state);
         }).onFailure(ex -> logger.warn("Failed to change state of circuit breaker: " + getName(), ex));
+    }
+
+    private void onExecuteEvent(long start, Object result, Throwable error) {
+        long duration = circuitBreaker.getCurrentTimestamp() - start;
+        if (Objects.isNull(error)) {
+            circuitBreaker.onResult(duration, circuitBreaker.getTimestampUnit(), result);
+        } else {
+            circuitBreaker.onError(duration, circuitBreaker.getTimestampUnit(), error);
+        }
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

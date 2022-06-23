@@ -56,20 +56,17 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
-            return Single.just(proxy)
-                    .flatMap(p -> executeSingle(method, args))
+            return executeSingle(method, args)
                     .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
-            return Maybe.just(proxy)
-                    .flatMap(p -> executeMaybe(method, args))
+            return executeMaybe(method, args)
                     .onErrorResumeNext(ex -> {
                         return Maybe.error(mapException(ex));
                     });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
-            return Completable.complete()
-                    .andThen(Completable.defer(() -> executeCompletable(method, args)))
+            return executeCompletable(method, args)
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
@@ -94,7 +91,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private Single<?> executeSingle(Method method, Object[] args) {
-        return circuitBreaker.execute(() -> {
+        return circuitBreaker.executeSingle(() -> {
             try {
                 return (Single<?>) method.invoke(target, args);
             } catch (Throwable ex) {
@@ -104,7 +101,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private Maybe<?> executeMaybe(Method method, Object[] args) {
-        return circuitBreaker.execute(() -> {
+        return circuitBreaker.executeMaybe(() -> {
             try {
                 return (Maybe<?>) method.invoke(target, args);
             } catch (Throwable ex) {
@@ -114,7 +111,7 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private Completable executeCompletable(Method method, Object[] args) {
-        return circuitBreaker.execute(() -> {
+        return circuitBreaker.executeCompletable(() -> {
             try {
                 return (Completable) method.invoke(target, args);
             } catch (Throwable ex) {

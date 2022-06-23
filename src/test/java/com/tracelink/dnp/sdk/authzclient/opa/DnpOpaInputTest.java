@@ -55,6 +55,16 @@ public class DnpOpaInputTest {
                     "               \"displayName\": \"solution-builder:initiate-solution\",\n" +
                     "               \"permissionName\": \"solution-builder:initiate-solution\",\n" +
                     "               \"permissionType\": \"APPLICATION_ACTION\"\n" +
+                    "           }," +
+                    "            {\n" +
+                    "               \"displayName\": \"application-manager:read-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:read-dataspace\",\n" +
+                    "               \"permissionType\": \"EXPERIENCE_TASK\"\n" +
+                    "           }," +
+                    "            {\n" +
+                    "               \"displayName\": \"application-manager:delete-dataspace\",\n" +
+                    "               \"permissionName\": \"application-manager:delete-dataspace\",\n" +
+                    "               \"permissionType\": \"CUSTOM\"\n" +
                     "           }" +
                     "          ]\n" +
                     "        }\n" +
@@ -275,6 +285,12 @@ public class DnpOpaInputTest {
         assertEquals("QA1", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].name", String.class));
         assertEquals("solution-builder:initiate-solution", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionName", String.class));
         assertEquals("APPLICATION_ACTION", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[0].permissionType", String.class));
+        assertEquals("application-manager:read-dataspace", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[1].permissionName", String.class));
+        assertEquals("EXPERIENCE_TASK", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[1].permissionType", String.class));
+        assertEquals("application-manager:delete-dataspace", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[2].permissionName", String.class));
+        assertEquals("CUSTOM", inputJson.at("input.authorization.principal.ApplicationMemberships[1].roles[0].permissions[2].permissionType", String.class));
+        assertEquals("application-manager:create-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[0].permissions[0].permissionName", String.class));
+        assertEquals("APPLICATION_ACTION", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[0].permissions[0].permissionType", String.class));
         assertEquals("application-manager:read-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[1].permissions[0].permissionName", String.class));
         assertEquals("EXPERIENCE_TASK", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[1].permissions[0].permissionType", String.class));
         assertEquals("application-manager:delete-dataspace", inputJson.at("input.authorization.principal.ProcessNetworkMemberships[0].roles[2].permissions[0].permissionName", String.class));

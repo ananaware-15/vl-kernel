@@ -337,6 +337,7 @@ public class PolicyVerifier {
                     .map(jsonPolicy -> jsonPolicy.getJsonObject("result"))
                     .filter(jsonResult -> jsonResult.containsKey("raw"))
                     .map(jsonResult -> jsonResult.getString("raw", StringUtils.EMPTY))
+                    .onErrorReturn(Throwable::getMessage)
                     .toSingle(StringUtils.EMPTY);
         }
 

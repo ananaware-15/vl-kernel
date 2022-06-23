@@ -84,7 +84,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Constructor for V2 Message Adapter, for use when just uploading a file to S3 and nothing else.
+     * Constructor for V2 Message Adapter, for use when just uploading a file to S3 when using the S3ClientRx
+     * and nothing else.
      *
      * @param mpfS3Helper   Existing S3 helper
      * @param moduleContext module context
@@ -129,7 +130,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Initialization of the message adapter. Only initializes bare minimum to upload messages to S3 and Kafka
+     * Initialization of the message adapter. Only initializes bare minimum to upload messages to Kafka. No s3 client
+     * is initiated.
      *
      * @param s3Helper      Existing S3 helper
      * @param moduleContext module context

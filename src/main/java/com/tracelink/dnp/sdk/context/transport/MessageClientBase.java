@@ -314,7 +314,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Submits the message to Kafka and S3
+     * Submits the message to Kafka and S3. V1 implementation.
      *
      * @param messageInternal Message to submit
      * @param validatePayload Flag for validating the payload
@@ -366,7 +366,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Submits the message to Kafka and S3
+     * Submits the message to Kafka and S3. V2 implementation.
      *
      * @param message         Message to submit
      * @param validatePayload Flag for validating the payload

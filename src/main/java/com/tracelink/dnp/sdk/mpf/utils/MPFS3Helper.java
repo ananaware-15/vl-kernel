@@ -78,21 +78,17 @@ public class MPFS3Helper {
     }
 
     /**
-     * Generates an s3 key for a v2 message.
+     * Generates an s3 key for a v2 message. Only used for S3ClientRx.
      *
      * @param keyRelative Message processing ID
      * @param contextualOwnerId Contextual owner
      * @param publishedDate date message was published
-     * @param dataspace data space
      * @return String key
      */
-    protected static String generateKey(String keyRelative, String contextualOwnerId, String publishedDate,
-                                        String dataspace) {
+    protected static String generateKeyForS3ClientRx(String keyRelative, String contextualOwnerId,
+                                                     String publishedDate) {
         String delimiter = "/";
         return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
-                dataspace,
-                GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,
                 contextualOwnerId,
                 keyRelative
@@ -136,9 +132,8 @@ public class MPFS3Helper {
                                               MPFS3Client mpfs3Client) {
         Timer.Sample sample = Timer.start();
         String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        String fullKey = generateKey(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate,
-                dnpHeaders.getDataSpace());
-        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate, fullKey)
+        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate,
+                        dnpHeaders.getDataSpace())
                 .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
@@ -248,9 +243,8 @@ public class MPFS3Helper {
                                              MPFS3Client mpfs3Client) {
         Timer.Sample sample = Timer.start();
         String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        String fullKey = generateKey(messageProcessingId, messageHeaderInternal.getContextualOwner(), publishedDate,
-                messageHeaderInternal.getDataSpace());
-        return mpfs3Client.putObjectAsBytes(fullKey, messagePayloadJson.getBytes())
+        return mpfs3Client.putObjectAsBytes(messageProcessingId, messagePayloadJson.getBytes(),
+                        messageHeaderInternal.getContextualOwner(), publishedDate, messageHeaderInternal.getDataSpace())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> messageProcessingId);
     }
@@ -272,8 +266,8 @@ public class MPFS3Helper {
                                              S3ClientRx clientRx) {
         Timer.Sample sample = Timer.start();
         String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        String fullKey = generateKey(messageProcessingId, messageHeaderInternal.getContextualOwner(), publishedDate,
-                messageHeaderInternal.getDataSpace());
+        String fullKey = generateKeyForS3ClientRx(messageProcessingId, messageHeaderInternal.getContextualOwner(),
+                publishedDate);
         return clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> messageProcessingId);

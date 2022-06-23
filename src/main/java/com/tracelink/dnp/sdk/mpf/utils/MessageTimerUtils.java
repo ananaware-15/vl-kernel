@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,6 +49,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             "message-service-manager:submit-message-timer:v1";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE =
             "message-service-manager:submit-message-timer:v2";
+    private static ThreadLocal<Set<String>> duplicateName = new ThreadLocal<>();
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
@@ -219,12 +221,23 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      *
      * @param recurInterval             - Scalar time between sensing recurring timers
      * @param recurIntervalType         - Unit of time for scalar recur time
-     * @param isRecurring               - if this timer is recurrent one
+     * @param isRecurring               - If this timer is recurrent one
+     * @param timerName                 - Name of the timer being processed
+     * @param logger                    -  Context logger
      * @return                          - Completable presenting an error if present
      */
-    public static Completable validateRecurringTimer(int recurInterval, TimeUnit recurIntervalType ,
-                                                     boolean  isRecurring) {
-
+    public static Completable validateTimerComplete(int recurInterval, TimeUnit recurIntervalType ,
+                                                     boolean  isRecurring, String timerName,
+                                                     ContextLogger logger) {
+        if (duplicateName.get() == null) {
+            duplicateName.set(new HashSet<>());
+        }
+        if (!duplicateName.get().add(timerName)) {
+            logger.warn(
+                    String.format(timerName + " repeated for timers, timers with"
+                            + " same name will get overridden! \n"
+                            + "Assign different names to timer to avoid this behavior"));
+        }
         WeakReference<List<TimeUnit>> intervalTypeList = new WeakReference<>(
                 Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS));
         if (isRecurring && !(intervalTypeList.get().contains(recurIntervalType))) {
@@ -262,24 +275,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
-     *
-     * @param timerList     - List of Timer messages that needs to check for duplicate timer names
-     * @param logger        - Context logger
-     * @return              - LIst of Timer Messages
+     * A method to clear the thread-local storage
      */
-    public static Single<List<TLTimerMessageV2>> validateTimerListForDuplicateNames(
-            List<TLTimerMessageV2> timerList, ContextLogger logger) {
-
-        HashSet<String> nameHolder = new HashSet<>();
-        for (TLTimerMessageV2 timer : timerList) {
-            String timerName = timer.getTimerName();
-            if (!nameHolder.add(timerName)) {
-                logger.warn(
-                        String.format(timerName + " repeated for timers, timers with"
-                                + " same name will get overridden! \n"
-                                + "Assign different names to timer to avoid this behavior"));
-            }
+    public static void cleanSet() {
+        if (duplicateName.get() != null) {
+            duplicateName.get().clear();
         }
-        return Single.just(timerList);
     }
+
 }

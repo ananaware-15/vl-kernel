@@ -170,13 +170,13 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                          List<TLTimerMessageV2> timerMessages,
                                                          MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return translatedClient
-                .flatMap(translateClient -> MessageTimerUtils.validateTimerListForDuplicateNames(
-                        timerMessages, this.defaultLogger)
+                .flatMap(translateClient -> Single.just(timerMessages)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(timerMessage ->
-                                MessageTimerUtils.validateRecurringTimer(
+                                MessageTimerUtils.validateTimerComplete(
                                         timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
-                                        timerMessage.getRecurIntervalType() != null
+                                        timerMessage.getRecurIntervalType() != null,
+                                        timerMessage.getTimerName(), this.defaultLogger
                                 ).andThen(Single.defer(() ->
                                         MessageTimerUtils.createTimer(mpfIntermediateMessage,
                                                 Json.encode(timerMessage.getPayload()).get(),
@@ -186,7 +186,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                 this.defaultLogger, timerMessage.getRecurInterval(),
                                                 timerMessage.getRecurIntervalType(),
                                                 timerMessage.getRecurIntervalType() != null)))
-                        ).toList());
+                        ).doOnComplete(() -> MessageTimerUtils.cleanSet())
+                        .toList());
     }
 
 }

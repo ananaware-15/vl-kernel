@@ -203,10 +203,15 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
         }
-        return NotificationMessageUtils.createFactMessageInternal(logger,
-                        MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                        factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
+        return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
+                                factHolder.getPayload(), header, Optional.empty())
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false)));
     }
 
     /**

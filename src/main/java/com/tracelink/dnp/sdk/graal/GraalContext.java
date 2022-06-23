@@ -94,7 +94,11 @@ public class GraalContext implements Cancelable {
 
             return result;
         } catch (Exception ex) {
-            logger.error("Failed to load source [" + source.getName() + "]", ex);
+            if (source.getName().equals(JsUtils.CODE_NAME)) {
+                logger.debug("Failed to load source [" + source.getName() + "]", ex);
+            } else {
+                logger.error("Failed to load source [" + source.getName() + "]", ex);
+            }
             throw ex;
         } finally {
             moduleIO.setCwd(cwd);

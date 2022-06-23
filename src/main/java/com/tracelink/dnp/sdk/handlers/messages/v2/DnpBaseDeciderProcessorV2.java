@@ -269,8 +269,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0
-                    && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                            || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE))) {
+                    && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
+                            || processedMessage.getMessageClass() == DECIDER_RESPONSE))) {
                 addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type

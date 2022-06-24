@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -630,7 +631,7 @@ public class MessageUtils {
                                                     String messageProcessingId,
                                                     Optional<TranslateClient> translateClient,
                                                     List<MessageStackEntry> stack,
-                                                    Integer currentRetryCount) {
+                                                    TimerRequestHolder timerHolder) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -644,7 +645,7 @@ public class MessageUtils {
                         .withSubscribingApps(new ArrayList<>())
                         .withChildList(new ArrayList<>())
                         .withHistory(new ArrayList<>()))
-                .withCurrentRetryCount(currentRetryCount)
+                .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

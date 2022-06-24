@@ -17,7 +17,6 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -41,8 +40,6 @@ import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
-import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
@@ -54,8 +51,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Optional;
 
 import io.micrometer.core.instrument.DistributionSummary;
@@ -231,7 +226,7 @@ public class MessageClientBase {
                 new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         return RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
-                .andThen(Single.defer(() -> RequestMessageUtils.createRetryRequestMessage(logger,
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), listFromGson, requestHolder)))

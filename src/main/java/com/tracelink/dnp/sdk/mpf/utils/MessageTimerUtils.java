@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
@@ -123,9 +124,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
-                ? message.getRetrialConfiguration().getMaxRetryCount() : 0;
+                ? message.getRetrialConfiguration().getMaxRetryCount()
+                : EnvironmentUtils.getDefaultParkMessageMaxRetryCount();
         Long parkBackOffInSeconds = message.getRetrialConfiguration() != null
-                ? message.getRetrialConfiguration().getParkBackOffInSeconds() : 0L;
+                ? message.getRetrialConfiguration().getParkBackOffInSeconds()
+                : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
         return MessageTimerUtils
                 .validateTimer(PAUSE_TIMER_NAME + timerName, pauseDuration)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
@@ -212,10 +215,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      *
      * @param timerList     - List of Timer messages that needs to check for duplicate timer names
      * @param logger        - Context logger
+     * @param actionType    - action of the decider return
      * @return              - LIst of Timer Messages
      */
     public static Single<List<TLTimerMessageV2>> validateTimerListForDuplicateNames(
-            List<TLTimerMessageV2> timerList, ContextLogger logger) {
+            List<TLTimerMessageV2> timerList, ContextLogger logger,
+            TLDeciderReturnV2.ActionType actionType) {
 
         HashSet<String> nameHolder = new HashSet<>();
         for (TLTimerMessageV2 timer : timerList) {
@@ -226,7 +231,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 + " same name will get overridden! \n"
                                 + "Assign different names to timer to avoid this behavior"));
             }
+            if (actionType != null && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                    && StringUtils.isNotEmpty(timer.getMessageService()))  {
+                throw new IllegalArgumentException("timerList cannot contain a request "
+                        + "message when actionType is DECIDER_RESPONSE");
+            }
         }
         return Single.just(timerList);
     }
+
 }

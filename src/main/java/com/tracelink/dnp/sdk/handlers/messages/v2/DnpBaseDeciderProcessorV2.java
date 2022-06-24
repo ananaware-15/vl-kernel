@@ -174,7 +174,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
 
         Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage);
+                mpfIntermediateMessage, deciderReturn);
 
         return Single.zip(factList,  requestMessage, timersInternal,
                 (facts, requests, timers) -> {
@@ -211,7 +211,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                              TLDeciderReturnV2 deciderReturn,
                                                              String finalMessageProcessingId,
                                                              long finalMessageProcessingStartedTime) {
-        return validateRequestList(deciderReturn.getRequestList())
+        return validateRequestList(deciderReturn.getRequestList(), false)
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? translatedClient
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
@@ -237,10 +237,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     protected Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
                                                          List<TLTimerMessageV2> timerMessages,
-                                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
+                                                         MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                         TLDeciderReturnV2 deciderReturn) {
         return translatedClient
                 .flatMap(translateClient ->
-                        MessageTimerUtils.validateTimerListForDuplicateNames(timerMessages, defaultLogger)
+                        MessageTimerUtils.validateTimerListForDuplicateNames(timerMessages,
+                                        defaultLogger, deciderReturn.getActionType())
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(timerMessage ->
                                 MessageTimerUtils.validateRecurringTimer(
@@ -257,9 +259,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                         timerMessage.getRecurIntervalType())))).toList());
     }
 
-    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
+    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList,
+                                                               boolean allowEmptyRequestList) {
         if (requestList == null || requestList.size() == 0) {
-            return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+            if (allowEmptyRequestList) {
+                defaultLogger.warn("requestList on decider response is empty, but a timer request exists");
+                return Single.just(new ArrayList<>());
+            } else {
+                return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+            }
         } else if (requestList.size() > 1) {
             return Single.error(new MPFBadRequestException("Scatter/Gather not implemented yet, "
                     + "requestList on decider response cannot have more than one entry."));
@@ -308,7 +316,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param translateClient              Translate client.
      * @return Message object created for the outgoing request/response message.
      */
-    private Single<Message> createOutgoingDeciderMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    protected Single<Message> createOutgoingDeciderMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                          TLRequestMessageV2 tlRequestMessage,
                                                          String messageService,
                                                          String messageProcessingId,
@@ -320,7 +328,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0 && processedMessage.getMessageService()
-                    .equals(MessageUtils.getMessageServiceFromStack(processedMessage)))) {
+                    .equals(messageService))) {
                 addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type

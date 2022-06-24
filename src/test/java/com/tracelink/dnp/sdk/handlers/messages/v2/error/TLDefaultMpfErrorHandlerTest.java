@@ -122,7 +122,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
-        message.withPayload(Json.encode(payloadV2));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
                 any(Optional.class), anyList())).thenReturn(message);

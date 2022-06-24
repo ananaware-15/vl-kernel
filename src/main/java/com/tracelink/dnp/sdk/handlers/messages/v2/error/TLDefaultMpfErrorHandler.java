@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -64,10 +65,11 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(),
                         waitIntervalSecs);
-
+                MessageOptions messageOptions = new MessageOptions()
+                        .withRetrialConfiguration(retrialConfiguration);
                 TLTimerMessageV2 timer = new TLTimerMessageV2()
                         .withMsUntilExecute(waitIntervalSecs * 1000)
-                        .withRetrialConfiguration(retrialConfiguration)
+                        .withMessageOptions(messageOptions)
                         .withRecurInterval(0)
                         .withTimerName(createTimerName(message.getMessageProcessingId()))
                         .withMessageService(message.getPayload().getData().getInitiatingMessageService());

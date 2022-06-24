@@ -171,7 +171,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                                          MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return translatedClient
                 .flatMap(translateClient -> MessageTimerUtils.validateTimerListForDuplicateNames(
-                        timerMessages, this.defaultLogger)
+                        timerMessages, this.defaultLogger, null)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(timerMessage ->
                                 MessageTimerUtils.validateRecurringTimer(

@@ -33,11 +33,13 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -165,16 +167,64 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
+     * This method validates the timerList in the response
+     * and returns a Single of list created from timer facts
+     * @param translatedClient       - translated mpfIntermediateMessage
+     * @param timerMessages          - List of TimerMessages
+     * @param mpfIntermediateMessage - MPF intermediate message
+     * @param disableTranslate       - whether tran
+     * @param defaultLogger          - whether the translated client in null
+     * @return                       - Single list of timer messages
+     */
+    public static Single<List<Message>> validateAndCreateTimerMessages(Single<TranslateClient> translatedClient,
+                                                                       List<TLTimerMessageV2> timerMessages,
+                                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                                       boolean disableTranslate,
+                                                                       ContextLogger defaultLogger) {
+        Set<String> duplicateName = new HashSet<>();
+        return translatedClient
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(timerMessage ->
+                                MessageTimerUtils.validateTimerComplete(
+                                        timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
+                                        timerMessage.getRecurIntervalType() != null,
+                                        timerMessage.getTimerName(), defaultLogger, duplicateName
+                                ).andThen(Single.defer(() ->
+                                        MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                                Json.encode(timerMessage.getPayload()).get(),
+                                                timerMessage.getMessageType(),
+                                                timerMessage.getMessageService(), timerMessage.getTimerName(),
+                                                timerMessage.getMsUntilExecute(),
+                                                translateClient, disableTranslate,
+                                                defaultLogger, timerMessage.getRecurInterval(),
+                                                timerMessage.getRecurIntervalType())))
+                        ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
+                        .toList());
+    }
+
+    /**
      * Validates the properties to construct recurrent timer
      *
      * @param recurInterval             - Scalar time between sensing recurring timers
      * @param recurIntervalType         - Unit of time for scalar recur time
-     * @param isRecurring               - if this timer is recurrent one
+     * @param isRecurring               - If this timer is recurrent one
+     * @param timerName                 - Name of the timer being processed
+     * @param logger                    - Context logger
+     * @param duplicateName             - Set to identify duplicates
      * @return                          - Completable presenting an error if present
      */
-    public static Completable validateRecurringTimer(int recurInterval, TimeUnit recurIntervalType ,
-                                                     boolean  isRecurring) {
+    public static Completable validateTimerComplete(int recurInterval, TimeUnit recurIntervalType ,
+                                                     boolean  isRecurring, String timerName,
+                                                     ContextLogger logger,
+                                                     Set<String> duplicateName) {
 
+        if (!duplicateName.add(timerName)) {
+            logger.warn(
+                    String.format(timerName + " repeated for timers, timers with"
+                            + " same name will get overridden! \n"
+                            + "Assign different names to timer to avoid this behavior"));
+        }
         WeakReference<List<TimeUnit>> intervalTypeList = new WeakReference<>(
                 Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS));
         if (isRecurring && !(intervalTypeList.get().contains(recurIntervalType))) {
@@ -212,32 +262,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
-     *
-     * @param timerList     - List of Timer messages that needs to check for duplicate timer names
-     * @param logger        - Context logger
-     * @param actionType    - action of the decider return
-     * @return              - LIst of Timer Messages
+     * A method to clear the thread-local storage
+     * @param duplicateName   - Set to identify duplicates
      */
-    public static Single<List<TLTimerMessageV2>> validateTimerListForDuplicateNames(
-            List<TLTimerMessageV2> timerList, ContextLogger logger,
-            TLDeciderReturnV2.ActionType actionType) {
-
-        HashSet<String> nameHolder = new HashSet<>();
-        for (TLTimerMessageV2 timer : timerList) {
-            String timerName = timer.getTimerName();
-            if (!nameHolder.add(timerName)) {
-                logger.warn(
-                        String.format(timerName + " repeated for timers, timers with"
-                                + " same name will get overridden! \n"
-                                + "Assign different names to timer to avoid this behavior"));
-            }
-            if (actionType != null && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                    && StringUtils.isNotEmpty(timer.getMessageService()))  {
-                throw new IllegalArgumentException("timerList cannot contain a request "
-                        + "message when actionType is DECIDER_RESPONSE");
-            }
+    public static void cleanSet(Set<String> duplicateName) {
+        if (duplicateName != null) {
+            duplicateName.clear();
         }
-        return Single.just(timerList);
     }
 
 }

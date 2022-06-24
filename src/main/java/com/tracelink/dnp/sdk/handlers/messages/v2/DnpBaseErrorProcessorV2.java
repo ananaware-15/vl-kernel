@@ -306,12 +306,13 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                 timerRequestExists = true;
             }
         }
-        Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage, deciderReturn);
-
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient,
                 mpfIntermediateMessage, deciderReturn,
                 finalMessageProcessingId, finalMessageProcessingStartedTime, timerRequestExists);
+
+        Single<List<Message>> timersInternal = MessageTimerUtils
+                .validateAndCreateTimerMessages(translatedClient, timerMessages,
+                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return updateS3FileWithContextVariables(mpfIntermediateMessage, deciderReturn)
                 .andThen(Single.zip(factList, requestMessage, timersInternal,

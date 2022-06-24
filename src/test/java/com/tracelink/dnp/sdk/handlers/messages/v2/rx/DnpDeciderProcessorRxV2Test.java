@@ -337,7 +337,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2));
     }
-
+    
     @Test
     public void deciderResponse_OutOfBoundTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();

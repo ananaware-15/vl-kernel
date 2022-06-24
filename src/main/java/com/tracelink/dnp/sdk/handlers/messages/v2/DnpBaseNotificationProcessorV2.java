@@ -115,8 +115,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         Single<List<Message>> factsInternal = getFactListMessages(translatedClient,
                 mpfIntermediateMessage, factMessages);
 
-        Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage);
+        Single<List<Message>> timersInternal = MessageTimerUtils
+                .validateAndCreateTimerMessages(translatedClient, timerMessages,
+                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {
             List<MPFPayloadBase> messageInternals = new ArrayList<>();
@@ -164,29 +165,6 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient)
                                 ))).toList());
-    }
-
-    protected Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
-                                                         List<TLTimerMessageV2> timerMessages,
-                                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return translatedClient
-                .flatMap(translateClient -> MessageTimerUtils.validateTimerListForDuplicateNames(
-                        timerMessages, this.defaultLogger, null)
-                        .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(timerMessage ->
-                                MessageTimerUtils.validateRecurringTimer(
-                                        timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
-                                        timerMessage.getRecurIntervalType() != null
-                                ).andThen(Single.defer(() ->
-                                        MessageTimerUtils.createTimer(mpfIntermediateMessage,
-                                                Json.encode(timerMessage.getPayload()).get(),
-                                                timerMessage.getMessageType(),timerMessage.getMessageService(),
-                                                timerMessage.getTimerName(),
-                                                timerMessage.getMsUntilExecute(),
-                                                translateClient, disableTranslate,
-                                                this.defaultLogger, timerMessage.getRecurInterval(),
-                                                timerMessage.getRecurIntervalType())))
-                        ).toList());
     }
 
 }

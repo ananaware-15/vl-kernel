@@ -320,6 +320,30 @@ public class MessageUtils {
     }
 
     /**
+     * The method to preserve the timer specific
+     * information to Internal request header based 
+     *
+     * @param headerV2   HeadersInternalRequestHeaderV2
+     * @param factHolder timerFactHolder with header values
+     * @return DNP Message header
+     */
+    public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
+            HeadersInternalRequestHeaderV2 headerV2,
+            TimerFactHolder factHolder) {
+        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
+        headerV2.setLicensePlate(factHolder.getLicensePlate());
+        headerV2.setLocalizationCode(factHolder.getLocalizationCode());
+        headerV2.setProcessNetworkId(factHolder.getProcessNetworkId());
+        headerV2.setContextualOwner(factHolder.getContextualOwner());
+        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
+        Map<String, Object> stackMap = Json.decodeValue(
+                factHolder.getStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+        headerV2.setStack(stackMap);
+
+        return headerV2;
+    }
+
+    /**
      * Build a MPFHistoryImpl from MPFHistoryInternal.
      *
      * @param mpfHistoryInternal Object to build Impl from.

@@ -224,7 +224,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param mpfIntermediateMessage - MPF intermediate message
      * @param disableTranslate       - whether tran
      * @param defaultLogger          - whether the translated client in null
-     * @return                       - Single<List<TimerMessages>>
+     * @return                       - Single list of timer messages
      */
     public static Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
                                                              List<TLTimerMessageV2> timerMessages,

@@ -173,8 +173,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
 
-        Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage);
+        Single<List<Message>> timersInternal = MessageTimerUtils
+                .getTimerListMessages(translatedClient, timerMessages,
+                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return Single.zip(factList,  requestMessage, timersInternal,
                 (facts, requests, timers) -> {
@@ -233,30 +234,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
-    }
-
-    protected Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
-                                                         List<TLTimerMessageV2> timerMessages,
-                                                         MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return translatedClient
-                .flatMap(translateClient -> Single.just(timerMessages)
-                        .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(timerMessage ->
-                                MessageTimerUtils.validateTimerComplete(
-                                                timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
-                                                timerMessage.getRecurIntervalType() != null,
-                                                timerMessage.getTimerName(), this.defaultLogger)
-                                        .andThen(Single.defer(() ->
-                                                MessageTimerUtils.createTimer(mpfIntermediateMessage,
-                                                 Json.encode(timerMessage.getPayload()).get(),
-                                                 timerMessage.getMessageType(), timerMessage.getTimerName(),
-                                                 timerMessage.getMsUntilExecute(),
-                                                 translateClient, disableTranslate,
-                                                 this.defaultLogger, timerMessage.getRecurInterval(),
-                                                 timerMessage.getRecurIntervalType(),
-                                                 timerMessage.getRecurIntervalType() != null)))
-                        ).doOnComplete(() -> MessageTimerUtils.cleanSet())
-                        .toList());
     }
 
     protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {

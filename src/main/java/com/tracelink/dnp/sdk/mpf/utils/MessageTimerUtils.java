@@ -38,6 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -49,7 +50,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             "message-service-manager:submit-message-timer:v1";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE =
             "message-service-manager:submit-message-timer:v2";
-    private static ThreadLocal<Set<String>> duplicateName = new ThreadLocal<>();
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
@@ -217,22 +217,59 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     }
 
     /**
+     * This method validates the timerList in the response
+     * and returns a Single of list created from timer facts
+     * @param translatedClient       - translated mpfIntermediateMessage
+     * @param timerMessages          - List of TimerMessages
+     * @param mpfIntermediateMessage - MPF intermediate message
+     * @param disableTranslate       - whether tran
+     * @param defaultLogger          - whether the translated client in null
+     * @return                       - Single<List<TimerMessages>>
+     */
+    public static Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
+                                                             List<TLTimerMessageV2> timerMessages,
+                                                             MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                             boolean disableTranslate,
+                                                             ContextLogger defaultLogger) {
+        Set<String> duplicateName = new HashSet<>();
+        return translatedClient
+                .flatMap(translateClient -> Single.just(timerMessages)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(timerMessage ->
+                                MessageTimerUtils.validateTimerComplete(
+                                        timerMessage.getRecurInterval(), timerMessage.getRecurIntervalType(),
+                                        timerMessage.getRecurIntervalType() != null,
+                                        timerMessage.getTimerName(), defaultLogger, duplicateName
+                                ).andThen(Single.defer(() ->
+                                        MessageTimerUtils.createTimer(mpfIntermediateMessage,
+                                                Json.encode(timerMessage.getPayload()).get(),
+                                                timerMessage.getMessageType(), timerMessage.getTimerName(),
+                                                timerMessage.getMsUntilExecute(),
+                                                translateClient, disableTranslate,
+                                                defaultLogger, timerMessage.getRecurInterval(),
+                                                timerMessage.getRecurIntervalType(),
+                                                timerMessage.getRecurIntervalType() != null)))
+                        ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
+                        .toList());
+    }
+
+    /**
      * Validates the properties to construct recurrent timer
      *
      * @param recurInterval             - Scalar time between sensing recurring timers
      * @param recurIntervalType         - Unit of time for scalar recur time
      * @param isRecurring               - If this timer is recurrent one
      * @param timerName                 - Name of the timer being processed
-     * @param logger                    -  Context logger
+     * @param logger                    - Context logger
+     * @param duplicateName             - Set to identify duplicates
      * @return                          - Completable presenting an error if present
      */
     public static Completable validateTimerComplete(int recurInterval, TimeUnit recurIntervalType ,
                                                      boolean  isRecurring, String timerName,
-                                                     ContextLogger logger) {
-        if (duplicateName.get() == null) {
-            duplicateName.set(new HashSet<>());
-        }
-        if (!duplicateName.get().add(timerName)) {
+                                                     ContextLogger logger,
+                                                     Set<String> duplicateName) {
+
+        if (!duplicateName.add(timerName)) {
             logger.warn(
                     String.format(timerName + " repeated for timers, timers with"
                             + " same name will get overridden! \n"
@@ -276,10 +313,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
     /**
      * A method to clear the thread-local storage
+     * @param duplicateName   - Set to identify duplicates
      */
-    public static void cleanSet() {
-        if (duplicateName.get() != null) {
-            duplicateName.get().clear();
+    public static void cleanSet(Set<String> duplicateName) {
+        if (duplicateName != null) {
+            duplicateName.clear();
         }
     }
 

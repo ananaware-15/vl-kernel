@@ -299,8 +299,9 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
 
-        Single<List<Message>> timersInternal = getTimerListMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage);
+        Single<List<Message>> timersInternal = MessageTimerUtils
+                .getTimerListMessages(translatedClient, timerMessages,
+                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return updateS3FileWithContextVariables(mpfIntermediateMessage, deciderReturn)
                 .andThen(Single.zip(factList,  requestMessage, timersInternal,

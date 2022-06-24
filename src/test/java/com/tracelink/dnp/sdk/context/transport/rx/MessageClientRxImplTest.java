@@ -384,7 +384,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId","{\"id\":\"value\"}");
+                "ownerId","{\"id\":\"value\"}", "{\"id\":\"value\"}");
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))

@@ -315,7 +315,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageType(), "app-name:decider:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), "app-name:decider:v1"));
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), "app-name:decider-response:v1"));
 
         verify(errorMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessageCaptor.capture());

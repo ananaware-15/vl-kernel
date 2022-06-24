@@ -314,7 +314,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setContextualOwner(factHolder.getContextualOwner());
         dnpMessageHeaderInternal.setOwnerId(factHolder.getOwnerId());
         Map<String, Object> stackMap = Json.decodeValue(
-                factHolder.getStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         dnpMessageHeaderInternal.setStack(stackMap);
         return dnpMessageHeaderInternal;
     }
@@ -621,7 +621,7 @@ public class MessageUtils {
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
-     * @param currentRetryCount   - retry count of the message
+     * @param timerHolder         - holder for timer values
      * @return Message object for sending an MPF request
      */
     public static Message createRetryRequestMessage(ContextLogger logger, String messageType,

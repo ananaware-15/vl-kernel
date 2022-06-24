@@ -90,7 +90,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                             .withProcessNetworkIdentifier(header.getProcessNetworkId())
                                             .withContextualOwner(header.getContextualOwner())
                                             .withOwnerIdentifier(header.getContext().getOwnerId())
-                                            .withStack(Json.encode(header.getStack()).orElse(""))
+                                            .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                     )
                             ).orElseThrow(IllegalArgumentException::new));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);

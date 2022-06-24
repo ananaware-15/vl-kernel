@@ -295,7 +295,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 "localeOVERWRITE",
                 "pnId",
                 "contextualOwner",
-                "ownerId","{\"id\":\"value\"}");
+                "ownerId","{\"id\":\"value\"}", "{\"id\":\"value\"}");
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 

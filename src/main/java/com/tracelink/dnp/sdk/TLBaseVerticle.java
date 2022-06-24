@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegis
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -123,6 +124,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 verticleMessenger,
                 metricRegistry,
                 new ContextCacheRepo(),
+                new JavaScriptClientSourceCache(),
                 new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 

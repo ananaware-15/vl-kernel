@@ -300,9 +300,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String newCustKey = convertHeaderToKey(hdr);
         final String prefix;
         final String owner;
-        if (!isEmpty(response.get(newCustKey))) {
+        if (!isEmpty(extractPrefixFromResponse(response, newCustKey, hdr.getContextualOwner()))) {
             owner = hdr.getContextualOwner();
-            prefix = response.get(newCustKey);
+            prefix = extractPrefixFromResponse(response, newCustKey, hdr.getContextualOwner());
+        } else if (!isEmpty(extractPrefixFromResponse(response, newCustKey, PROMETHEUS_OWNER_ID))) {
+            owner = PROMETHEUS_OWNER_ID;
+            prefix = extractPrefixFromResponse(response, newCustKey, PROMETHEUS_OWNER_ID);
         } else if (!isEmpty(response.get(custKey))) {
             owner = hdr.getContextualOwner();
             prefix = response.get(custKey);
@@ -315,6 +318,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         HeaderContextV2 context = hdr.getContext();
         context.setOwnerId(owner);
         return Pair.of(hdr.withContext(context), prefix);
+    }
+
+    private String extractPrefixFromResponse(Map<String, String> response, String newCustKey, String contextualOwner) {
+        return response.get(contextualOwner + ":" + newCustKey);
     }
 
     /**
@@ -449,9 +456,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     /**
      * Gets all event routes from the tables.
+     *
      * @param headerV2 - the starting header
-     * @param keys   - keys
-     * @param logger - context logger
+     * @param keys     - keys
+     * @param logger   - context logger
      * @return Full list of event routes
      */
     private Single<Map<String, String>> getEventRoutes(HeadersInternalRequestHeaderV2 headerV2,
@@ -461,10 +469,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         String newKey = convertHeaderToKey(headerV2);
         return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
                 List.of(newKey), logger)
+                        .map(resp -> setPrefixWithOwner(resp, owner))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
                         .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH
-                                        + PROMETHEUS_OWNER_ID, List.of(newKey), logger))
+                                + PROMETHEUS_OWNER_ID, List.of(newKey), logger)
+                                .map(resp -> setPrefixWithOwner(resp, PROMETHEUS_OWNER_ID)))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
                         .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey,
@@ -478,6 +488,11 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                         .debug("Event route found in old table: " + response.get(key))))),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);
+    }
+
+    private Map<String, String> setPrefixWithOwner(Map<String, String> resp, String owner) {
+        return resp.entrySet().stream()
+                .collect(Collectors.toMap(entry -> owner + ":" + entry.getKey(), Map.Entry::getValue));
     }
 
     private String convertHeaderToKey(HeadersInternalRequestHeaderV2 headerV2) {

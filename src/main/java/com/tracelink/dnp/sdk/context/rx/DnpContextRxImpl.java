@@ -92,14 +92,14 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final ContextLogger logger;
     private PolicyClientRx policyClient;
     private TLAuthzTokenClient tokenClient;
-    private final TimerClientRx timerClient;
+    private TimerClientRx timerClient;
     private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private final InstanceCacheClient instanceCacheClient;
     private TranslateClient translateClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
-    private final JavaScriptClientRx javaScriptClient;
+    private JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
@@ -112,10 +112,8 @@ public class DnpContextRxImpl implements DnpContextRx {
     public DnpContextRxImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
-        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
         this.moduleContext = builder.getModuleContext();
@@ -155,6 +153,8 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @return The DnpContextRx
      */
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
+        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
+        this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;

@@ -56,23 +56,17 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
-            return Single.just(proxy)
-                    .flatMap(p -> (Single<?>) method.invoke(target, args))
-                    .compose(circuitBreaker.circuitBreakerOperator())
+            return executeSingle(method, args)
                     .onErrorResumeNext(ex -> Single.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Maybe.class)) {
-            return Maybe.just(proxy)
-                    .flatMap(p -> (Maybe<?>) method.invoke(target, args))
-                    .compose(circuitBreaker.circuitBreakerOperator())
+            return executeMaybe(method, args)
                     .onErrorResumeNext(ex -> {
                         return Maybe.error(mapException(ex));
                     });
 
         } else if (returnType.isAssignableFrom(Completable.class)) {
-            return Completable.complete()
-                    .andThen(Completable.defer(() -> (Completable) method.invoke(target, args)))
-                    .compose(circuitBreaker.circuitBreakerOperator())
+            return executeCompletable(method, args)
                     .onErrorResumeNext(ex -> Completable.error(mapException(ex)));
 
         } else if (returnType.isAssignableFrom(Try.class)) {
@@ -94,6 +88,36 @@ public class CircuitBreakerProxy implements InvocationHandler {
             // For methods such as TLDBClient.createWriteBatch()
             return method.invoke(target, args);
         }
+    }
+
+    private Single<?> executeSingle(Method method, Object[] args) {
+        return circuitBreaker.executeSingle(() -> {
+            try {
+                return (Single<?>) method.invoke(target, args);
+            } catch (Throwable ex) {
+                return Single.error(ex);
+            }
+        });
+    }
+
+    private Maybe<?> executeMaybe(Method method, Object[] args) {
+        return circuitBreaker.executeMaybe(() -> {
+            try {
+                return (Maybe<?>) method.invoke(target, args);
+            } catch (Throwable ex) {
+                return Maybe.error(ex);
+            }
+        });
+    }
+
+    private Completable executeCompletable(Method method, Object[] args) {
+        return circuitBreaker.executeCompletable(() -> {
+            try {
+                return (Completable) method.invoke(target, args);
+            } catch (Throwable ex) {
+                return Completable.error(ex);
+            }
+        });
     }
 
     private Throwable mapException(Throwable ex) {

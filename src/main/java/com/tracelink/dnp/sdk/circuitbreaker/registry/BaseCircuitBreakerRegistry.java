@@ -64,6 +64,7 @@ abstract class BaseCircuitBreakerRegistry {
     protected abstract void publishMessage(CircuitBreakerTransitionMessage message);
 
     private TLCircuitBreaker registerCircuitBreaker(TLCircuitBreaker breaker) {
+        initMetrics(breaker);
         breaker.getEventPublisher().onStateTransition(event -> handleStateTransition(breaker, event));
         return breaker;
     }
@@ -95,11 +96,22 @@ abstract class BaseCircuitBreakerRegistry {
             });
         }
 
+        setStateMetric(breakerName, displayName, transition.getToState());
+    }
+
+    private void initMetrics(TLCircuitBreaker breaker) {
+        String displayName = formatDisplayName(breaker);
+        metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName));
+        metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName));
+        setStateMetric(breaker.getName(), displayName, CircuitBreaker.State.CLOSED);
+    }
+
+    private void setStateMetric(String breakerName, String displayName, CircuitBreaker.State cbState) {
         AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
                 metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
                         new AtomicInteger(), AtomicInteger::doubleValue));
 
-        switch (transition.getToState()) {
+        switch (cbState) {
             case OPEN:
             case FORCED_OPEN:
                 state.set(2);

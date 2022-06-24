@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
@@ -27,8 +26,6 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
-
-import java.util.Map;
 
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
@@ -50,7 +47,6 @@ public class DnpContextJs implements TLContext {
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
-    private ReferencedObject<GraalContext> contextRef;
 
     /**
      * Construct DnpContextJs.
@@ -68,7 +64,7 @@ public class DnpContextJs implements TLContext {
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
-        this.timerClient = new TimerClientJs(delegate.timer(), this);
+        this.timerClient = new TimerClientJs(delegate.timer());
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
@@ -127,10 +123,9 @@ public class DnpContextJs implements TLContext {
             context.uncachedEval(timerSource);
 
             this.jsJava.init(context, moduleContext, logger);
-            this.timerClient.init(contextRef);
+            this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             this.context = context;
-            this.contextRef = contextRef;
             return this;
         } finally {
             context.leave();

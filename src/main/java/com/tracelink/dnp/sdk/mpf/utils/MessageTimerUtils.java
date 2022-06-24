@@ -226,11 +226,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param defaultLogger          - whether the translated client in null
      * @return                       - Single list of timer messages
      */
-    public static Single<List<Message>> getTimerListMessages(Single<TranslateClient> translatedClient,
-                                                             List<TLTimerMessageV2> timerMessages,
-                                                             MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                             boolean disableTranslate,
-                                                             ContextLogger defaultLogger) {
+    public static Single<List<Message>> validateAndCreateTimerMessages(Single<TranslateClient> translatedClient,
+                                                                       List<TLTimerMessageV2> timerMessages,
+                                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                                       boolean disableTranslate,
+                                                                       ContextLogger defaultLogger) {
         Set<String> duplicateName = new HashSet<>();
         return translatedClient
                 .flatMap(translateClient -> Single.just(timerMessages)

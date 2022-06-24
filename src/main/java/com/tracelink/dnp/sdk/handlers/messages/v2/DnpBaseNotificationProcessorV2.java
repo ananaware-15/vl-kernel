@@ -116,7 +116,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 mpfIntermediateMessage, factMessages);
 
         Single<List<Message>> timersInternal = MessageTimerUtils
-                .getTimerListMessages(translatedClient, timerMessages,
+                .validateAndCreateTimerMessages(translatedClient, timerMessages,
                 mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {

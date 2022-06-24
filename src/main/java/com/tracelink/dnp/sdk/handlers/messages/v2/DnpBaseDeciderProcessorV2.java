@@ -174,7 +174,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
 
         Single<List<Message>> timersInternal = MessageTimerUtils
-                .getTimerListMessages(translatedClient, timerMessages,
+                .validateAndCreateTimerMessages(translatedClient, timerMessages,
                 mpfIntermediateMessage, disableTranslate, this.defaultLogger);
 
         return Single.zip(factList,  requestMessage, timersInternal,

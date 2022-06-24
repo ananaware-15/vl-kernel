@@ -65,8 +65,6 @@ public class MPFErrorHandlingUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(TLWatcher.class);
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
-    private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
-    private static final long LONG_ONE = 1L;
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
@@ -278,31 +276,8 @@ public class MPFErrorHandlingUtil {
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
                                                          long msUntilExecute) {
-        return validateTimer(timerName, msUntilExecute)
+        return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
                 .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
-    }
-
-    /**
-     * Validates timer name and delay values.
-     *
-     * @param timerName      name to validate
-     * @param msUntilExecute time to validate
-     * @return Completable
-     */
-    public static Completable validateTimer(String timerName, long msUntilExecute) {
-        return Completable.fromAction(() -> {
-            if (StringUtils.isBlank(timerName)) {
-                throw new MPFBadRequestException("Timer name cannot be empty");
-
-            } else if (!timerName.matches(TIMER_NAME_PATTERN)) {
-                throw new MPFBadRequestException("Timer name has invalid characters, "
-                        + "contains a character other than ASCII alphanumerics, '_' and '-'");
-
-            } else if (msUntilExecute < LONG_ONE) {
-                throw new MPFBadRequestException("msUntilExecute must be greater than 0");
-
-            }
-        });
     }
 
     /**

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -287,20 +288,42 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                                                                   TLDeciderReturnV2 deciderReturn) {
         String finalMessageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long finalMessageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        Single<List<Message>> factList = updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(this::getTranslateClient)
-                .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
-                        .flatMapObservable(Observable::fromIterable)
-                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
-                                        tlFactMessage.getMessageType(),
-                                        tlFactMessage.getPayload())
-                                .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
-                                        tlFactMessage, finalMessageProcessingId,
-                                        deciderReturn, translateClient))).toList());
+        Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
-        Single<Optional<Message>> requestMessage = validateRequestList(deciderReturn.getRequestList())
+        Single<List<Message>> factList = getFactListMessages(mpfIntermediateMessage, deciderReturn,
+                finalMessageProcessingId, translatedClient);
+
+
+        Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient,
+                mpfIntermediateMessage, deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime);
+
+        List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
+
+        Single<List<Message>> timersInternal = MessageTimerUtils
+                .validateAndCreateTimerMessages(translatedClient, timerMessages,
+                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
+
+        return updateS3FileWithContextVariables(mpfIntermediateMessage, deciderReturn)
+                .andThen(Single.zip(factList,  requestMessage, timersInternal,
+                        (facts, requests, timers) -> {
+                            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
+                            requests.ifPresent(messageList::add);
+                            messageList.addAll(timers);
+                            return messageList;
+                        }));
+    }
+
+
+    private Single<Optional<Message>> getRequestListMessages(Single<TranslateClient> translatedClient,
+                                                             MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                             TLDeciderReturnV2 deciderReturn,
+                                                             String finalMessageProcessingId,
+                                                             long finalMessageProcessingStartedTime) {
+
+
+        return validateRequestList(deciderReturn.getRequestList())
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
-                        ? getTranslateClient(mpfIntermediateMessage)
+                        ? translatedClient
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                 //TODO TLNK-35975 Update for Scatter/Gather
                                 .flatMap(tlRequestMessage -> {
@@ -319,14 +342,24 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
                         )
                         .map(Optional::of)
                         : Single.just(Optional.empty()));
-
-        return updateS3FileWithContextVariables(mpfIntermediateMessage, deciderReturn)
-                .andThen(requestMessage.zipWith(factList, (requestOptional, facts) -> {
-                    List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-                    requestOptional.ifPresent(messageList::add);
-                    return messageList;
-                }));
     }
+
+    private Single<List<Message>> getFactListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                      TLDeciderReturnV2 deciderReturn,
+                                                      String finalMessageProcessingId,
+                                                      Single<TranslateClient> translatedClient) {
+        return translatedClient
+                .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(tlFactMessage -> NotificationMessageUtils.validateFact(
+                                        tlFactMessage.getMessageType(),
+                                        tlFactMessage.getPayload())
+                                .flatMap(ign -> createFactErrorTimerMessage(mpfIntermediateMessage,
+                                        tlFactMessage, finalMessageProcessingId,
+                                        deciderReturn, translateClient))).toList());
+
+    }
+
 
     /**
      * Creates message that will be republished to kafka. If the message is a request, delay can be added for backoff.

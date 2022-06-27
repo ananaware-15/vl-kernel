@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -412,7 +413,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                                     + "Failed to publish fact message, factId: " + factId,
                                                 result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                            throw new InternalServerErrorException("Failed to publish fact "
+                                            throw new BadRequestException("Failed to publish fact "
                                                     + "message and hence failing the transaction", result.getCause());
                                         }
                                     }

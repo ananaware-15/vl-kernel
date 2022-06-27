@@ -223,33 +223,53 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 1 gauge for the topic breaker
-        Mockito.verify(meterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        // Should be 1 gauge for each topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(2)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         expected = String.format("%s.%s.circuitBreaker.%s.state",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic1.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+
+        expected = String.format("%s.%s.circuitBreaker.%s.state",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic2.replaceAll(":", "_"));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(3)).summary(nameCaptor.capture(), tagsCaptor.capture());
         expected = String.format("%s.%s.circuitBreaker.%s.open",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic1.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(2), is(expected));
+
+        expected = String.format("%s.%s.circuitBreaker.%s.open",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic2.replaceAll(":", "_"));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
         expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic1.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(2), is(expected));
+
+        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic2.replaceAll(":", "_"));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
     }
 
     @SuppressWarnings("unchecked")
@@ -352,36 +372,40 @@ public class HandlerCircuitBreakerRegistryTest {
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
         expected = String.format("%s.%s.circuitBreaker.%s.open",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 summary for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry).summary(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
         expected = "opus.runtime.circuitBreaker.TLDB.open";
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
         expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 topic.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 timer created for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
         expected = "opus.runtime.circuitBreaker.TLDB.totalOpen";
-        assertThat(nameCaptor.getValue(), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(expected));
     }
 
     private void updateConfigForTopics(String... topicNames) {

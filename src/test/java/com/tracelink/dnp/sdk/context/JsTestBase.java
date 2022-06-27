@@ -107,6 +107,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @After
     public void afterEach() {
+        super.afterEach();
         ContextPoolHelper.testPoolEmpty();
     }
 

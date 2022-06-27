@@ -545,7 +545,7 @@ public class TLDBProcessChainRxTest {
         writeBatch.save(data);
         writeBatch.create(data2);
         writeBatch.delete(data3);
-        BatchWriteResult batchWriteResult = clientRx.batchWrite(writeBatch, mockWriteContext()).blockingGet();
+        BatchWriteResult batchWriteResult = clientRx.batchWrite(writeBatch, mockWriteContext(), true).blockingGet();
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
         assertEquals(3, pipelineRequestContextList.size());

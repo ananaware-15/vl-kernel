@@ -1103,7 +1103,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return Single.fromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {

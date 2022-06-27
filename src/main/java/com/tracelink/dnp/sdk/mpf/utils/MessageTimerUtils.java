@@ -108,7 +108,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param messageType               -messageType of message
      * @param messageService            -messageService of message
      * @param timerName                 -name of timer
-     * @param pauseDuration             -deciderReturn pauseDuration
+     * @param msUntilExecute            -milliseconds until timer should execute
      * @param translateClient           -translateClient
      * @param disableTranslate          -boolean for disabling translate
      * @param defaultLogger             -logger to use
@@ -119,7 +119,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      String payload, String messageType,
                                                      String messageService, String timerName,
-                                                     long pauseDuration,
+                                                     long msUntilExecute,
                                                      TranslateClient translateClient,
                                                      boolean disableTranslate, ContextLogger defaultLogger,
                                                      int recurInterval, TimeUnit recurIntervalType) {
@@ -132,7 +132,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 ? message.getRetrialConfiguration().getParkBackOffInSeconds()
                 : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
         return MessageTimerUtils
-                .validateTimer(PAUSE_TIMER_NAME + timerName, pauseDuration)
+                .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
                 .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
@@ -145,7 +145,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withMessageService(messageService)
                                         .withPayload(payload)
                                         .withRunAtTime(System.currentTimeMillis()
-                                                + pauseDuration)
+                                                + msUntilExecute)
                                         .withIsRecurring(recurIntervalType != null)
                                         .withTimerRecurringInterval(recurIntervalType != null
                                                 ? recurIntervalType.toMillis(recurInterval) : 0L)

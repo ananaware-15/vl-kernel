@@ -634,7 +634,7 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create a Message instance for sending a v2 message
+     * The method to create a v2 Message from an executed Request timer.
      *
      * @param logger              - contextLogger to log errors
      * @param messageType         - message type
@@ -648,7 +648,7 @@ public class MessageUtils {
      * @param timerHolder         - holder for timer values
      * @return Message object for sending an MPF request
      */
-    public static Message createRetryRequestMessage(ContextLogger logger, String messageType,
+    public static Message createTimerRequestMessage(ContextLogger logger, String messageType,
                                                     String messageService, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     MessageType redisMessageType,

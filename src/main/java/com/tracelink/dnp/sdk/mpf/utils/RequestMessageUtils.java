@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.fasterxml.jackson.annotation.JsonValue;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -19,7 +18,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -192,7 +190,7 @@ public class RequestMessageUtils {
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
-                            return MessageUtils.createRetryRequestMessage(logger, messageType,
+                            return MessageUtils.createTimerRequestMessage(logger, messageType,
                                             messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder)

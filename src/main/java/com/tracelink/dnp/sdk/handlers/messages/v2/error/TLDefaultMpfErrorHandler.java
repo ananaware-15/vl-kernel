@@ -78,10 +78,7 @@ public class TLDefaultMpfErrorHandler implements
                                 .orElseThrow(err -> new RuntimeException("Default Message Error handler: error decoding"
                                         + " message payload", err)))
                         .withMessageType(message.getPayload().getData().getInitiatingMessageType());
-                resp.withTimer(timer)
-                        .withPauseDuration(waitIntervalSecs)
-                        .withPauseResponse(true);
-
+                resp.withTimer(timer);
 
                 return Single.just(resp);
             } else {

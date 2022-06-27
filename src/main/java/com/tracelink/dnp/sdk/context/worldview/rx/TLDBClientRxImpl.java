@@ -505,9 +505,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                 .toSingleDefault(Single.just(context));
                                     } else {
                                         return result
-                                                .onErrorResumeNext(ex -> Completable.fromSingle(Single.error(
+                                                .onErrorResumeNext(ex -> Completable.error(
                                                             new BadRequestException("Failed to publish fact "
-                                                            + "message and hence failing the transaction", ex))))
+                                                            + "message and hence failing the transaction", ex)))
                                                 .toSingleDefault(Single.just(context));
                                     }
                                 }

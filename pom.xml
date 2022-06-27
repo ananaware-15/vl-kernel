@@ -174,7 +174,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.38.0-CB-PR-100-STAGED-SNAPSHOT</version>
+            <version>1.38.0</version>
         </dependency>
 
         <dependency>

@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -31,8 +32,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -46,13 +45,11 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 
 /**
@@ -158,9 +155,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.insertOne(writeJson, packContext)))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result,
-                        redisClient))
-                .map(Pair::getRight);
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                        result.documents(), redisClient).map(pair -> result));
     }
 
     @Override
@@ -199,9 +195,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson)))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result,
-                        redisClient))
-                .map(Pair::getRight);
+                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                        result.documents(), redisClient).map(pair -> result));
     }
 
     /**
@@ -260,7 +255,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.insertMany(writeJson, packContext)))
                 .flatMap(result -> TLDBWorkflowHelper
-                        .processMultipleTransitions(dnpContext, result, bulkOperationHelper));
+                        .processMultipleTransitions(dnpContext, result.documents(), bulkOperationHelper)
+                        .map(writeResultEntryList -> result));
     }
 
     @Override
@@ -281,7 +277,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
             .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
-            .flatMap(result -> TLDBWorkflowHelper.processMultipleTransitions(dnpContext, result, bulkOperationHelper));
+            .flatMap(result -> TLDBWorkflowHelper.processMultipleTransitions(dnpContext, result.documents(),
+                            bulkOperationHelper)
+                    .map(writeResultEntryList -> result));
     }
 
     @Override
@@ -294,11 +292,34 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
+        return batchWrite(batch, writeContext, bypassWorkflow());
+    }
+
+    @Override
+    public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext, boolean bypassWorkflow) {
+        dnpContext.log().debug("Reached Batch Write with byworkflow set to {}", bypassWorkflow);
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx)
-                .flatMap(ctx -> dbRx.batchWrite(batch, packContext));
+        TLDBWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                new TLDBWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
+                        new ArrayList<>(), redisClient).withTldbClient(this);
+        return TLDBWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
+                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx)
+                        .map(ctx -> Pair.of(ctx, newMap)))
+                .flatMap(pair -> {
+                    if (pair.getRight() != null && !pair.getRight().isEmpty()) {
+                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(pair.getRight());
+                    } else {
+                        return Single.just(batch);
+                    }
+                })
+                .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))
+                .flatMap(batchWriteResult ->  bulkOperationHelper.getModifiedJsons() != null
+                        && !bulkOperationHelper.getModifiedJsons().isEmpty()
+                        ? TLDBWorkflowHelper.processMultipleTransitions(dnpContext,
+                            batchWriteResult.getDocuments(), bulkOperationHelper).map(response -> batchWriteResult)
+                        : Single.just(batchWriteResult));
     }
 
     @Override

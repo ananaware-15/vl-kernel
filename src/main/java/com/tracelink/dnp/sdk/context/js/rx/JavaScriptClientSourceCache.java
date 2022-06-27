@@ -1,59 +1,24 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collections;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 
 import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
 import static com.tracelink.dnp.sdk.utils.JsUtils.CODE_NAME;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class JavaScriptClientSourceCache {
 
-    private static final Map<Integer, JavaScriptClientSourceCache> MODULE_CACHE = Maps.newHashMap();
     private final ConcurrentMap<String, CacheEntry> sourceCache = Maps.newConcurrentMap();
 
-    /**
-     * Initialize the cache for the given module.
-     *
-     * @param context - Module context
-     */
-    public static void initializeModule(ModuleContext context) {
-        MODULE_CACHE.put(context.moduleHash(), new JavaScriptClientSourceCache());
-    }
-
-    /**
-     * Clear cache for the given module.
-     *
-     * @param context - Module context
-     */
-    public static void cleanupModule(ModuleContext context) {
-        int hash = context.moduleHash();
-        Optional.ofNullable(MODULE_CACHE.get(hash)).ifPresent(JavaScriptClientSourceCache::clearCache);
-        MODULE_CACHE.remove(hash);
-    }
-
-    /**
-     * Get the cache instance for the given module.
-     *
-     * @param context - Module context
-     * @return Source cache
-     */
-    public static JavaScriptClientSourceCache getInstance(ModuleContext context) {
-        return MODULE_CACHE.computeIfAbsent(context.moduleHash(), key -> new JavaScriptClientSourceCache());
-    }
-
-    private JavaScriptClientSourceCache() {
+    public JavaScriptClientSourceCache() {
     }
 
     /**
@@ -82,8 +47,8 @@ public class JavaScriptClientSourceCache {
                     .withInternal(true)
                     .build(existingSource);
 
-            CacheEntry cacheEnty = Optional.ofNullable(existingEntry).orElse(new CacheEntry());
-            return cacheEnty.withFunctionName(functionName).withSource(newSource);
+            CacheEntry cacheEntry = Optional.ofNullable(existingEntry).orElse(new CacheEntry());
+            return cacheEntry.withFunctionName(functionName).withSource(newSource);
         });
 
         return cacheId;
@@ -123,10 +88,6 @@ public class JavaScriptClientSourceCache {
     // For unit test only
     int cacheSize() {
         return sourceCache.size();
-    }
-
-    private void clearCache() {
-        sourceCache.clear();
     }
 
     private static class CacheEntry {

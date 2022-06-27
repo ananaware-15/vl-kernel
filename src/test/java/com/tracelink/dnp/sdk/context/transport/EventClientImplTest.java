@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -129,6 +130,31 @@ public class EventClientImplTest {
         Throwable cause = responseTry.getCause();
         assertThat(cause, is(instanceOf(BadRequestException.class)));
         assertThat(cause.getMessage(), is(ERR_MSG));
+    }
+
+    @Test
+    public void testSendObjectPrefixError() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        var prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withModuleContext(ModuleContext.builder().build())
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
+                .withLogger(logger)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withHeader(header);
+        EventClient eventClient = createClient(ctxBuilder);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(header, logger))
+                .thenReturn(Single.error(new NotFoundException("Route not found in local table")));
+        when(prefixLookupManager.resolveOlympusPrefix(header, logger))
+                .thenReturn(Single.error(new NotFoundException("Forwarding Route not found.")));
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        assertThat(eventClient.send(eventName, request, HelloResponse.class).getCause(),
+                is(instanceOf(NotFoundException.class)));
     }
 
     @Test

@@ -406,7 +406,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}",
+                "ownerId","[{\"id\":\"value\"}]", "{\"id\":\"value\"}",
                 3, 1, 1000L);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))

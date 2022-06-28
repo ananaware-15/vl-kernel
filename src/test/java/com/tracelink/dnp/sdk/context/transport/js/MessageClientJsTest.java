@@ -89,7 +89,6 @@ public class MessageClientJsTest extends JsTestBase {
     private KafkaProducer<Object, String> kafkaProducer;
     private ProducerRegistry producerRegistry;
     private static MessageAdapterV2Impl adapter;
-//    private static MPFS3Helper mpfs3Helper;
 
     public MessageClientJsTest() {
         super(scriptLocation);
@@ -111,13 +110,6 @@ public class MessageClientJsTest extends JsTestBase {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
-
-//        Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
-//                .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
-//        mpfs3Helper = mock(MPFS3Helper.class);
-//        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-//                any(MPFContextReqsCarrier.class))).thenReturn(mpfKafkaMessageInternal);
-//        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))

@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -212,7 +213,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                              TLDeciderReturnV2 deciderReturn,
                                                              String finalMessageProcessingId,
                                                              long finalMessageProcessingStartedTime) {
-        return validateRequestList(deciderReturn.getRequestList())
+        return validateRequestList(deciderReturn.getRequestList(), false)
                 .flatMap(ign -> shouldDeciderResponseBeSent(deciderReturn)
                         ? translatedClient
                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
@@ -236,9 +237,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         : Single.just(Optional.empty()));
     }
 
-    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList) {
+
+    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList,
+                                                               boolean allowEmptyRequestList) {
         if (requestList == null || requestList.size() == 0) {
-            return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+            if (allowEmptyRequestList) {
+                defaultLogger.warn("requestList on decider response is empty, but a timer request exists");
+                return Single.just(new ArrayList<>());
+            } else {
+                return Single.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+            }
         } else if (requestList.size() > 1) {
             return Single.error(new MPFBadRequestException("Scatter/Gather not implemented yet, "
                     + "requestList on decider response cannot have more than one entry."));
@@ -287,7 +295,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param translateClient              Translate client.
      * @return Message object created for the outgoing request/response message.
      */
-    private Single<Message> createOutgoingDeciderMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    protected Single<Message> createOutgoingDeciderMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                          TLRequestMessageV2 tlRequestMessage,
                                                          String messageService,
                                                          String messageProcessingId,
@@ -300,7 +308,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0
                     && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
-                            || processedMessage.getMessageClass() == DECIDER_RESPONSE))) {
+                            || processedMessage.getMessageClass() == DECIDER_RESPONSE
+                    || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
                 addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type

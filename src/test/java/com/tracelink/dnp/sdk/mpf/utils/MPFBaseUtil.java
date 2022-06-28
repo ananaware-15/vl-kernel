@@ -466,6 +466,7 @@ public class MPFBaseUtil {
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
         message.withMessageType(MPF_DECIDER_ERROR_MESSAGE);
+        message.withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
         message.withMessageProcessingId(messageProcessingId);
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);

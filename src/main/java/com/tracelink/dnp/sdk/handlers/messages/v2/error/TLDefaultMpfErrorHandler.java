@@ -9,16 +9,20 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 
@@ -61,17 +65,21 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(),
                         waitIntervalSecs);
-                TLRequestMessageV2 req = new TLRequestMessageV2()
-                        .withStepName(message.getPayload().getData().getInitiatingStepName())
+                MessageOptions messageOptions = new MessageOptions()
+                        .withRetrialConfiguration(retrialConfiguration);
+                TLTimerMessageV2 timer = new TLTimerMessageV2()
+                        .withMsUntilExecute(waitIntervalSecs * 1000)
+                        .withMessageOptions(messageOptions)
+                        .withRecurInterval(0)
+                        .withTimerName(createTimerName(message.getMessageProcessingId()))
                         .withMessageService(message.getPayload().getData().getInitiatingMessageService());
-                req.withPayload(new Json().decodeValueRelaxed(message.getPayload().getData().getInitiatingPayload(),
+                timer.withPayload(new Json().decodeValueRelaxed(message.getPayload().getData().getInitiatingPayload(),
                                         GenericTLObject.class)
                                 .orElseThrow(err -> new RuntimeException("Default Message Error handler: error decoding"
                                         + " message payload", err)))
                         .withMessageType(message.getPayload().getData().getInitiatingMessageType());
-                resp.withRequest(req)
-                        .withPauseDuration(waitIntervalSecs)
-                        .withPauseResponse(true);
+                resp.withTimer(timer);
+
                 return Single.just(resp);
             } else {
                 dnpContextRx.log().error("Default Error Message Handler. Retry count: {} has exceeded "
@@ -104,5 +112,20 @@ public class TLDefaultMpfErrorHandler implements
         }
         return new MPFException(errorPayload.getData().getErrorArgs().stream()
                 .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), errorCode);
+    }
+
+    private String createTimerName(String messageProcessingId) {
+        // This regex will get all the characters after the first colon
+        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
+        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
+        Pattern pattern = Pattern.compile("^.*:(.*)");
+        Matcher matcher = pattern.matcher(messageProcessingId);
+        String timerName;
+        if (matcher.find()) {
+            timerName = matcher.group(1);
+        } else {
+            timerName = DnpUtils.uuid();
+        }
+        return timerName;
     }
 }

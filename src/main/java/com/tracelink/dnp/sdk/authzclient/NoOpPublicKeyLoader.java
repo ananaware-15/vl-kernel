@@ -21,6 +21,12 @@ public class NoOpPublicKeyLoader implements VaultKeyLoader {
                 new NotImplementedException("Attempted VaultKeyLoader getTokenParser before loaded by verticle"));
     }
 
+    //TODO remove when all tokens from queued messages will be in the v3 format
+    @Override
+    public Single<JwtParser> getTokenParserV2() {
+        return getTokenParser();
+    }
+
     @Override
     public Single<JwtParser> reload() {
         return Single.error(

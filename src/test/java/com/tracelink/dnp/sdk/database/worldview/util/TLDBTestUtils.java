@@ -253,12 +253,55 @@ public class TLDBTestUtils {
                 .build();
     }
 
+    public static com.tracelink.wv.client.result.WorldviewBatchWriteResult getBatchWriteResultWorkflowProcessing() {
+        WriteResultEntry wre = WriteResultEntry.builder()
+                .withPrimaryKey("test#123")
+                .withPayload("123")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        WriteResultEntry wre2 = WriteResultEntry.builder()
+                .withPrimaryKey("test#321")
+                .withPayload("321")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        WriteResultEntry wre3 = WriteResultEntry.builder()
+                .withPrimaryKey("test#789")
+                .withPayload("789")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        WriteResultEntry wre4 = WriteResultEntry.builder()
+                .withPrimaryKey("test#101")
+                .withPayload("101")
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+        return com.tracelink.wv.client.result.WorldviewBatchWriteResult.builder()
+                .addDocument(wre)
+                .addDocument(wre2)
+                .addDocument(wre3)
+                .addDocument(wre4)
+                .addDeleteKey("111")
+                .addDeleteKey("111")
+                .build();
+    }
+
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "    \"data\": {\n"
+                + "    \t\"stuff\": \"" + randomKey() + "\"\n"
+                + "    }\n"
+                + "}";
+    }
+
+    public static String getRegularJson2() {
+        return "{\n"
+                + "\t\"id\": \"321\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
                 + "    }\n"
@@ -284,6 +327,40 @@ public class TLDBTestUtils {
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
+    }
+
+    public static String jsonWithState3(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"789\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
+    }
+
+    public static String jsonWithState4(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"101\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
+                + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
+    }
+
+    public static String jsonWithId() {
+        return "{\n"
+                + "\t\"id\": \"111\"\n"
+                + "}";
+    }
+
+    public static String jsonWithId2() {
+        return "{\n"
+                + "\t\"id\": \"222\"\n"
                 + "}";
     }
 

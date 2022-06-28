@@ -518,7 +518,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         Mockito.verify(mpfs3Helper, times(0))
-                .saveMPFMessageToS3(anyString(), any(), anyString(), anyLong(), any());
+                .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
+                        any(MPFS3Client.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("moveActivityFromChildListToHistory", any(), any(), any());
     }
@@ -600,7 +601,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         Mockito.verify(mpfs3Helper, times(1))
-                .saveMPFMessageToS3(anyString(), any(), anyString(), anyLong(), any());
+                .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
+                        any(MPFS3Client.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("moveActivityFromChildListToHistory", any(), any(), any());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -666,7 +668,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         Mockito.verify(mpfs3Helper, times(1))
-                .saveMPFMessageToS3(updatedMessage.capture(), any(), anyString(), anyLong(), any());
+                .saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
+                        anyLong(), any(MPFS3Client.class));
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
 
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
@@ -723,7 +726,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         Mockito.verify(mpfs3Helper, times(0))
-                .saveMPFMessageToS3(anyString(), any(), anyString(), anyLong(), any());
+                .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
+                        any(MPFS3Client.class));
 
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("getMessageWithUpdatedHistoryAndContextVariables", any());

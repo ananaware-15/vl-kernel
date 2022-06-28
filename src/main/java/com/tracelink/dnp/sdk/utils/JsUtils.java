@@ -103,8 +103,12 @@ public class JsUtils {
     public static Throwable jsErrorToException(Value value) {
         Throwable throwable;
 
-        Optional<String> optName = Optional.ofNullable(value.getMember("name")).map(Value::asString);
-        Optional<String> optMessage = Optional.ofNullable(value.getMember("message")).map(Value::asString);
+        Optional<String> optName = value.hasMember("name")
+                ? Optional.ofNullable(value.getMember("name")).map(Value::asString)
+                : Optional.empty();
+        Optional<String> optMessage = value.hasMember("message")
+                ? Optional.ofNullable(value.getMember("message")).map(Value::asString)
+                : Optional.empty();
         if (optName.isPresent() || optMessage.isPresent()) {
             String name = optName.orElse("Error");
             String message = optMessage.orElse("Unknown error");
@@ -174,7 +178,7 @@ public class JsUtils {
             Value mainFile = context.eval(source);
             value = mainFile.getMember("createError").execute();
         } catch (Exception exception) {
-            logger.warn("Failed to create detailed JS Error", exception);
+            logger.debug("Failed to create detailed JS Error", exception);
 
             try {
                 // Most likely failed because '@tracelink/lib-commons/errors' was not found,

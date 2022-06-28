@@ -15,6 +15,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -46,7 +48,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class ResourceCircuitBreakerRegistryTest {
 
     private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private VerticleMessenger verticleMessenger;
     private ContextLogger logger;
 
@@ -56,6 +58,9 @@ public class ResourceCircuitBreakerRegistryTest {
         System.out.println("**** Begin Test " + ResourceCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
 
         registry = ResourceCircuitBreakerRegistry.getInstance();
     }
@@ -79,7 +84,7 @@ public class ResourceCircuitBreakerRegistryTest {
     @After
     public void afterEach() {
         registry.unregisterMessenger(verticleMessenger);
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -89,7 +94,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(circuitBreaker);
 
         // Call get again, should return the same CB instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
@@ -102,10 +107,10 @@ public class ResourceCircuitBreakerRegistryTest {
 
         TLCircuitBreaker circuitBreaker = registry.getCircuitBreaker(targetInterface);
         assertThat(circuitBreaker, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(circuitBreaker);
 
         // Remove the breaker
-        registry.removeCircuitBreaker(targetInterface);
+        circuitBreaker.close();
 
         // Get again, should be a new instance
         TLCircuitBreaker cb = registry.getCircuitBreaker(targetInterface);
@@ -136,10 +141,10 @@ public class ResourceCircuitBreakerRegistryTest {
         });
 
         // Register some circuit breakers
-        registry.getCircuitBreaker(TLDBClientRx.class);
-        registry.getCircuitBreaker(S3ClientRx.class);
-        breakersToRemove.add(TLDBClientRx.class);
-        breakersToRemove.add(S3ClientRx.class);
+        TLCircuitBreaker tldbBreaker = registry.getCircuitBreaker(TLDBClientRx.class);
+        TLCircuitBreaker s3Breaker = registry.getCircuitBreaker(S3ClientRx.class);
+        breakersToRemove.add(tldbBreaker);
+        breakersToRemove.add(s3Breaker);
 
         // Transition TLDB breaker to OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToOpenState();

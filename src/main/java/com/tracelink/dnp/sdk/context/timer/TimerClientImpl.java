@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.timer;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.TimerClient;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
@@ -17,18 +16,16 @@ import java.util.function.Consumer;
 public class TimerClientImpl implements TimerClient {
 
     private final Vertx vertx;
-    private final ContextLogger logger;
     private final DnpContextImpl context;
 
     /**
      * Construct new TimerClientImpl.
      *
-     * @param builder - Context builder
+     * @param vertx   - Vertx instance
      * @param context - Owning context
      */
-    public TimerClientImpl(DnpContextBuilder builder, DnpContextImpl context) {
-        this.vertx = builder.getVertx();
-        this.logger = builder.getLogger();
+    public TimerClientImpl(Vertx vertx, DnpContextImpl context) {
+        this.vertx = vertx;
         this.context = context;
     }
 
@@ -36,7 +33,7 @@ public class TimerClientImpl implements TimerClient {
     public long schedulePeriodicTask(long delay, Consumer<DnpContext> handler) {
         checkDelay(delay);
 
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(context, handler);
         long timerId = vertx.setPeriodic(delay, child::run);
         return TimerManager.addTimer(timerId);
     }
@@ -45,7 +42,7 @@ public class TimerClientImpl implements TimerClient {
     public AtomicLong schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContext> handler) {
         checkDelay(periodicDelay);
 
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(context, handler);
         var result = new AtomicLong();
 
         long generatedTimerId;
@@ -72,7 +69,7 @@ public class TimerClientImpl implements TimerClient {
 
     @Override
     public long timer(long delay, Consumer<DnpContext> handler) {
-        final var child = new ChildRunnable(logger, context, handler);
+        final var child = new ChildRunnable(context, handler);
         long timerId;
         if (delay < 1) {
             // Run immediately
@@ -100,12 +97,10 @@ public class TimerClientImpl implements TimerClient {
 
     private static class ChildRunnable {
 
-        private final ContextLogger logger;
         private final DnpContextImpl context;
         private final Consumer<DnpContext> handler;
 
-        ChildRunnable(ContextLogger logger, DnpContextImpl context, Consumer<DnpContext> handler) {
-            this.logger = logger;
+        ChildRunnable(DnpContextImpl context, Consumer<DnpContext> handler) {
             this.context = context;
             this.handler = handler;
         }
@@ -116,9 +111,9 @@ public class TimerClientImpl implements TimerClient {
 
         @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
-            ContextLogger childLogger = logger.createChildLogger();
+            ContextLogger childLogger = context.log().createChildLogger();
             Maybe.fromCallable(() -> new DnpContextImpl(context, childLogger))
-                    .flatMap(context -> Try.run(() -> handler.accept(context)).toMaybe())
+                    .flatMap(ctx -> Try.run(() -> handler.accept(ctx)).toMaybe())
                     .subscribeOn(Schedulers.io())
                     .subscribe(Functions.emptyConsumer(),
                             ex -> childLogger.error("Timer [" + id + "] callback failed", ex),

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -33,6 +34,8 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
     private final ContextLogger logger;
     private PublicKey publicKey;
     private JwtParser tokenParser;
+    //TODO remove when all tokens from queued messages will be in the v3 format
+    private JwtParser tokenParserV2;
 
     /**
      * Constructor for rx context.
@@ -127,6 +130,24 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
         this.tokenParser = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
+                        "User",
+                        com.tracelink.dnp.pojos.authorization.tokenv3.User.class,
+                        "CompanyMemberships",
+                        com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership[].class,
+                        "ApplicationMemberships",
+                        com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class,
+                        "ProcessNetworkMemberships",
+                        com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership[].class,
+                        "Roles",
+                        Roles.class
+                )))
+                .build();
+        //TODO remove when all tokens from queued messages will be in the v3 format
+        this.tokenParserV2 = Jwts.parserBuilder()
+                .setSigningKey(key)
+                .deserializeJsonWith(new JacksonDeserializer<>(Map.of(
+                        "User",
+                        com.tracelink.dnp.pojos.authorization.tokenv2.User.class,
                         "CompanyMemberships",
                         com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership[].class,
                         "ApplicationMemberships",
@@ -135,6 +156,16 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
                         com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership[].class
                 )))
                 .build();
+    }
+
+    /**
+     * Gets the token V2 parser .
+     *
+     * @return The JwtParser that already uses the loaded vault public key
+     */
+    //TODO remove when all tokens from queued messages will be in the v3 format
+    public Single<JwtParser> getTokenParserV2() {
+        return getTokenParser().map(ign -> this.tokenParserV2);
     }
 
     /**

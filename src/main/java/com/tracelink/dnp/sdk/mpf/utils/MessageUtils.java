@@ -223,6 +223,66 @@ public class MessageUtils {
     /**
      * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
      *
+     * @param messageInternal - Internal Kafka message
+     * @param moduleContext   - Module context
+     * @return HeadersInternalRequestHeaderV2
+     */
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MPFKafkaMessageInternal messageInternal,
+                                                                       ModuleContext moduleContext) {
+        return getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal(),
+                moduleContext, StringUtils.EMPTY);
+    }
+
+    /**
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param mpfHeaderInternal        - MPF header
+     * @param moduleContext            - module context
+     * @param messageServiceAndType - handler service and type
+     * @return HeadersInternalRequestHeaderV2
+     */
+    private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
+            DNPMessageHeaderInternal dnpMessageHeaderInternal,
+            MPFHeaderInternal mpfHeaderInternal,
+            ModuleContext moduleContext,
+            String messageServiceAndType) {
+
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
+                .withEventId(uuid())
+                .withOwnerId(dnpMessageHeaderInternal.getOwnerId())
+                .withAppName(moduleContext.getAppName())
+                .withPublisher(uuid())
+                .withTimestamp(utcNow());
+
+        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
+
+        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
+        return new HeadersInternalRequestHeaderV2()
+                .withEventName(messageServiceAndType)
+                .withCorrelationId(StringUtils.EMPTY)
+                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
+                .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
+                .withDataspace(dnpMessageHeaderInternal.getDataSpace())
+                .withFromMethod(StringUtils.EMPTY)
+                .withStack(dnpMessageHeaderInternal.getStack())
+                .withSpanId(dnpMessageHeaderInternal.getSpanId())
+                .withTraceId(dnpMessageHeaderInternal.getTraceId())
+                .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
+                .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
+                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
+                .withContext(contextV2)
+                .withIsMock(false)
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
+    }
+
+    /**
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
+     *
      * @param dnpMessageHeaderInternal - dnp message header
      * @param inputMessageType         - input message type
      * @param moduleContext            - module context

@@ -44,6 +44,8 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     private static final long CONFIG_CHECK_INTERVAL = 5000;
+    private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -132,10 +134,41 @@ public class TLMessagePipelineManager {
                 messageHandlerRegistry, contextLogger, contextReqs);
     }
 
+    /**
+     * Starts and stores a new message pipeline. DOES NOT clear start pause by default. Initial pipeline startup
+     * should be cleared by the startup complete signal from the kernel. Should only be called directly for the initial
+     * pipeline startup. Additional pipelines should use startAndStoreMessagePipelineAfterStartup() which will check
+     * both deployment and start up statuses and add/clear appropriate pause types.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.start()
-                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}", tlMessagePipeline.getName()))
+                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
+                        tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
+    }
+
+    /**
+     * Called to start any additional pipelines after startup. Will check deploymentInProgress boolean to determine if
+     * the new pipeline should have a deployment pause type added and add, if necessary. Will check manager's
+     * appStartupComplete boolean to determine whether start pause should be cleared or not and then clears it, if
+     * needed.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+        return startAndStoreMessagePipeline(tlMessagePipeline)
+                .andThen(Completable.defer(() -> deploymentInProgress.get()
+                        ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
+                        : Completable.complete()))
+                .doOnComplete(() -> {
+                    if (appStartupComplete.get()) {
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
+                    }
+                });
     }
 
     private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
@@ -153,7 +186,7 @@ public class TLMessagePipelineManager {
                             tlMessagePipeline.getName(), err);
                     return Completable.complete();
                 })
-                .andThen(startAndStoreMessagePipeline(tlMessagePipeline));
+                .andThen(startAndStoreMessagePipelineAfterStartup(tlMessagePipeline));
     }
 
     /**
@@ -162,9 +195,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForDeployment() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> deploymentInProgress.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -173,9 +207,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterDeployment() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> deploymentInProgress.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -184,9 +219,10 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForStartup() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> appStartupComplete.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
     }
 
     /**
@@ -195,12 +231,13 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterStartup() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList()));
+        return Completable.fromAction(() -> appStartupComplete.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
     }
 
-    private Completable checkAndConfigChange(String appName) {
+    protected Completable checkAndConfigChange(String appName) {
         return getMessagePipelineConfigs(appName)
                 .flatMapCompletable(messagePipeConfigs -> {
 
@@ -233,25 +270,28 @@ public class TLMessagePipelineManager {
                         }
                     }
 
-                    Completable deleteCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeDelete)
-                            .map(this::shutdownAndDeleteMessagePipeline)
-                    );
+                    Completable deleteCompletable = Observable.fromIterable(toBeDelete)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
-                    Completable createCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeCreate)
-                            .map(this::startAndStoreMessagePipeline)
-                    );
+                    Completable createCompletable = Observable.fromIterable(toBeCreate)
+                            .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
 
-                    Completable updateCompletable = Completable.fromObservable(Observable
-                            .fromIterable(toBeUpdate)
-                            .map(this::shutdownAndDeleteMessagePipeline)
-                    );
+                    Completable updateCompletable = Observable.fromIterable(toBeUpdate)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                     return deleteCompletable
                             .andThen(createCompletable)
                             .andThen(updateCompletable);
 
                 });
+    }
+
+    /**
+     * Indicates whether or not the pipeline manager has received the startup complete signal from the kernel.
+     *
+     * @return true if app startup is complete, else false
+     */
+    protected boolean isPausedForStartup() {
+        return !appStartupComplete.get();
     }
 }

@@ -20,10 +20,8 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.health.check.ElasticsearchHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
-import com.tracelink.dnp.sdk.health.check.S3HealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -149,8 +147,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return Completable.fromAction(() -> JavaScriptClientSourceCache.initializeModule(moduleContext))
-                .andThen(Completable.defer(this::startAppHealthChecks))
+        return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
                 .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
@@ -165,7 +162,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStop() {
         return Observable.fromIterable(internalDelegates)
                 .flatMapCompletable(InternalDelegate::onStop)
-                .andThen(Completable.fromAction(() -> JavaScriptClientSourceCache.cleanupModule(moduleContext)))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
     }
 
@@ -198,7 +194,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                createContextReqsCarrier());
+                this::createContextReqsCarrier);
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
@@ -392,12 +388,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
-        }
-        if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableS3HealthCheck", false)) {
-            ApplicationHealthCheck.register(new S3HealthCheck(vertx, baseLogger, dnpContextRxRef.get()));
-        }
-        if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableElasticsearchHealthCheck", false)) {
-            ApplicationHealthCheck.register(new ElasticsearchHealthCheck(vertx, baseLogger, moduleContext));
         }
         if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
                 .enableKafkaHealthCheck()) {

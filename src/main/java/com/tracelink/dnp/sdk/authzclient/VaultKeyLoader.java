@@ -22,6 +22,14 @@ public interface VaultKeyLoader {
     Single<JwtParser> getTokenParser();
 
     /**
+     * Gets the token v2 parser.
+     *
+     * @return The JwtParser that already uses the loaded vault public key
+     */
+    //TODO remove when all tokens from queued messages will be in the v3 format
+    Single<JwtParser> getTokenParserV2();
+
+    /**
      * Reloads the token parser.
      *
      * @return The JwtParser with updated vault public key

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.adminutils.EventHeaderUtils;
-import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -22,6 +21,7 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -48,7 +48,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapterImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -93,14 +92,14 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final ContextLogger logger;
     private PolicyClientRx policyClient;
     private TLAuthzTokenClient tokenClient;
-    private final TimerClientRx timerClient;
+    private TimerClientRx timerClient;
     private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
     private final InstanceCacheClient instanceCacheClient;
     private TranslateClient translateClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
-    private final JavaScriptClientRx javaScriptClient;
+    private JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
@@ -113,10 +112,8 @@ public class DnpContextRxImpl implements DnpContextRx {
     public DnpContextRxImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
-        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
         this.moduleContext = builder.getModuleContext();
@@ -156,6 +153,8 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @return The DnpContextRx
      */
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
+        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
+        this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;
@@ -199,8 +198,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         EventHeaderUtils.changeOwnerId = (DnpContextRx dnpContextRx, String ownerToBe) -> {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             eventHeadersImpl.changeOwnerId(ownerToBe);
-            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) dnpContextRx.worldview().s3();
-            s3ClientRxImpl.changeOwnerId(ownerToBe);
+            WorldviewClientRxImpl worldviewClientRx = (WorldviewClientRxImpl) dnpContextRx.worldview();
+            worldviewClientRx.changeOwnerId(ownerToBe);
         };
         EventHeaderUtils.changeProcessNetwork = (DnpContextRx dnpContextRx, String processNetworkToBe) -> {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();

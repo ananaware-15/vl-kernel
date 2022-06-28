@@ -15,18 +15,25 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.junit.After;
@@ -37,11 +44,15 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -62,12 +73,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Schedulers.class})
 public class TLCircuitBreakerTest {
 
     private static final int runCount = 20;
     private static final int minimumNumberOfCalls = 10;
     private static ResourceCircuitBreakerRegistry registry;
-    private final List<Class<?>> breakersToRemove = Lists.newArrayList();
+    private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
 
     @BeforeClass
     public static void beforeAll() {
@@ -76,8 +88,12 @@ public class TLCircuitBreakerTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        TestUtils.setupThreading();
         registry = ResourceCircuitBreakerRegistry.getInstance();
-        registry.setConfig(createConfig());
+        KernelConfigMonitor.notify(createKernelConfig());
     }
 
     @AfterClass
@@ -89,7 +105,7 @@ public class TLCircuitBreakerTest {
 
     @After
     public void afterEach() {
-        breakersToRemove.forEach(clazz -> registry.removeCircuitBreaker(clazz));
+        breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
 
@@ -113,7 +129,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+        breakersToRemove.add(getCircuitBreaker(client));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -174,7 +190,7 @@ public class TLCircuitBreakerTest {
 
         String key = uuid();
         ReadContext readContext = ReadContext.builder().build();
-        rxClientTest(clientImpl, TLDBClientRx.class, readCount, InternalServerErrorException.class,
+        rxClientTestSingle(clientImpl, TLDBClientRx.class, readCount, InternalServerErrorException.class,
                 client -> client.getOne(key, readContext));
     }
 
@@ -186,17 +202,17 @@ public class TLCircuitBreakerTest {
         PowerMockito.when(s3Exception.isThrottlingException()).thenReturn(true);
 
         S3ClientRxImpl clientImpl = PowerMockito.mock(S3ClientRxImpl.class);
-        PowerMockito.when(clientImpl.doesObjectExist(any(S3TypeEnum.class), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(clientImpl.getModeledObject(any(S3TypeEnum.class), anyString())).thenAnswer(inv -> {
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
-                return Single.error(s3Exception);
+                return Maybe.error(s3Exception);
             } else {
-                return Single.just(true);
+                return Maybe.just(new JsonObject());
             }
         });
 
         String key = uuid();
-        rxClientTest(clientImpl, S3ClientRx.class, readCount, S3Exception.class,
-                client -> client.doesObjectExist(S3TypeEnum.DYNAMIC, key));
+        rxClientTestMaybe(clientImpl, S3ClientRx.class, readCount, S3Exception.class,
+                client -> client.getModeledObject(S3TypeEnum.DYNAMIC, key));
     }
 
     @Test
@@ -217,7 +233,7 @@ public class TLCircuitBreakerTest {
         });
 
         List<String> keys = Collections.singletonList(uuid());
-        rxClientTest(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
+        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
@@ -237,28 +253,18 @@ public class TLCircuitBreakerTest {
         });
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        rxClientTest(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
+        rxClientTestSingle(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
     }
 
-    private <T> void rxClientTest(T clientImpl,
-                                  Class<T> targetInterface,
-                                  AtomicInteger readCount,
-                                  Class<? extends Throwable> initialFailureClass,
-                                  Function<T, Single<?>> clientCallback) {
-
-        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
-        assertThat(client, is(notNullValue()));
-        breakersToRemove.add(targetInterface);
+    private <T> void rxClientTestSingle(T clientImpl,
+                                        Class<T> targetInterface,
+                                        AtomicInteger readCount,
+                                        Class<? extends Throwable> initialFailureClass,
+                                        Function<T, Single<?>> clientCallback) {
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
-        assertThat(breaker, is(notNullValue()));
-        breaker.getEventPublisher().onStateTransition(event -> {
-            if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
-                circuitBreakerOpen.set(event.getStateTransition().getToState() == CircuitBreaker.State.OPEN);
-            }
-        });
+        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -293,11 +299,87 @@ public class TLCircuitBreakerTest {
         assertFalse(circuitBreakerOpen.get());
     }
 
-    private static TLCircuitBreakerConfig createConfig() {
-        return new TLCircuitBreakerConfig()
+    @SuppressWarnings("SameParameterValue")
+    private <T> void rxClientTestMaybe(T clientImpl,
+                                       Class<T> targetInterface,
+                                       AtomicInteger readCount,
+                                       Class<? extends Throwable> initialFailureClass,
+                                       Function<T, Maybe<?>> clientCallback) {
+
+        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
+        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
+
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            clientCallback.apply(client)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return initialFailureClass.isAssignableFrom(ex.getClass());
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        // CB should now be open
+        assertTrue(circuitBreakerOpen.get());
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_CLOSED state
+        TestUtils.sleep(500);
+
+        // Next results should succeed
+        for (int i = 0; i < runCount; i++) {
+            clientCallback.apply(client)
+                    .test()
+                    .assertNoErrors();
+        }
+
+        assertFalse(circuitBreakerOpen.get());
+    }
+
+    private <T> T setupRxClientTest(T clientImpl, Class<T> targetInterface, AtomicBoolean circuitBreakerOpen) {
+        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        assertThat(client, is(notNullValue()));
+        breakersToRemove.add(getCircuitBreaker(client));
+
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
+        assertThat(breaker, is(notNullValue()));
+        breaker.getEventPublisher().onStateTransition(event -> {
+            if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
+                circuitBreakerOpen.set(event.getStateTransition().getToState() == CircuitBreaker.State.OPEN);
+            }
+        });
+
+        return client;
+    }
+
+    private static TLCircuitBreaker getCircuitBreaker(Object target) {
+        InvocationHandler handler = Proxy.getInvocationHandler(target);
+        assertThat(handler, is(notNullValue()));
+
+        return Whitebox.getInternalState(handler, "circuitBreaker", CircuitBreakerProxy.class);
+    }
+
+    private static KernelConfigurationSettingsTypeDefinition createKernelConfig() {
+        return new KernelConfigurationSettingsTypeDefinition()
+                .withTldbCircuitBreaker(createResourceConfig())
+                .withOpaCircuitBreaker(createResourceConfig())
+                .withRedisCircuitBreaker(createResourceConfig())
+                .withS3CircuitBreaker(createResourceConfig())
+                .withElasticsearchCircuitBreaker(createResourceConfig())
+                .withKafkaCircuitBreaker(createResourceConfig());
+    }
+
+    private static ResourceCircuitBreakerConfigurationTypeDefinition createResourceConfig() {
+        return new ResourceCircuitBreakerConfigurationTypeDefinition()
                 .withFailureRateThreshold(10.0F)
                 .withMinimumNumberOfCalls(minimumNumberOfCalls)
                 .withSlidingWindowSize(minimumNumberOfCalls)
-                .withWaitDurationInOpenStateMs(250);
+                .withWaitDurationInOpenStateMs(250L);
     }
 }

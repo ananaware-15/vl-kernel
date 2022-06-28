@@ -13,6 +13,8 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.Map;
+
 @JsClass(displayName = "EventClient")
 public class EventClientJs {
 
@@ -53,6 +55,38 @@ public class EventClientJs {
     /**
      * Send an event and receive the response.
      *
+     * @param eventName             - Name of event
+     * @param data                  - Event data
+     * @param overrideHeadersMap    - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send"),
+                    @JsParameter(type = Map.class,
+                            name = "overrideHeadersMap",
+                            description = "Map of fields to override in header")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName,
+                      JsonObject data,
+                      Map<String, String> overrideHeadersMap) {
+        String json = data.encode();
+        Single<String> sendResult = delegate.send(eventName, json, overrideHeadersMap);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
      * @param eventName - Name of event
      * @param appName   - Target application name
      * @param data      - Event data
@@ -77,6 +111,43 @@ public class EventClientJs {
     public Value send(String eventName, String appName, JsonObject data) {
         String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, appName, json);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
+     * @param eventName             - Name of event
+     * @param appName               - Target application name
+     * @param data                  -  Event data
+     * @param overrideHeaderMap    - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = String.class,
+                            name = "appName",
+                            description = "Name of the application to which to send the event"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send"),
+                    @JsParameter(type = Map.class,
+                            name = "overrideHeadersMap",
+                            description = "Map of fields to override in header")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName,
+                      String appName,
+                      JsonObject data,
+                      Map<String, String> overrideHeaderMap) {
+        String json = data.encode();
+        Single<String> sendResult = delegate.send(eventName, appName, json, overrideHeaderMap);
         return jsJava.toPromiseJsonFromString(sendResult);
     }
 }

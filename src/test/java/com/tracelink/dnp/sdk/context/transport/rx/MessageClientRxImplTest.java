@@ -436,7 +436,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
     }
 
     @Test

@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -809,10 +809,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                 .flatMap(response -> Single.just(true))
                 .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException
-                            || ex.getMessage().contains("NoSuchKeyException")
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
                             || ex.getMessage().contains("The specified version does not exist")
-                            || ex.getMessage().contains("Invalid version id specified")
+                            || ex.getMessage().contains("Invalid version id specified")))
                     ) {
                         return Single.just(false);
                     } else {
@@ -1103,7 +1103,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return Single.fromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -1554,6 +1554,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 ? application
                 : "";
         String reasonForChange = "";
+        Boolean isAudited = ProcessChainUtils.isAudited(model);
+        contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
         int schemaVersion = 0;
 
         JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
@@ -1609,6 +1611,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setPayloadFromStore(payloadFromStoreJson)
                 .setAction(action)
                 .setReasonForChange(reasonForChange)
+                .setIsAudited(isAudited)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
@@ -1724,7 +1727,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV1 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -1754,13 +1757,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe
      */
     protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
-        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("The specified version does not exist")
-                || ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1777,13 +1781,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Single
      */
     protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
-        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(keyRelativeNotFoundException(keyRelative));
         }
-        if (ex.getMessage().contains("The specified version does not exist")
-                || ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(versionIdNotFoundException(keyRelative, versionId));

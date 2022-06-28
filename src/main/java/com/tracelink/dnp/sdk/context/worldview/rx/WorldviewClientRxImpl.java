@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 public class WorldviewClientRxImpl implements WorldviewClientRx {
 
@@ -25,6 +26,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final RedshiftClientRx redshiftClient;
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
+    private final Consumer<String> changeOwnerId;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
         this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
@@ -36,6 +38,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClientRx.class);
         this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
         this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
+
+        changeOwnerId = (ownerToBe) -> {
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
+            s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
     }
 
     @Override
@@ -81,6 +88,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     @Override
     public TLDBClientRx tldb() {
         return tldbClient;
+    }
+
+    public void changeOwnerId(String ownerToBe) {
+        changeOwnerId.accept(ownerToBe);
     }
 
     private <T> T getProxy(T target, Class<T> interfaceType) {

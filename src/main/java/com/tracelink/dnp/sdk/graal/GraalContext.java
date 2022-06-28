@@ -17,7 +17,7 @@ public class GraalContext implements Cancelable {
     private final ESModuleIO moduleIO;
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
-
+    @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
 
     GraalContext(Context context,
@@ -94,7 +94,11 @@ public class GraalContext implements Cancelable {
 
             return result;
         } catch (Exception ex) {
-            logger.error("Failed to load source [" + source.getName() + "]", ex);
+            if (source.getName().equals(JsUtils.CODE_NAME)) {
+                logger.debug("Failed to load source [" + source.getName() + "]", ex);
+            } else {
+                logger.error("Failed to load source [" + source.getName() + "]", ex);
+            }
             throw ex;
         } finally {
             moduleIO.setCwd(cwd);

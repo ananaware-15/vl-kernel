@@ -2,6 +2,7 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
@@ -47,6 +48,7 @@ import io.micrometer.core.instrument.Tag;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
@@ -63,6 +65,9 @@ import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.io.File;
 import java.nio.charset.Charset;
@@ -73,6 +78,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -93,9 +101,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
     private final Map<String, TLApplicationVerticle> moduleKeyToVerticle = Maps.newHashMap();
-    private AtomicBoolean isShutdown = new AtomicBoolean();
+    private final AtomicBoolean isShutdown = new AtomicBoolean();
     private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
-    private AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
+    private final AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
+    private final ThreadPoolExecutor deployExecutor;
+    private final Scheduler deployScheduler;
+
+    /**
+     * Construct TLKernelVerticle.
+     */
+    public TLKernelVerticle() {
+        ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-deploy-%d").build();
+        deployExecutor = new ThreadPoolExecutor(0, MAX_PARALLEL_DEPLOYS,
+                1L, TimeUnit.MINUTES,
+                new LinkedBlockingQueue<>(), factory);
+        deployScheduler = Schedulers.from(deployExecutor);
+    }
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -325,7 +346,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
-    private Single<List<String>> handleConfigChange(ConfigChange configChange) {
+    private Single<List<DeploymentData>> handleConfigChange(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -372,14 +393,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
                 });
 
-        var deployWork = Flowable.fromIterable(deployList)
-                .parallel(MAX_PARALLEL_DEPLOYS)
-                .runOn(Schedulers.io())
-                .flatMap(mod -> deployVerticle(mod).toFlowable())
-                .map(Pair::getLeft)
-                .map(DeploymentData::getDeploymentId)
-                .sequential()
-                .toList()
+        var deployWork = deployModules(deployList)
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err));
@@ -397,7 +411,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
-                .flatMap(ids -> triggerDeploymentFinished().andThen(Single.just(ids)))
+                .flatMap(dd -> triggerDeploymentFinished().andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerDeploymentFinished().andThen(Single.error(ex)));
     }
 
@@ -434,13 +448,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     return modules;
                 })
                 .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
-                .flatMap(modules -> Flowable.fromIterable(modules)
-                        .parallel(MAX_PARALLEL_DEPLOYS)
-                        .runOn(Schedulers.io())
-                        .flatMap(mod -> deployVerticle(mod).toFlowable())
-                        .map(Pair::getLeft)
-                        .sequential()
-                        .toList())
+                .flatMap(this::deployModules)
                 .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
                 .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
@@ -518,14 +526,41 @@ public class TLKernelVerticle extends TLBaseVerticle {
         deploymentIds.put(deploymentData.getArtifactName(), deploymentIdAndIsoGroup);
     }
 
-    private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
-        ContextLogger logger = kernelLogger.createChildLogger();
+    private Single<List<DeploymentData>> deployModules(List<ModuleContext> modules) {
+        // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
+        deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
+
+        // Create S3 client
+        var cred = DefaultCredentialsProvider.builder().build();
+        final S3AsyncClient s3Client = S3AsyncClient.builder()
+                .credentialsProvider(cred).region(Region.US_EAST_1).build();
+
+        // Deploy modules
+        return Flowable.fromIterable(modules)
+                .parallel(MAX_PARALLEL_DEPLOYS)
+                .runOn(deployScheduler)
+                .flatMap(mod -> deployVerticle(s3Client, mod).toFlowable())
+                .map(Pair::getLeft)
+                .sequential()
+                .toList()
+                .doOnEvent((ign, ex) -> {
+                    // Close S3 client
+                    s3Client.close();
+
+                    // Set core size to 0 to clean up all deployment threads
+                    deployExecutor.setCorePoolSize(0);
+                });
+    }
+
+    private Single<Pair<DeploymentData, String>> deployVerticle(S3AsyncClient s3Client,
+                                                                ModuleContext moduleContext) {
         VerticleDeployer verticleDeployer =
-                new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
+                new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
+                        loaderManager, deployScheduler, s3Client, moduleContext);
 
         return verticleDeployer.deploy(moduleContext)
                 .doOnSuccess(res -> {
-                    storeDeploymentId(res, logger);
+                    storeDeploymentId(res, verticleDeployer.getLogger());
                     //save the verticle so we can notify it for reset-cache calls
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());

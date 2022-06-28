@@ -18,14 +18,17 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
-import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.SingleSubject;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Future;
@@ -36,9 +39,7 @@ import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.io.File;
@@ -56,6 +57,9 @@ public class VerticleDeployer {
     private final String artifactBucket;
     private final DeploymentConfig deploymentConfig;
     private final TLLoaderManager loaderManager;
+    private final Scheduler scheduler;
+    private final S3AsyncClient s3Client;
+    private final ModuleContext moduleContext;
     private final ContextLogger logger;
     private final int maxDownloadAttempts = 3;
 
@@ -65,19 +69,39 @@ public class VerticleDeployer {
      * @param vertx            - Vertx instance
      * @param artifactBucket   - S3 bucket name for artifacts
      * @param deploymentConfig - Deployment configuration
+     * @param baseLogger       - Base context logger
      * @param loaderManager    - Loader manager
-     * @param logger           - Context logger
+     * @param scheduler        - Schedule to use after finished with AWS
+     * @param s3Client         - S3 client
+     * @param moduleContext    - Module context
      */
     public VerticleDeployer(Vertx vertx,
                             String artifactBucket,
                             DeploymentConfig deploymentConfig,
+                            ContextLogger baseLogger,
                             TLLoaderManager loaderManager,
-                            ContextLogger logger) {
+                            Scheduler scheduler,
+                            S3AsyncClient s3Client,
+                            ModuleContext moduleContext) {
         this.vertx = vertx;
         this.artifactBucket = artifactBucket;
         this.deploymentConfig = deploymentConfig;
         this.loaderManager = loaderManager;
-        this.logger = logger;
+        this.scheduler = scheduler;
+        this.s3Client = s3Client;
+        this.moduleContext = moduleContext;
+        this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
+                GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
+                baseLogger.createChildLogger().getLicensePlate(), moduleContext);
+    }
+
+    /**
+     * Get context logger for the deployer.
+     *
+     * @return Context logger
+     */
+    public ContextLogger getLogger() {
+        return logger;
     }
 
     /**
@@ -91,15 +115,13 @@ public class VerticleDeployer {
         return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
-                .andThen(downloadArtifactFromBucket(artifact, moduleContext, logger)
-                        .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
+                .andThen(downloadArtifactFromBucket(artifact)
+                        .flatMap(targetName -> invokeDeploy(targetName)
                                 .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))
                         .doOnError(e -> logger.error("Error in deploying verticle", e)));
     }
 
-    private Single<String> downloadArtifactFromBucket(String artifact,
-                                                      ModuleContext moduleContext,
-                                                      ContextLogger logger) {
+    private Single<String> downloadArtifactFromBucket(String artifact) {
         logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
         String targetName = ModuleContextUtils.getArtifactNameUnique(moduleContext);
@@ -108,13 +130,8 @@ public class VerticleDeployer {
             logger.info("File {} exists, skipping download", artifact);
             return Single.just(targetName);
         } else {
-            var cred = DefaultCredentialsProvider.builder().build();
-            final S3AsyncClient s3 = S3AsyncClient.builder()
-                    .credentialsProvider(cred).region(Region.US_EAST_1).build();
-
             return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile, logger))
-                    .doOnEvent((file, ex) -> s3.close())
+                    .flatMap(x -> getFile(artifact, outputFile))
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
@@ -122,15 +139,11 @@ public class VerticleDeployer {
         }
     }
 
-    private Single<File> getFile(ModuleContext moduleContext,
-                                 S3AsyncClient s3,
-                                 String jarName,
-                                 File outputFile,
-                                 ContextLogger logger) {
+    private Single<File> getFile(String jarName, File outputFile) {
         logger.info("Attempting download [{}:{}] to [{}]", artifactBucket, jarName, outputFile.getAbsolutePath());
 
         var getFuture =
-                s3.getObject(builder -> builder.bucket(artifactBucket).key(jarName),
+                s3Client.getObject(builder -> builder.bucket(artifactBucket).key(jarName),
                         AsyncResponseTransformer.toFile(outputFile));
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
             String msg = String.format("Failed attempting download [%s:%s] to [%s], retry %d/%d",
@@ -153,15 +166,14 @@ public class VerticleDeployer {
                 .retryWhen(e -> e.zipWith(Flowable.range(1, maxDownloadAttempts), onRetry)
                         .delay(5, TimeUnit.SECONDS)
                         .flatMap(pair -> Flowable.just(pair.getRight())))
-                .observeOn(Schedulers.io())
+                .observeOn(scheduler)
                 .map(resp -> outputFile);
     }
 
-    private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext,
-                                                              String artifact,
-                                                              ContextLogger logger) {
+    private Single<Pair<DeploymentData, String>> invokeDeploy(String artifact) {
         final String isoGroup = UUID.randomUUID().toString();
-        logger.info("Starting deployment [{}]", artifact);
+        TitleBanner.logSection(logger, String.format("STARTING DEPLOY %s : %s [%s]",
+                moduleContext.getManifestId(), moduleContext.getModuleName(), artifact));
 
         return Try.of(DeploymentData::new)
                 .map(dd -> dd.withModuleContext(moduleContext))
@@ -171,8 +183,8 @@ public class VerticleDeployer {
                 .toMaybe()
                 .flatMap(VerticleDeployer::expandJarToTmpDir)
                 .flatMap(VerticleDeployer::createTemplateVerticle)
-                .map(dd -> createDeploymentOptions(isoGroup, dd, logger))
-                .flatMapSingle(dd -> vertxDeployVerticle(dd, logger))
+                .map(dd -> createDeploymentOptions(isoGroup, dd))
+                .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> logger.info("Finished deploying [{}]", artifact))
                 .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
@@ -192,20 +204,18 @@ public class VerticleDeployer {
                 .toMaybe();
     }
 
-    private DeploymentData createDeploymentOptions(String isoGroup,
-                                                   DeploymentData deploymentData,
-                                                   ContextLogger logger) {
+    private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
         Path paths = deploymentData.getExpandedPath();
         deploymentData.withIsoGroup(isoGroup)
                 .withExtraClasspath(Collections.singletonList(paths.toString()));
 
         JsonObject jsonDepOptions = new JsonObject();
         var depOptions = new DeploymentOptions(jsonDepOptions)
-                .setConfig(createDeploymentOptionsConfig(deploymentData, logger));
+                .setConfig(createDeploymentOptionsConfig(deploymentData));
         return deploymentData.withDeploymentOptions(depOptions);
     }
 
-    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData, ContextLogger logger) {
+    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {
 
         String jarLocation = deploymentData.getArtifactLocation();
         Path paths = deploymentData.getExpandedPath();
@@ -233,7 +243,7 @@ public class VerticleDeployer {
         return config;
     }
 
-    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd, ContextLogger logger) {
+    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
         TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);

@@ -267,6 +267,29 @@ public class EventClientRxImplTest {
         String response = responses.get(0);
         assertThat(response, is(not(nullValue())));
     }
+    @Test
+    public void testSendOverrideNull() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<HelloResponse> responses =
+                eventClient.send(eventName, "foo", request, HelloResponse.class, null)
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        HelloResponse response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+    }
 
     @Test
     public void testSendObjectRecvObjectError() {

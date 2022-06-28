@@ -40,8 +40,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -205,18 +207,20 @@ public class EventUtils {
      */
     public static HeadersInternalRequestHeaderV2 overrideInternalRequestHeaders(
             HeadersInternalRequestHeaderV2 existingHeader, Map<String, String> overrideHeadersMap) {
-        overrideHeadersMap.forEach((key, value) -> {
-            if (OVERRIDABLE_HEADER_FIELDS.contains(key)) {
-                Field temp = null;
-                try {
-                    temp = existingHeader.getClass().getDeclaredField(key);
-                    temp.setAccessible(true);
-                    temp.set(existingHeader, value);
-                } catch (NoSuchFieldException | IllegalAccessException e) {
-                    // Do nothing as this field is not part of the header and should be skipped
-                }
-            }
-        });
+
+        Optional.ofNullable(overrideHeadersMap).orElse(new HashMap<>())
+                .forEach((key, value) -> {
+                    if (OVERRIDABLE_HEADER_FIELDS.contains(key)) {
+                        Field temp = null;
+                        try {
+                            temp = existingHeader.getClass().getDeclaredField(key);
+                            temp.setAccessible(true);
+                            temp.set(existingHeader, value);
+                        } catch (NoSuchFieldException | IllegalAccessException e) {
+                            // Do nothing as this field is not part of the header and should be skipped
+                        }
+                    }
+                });
         return existingHeader;
     }
 

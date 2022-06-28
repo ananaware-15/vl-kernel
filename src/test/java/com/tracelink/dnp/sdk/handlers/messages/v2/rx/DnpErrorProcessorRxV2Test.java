@@ -91,7 +91,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class
+        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class
 })
 public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public static final String ERROR_MSG = "ErrorMsg";
@@ -272,9 +272,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
-                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
-                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), "environment-manager:mpf-decider-error-message:v1"));
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1);
 
         ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> messageIdCaptor = ArgumentCaptor.forClass(String.class);

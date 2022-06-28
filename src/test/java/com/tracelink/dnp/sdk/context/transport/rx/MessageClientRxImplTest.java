@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -384,10 +385,32 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId","{\"id\":\"value\"}", "{\"id\":\"value\"}");
+                "ownerId","", "{\"id\":\"value\"}");
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
+                any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
+    }
+
+    @Test
+    public void timerPublishRequestSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        TimerRequestHolder requestHolder = new TimerRequestHolder(
+                messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                tlObject, "AuthTokenOVERWRITE",
+                "licensePlateOVERWRITE",
+                "localCode",
+                "pnId",
+                "contextualOwner",
+                "ownerId","", "{\"id\":\"value\"}",
+                3, 1, 1000L);
+        spiedMessageClientRx.timerPublishRequest(requestHolder)
+                .doOnComplete(() -> System.out.println("publish request succeeded."))
+                .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(

@@ -180,18 +180,14 @@ public class RequestMessageUtils {
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
                 .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
-        header.setStack(Json.decodeValue(timerHolder.getHeaderStack(),
-                TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>()));
-        header.setContextualOwner(timerHolder.getContextualOwner());
-        header.setLicensePlate(timerHolder.getLicensePlate());
-        header.setLocalizationCode(timerHolder.getLocalizationCode());
-        header.setProcessNetworkId(timerHolder.getProcessNetworkId());
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createTimerRequestMessage(logger, messageType,
-                                            messageService, payload, header,
+                                            messageService, payload,
+                                            MessageUtils.createTimerMessageInternalRequestHeader(
+                                                    header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder)
                                     .withS3MessageFile("s3-file-url")

@@ -336,8 +336,10 @@ public class MessageUtils {
         headerV2.setProcessNetworkId(factHolder.getProcessNetworkId());
         headerV2.setContextualOwner(factHolder.getContextualOwner());
         headerV2.getContext().setOwnerId(factHolder.getOwnerId());
+        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
+        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
         Map<String, Object> stackMap = Json.decodeValue(
-                factHolder.getStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
+                factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         headerV2.setStack(stackMap);
 
         return headerV2;

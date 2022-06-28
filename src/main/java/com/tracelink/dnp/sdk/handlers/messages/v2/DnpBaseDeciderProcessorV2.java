@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -307,7 +308,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             // If sending a request, add the current message to the stack if not already present
             if (!(stack.size() > 0
                     && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
-                            || processedMessage.getMessageClass() == DECIDER_RESPONSE))) {
+                            || processedMessage.getMessageClass() == DECIDER_RESPONSE
+                    || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
                 addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
             } else if (stack.size() > 0) {
                 // If receiving a response, the caller is in the stack but should update its message type

@@ -68,10 +68,6 @@ public class EventUtils {
     private final DnpContextBuilder builder;
     private final JsonSchemaManager schemaManager;
 
-    // This set should only contain the name of the fields on the HeadersInternalRequestHeaderV2 object
-    //  that can be overriden. This can be extended to accomodate dataspace later on
-    private static final List<String> OVERRIDABLE_HEADER_FIELDS = List.of("processNetworkId");
-
     /**
      * Constructor
      *
@@ -210,7 +206,6 @@ public class EventUtils {
 
         Optional.ofNullable(overrideHeadersMap).orElse(new HashMap<>())
                 .forEach((key, value) -> {
-                    if (OVERRIDABLE_HEADER_FIELDS.contains(key)) {
                         Field temp = null;
                         try {
                             temp = existingHeader.getClass().getDeclaredField(key);
@@ -218,8 +213,10 @@ public class EventUtils {
                             temp.set(existingHeader, value);
                         } catch (NoSuchFieldException | IllegalAccessException e) {
                             // Do nothing as this field is not part of the header and should be skipped
+                            // But this is a big problem as something was added to HeadersOverride
+                            // that is not part of HeadersInternalRequestHeaderV2
+                            // Might be worth logging an error in this case but we cant use the default logger
                         }
-                    }
                 });
         return existingHeader;
     }

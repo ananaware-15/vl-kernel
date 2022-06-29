@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -40,13 +42,14 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      * @param clazz                 - Class of response event
      * @param <T>                   - Data type of request
      * @param <R>                   - Data type of response
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response
      */
     @Override
     public <T extends TLObject, R extends TLObject> Single<R> send(
-            String eventName, T data, Class<R> clazz, Map<String, String> overrideHeadersMap) {
-        return getAppName(eventName).flatMap(appName -> send(eventName, appName, data, clazz, overrideHeadersMap));
+            String eventName, T data, Class<R> clazz, HeadersOverride headersOverride) {
+        return getAppName(eventName).flatMap(appName ->
+                send(eventName, appName, data, clazz, headersOverride));
     }
 
     /**
@@ -72,13 +75,13 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     /**
      * Send an event to a specific application and receive the response.
      *
-     * @param eventName - Name of event
-     * @param appName   - Target application name
-     * @param data      - Event data
-     * @param clazz     - Class of response event
-     * @param <T>       - Data type of request
-     * @param <R>       - Data type of response
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param eventName         - Name of event
+     * @param appName           - Target application name
+     * @param data              - Event data
+     * @param clazz             - Class of response event
+     * @param <T>               - Data type of request
+     * @param <R>               - Data type of response
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response
      */
     @Override
@@ -86,8 +89,10 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
                                                                    String appName,
                                                                    T data,
                                                                    Class<R> clazz,
-                                                                   Map<String, String> overrideHeadersMap) {
-        return sendRx(eventName, appName, data, clazz, overrideHeadersMap)
+                                                                   HeadersOverride headersOverride) {
+        ObjectMapper mapper = new ObjectMapper();
+        return sendRx(eventName, appName, data, clazz,
+                    mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}))
                 .map(Pair::getRight);
     }
 
@@ -110,12 +115,13 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      * @param eventName - Name of event
      * @param data      - Event data
      * @param <T>       - Data type of request
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response as serialized JSON
      */
     @Override
-    public <T extends TLObject> Single<String> send(String eventName, T data,  Map<String, String> overrideHeadersMap) {
-        return getAppName(eventName).flatMap(appName -> send(eventName, appName, data, overrideHeadersMap));
+    public <T extends TLObject> Single<String> send(String eventName, T data,  HeadersOverride headersOverride) {
+        return getAppName(eventName).flatMap(appName ->
+                send(eventName, appName, data, headersOverride));
     }
 
     /**
@@ -139,15 +145,17 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      * @param appName   - Target application name
      * @param data      - Event data
      * @param <T>       - Data type of request
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response as serialized JSON
      */
     @Override
     public <T extends TLObject> Single<String> send(String eventName,
-                                             String appName,
-                                             T data,
-                                             Map<String, String> overrideHeadersMap) {
-        return sendRx(eventName, appName, data, overrideHeadersMap);
+                                                    String appName,
+                                                    T data,
+                                                    HeadersOverride headersOverride) {
+        ObjectMapper mapper = new ObjectMapper();
+        return sendRx(eventName, appName, data,
+                mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}));
     }
 
     /**
@@ -167,13 +175,13 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      *
      * @param eventName         - Name of event
      * @param serializedRequest - Request as serialized JSON
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response as serialized JSON
      */
     @Override
-    public Single<String> send(String eventName, String serializedRequest, Map<String, String> overrideHeadersMap) {
+    public Single<String> send(String eventName, String serializedRequest, HeadersOverride headersOverride) {
         return getAppName(eventName).flatMap(appName ->
-                send(eventName, appName, serializedRequest, overrideHeadersMap));
+                send(eventName, appName, serializedRequest, headersOverride));
     }
 
     /**
@@ -196,15 +204,17 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
      * @param eventName         - Name of event
      * @param appName           - Target application name
      * @param serializedRequest - Request as serialized JSON
-     * @param overrideHeadersMap   - Map of key, value pairs to override HeadersInternalRequestHeader fields
+     * @param headersOverride   - POJO containing fields that can be overriden in header
      * @return Response as serialized JSON
      */
     @Override
     public Single<String> send(String eventName,
-                        String appName,
-                        String serializedRequest,
-                        Map<String, String> overrideHeadersMap) {
-        return sendRx(eventName, appName, serializedRequest, overrideHeadersMap)
+                               String appName,
+                               String serializedRequest,
+                               HeadersOverride headersOverride) {
+        ObjectMapper mapper = new ObjectMapper();
+        return sendRx(eventName, appName, serializedRequest,
+                    mapper.convertValue(headersOverride, new TypeReference<Map<String, String>>(){}))
                 .map(Pair::getRight);
     }
 

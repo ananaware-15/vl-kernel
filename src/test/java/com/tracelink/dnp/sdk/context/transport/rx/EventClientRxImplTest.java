@@ -39,7 +39,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
@@ -162,7 +161,8 @@ public class EventClientRxImplTest {
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<HelloResponse> responses =
-                eventClient.send(eventName, request, HelloResponse.class, Map.of("processNetworkId", "test"))
+                eventClient.send(eventName, request, HelloResponse.class,
+                        new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
                 .test()
                 .assertNoErrors()
                 .values();
@@ -186,7 +186,8 @@ public class EventClientRxImplTest {
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<HelloResponse> responses =
-                eventClient.send(eventName, "foo", request, HelloResponse.class, Map.of("processNetworkId", "test"))
+                eventClient.send(eventName, "foo", request, HelloResponse.class,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
                         .test()
                         .assertNoErrors()
                         .values();
@@ -210,7 +211,8 @@ public class EventClientRxImplTest {
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
-                eventClient.send(eventName, request, Map.of("processNetworkId", "test"))
+                eventClient.send(eventName, request,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
                         .test()
                         .assertNoErrors()
                         .values();
@@ -233,7 +235,8 @@ public class EventClientRxImplTest {
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
-                eventClient.send(eventName, "foo", request, Map.of("processNetworkId", "test"))
+                eventClient.send(eventName, "foo", request,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
                         .test()
                         .assertNoErrors()
                         .values();
@@ -256,7 +259,8 @@ public class EventClientRxImplTest {
 
         HelloRequest request = new HelloRequest(REQ_MSG);
         List<String> responses =
-                eventClient.send(eventName, Json.encode(request), Map.of("processNetworkId", "test"))
+                eventClient.send(eventName, Json.encode(request),
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
                         .test()
                         .assertNoErrors()
                         .values();

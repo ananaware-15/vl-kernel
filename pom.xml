@@ -196,7 +196,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0-integration-TLNK-54414-empty-token-SNAPSHOT</version>
         </dependency>
 
         <dependency>

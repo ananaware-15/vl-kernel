@@ -39,8 +39,11 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -162,6 +165,60 @@ public class EventUtils {
                             .withContext(contextV2)
                             .withIsMock(false);
                 });
+    }
+
+    /**
+     * Function for creating the headers with certain specified fields to overwrite normal functionality
+     * @param existingHeader        - existing header to build new header from
+     * @param appName               - Name of app to send message
+     * @param topic                 - existing topic
+     * @param overrideHeadersMap    - Map of the header fields you want to override
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeadersV2Override(
+            HeadersInternalRequestHeaderV2 existingHeader,
+            String appName, String topic,
+            Map<String, String> overrideHeadersMap) {
+        return overrideInternalRequestHeaders(createHeaderV2(existingHeader, appName, topic), overrideHeadersMap);
+    }
+
+    /**
+     * Function for creating the headers with certain specified fields to overwrite normal functionality
+     * @param existingHeader        - existing header to build new header from
+     * @param overrideHeadersMap    - Map of the fields you want to override
+     * @return Internal header
+     */
+    public HeadersInternalRequestHeaderV2 createHeadersV2Override(
+            HeadersInternalRequestHeaderV2 existingHeader,
+            Map<String, String> overrideHeadersMap) {
+        return overrideInternalRequestHeaders(
+                createHeaderV2(existingHeader, null, null), overrideHeadersMap);
+    }
+
+    /**
+     * Function for creating the headers with certain specified fields to overwrite normal functionality
+     * @param existingHeader        - existing header to build new header from
+     * @param overrideHeadersMap    - Map of the fields you want to override
+     * @return Internal header
+     */
+    public static HeadersInternalRequestHeaderV2 overrideInternalRequestHeaders(
+            HeadersInternalRequestHeaderV2 existingHeader, Map<String, String> overrideHeadersMap) {
+
+        Optional.ofNullable(overrideHeadersMap).orElse(new HashMap<>())
+                .forEach((key, value) -> {
+                        Field temp = null;
+                        try {
+                            temp = existingHeader.getClass().getDeclaredField(key);
+                            temp.setAccessible(true);
+                            temp.set(existingHeader, value);
+                        } catch (NoSuchFieldException | IllegalAccessException e) {
+                            // Do nothing as this field is not part of the header and should be skipped
+                            // But this is a big problem as something was added to HeadersOverride
+                            // that is not part of HeadersInternalRequestHeaderV2
+                            // Might be worth logging an error in this case but we cant use the default logger
+                        }
+                });
+        return existingHeader;
     }
 
     /**

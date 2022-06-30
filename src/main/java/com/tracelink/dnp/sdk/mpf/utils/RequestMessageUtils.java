@@ -278,6 +278,10 @@ public class RequestMessageUtils {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
         populateRetrialDefaultsIfNeeded(messageOptions);
+        if (null != messageOptions.getHeadersOverride()
+                && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
+            header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
+        }
 
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {

@@ -468,10 +468,7 @@ public class EventUtilsTest extends JavaTestBase {
                 .withDataspace("default");
         HeadersInternalRequestHeaderV2 after =
                 EventUtils.overrideInternalRequestHeaders(before,
-                        Map.of("processNetworkId", afterProcessNetwork,
-                                "eventName", "BAD!"));
+                        Map.of("processNetworkId", afterProcessNetwork));
         assertEquals(afterProcessNetwork, after.getProcessNetworkId());
-        // Note the event name is not an overridable field. So it should not have been overriden, so it should still be
-        assertEquals("correct", after.getEventName());
     }
 }

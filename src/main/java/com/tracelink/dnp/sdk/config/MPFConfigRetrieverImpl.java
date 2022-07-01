@@ -118,21 +118,19 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
 
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                .build();
         return Single.defer(() -> getHashFromCache(APP_MESSAGE_INFO_TABLE, appName))
                 .doOnError((exception) -> {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                             + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
                 })
-                .retryWhen(errors -> {
-                    ExponentialRetryRx backoff = ExponentialRetryRx.builder()
-                            .withExponentialDelay(
-                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
-                            .withMaximumRetryCount(
-                                    EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
-                            .build();
-                    return backoff.apply(errors);
-                })
+                .retryWhen(backoff)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {

@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Abstract class that specifies common method to create different
  * types of worldview client
  */
-public abstract class ClientFactory implements CoreClientFactory {
+public abstract class ClientFactory {
 
     //externally provided
     protected final ContextLogger contextLogger;

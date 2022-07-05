@@ -7,8 +7,8 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
-import com.tracelink.dnp.sdk.models.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -23,7 +23,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.hamcrest.Matchers.is;
@@ -96,8 +95,7 @@ public class CircuitBreakerFactoryTest {
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLDBCircuitBreaker.class));
     }
@@ -127,8 +125,7 @@ public class CircuitBreakerFactoryTest {
         });
 
         TLCircuitBreakerConfig breakerConfig = new TLCircuitBreakerConfig();
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, breakerConfig, TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface, breakerConfig);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(AWSCircuitBreaker.class));
     }
@@ -157,15 +154,23 @@ public class CircuitBreakerFactoryTest {
             CircuitBreakerConfig cfg = inv.getArgument(1);
             Predicate<Throwable> exceptionPredicate = cfg.getRecordExceptionPredicate();
             assertThat(exceptionPredicate.test(new InternalServerErrorException("")), is(true));
-            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(true));
+            assertThat(exceptionPredicate.test(new TLDBServerBusyException("")), is(false));
             assertThat(exceptionPredicate.test(new IllegalArgumentException("")), is(false));
 
             return inv.callRealMethod();
         });
 
-        TLCircuitBreaker breaker = CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, new TLCircuitBreakerConfig(), TLCircuitBreakerType.RESOURCE, Set.of());
+        TLCircuitBreaker breaker = createCircuitBreaker(breakerName, targetInterface);
         assertThat(breaker, is(notNullValue()));
         assertThat(breaker.getClass(), is(TLCircuitBreaker.class));
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface) {
+        return createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig());
+    }
+
+    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
+        return CircuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, null);
     }
 }

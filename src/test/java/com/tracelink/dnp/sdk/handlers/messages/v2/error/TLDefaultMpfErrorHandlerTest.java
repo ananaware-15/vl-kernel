@@ -122,7 +122,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
-        message.withPayload(Json.encode(payloadV2));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
                 any(Optional.class), anyList())).thenReturn(message);
@@ -131,11 +131,11 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertValue(val -> val.getRequestList().get(0).getMessageService().equals(initMsgSrv))
-                .assertValue(val -> val.getRequestList().get(0).getMessageType().equals(initMsgType))
-                .assertValue(val -> val.getPauseDuration() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
-                        payloadV2.getData().getCurrentRetryCount())
-                .assertValue(val -> ((String) ((GenericTLObject) val.getRequestList()
+                .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
+                .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
+                        payloadV2.getData().getCurrentRetryCount() * 1000)
+                .assertValue(val -> ((String) ((GenericTLObject) val.getTimerList()
                         .get(0).getPayload()).get("key")).equals("value"));
     }
 

@@ -9,13 +9,14 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -27,9 +28,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -38,7 +39,6 @@ import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 
@@ -50,9 +50,9 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
+
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -70,7 +70,6 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
-    private final MPFS3Client mpfs3Client;
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
@@ -96,7 +95,6 @@ public class MessageClientBase {
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
-        this.mpfs3Client = new MPFS3Client(logger, moduleContext);
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -113,12 +111,13 @@ public class MessageClientBase {
      */
     public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
                                                                      ModuleContext moduleContext,
-                                                                     Vertx vertx, MPFContextReqsCarrier contextReqs) {
+                                                                     Vertx vertx,
+                                                                     Supplier<MPFContextReqsCarrier> contextReqs) {
         registerLogger.info("Setup Messaging Framework");
         registerLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
@@ -146,9 +145,11 @@ public class MessageClientBase {
                     .withUpdatedData(factGeneratorObject.getUpdatedPayload())
                     .withReasonForChange(factGeneratorObject.getReasonForChange())
                     .build();
+            //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
+            // and set isAudited once lib-admin-utils changes are done
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
     }
@@ -200,13 +201,16 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
-        if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
-            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
-        }
-        return NotificationMessageUtils.createFactMessageInternal(logger,
-                        MessageUtils.createDNPTimerMessageHeader(header, factHolder),
-                        factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
+        return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
+                                factHolder.getPayload(), MessageUtils
+                        .createTimerMessageInternalRequestHeader(header, factHolder), Optional.empty())
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false)));
     }
 
     /**
@@ -223,12 +227,14 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(requestHolder.getMessageService())) {
             return Completable.error(new IllegalArgumentException("messageService is empty"));
         }
+        ArrayList<MessageStackEntry> listFromGson = new Gson().fromJson(requestHolder.getStack(),
+                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         return RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
-                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger,
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty())))
+                        Optional.empty(), listFromGson, requestHolder)))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false));
     }
 
@@ -303,7 +309,7 @@ public class MessageClientBase {
     @Deprecated
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample,mpfs3Client);
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
     }
 
     /**
@@ -318,7 +324,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Submits the message to Kafka and S3
+     * Submits the message to Kafka and S3. V1 implementation.
      *
      * @param messageInternal Message to submit
      * @param validatePayload Flag for validating the payload
@@ -370,7 +376,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Submits the message to Kafka and S3
+     * Submits the message to Kafka and S3. V2 implementation.
      *
      * @param message         Message to submit
      * @param validatePayload Flag for validating the payload
@@ -385,10 +391,12 @@ public class MessageClientBase {
                         FilenameUtils.removeExtension(message.getPayloadSchemaName()),
                         logger)
                 : Completable.complete())
-                .andThen(MessageAdapterV2Impl.createUploadMessageAdapter(
-                        mpfs3Helper, moduleContext, contextReqs, logger, mpfs3Client))
-                .flatMap(adapter -> adapter.uploadMessageToS3(message)
-                        .map(uploadPair -> Pair.of(adapter, uploadPair)))
+                .andThen(Single.defer(() -> mpfs3Helper.getS3Client(contextReqs, message)))
+                .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
+                        contextReqs, logger)
+                        .flatMap(adapter ->
+                                adapter.uploadMessageToS3(moduleContext, message, client, mpfs3Helper)
+                                        .map(uploadPair -> Pair.of(adapter, uploadPair))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
                 .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(

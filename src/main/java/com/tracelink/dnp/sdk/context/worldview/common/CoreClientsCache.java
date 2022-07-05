@@ -5,6 +5,7 @@ import com.google.common.cache.RemovalListener;
 import com.google.common.cache.RemovalNotification;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import io.reactivex.schedulers.Schedulers;
 import io.vavr.control.Try;
 import software.amazon.awssdk.regions.Region;
 
@@ -134,11 +135,15 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
 
     @Override
     public void onRemoval(RemovalNotification<String, Object> notification) {
-        String key = notification.getKey();
-        logger.debug("CoreClientsCache removing [{}]", key);
+        Schedulers.io().scheduleDirect(
+                () -> onRemoval(notification.getKey(), notification.getValue()),
+                10, TimeUnit.MINUTES);
+    }
 
+    private void onRemoval(String key, Object client) {
+        logger.debug("CoreClientsCache removing [{}]", key);
         String failMsg = "CoreClientsCache failed to close [" + key + "]";
-        Object client = notification.getValue();
+
         if (client instanceof Closeable) {
             Try.run(((Closeable) client)::close).onFailure(ex -> logger.warn(failMsg, ex));
         } else if (client instanceof AutoCloseable) {
@@ -151,5 +156,3 @@ public class CoreClientsCache implements TLCache, RemovalListener<String, Object
         }
     }
 }
-
-

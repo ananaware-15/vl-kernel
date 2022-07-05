@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -17,15 +18,17 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.Guid;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -152,6 +155,45 @@ public class RequestMessageUtils {
                 || MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
                 ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))
                 : Completable.complete();
+    }
+
+    /**
+     * The method to create a v2 Request message from an executed timer.
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param stack           - message stack
+     * @param timerHolder     - timer message holder
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestFromTimer(ContextLogger logger, String messageType,
+                                                         String messageService, TLObject payload,
+                                                         HeadersInternalRequestHeaderV2 header,
+                                                         Optional<TranslateClient> translateClient,
+                                                         List<MessageStackEntry> stack,
+                                                         TimerRequestHolder timerHolder) {
+
+        MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
+                .withMaxRetryCount(timerHolder.getMaxRetryCount())
+                .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateRequestId(messageService, guid);
+                            return MessageUtils.createTimerRequestMessage(logger, messageType,
+                                            messageService, payload,
+                                            MessageUtils.createTimerMessageInternalRequestHeader(
+                                                    header, timerHolder),
+                                            redisMessageType, messageProcessingId, translateClient,
+                                            stack, timerHolder)
+                                    .withS3MessageFile("s3-file-url")
+                                    .withRetrialConfiguration(retrialConfig);
+                        }
+                );
     }
 
     /**
@@ -293,42 +335,6 @@ public class RequestMessageUtils {
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                 translateClient, stack)
                         .withS3MessageFile("s3-file-url"));
-    }
-
-    /**
-     * Creates a decider request message from the return of a TLErrorMessageHandlerRxV2 handler. Could be the default
-     * or a custom error handler.
-     *
-     * @param logger ContextLogger
-     * @param messageType Message Type to be sent
-     * @param messageService Message Service to send to
-     * @param payload Payload to be sent
-     * @param messageV2 Error Message that triggered the handler
-     * @param translateClient Translate client
-     * @param stack Message Stack
-     * @param pauseDuration Duration to pause message for in seconds
-     * @return Single Message
-     */
-    public static Single<Message> createErrorDeciderRequestMessage(ContextLogger logger, String messageType,
-                                                                   String messageService,
-                                                                   TLObject payload, MPFIntermediateMessageV2 messageV2,
-                                                                   Optional<TranslateClient> translateClient,
-                                                                   List<MessageStackEntry> stack, long pauseDuration) {
-
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
-                    String messageProcessingId = generateRequestId(messageService, Guid.type1());
-                    return (Message) MessageUtils.createMessage(logger, messageType, messageService, payload,
-                                    messageV2.getUpdatedHeader(), redisMessageType, messageProcessingId,
-                                    translateClient, stack)
-                            .withRetrialConfiguration(messageV2.getMessage().getRetrialConfiguration())
-                            .withCurrentRetryCount(messageV2.getMessage().getCurrentRetryCount())
-                            .withMessageDelay(pauseDuration)
-                            .withS3MessageFile("s3-file-url")
-                            .withPaused(pauseDuration > 0)
-                            .withStepName(messageV2.getMessage().getStepName())
-                            .withContextVariables(messageV2.getMessage().getContextVariables());
-                });
     }
 
 }

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -32,6 +33,7 @@ public class PolicyVerifier {
     private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
     private static final String NULL_SOLUTION_ID_ALLOW =
             "The app doesn't have a Solution ID yet, but permitting request.";
+    private static final String SUFFIX = ".handler.ep";
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -50,7 +52,11 @@ public class PolicyVerifier {
      * @return a boolean representing if the verification resulted in allow or denied action
      */
     public Single<Boolean> verify(DnpOpaInput opaInput, String solutionId, String... policyNames) {
-        var policyNamesList = Arrays.asList(policyNames.clone());
+        var policyNamesList = Lists.newArrayList(policyNames);
+        //TODO removed this for loop in 2022.3 or any 2022.2 patch release
+        for (String policyName : policyNames) {
+            policyNamesList.add(policyName + SUFFIX);
+        }
         opaInput.getLogger().addContextParam(SOLUTION_ID_OPA_VERIFY, solutionId);
         return internalVerifier.verify(opaInput, solutionId, policyNamesList)
                 .doOnEvent((res, ex) -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_VERIFY));
@@ -75,6 +81,7 @@ public class PolicyVerifier {
 
     private abstract static class InternalVerifier {
         static final String ALLOW_KEY = "allow";
+        static final String TOKEN_VERSION = "token_version";
         protected final List<JsonObject> bootstrapAllowResult = List.of(
                 new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
         protected final PolicyVerifier parent;
@@ -92,7 +99,7 @@ public class PolicyVerifier {
                                         .map(result -> Objects.nonNull(result)
                                                 && !result.isEmpty()
                                                 && result.getBoolean(ALLOW_KEY, false))
-                                        .reduce(true, (bool1, bool2) -> bool1 && bool2);
+                                        .reduce(false, (bool1, bool2) -> bool1 || bool2);
                                 if (!isAllowed) {
                                     return logPolicyVerifyDenied(opaInput, solutionId, policyNames, opaResults)
                                             .toSingleDefault(isAllowed);
@@ -212,6 +219,10 @@ public class PolicyVerifier {
         }
 
         private Single<JsonObject> evaluateSinglePolicy(String policyPackageName, DnpOpaInput opaInput) {
+            return evaluatePolicy(policyPackageName, opaInput, false);
+        }
+
+        private Single<JsonObject> evaluatePolicy(String policyPackageName, DnpOpaInput opaInput, boolean retried) {
             String opaInputString = opaInput.toJson().toString();
             var logger = opaInput.getLogger();
             logger.debug("Evaluating OPA policy {} with input: {}", policyPackageName, opaInputString);
@@ -224,7 +235,29 @@ public class PolicyVerifier {
                             logger.debug("OPA policy {} evaluation result: {}", policyPackageName, response);
                         }
                         return response;
-                    });
+                    })
+                    //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
+                    .flatMap(response ->
+                            retryEvaluateForOldPolicyIfNeeded(policyPackageName, opaInput, response, retried));
+        }
+
+        //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
+        private Single<JsonObject> retryEvaluateForOldPolicyIfNeeded(String policyPackageName,
+                                                                     DnpOpaInput opaInput,
+                                                                     JsonObject opaResponse,
+                                                                     boolean retried) {
+            if (!retried && Objects.nonNull(opaResponse) && !opaResponse.isEmpty()) {
+                var result = opaResponse.getJsonObject(OPA_RESPONSE_KEY);
+                if (Objects.nonNull(result) && !result.getBoolean(ALLOW_KEY, false)) {
+                    if (!result.containsKey(TOKEN_VERSION)) {
+                        opaInput.getLogger().info("Policy {} expects the principal with token v2 format",
+                                policyPackageName);
+                        opaInput.translatePrincipalToTokenV2Structure();
+                        return evaluatePolicy(policyPackageName, opaInput, true);
+                    }
+                }
+            }
+            return Single.just(opaResponse);
         }
     }
 
@@ -304,6 +337,7 @@ public class PolicyVerifier {
                     .map(jsonPolicy -> jsonPolicy.getJsonObject("result"))
                     .filter(jsonResult -> jsonResult.containsKey("raw"))
                     .map(jsonResult -> jsonResult.getString("raw", StringUtils.EMPTY))
+                    .onErrorReturn(Throwable::getMessage)
                     .toSingle(StringUtils.EMPTY);
         }
 

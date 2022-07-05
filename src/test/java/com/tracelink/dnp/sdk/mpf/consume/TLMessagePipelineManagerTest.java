@@ -7,11 +7,13 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.reactivex.Completable;
@@ -27,12 +29,16 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -48,7 +54,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class})
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
+        MPFKafkaConsumer.class, TLMessagePipeline.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -58,6 +65,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private static TLMessagePipelineManager tlMessagePipelineManager;
     private static TLMessagePipelineManager powerMockTlMessagePipelineManager;
     private static MPFConfigRetriever mpfConfigRetriever;
+    private TLMessagePipeline mockPipeline;
 
     private static ClassLoader classLoader;
 
@@ -105,10 +113,20 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
         powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+
+        MPFKafkaConsumer mpfConsumer = mock(MPFKafkaConsumer.class);
+        PowerMockito.whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
+        mockPipeline = mock(TLMessagePipeline.class);
+        when(mockPipeline.start()).thenReturn(Completable.complete());
+        when(mockPipeline.shutdown()).thenReturn(Completable.complete());
+        when(mockPipeline.getName()).thenReturn("Pipeline-one");
+        when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
+        when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
+        PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline);
     }
 
     @Test
-    public void startPipelineManagerTest() {
+    public void startPipelineManagerTest() throws Exception {
         Completable[] completables = new Completable[5];
         for (int i = 0; i < 5; i++) {
             completables[i] = tlMessagePipelineManager.start(contextReqs, "app");
@@ -117,14 +135,68 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         Completable.mergeArray(completables).blockingAwait();
 
         verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString());
-        verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class), anyString());
+        verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
+    public void pauseResumeForStartupTest() {
+        tlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.pausePipelinesForStartup().blockingAwait();
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
+    public void pauseResumeForDeploymentTest() {
+        AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Single.just(newAppMsgInfo));
+
+        tlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        verify(mockPipeline, never()).pauseAllConsumers(any());
+        tlMessagePipelineManager.pausePipelinesForDeployment()
+                .mergeWith(tlMessagePipelineManager.checkAndConfigChange("app"))
+                .blockingAwait();
+
+        verify(mockPipeline, times(2)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+
+        tlMessagePipelineManager.resumePipelinesAfterDeployment().blockingAwait();
+
+        verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
 
     @Test
     public void stopPipelineManagerTest() throws Exception {
         powerMockTlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("startAndStoreMessagePipeline", any());
+        verifyPrivate(powerMockTlMessagePipelineManager, never())
+                .invoke("startAndStoreMessagePipelineAfterStartup", any());
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
-        verifyPrivate(powerMockTlMessagePipelineManager, times(1)).invoke("shutdownAndDeleteMessagePipeline", any());
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("shutdownAndDeleteMessagePipeline", any());
+    }
+
+    @Test
+    public void checkAndConfigChangeTest() throws Exception {
+        AppMessageInfo emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Single.just(emptyAppMsgInfo));
+
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();;
+        assertTrue(tlMessagePipelineManager.hasMessagePipelines());
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
     }
 }
 

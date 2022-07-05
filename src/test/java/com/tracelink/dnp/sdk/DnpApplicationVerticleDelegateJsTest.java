@@ -211,7 +211,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         // module-qe onConfigChange function logs a special message
         ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(childLoggerSpy, Mockito.times(1)).info(infoLog.capture());
+        Mockito.verify(childLoggerSpy, Mockito.atLeast(1)).info(infoLog.capture());
         assertThat(infoLog.getValue(), is("***** New config for module1 key1=" + config.get("key1")));
     }
 

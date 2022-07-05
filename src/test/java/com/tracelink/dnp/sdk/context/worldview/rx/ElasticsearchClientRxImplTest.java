@@ -51,6 +51,7 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -126,7 +127,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule
@@ -254,7 +255,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
-                solutionClient));
+                solutionClient,
+                null));
 
         WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
@@ -272,10 +274,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
-                solutionClient));
+                solutionClient,
+                null));
 
         mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
         mockCustomizationFromRedis(accessControlDisabledElasticsearchClientRx, schemaValidator);
+
+        PowerMockito.when(defaultElasticsearchClientRx, "initialize").thenReturn(Completable.complete());
+        PowerMockito.when(accessControlDisabledElasticsearchClientRx, "initialize").thenReturn(Completable.complete());
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -292,7 +298,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
@@ -2187,9 +2193,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 PowerMockito.mock(RedisClient.class),
-                solutionClient));
+                solutionClient,
+                null));
 
         mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
+        PowerMockito.when(elasticsearchClientRx, "initialize").thenReturn(Completable.complete());
 
         return elasticsearchClientRx;
     }

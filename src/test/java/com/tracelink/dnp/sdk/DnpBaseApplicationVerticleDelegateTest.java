@@ -3,14 +3,17 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -65,6 +68,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
         TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        var metricRegistry = new MetricRegistry(moduleContext);
+
+        ModuleCollection.addItems(moduleContext,
+                metricRegistry,
+                verticle.getMessenger(),
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
 
         DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
         delegateRx.initialize(moduleContext)

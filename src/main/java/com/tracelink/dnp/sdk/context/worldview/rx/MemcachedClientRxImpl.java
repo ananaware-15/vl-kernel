@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.ExplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -158,17 +159,24 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
 
     @Override
     public Maybe<String> get(String key) {
-        return memcachedClientDelegate.get(key, contextLogger);
+        Maybe<String> action = memcachedClientDelegate.get(key, contextLogger);
+        return wrapInMetricsMaybe(action, ExplicitCacheMetricsEnum.EXPLICIT_GET);
     }
 
     @Override
     public Single<Map<String, String>> get(Set<String> keys) {
-        return memcachedClientDelegate.get(keys, contextLogger);
+        Single<Map<String, String>> action = memcachedClientDelegate.get(keys, contextLogger);
+        return wrapInMetricsSingle(action, ExplicitCacheMetricsEnum.EXPLICIT_GET_MANY);
     }
 
     @Override
     public Single<Boolean> set(String key, int expirationInSeconds, String val) {
         var bytes = val.getBytes().length;
+        Single<Boolean> action = setInternal(key, expirationInSeconds, val, bytes);
+        return wrapInMetricsSingle(action, ExplicitCacheMetricsEnum.EXPLICIT_SET);
+    }
+
+    private Single<Boolean> setInternal(String key, int expirationInSeconds, String val, int bytes) {
         if (expirationInSeconds > 1814400 || expirationInSeconds <= 0) {
             return Single.error(new BadRequestException("Explicit cache validation failed,"
                     + " expiration seconds outside limit (1-1814400)"));
@@ -181,11 +189,13 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
 
     @Override
     public Completable delete(String key) {
-        return memcachedClientDelegate.delete(key, contextLogger);
+        var action = memcachedClientDelegate.delete(key, contextLogger);
+        return wrapInMetricsCompletable(action, ExplicitCacheMetricsEnum.EXPLICIT_DELETE);
     }
 
     @Override
     public Completable delete(Set<String> keys) {
-        return memcachedClientDelegate.delete(keys, contextLogger);
+        var action = memcachedClientDelegate.delete(keys, contextLogger);
+        return wrapInMetricsCompletable(action, ExplicitCacheMetricsEnum.EXPLICIT_DELETE_MANY);
     }
 }

@@ -1,11 +1,13 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.Hello;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
@@ -16,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -111,6 +114,8 @@ public class MessageClientJsTest extends JsTestBase {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
+        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class))).thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
@@ -205,7 +210,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
+        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecuteV2(type, hello)
@@ -318,7 +324,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
+        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)

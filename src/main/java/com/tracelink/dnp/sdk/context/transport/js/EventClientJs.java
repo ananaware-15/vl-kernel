@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.utils.parser.Json;
 
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
@@ -81,10 +80,8 @@ public class EventClientJs {
                       JsonObject data,
                       JsonObject headersOverride) {
         String json = data.encode();
-        EventClientRx.HeadersOverride result =
-                Json.convertValue(headersOverride, EventClientRx.HeadersOverride.class)
-                        .orElse(new EventClientRx.HeadersOverride());
-        Single<String> sendResult = delegate.send(eventName, json, result);
+        EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
+        Single<String> sendResult = delegate.send(eventName, json, override);
         return jsJava.toPromiseJsonFromString(sendResult);
     }
 
@@ -151,10 +148,8 @@ public class EventClientJs {
                       JsonObject data,
                       JsonObject headersOverride) {
         String json = data.encode();
-        EventClientRx.HeadersOverride result =
-                Json.convertValue(headersOverride, EventClientRx.HeadersOverride.class)
-                        .orElse(new EventClientRx.HeadersOverride());
-        Single<String> sendResult = delegate.send(eventName, appName, json, result);
+        EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
+        Single<String> sendResult = delegate.send(eventName, appName, json, override);
         return jsJava.toPromiseJsonFromString(sendResult);
     }
 }

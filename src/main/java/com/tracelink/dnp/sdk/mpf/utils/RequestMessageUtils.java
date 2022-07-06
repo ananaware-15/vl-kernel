@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -18,8 +19,10 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -194,6 +197,31 @@ public class RequestMessageUtils {
                                     .withRetrialConfiguration(retrialConfig);
                         }
                 );
+    }
+
+    public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
+                                                                            Message requestMessage,
+                                                                            MPFS3Helper mpfs3Helper,
+                                                                            S3ClientRx s3Client) {
+        if (requestMessage.getStack().isEmpty()) {
+            return Single.just(requestMessage);
+        }
+        MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
+        DNPMessageHeaderInternal dnpMessageHeaderInternal =
+                MessageUtils.createDNPMessageHeader(requestMessage.getContext().getHeaders());
+        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
+                parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client, logger)
+                .flatMap(parentMessage -> {
+                    parentMessage.getS3Details().getChildList()
+                            .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+                    return Single.just(parentMessage);
+                })
+                .flatMap(parentMessage -> {
+                    mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(), dnpMessageHeaderInternal,
+                            parentMessage.getMessageProcessingId(), parentMessage.getMessageProcessingStartedTime(),
+                            s3Client);
+                    return Single.just(requestMessage);
+                });
     }
 
     /**

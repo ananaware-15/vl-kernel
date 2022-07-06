@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.utils.parser.Json;
+
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -67,7 +69,7 @@ public class EventClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to send"),
-                    @JsParameter(type = EventClientRx.HeadersOverride.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "headersOverride",
                             description = "POJO containing fields that can be overriden in header ")
             },
@@ -77,9 +79,12 @@ public class EventClientJs {
     @HostAccess.Export
     public Value send(String eventName,
                       JsonObject data,
-                      EventClientRx.HeadersOverride headersOverride) {
+                      JsonObject headersOverride) {
         String json = data.encode();
-        Single<String> sendResult = delegate.send(eventName, json, headersOverride);
+        EventClientRx.HeadersOverride result =
+                Json.convertValue(headersOverride, EventClientRx.HeadersOverride.class)
+                        .orElse(new EventClientRx.HeadersOverride());
+        Single<String> sendResult = delegate.send(eventName, json, result);
         return jsJava.toPromiseJsonFromString(sendResult);
     }
 
@@ -133,7 +138,7 @@ public class EventClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to send"),
-                    @JsParameter(type = EventClientRx.HeadersOverride.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "headersOverride",
                             description = "POJO containing fields that can be overriden in header ")
             },
@@ -144,9 +149,12 @@ public class EventClientJs {
     public Value send(String eventName,
                       String appName,
                       JsonObject data,
-                      EventClientRx.HeadersOverride headersOverride) {
+                      JsonObject headersOverride) {
         String json = data.encode();
-        Single<String> sendResult = delegate.send(eventName, appName, json, headersOverride);
+        EventClientRx.HeadersOverride result =
+                Json.convertValue(headersOverride, EventClientRx.HeadersOverride.class)
+                        .orElse(new EventClientRx.HeadersOverride());
+        Single<String> sendResult = delegate.send(eventName, appName, json, result);
         return jsJava.toPromiseJsonFromString(sendResult);
     }
 }

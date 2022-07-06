@@ -241,7 +241,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
 
-    private Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList,
+    protected Single<List<MPFPayloadBase>> validateRequestList(List<TLRequestMessageV2> requestList,
                                                                boolean allowEmptyRequestList) {
         if (requestList == null || requestList.size() == 0) {
             if (allowEmptyRequestList) {
@@ -258,7 +258,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    private boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
         return shouldDeciderResponseBeSent(deciderReturn, response);
     }

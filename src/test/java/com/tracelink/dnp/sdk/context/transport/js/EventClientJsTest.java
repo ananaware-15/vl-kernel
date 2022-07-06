@@ -24,6 +24,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -42,6 +43,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class EventClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
+    private static final String PREFIX_ERROR = "Failed to resolve prefix for topic=[foo:foo-bar:v1], app=[foo]";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";
@@ -142,9 +144,9 @@ public class EventClientJsTest extends JsTestBase {
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
-        when(prefixLookupManager.resolvePrefix(header, contextLogger))
+        when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route not found in local table")));
-        when(prefixLookupManager.resolveOlympusPrefix(header, contextLogger))
+        when(prefixLookupManager.resolveOlympusPrefix(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Forwarding Route not found.")));
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         var dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
@@ -164,10 +166,10 @@ public class EventClientJsTest extends JsTestBase {
         var dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
         var jsEntity = createEntity(dnpContextJs);
         mockEventBusForResponseSuccess();
-        HelloRequest request = new HelloRequest("throwThen");
+        HelloRequest request = new HelloRequest("handleEventForApp");
         jsEntity.asyncExecute(request)
                 .test()
-                .assertError(ex -> ex instanceof NotFoundException);
+                .assertError(ex -> StringUtils.startsWith(ex.getMessage(), PREFIX_ERROR));
     }
 
     private Single<String> asyncExecute(HelloRequest request) {

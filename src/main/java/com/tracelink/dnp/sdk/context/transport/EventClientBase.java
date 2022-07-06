@@ -499,7 +499,7 @@ public class EventClientBase {
                                 headerV2.getEventName(), headerContextV2.getAppName(), headerContextV2.getOwnerId(),
                                 headerV2.getContextualOwner());
                         logger.trace(exceptionMessage, ex);
-                        return Single.error(new NotFoundException(exceptionMessage, ex));
+                        return Single.error(new PrefixNotFoundException(exceptionMessage, ex));
                     })
                     .map(mapper);
         }

@@ -271,6 +271,7 @@ public class EventClientRxImplTest {
         String response = responses.get(0);
         assertThat(response, is(not(nullValue())));
     }
+
     @Test
     public void testSendOverrideNull() {
         String eventName = "foo:foo-bar:v1";

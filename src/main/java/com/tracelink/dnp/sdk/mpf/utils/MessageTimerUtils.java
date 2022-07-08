@@ -155,8 +155,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withProcessNetworkIdentifier(header.getProcessNetworkId())
                                         .withContextualOwner(header.getContextualOwner())
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(mpfIntermediateMessage.getMessage()
-                                                .getStack()).orElse(""))
+                                        .withStack(Json.encode(RequestMessageUtils
+                                                .getUpdatedStackForRequestMessage(mpfIntermediateMessage)).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                         .withCurrentRetryCount(message.getCurrentRetryCount())
                                         .withMaxRetryCount(maxRetryCount)

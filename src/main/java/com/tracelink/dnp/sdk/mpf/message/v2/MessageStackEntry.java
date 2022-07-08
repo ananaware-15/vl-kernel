@@ -222,4 +222,15 @@ public class MessageStackEntry {
         this.originatingApplication = originatingApplication;
         return this;
     }
+
+    public MessageStackEntry copy() {
+        return new MessageStackEntry()
+                .withMessageProcessingId(messageProcessingId)
+                .withMessageType(messageType)
+                .withMessageService(messageService)
+                .withMessagePublishedTime(messagePublishedTime)
+                .withMessageProcessingStartedTime(messageProcessingStartedTime)
+                .withOriginatingTLRegion(originatingTLRegion)
+                .withOriginatingApplication(originatingApplication);
+    }
 }

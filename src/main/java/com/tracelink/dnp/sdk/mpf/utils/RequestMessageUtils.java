@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -34,9 +35,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
+
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 
 /**
  * Util class for decider message
@@ -166,7 +172,7 @@ public class RequestMessageUtils {
      * @return Completable
      */
     private static Completable validateResponseMessageService(MessageService messageService,
-                                                             String errorString) {
+                                                              String errorString) {
         String messageServiceType = messageService.getMessageServiceType();
         return !(MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
                 ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))
@@ -223,7 +229,7 @@ public class RequestMessageUtils {
         DNPMessageHeaderInternal dnpMessageHeaderInternal =
                 MessageUtils.createDNPMessageHeader(requestMessage.getContext().getHeaders());
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client, logger)
+                        parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
@@ -235,6 +241,47 @@ public class RequestMessageUtils {
                             s3Client);
                     return Single.just(requestMessage);
                 });
+    }
+
+    /**
+     * Get the message stack for a request message getting sent after processing the given message.
+     *
+     * @param processedIntermediateMessage Processed message that is sending the request message to get the stack for.
+     * @return The message stack for a new request message sent from the given processed message.
+     */
+    public static List<MessageStackEntry> getUpdatedStackForRequestMessage(MPFIntermediateMessageV2 processedIntermediateMessage) {
+        Message processedMessage = processedIntermediateMessage.getMessage();
+        List<MessageStackEntry> stack = processedMessage.getStack().stream().map(MessageStackEntry::copy)
+                .collect(Collectors.toList());
+        if (!(stack.size() > 0
+                && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
+                || processedMessage.getMessageClass() == DECIDER_RESPONSE
+                || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
+            addMessageStackEntry(processedIntermediateMessage, processedMessage, stack);
+        } else {
+            // If receiving a response, the caller is in the stack but should update its message type
+            stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
+        }
+        return stack;
+    }
+
+    /**
+     * Add entry to stack based on the processed message.
+     *
+     * @param mpfIntermediateMessage Intermediate
+     * @param processedMessage       Message that was processed
+     * @param stack                  Stack
+     */
+    private static void addMessageStackEntry(MPFIntermediateMessageV2 mpfIntermediateMessage, Message processedMessage,
+                                             List<MessageStackEntry> stack) {
+        stack.add(new MessageStackEntry()
+                .withMessageProcessingId(processedMessage.getMessageProcessingId())
+                .withMessageType(processedMessage.getMessageType())
+                .withMessageService(processedMessage.getMessageService())
+                .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
+                .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
+                .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
+                        .getAppName()));
     }
 
     /**
@@ -354,15 +401,15 @@ public class RequestMessageUtils {
     /**
      * The method to create a Message instance for response from a request message.
      *
-     * @param logger                            - contextLogger to log errors
-     * @param messageType                       - message type
-     * @param messageService                    - message service
-     * @param payload                           - payload
-     * @param messageProcessingId               - Message processing id for the request message this response is for
-     * @param messageProcessingStartedTime      - UTC Time that message processing started for the message to create
-     * @param header                            - Headers for the message being created
-     * @param translateClient                   - translateClient
-     * @param stack                             - message stack to persist
+     * @param logger                       - contextLogger to log errors
+     * @param messageType                  - message type
+     * @param messageService               - message service
+     * @param payload                      - payload
+     * @param messageProcessingId          - Message processing id for the request message this response is for
+     * @param messageProcessingStartedTime - UTC Time that message processing started for the message to create
+     * @param header                       - Headers for the message being created
+     * @param translateClient              - translateClient
+     * @param stack                        - message stack to persist
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,

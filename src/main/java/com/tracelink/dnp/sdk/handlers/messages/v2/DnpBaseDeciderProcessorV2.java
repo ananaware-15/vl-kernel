@@ -320,17 +320,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> stack = processedMessage.getStack();
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             // If sending a request, add the current message to the stack if not already present
-            if (!(stack.size() > 0
-                    && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
-                            || processedMessage.getMessageClass() == DECIDER_RESPONSE
-                    || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
-                addMessageStackEntry(mpfIntermediateMessage, processedMessage, stack);
-            } else if (stack.size() > 0) {
-                // If receiving a response, the caller is in the stack but should update its message type
-                stack.add(stack.remove(stack.size() - 1).withMessageType(processedMessage.getMessageType()));
-            }
             return getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage, messageService, deciderReturn,
-                    translateClient, stack);
+                    translateClient, RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage));
         } else {
             return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage, messageService,
                     messageProcessingId, messageProcessingStartedTime, translateClient, stack)
@@ -408,25 +399,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Optional.of(translateClient),
                         stack)
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
-    }
-
-    /**
-     * Add entry to stack based on the processed message.
-     *
-     * @param mpfIntermediateMessage Intermediate
-     * @param processedMessage       Message that was processed
-     * @param stack                  Stack
-     */
-    private void addMessageStackEntry(MPFIntermediateMessageV2 mpfIntermediateMessage, Message processedMessage,
-                                      List<MessageStackEntry> stack) {
-        stack.add(new MessageStackEntry()
-                .withMessageProcessingId(processedMessage.getMessageProcessingId())
-                .withMessageType(processedMessage.getMessageType())
-                .withMessageService(processedMessage.getMessageService())
-                .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
-                .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
-                .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
-                        .getAppName()));
     }
 
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,

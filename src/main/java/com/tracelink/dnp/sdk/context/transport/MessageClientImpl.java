@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;

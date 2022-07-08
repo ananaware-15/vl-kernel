@@ -41,6 +41,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -455,5 +456,19 @@ public class EventUtilsTest extends JavaTestBase {
         GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, defaultVersion);
         assertNotNull(updatedEvent.get("schemaVersion"));
         assertThat(updatedEvent.get("schemaVersion"), is(defaultVersion));
+    }
+
+    @Test
+    public void testOverrideHeadersFields() {
+        String beforeProcessNetwork = uuid();
+        String afterProcessNetwork = uuid();
+        HeadersInternalRequestHeaderV2 before = new HeadersInternalRequestHeaderV2()
+                .withEventName("correct")
+                .withProcessNetworkId(beforeProcessNetwork)
+                .withDataspace("default");
+        HeadersInternalRequestHeaderV2 after =
+                EventUtils.overrideInternalRequestHeaders(before,
+                        Map.of("processNetworkId", afterProcessNetwork));
+        assertEquals(afterProcessNetwork, after.getProcessNetworkId());
     }
 }

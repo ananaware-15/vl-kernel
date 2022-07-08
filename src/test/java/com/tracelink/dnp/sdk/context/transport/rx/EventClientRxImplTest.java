@@ -152,6 +152,152 @@ public class EventClientRxImplTest {
     }
 
     @Test
+    public void testSendEventDataClassOverride() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<HelloResponse> responses =
+                eventClient.send(eventName, request, HelloResponse.class,
+                        new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                .test()
+                .assertNoErrors()
+                .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        HelloResponse response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+    }
+
+    @Test
+    public void testSendEventAppNameDataClassOverride() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<HelloResponse> responses =
+                eventClient.send(eventName, "foo", request, HelloResponse.class,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        HelloResponse response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+    }
+
+    @Test
+    public void testSendEventDataOverride() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<String> responses =
+                eventClient.send(eventName, request,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        String response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+    }
+
+    @Test
+    public void testSendEventAppNameDataOverride() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<String> responses =
+                eventClient.send(eventName, "foo", request,
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        String response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+    }
+
+    @Test
+    public void testSendEventSerializedOverride() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<String> responses =
+                eventClient.send(eventName, Json.encode(request),
+                            new EventClientRx.HeadersOverride().withProcessNetworkId("test"))
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        String response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+    }
+
+    @Test
+    public void testSendOverrideNull() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        DnpContextBuilder builder = fill(header, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        EventClientRx eventClient = createClient(builder);
+
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        List<HelloResponse> responses =
+                eventClient.send(eventName, "foo", request, HelloResponse.class, null)
+                        .test()
+                        .assertNoErrors()
+                        .values();
+
+        assertThat(responses, is(not(nullValue())));
+        assertThat(responses.size(), is(1));
+
+        HelloResponse response = responses.get(0);
+        assertThat(response, is(not(nullValue())));
+        assertThat(response.getMessage(), is(RESP_MSG));
+    }
+
+    @Test
     public void testSendObjectRecvObjectError() {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);

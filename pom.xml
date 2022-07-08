@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.14.0-integration-TLNK-56074-override-header-fields-SNAPSHOT</version>
+            <version>3.14.0</version>
         </dependency>
 
         <dependency>

@@ -91,14 +91,13 @@ public class RequestMessageUtils {
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_REQUEST)
+                                && existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))
-                .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
+                .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send activity response is not valid, "
-                                + "should be decider or activity message service"));
+                                + "should be decider message service"));
     }
 
     /**
@@ -115,14 +114,13 @@ public class RequestMessageUtils {
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_REQUEST)
+                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))
-                .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
+                .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
-                                + "should be decider or activity message service"));
+                                + "should be decider message service"));
     }
 
     /**
@@ -156,6 +154,21 @@ public class RequestMessageUtils {
         String messageServiceType = messageService.getMessageServiceType();
         return !(MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
                 || MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
+                ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))
+                : Completable.complete();
+    }
+
+    /**
+     * Validates a response's message service, to make sure it has a Decider service
+     *
+     * @param messageService Service to validate
+     * @param errorString    Error message for if the service is invalid
+     * @return Completable
+     */
+    private static Completable validateResponseMessageService(MessageService messageService,
+                                                             String errorString) {
+        String messageServiceType = messageService.getMessageServiceType();
+        return !(MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
                 ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))
                 : Completable.complete();
     }

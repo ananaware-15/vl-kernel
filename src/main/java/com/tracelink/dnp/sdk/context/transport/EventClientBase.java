@@ -47,6 +47,7 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Map;
 import java.util.Optional;
 
 public class EventClientBase {
@@ -100,6 +101,16 @@ public class EventClientBase {
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
+    protected <T extends TLObject, V extends TLObject> Single<Pair<HeadersInternalResponseHeaderV2, V>>
+            sendRx(String eventName, String appName, T data, Class<V> clazz, Map<String, String> overrideHeadersMap) {
+        return createEvent(eventName, appName, data, overrideHeadersMap)
+                .flatMap(this::sendMsg)
+                .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
+                        .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
+                        .toSingle())
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+    }
+
     /**
      * Overload to send an event using a custom header.
      */
@@ -114,8 +125,31 @@ public class EventClientBase {
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
+    /**
+     * Overload to send an event using a custom header.
+     */
+    private <T extends TLObject, V extends TLObject> Single<V> sendRx(String eventName,
+                                                                      String appName,
+                                                                      T data,
+                                                                      Class<V> clazz,
+                                                                      HeadersInternalRequestHeaderV2 headerV2,
+                                                                      Map<String, String> overrideHeadersMap) {
+        return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
+                .flatMap(this::sendMsg)
+                .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+    }
+
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
         return createEvent(eventName, appName, data)
+                .flatMap(this::sendMsg)
+                .map(Pair::getRight)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+    }
+
+    protected Single<String> sendRx(
+            String eventName, String appName, TLObject data, Map<String, String> overrideHeadersMap) {
+        return createEvent(eventName, appName, data, overrideHeadersMap)
                 .flatMap(this::sendMsg)
                 .map(Pair::getRight)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
@@ -124,6 +158,13 @@ public class EventClientBase {
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>>
             sendRx(String eventName, String appName, String data) {
         return createEvent(eventName, appName, data)
+                .flatMap(this::sendMsg)
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+    }
+
+    protected Single<Pair<HeadersInternalResponseHeaderV2, String>>
+            sendRx(String eventName, String appName, String data, Map<String, String> overridesHeadersMap) {
+        return createEvent(eventName, appName, data, overridesHeadersMap)
                 .flatMap(this::sendMsg)
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
@@ -174,9 +215,30 @@ public class EventClientBase {
         return ex instanceof PrefixNotFoundException;
     }
 
-    private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
+    /**
+     * Overload to create an event using a custom header.
+     */
+    private Single<VertxEvent> createEvent(String topic,
+                                           String appName,
+                                           TLObject payload) {
         return Single.just(Optional.ofNullable(payload))
                 .flatMap(header -> createHeaderInfo(topic, appName))
+                .flatMap(this::createDeliveryOptions)
+                .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                        vertxEvent.prefix(), vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event", ex));
+    }
+
+    /**
+     * Overload to create an event using a custom header.
+     */
+    private Single<VertxEvent> createEvent(String topic,
+                                           String appName,
+                                           TLObject payload,
+                                           Map<String, String> overrideHeadersMap) {
+        return Single.just(Optional.ofNullable(payload))
+                .flatMap(header -> createHeaderInfo(topic, appName, overrideHeadersMap))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
@@ -200,9 +262,39 @@ public class EventClientBase {
                 .doOnError(ex -> logger.error("Failed to create event", ex));
     }
 
+    /**
+     * Overload to create an event using a custom header.
+     */
+    private Single<VertxEvent> createEvent(String topic,
+                                           String appName,
+                                           TLObject payload,
+                                           HeadersInternalRequestHeaderV2 headerV2,
+                                           Map<String, String> overrideHeadersMap) {
+        return Single.just(Optional.ofNullable(payload))
+                .flatMap(header -> createHeaderInfo(topic, appName, headerV2, overrideHeadersMap))
+                .flatMap(this::createDeliveryOptions)
+                .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                        vertxEvent.prefix(), vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event", ex));
+    }
+
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
         return Single.just(Optional.ofNullable(payload))
                 .flatMap(header -> createHeaderInfo(topic, appName))
+                .flatMap(this::createDeliveryOptions)
+                .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                        vertxEvent.prefix(), vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event", ex));
+    }
+
+    private Single<VertxEvent> createEvent(String topic,
+                                           String appName,
+                                           String payload,
+                                           Map<String, String> overrideHeadersMap) {
+        return Single.just(Optional.ofNullable(payload))
+                .flatMap(header -> createHeaderInfo(topic, appName, overrideHeadersMap))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
@@ -373,6 +465,25 @@ public class EventClientBase {
     }
 
     /**
+     * Creates a header from the topic.
+     *
+     * @param topic     - The topic.
+     * @param appName   - application name.
+     * @return Single of HeaderInfo
+     */
+    protected Single<HeaderInfo> createHeaderInfo(String topic,
+                                                  String appName,
+                                                  Map<String, String> overrideHeadersMap) {
+        HeadersInternalRequestHeaderV2 eventHeader = EventUtils.overrideInternalRequestHeaders(
+                utils.createHeaderV2(header, appName, topic), overrideHeadersMap);
+        logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
+        return getPrefixHeader(eventHeader,
+                (pair) -> getHeaderInfo(pair, topic, appName),
+                (prefix) -> getHeaderInfo(Pair.of(eventHeader, prefix), topic, appName)
+        );
+    }
+
+    /**
      * Creates a header from the topic and a supplied internal header.
      *
      * @param topic     - The topic.
@@ -383,6 +494,26 @@ public class EventClientBase {
                                                   String appName,
                                                   HeadersInternalRequestHeaderV2 headerV2) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(headerV2, appName, topic);
+        logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(headerV2), id(eventHeader));
+        return getPrefixHeader(eventHeader,
+                (pair) -> getHeaderInfo(pair, topic, appName),
+                (prefix) -> getHeaderInfo(Pair.of(eventHeader, prefix), topic, appName)
+        );
+    }
+
+    /**
+     * Creates a header from the topic and a supplied internal header.
+     *
+     * @param topic     - The topic.
+     * @param appName   - application name.
+     * @return Single of HeaderInfo
+     */
+    protected Single<HeaderInfo> createHeaderInfo(String topic,
+                                                  String appName,
+                                                  HeadersInternalRequestHeaderV2 headerV2,
+                                                  Map<String, String> overrideHeadersMap) {
+        HeadersInternalRequestHeaderV2 eventHeader = EventUtils.overrideInternalRequestHeaders(
+                utils.createHeaderV2(headerV2, appName, topic), overrideHeadersMap);
         logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(headerV2), id(eventHeader));
         return getPrefixHeader(eventHeader,
                 (pair) -> getHeaderInfo(pair, topic, appName),

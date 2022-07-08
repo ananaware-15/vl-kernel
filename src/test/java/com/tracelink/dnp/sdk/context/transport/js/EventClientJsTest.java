@@ -1,11 +1,19 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -16,6 +24,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -27,11 +36,14 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 public class EventClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
+    private static final String PREFIX_ERROR = "Failed to resolve prefix for topic=[foo:foo-bar:v1], app=[foo]";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";
@@ -125,6 +137,39 @@ public class EventClientJsTest extends JsTestBase {
                 .test()
                 .assertError(ex -> ex instanceof BadRequestException);
         assertThat(complete.get(), is(true));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testHandleEventThenThrowPrefix() {
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route not found in local table")));
+        when(prefixLookupManager.resolveOlympusPrefix(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Forwarding Route not found.")));
+        HeadersInternalRequestHeaderV2 header = createRequestHeader();
+        var dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withPolicyVerifier(mock(PolicyVerifier.class));
+        var dnpContext = (DnpContextRx) dnpContextBuilder
+                .buildRx()
+                .blockingGet();
+        var dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
+        var jsEntity = createEntity(dnpContextJs);
+        mockEventBusForResponseSuccess();
+        HelloRequest request = new HelloRequest("handleEventForApp");
+        jsEntity.asyncExecute(request)
+                .test()
+                .assertError(ex -> StringUtils.startsWith(ex.getMessage(), PREFIX_ERROR));
     }
 
     private Single<String> asyncExecute(HelloRequest request) {

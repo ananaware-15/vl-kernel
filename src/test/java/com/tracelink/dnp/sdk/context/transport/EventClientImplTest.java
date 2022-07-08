@@ -132,6 +132,31 @@ public class EventClientImplTest {
     }
 
     @Test
+    public void testSendObjectPrefixError() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        var prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withModuleContext(ModuleContext.builder().build())
+                .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
+                .withLogger(logger)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withHeader(header);
+        EventClient eventClient = createClient(ctxBuilder);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(header, logger))
+                .thenReturn(Single.error(new NotFoundException("Route not found in local table")));
+        when(prefixLookupManager.resolveOlympusPrefix(header, logger))
+                .thenReturn(Single.error(new NotFoundException("Forwarding Route not found.")));
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        assertThat(eventClient.send(eventName, request, HelloResponse.class).getCause(),
+                is(instanceOf(NotFoundException.class)));
+    }
+
+    @Test
     public void testSendObjectRecvObjectFailure() {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);

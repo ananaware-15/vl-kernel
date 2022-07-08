@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -164,6 +165,32 @@ public class EventClientRxImplTest {
                 .test()
                 .assertError(ex -> ex instanceof BadRequestException
                         && ex.getMessage().equals(ERR_MSG));
+    }
+
+    @Test
+    public void testSendObjectPrefixError() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+        var prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withVertx(vertx);
+        EventClientRx eventClient = createClient(builder);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route not found in local table")));
+        when(prefixLookupManager.resolveOlympusPrefix(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Forwarding Route not found.")));
+        HelloRequest request = new HelloRequest(REQ_MSG);
+        eventClient.send(eventName, request, HelloResponse.class)
+                .test()
+                .assertError(ex -> ex instanceof PrefixNotFoundException);
     }
 
     @Test

@@ -342,7 +342,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponse_OutOfBoundTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);

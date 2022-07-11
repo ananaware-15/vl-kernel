@@ -151,6 +151,7 @@ public class MPFS3Helper {
      * @param dnpHeaders                   dnp headers object
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @param s3Client                     the worldview s3 client
+     * @param logger                       context logger
      * @return json string of object retrieved from s3
      */
     public Single<String> getMPFMessageFromS3(String s3ObjectId,
@@ -196,6 +197,7 @@ public class MPFS3Helper {
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @param dnpHeaders                   dnp headers object
      * @param s3Client                     the worldview s3 client
+     * @param logger                       context logger
      * @return json string of object retrieved from s3
      */
     public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,

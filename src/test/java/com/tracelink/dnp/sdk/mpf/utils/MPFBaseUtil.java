@@ -473,7 +473,8 @@ public class MPFBaseUtil {
         message.withS3MessageFile(messageProcessingId)
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         stack.add(entry);
         message.setStack(stack);
         return message;

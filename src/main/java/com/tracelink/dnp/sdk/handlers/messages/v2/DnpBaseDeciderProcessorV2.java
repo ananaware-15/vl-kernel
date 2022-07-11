@@ -120,7 +120,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
                     || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
                     || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
-                return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
+                if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
+                    return Single.error(new IllegalStateException("Message stack is empty for response message with id "
+                            + payload.getMessage().getMessageProcessingId() + ", something must have gone wrong."));
+                } else {
+                    return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
+                }
             } else {
                 return Single.just(payload);
             }
@@ -269,7 +274,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 logger.warn("requestList on decider response is empty, but a timer request exists");
                 return Completable.complete();
             } else {
-                return Completable.error(new MPFBadRequestException("requestList on decider response cannot be empty."));
+                return Completable.error(new MPFBadRequestException("requestList on decider response cannot be empty"));
             }
         } else {
             return Completable.complete();

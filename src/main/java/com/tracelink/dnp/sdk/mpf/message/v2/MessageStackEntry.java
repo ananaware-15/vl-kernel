@@ -223,6 +223,11 @@ public class MessageStackEntry {
         return this;
     }
 
+    /**
+     * Return a deep copy of this MessageStackEntry.
+     *
+     * @return a deep copy of this MessageStackEntry.
+     */
     public MessageStackEntry copy() {
         return new MessageStackEntry()
                 .withMessageProcessingId(messageProcessingId)

@@ -218,6 +218,15 @@ public class RequestMessageUtils {
                 );
     }
 
+    /**
+     * Update the child list for the parent of a request message that was delayed using an MPF timer.
+     *
+     * @param logger         context logger
+     * @param requestMessage request message being sent
+     * @param mpfs3Helper    mpf s3 helper
+     * @param s3Client       worldview s3 client
+     * @return Single of the request message.
+     */
     public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
                                                                             Message requestMessage,
                                                                             MPFS3Helper mpfs3Helper,
@@ -229,7 +238,8 @@ public class RequestMessageUtils {
         DNPMessageHeaderInternal dnpMessageHeaderInternal =
                 MessageUtils.createDNPMessageHeader(requestMessage.getContext().getHeaders());
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client, logger)
+                        parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client,
+                        logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
@@ -249,7 +259,8 @@ public class RequestMessageUtils {
      * @param processedIntermediateMessage Processed message that is sending the request message to get the stack for.
      * @return The message stack for a new request message sent from the given processed message.
      */
-    public static List<MessageStackEntry> getUpdatedStackForRequestMessage(MPFIntermediateMessageV2 processedIntermediateMessage) {
+    public static List<MessageStackEntry> getUpdatedStackForRequestMessage(MPFIntermediateMessageV2
+                                                                                   processedIntermediateMessage) {
         Message processedMessage = processedIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack().stream().map(MessageStackEntry::copy)
                 .collect(Collectors.toList());

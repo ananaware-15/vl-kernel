@@ -282,6 +282,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
+        if (CollectionUtils.isEmpty(deciderReturn.getRequestList())) {
+            return false;
+        }
         TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
         return shouldDeciderResponseBeSent(deciderReturn, response);
     }

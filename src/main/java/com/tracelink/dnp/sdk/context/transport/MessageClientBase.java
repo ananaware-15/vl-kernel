@@ -237,7 +237,12 @@ public class MessageClientBase {
                         Optional.empty(), listFromGson, requestHolder)))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
-                                message, mpfs3Helper, s3Client)))
+                                message, mpfs3Helper, s3Client))
+                        .onErrorReturn(err -> {
+                            logger.warn("Failed to update child list for parent of message with id "
+                                    + message.getMessageProcessingId(), err);
+                            return message;
+                        }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false));
     }
 

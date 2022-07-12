@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -133,28 +134,7 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
     @Test
     public void testPutObject() throws Exception {
         String testKey = "testPutAndGetObject";
-
-        PowerMockito.doAnswer(invocation -> {
-            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
-            String model = ResourceUtils.loadResource("s3/models/test-model.json");
-            customization.setModel(model);
-            String schemaId = invocation.getArgument(1);
-            ObjectMapper mapper = new ObjectMapper();
-            List<String> schemasMatched = new ArrayList<>();
-            for (String schemaStr : schemas) {
-                JsonNode schema = mapper.readTree(schemaStr);
-                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
-                    schemasMatched.add(schemaStr);
-                }
-            }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
-            customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
-            String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
-            customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
-            return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
-
+        mockCustomizationResponse();
         JsonObject jsonObject = getTestObject();
 
         // put the object
@@ -162,10 +142,9 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
                 })
-                .doOnError(throwable -> {
-                    Assert.fail();
-                })
                 .test().awaitCount(1).assertNoErrors();
+
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet();
     }
 
     @Test
@@ -200,12 +179,63 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     Assert.fail();
                 })
-                .doOnError(throwable -> {
-                    Assert.assertNotNull(throwable);
-                    Assert.assertTrue(throwable.getMessage().contains("BusinessRuleValidatorManager: validation failed"));
-                })
-                .test().awaitCount(1);
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof ValidationException
+                        && "username is required.".equals(throwable.getMessage()));
     }
+
+    @Test
+    public void testPutObject_BusinessRuleInitializationFailed() throws Exception {
+        String testKey = "testPutAndGetObject";
+
+        PowerMockito.doAnswer(invocation -> Single.error(new RuntimeException("BusinessRuleValidatorManager: init business rule validator failed"))
+        ).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+
+        JsonObject jsonObject = getTestObject();
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof RuntimeException
+                        && "BusinessRuleValidatorManager: init business rule validator failed".equals(throwable.getMessage()));
+    }
+
+    @Test
+    public void testDeleteObject_BusinessRuleInitializationFailed() throws Exception {
+        String testKey = "testDeleteObject";
+        mockCustomizationResponse();
+        JsonObject jsonObject = getTestObject();
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+
+        PowerMockito.doAnswer(invocation -> Single.error(new RuntimeException("BusinessRuleValidatorManager: init business rule validator failed"))
+        ).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+
+        s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof RuntimeException
+                        && "BusinessRuleValidatorManager: init business rule validator failed".equals(throwable.getMessage()));
+    }
+
+    @Test
+    public void testDeleteObjectV2_BusinessRuleInitializationFailed() throws Exception {
+        String testKey = "testDeleteObjectV2";
+
+        mockCustomizationResponse();
+        JsonObject jsonObject = getTestObject();
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).blockingGet();
+
+        PowerMockito.doAnswer(invocation -> Single.error(new RuntimeException("BusinessRuleValidatorManager: init business rule validator failed"))
+        ).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+
+        s3ClientRxUnderTest.deleteObjectV2(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof RuntimeException
+                        && "BusinessRuleValidatorManager: init business rule validator failed".equals(throwable.getMessage()));
+    }
+
 
     private JsonObject getTestObject() {
         return new JsonObject()
@@ -226,6 +256,29 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                                 .put("zip", 12345)
                         )
                 );
+    }
+    
+    private void mockCustomizationResponse() throws Exception{
+        PowerMockito.doAnswer(invocation -> {
+            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+            String model = ResourceUtils.loadResource("s3/models/test-model.json");
+            customization.setModel(model);
+            String schemaId = invocation.getArgument(1);
+            ObjectMapper mapper = new ObjectMapper();
+            List<String> schemasMatched = new ArrayList<>();
+            for (String schemaStr : schemas) {
+                JsonNode schema = mapper.readTree(schemaStr);
+                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
+                    schemasMatched.add(schemaStr);
+                }
+            }
+            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
+            schemaValidator.loadSchema(schemaRegistryInfoList);
+            customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
+            String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
+            customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
+            return Single.just(customization);
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
     }
 
     private static void initMocks() {

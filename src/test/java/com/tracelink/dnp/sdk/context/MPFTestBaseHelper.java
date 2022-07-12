@@ -52,7 +52,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.redisclient.api.TLRedisClient;
+import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -77,8 +77,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -87,6 +85,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
+
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -119,7 +119,7 @@ public class MPFTestBaseHelper {
 
     protected void initTranslationMocksV2(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
         redisClient = PowerMockito.mock(RedisClient.class);
-        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        RedisWrapper tlRedisClient = PowerMockito.mock(RedisWrapper.class);
         Mockito.doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         com.tracelink.dnp.pojos.resourcemanager.resourcev2
@@ -208,7 +208,7 @@ public class MPFTestBaseHelper {
 
     protected void initTranslationMocks(TLContext context, ContextLogger logger, HeadersInternalRequestHeaderV2 headers) {
         redisClient = PowerMockito.mock(RedisClient.class);
-        TLRedisClient tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        RedisWrapper tlRedisClient = PowerMockito.mock(RedisWrapper.class);
         Mockito.doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
 
@@ -327,7 +327,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE))
+        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
@@ -488,7 +488,7 @@ public class MPFTestBaseHelper {
         MessageScanRecord record;
         if (Objects.nonNull(tlMessageHandler)) {
             MessageHandler messageHandler = PowerMockito.mock(MessageHandler.class);
-            PowerMockito.when(messageHandler.getMessageType()).thenReturn(DEFAULT_DECIDER_MESSAGE_TYPE);
+            PowerMockito.when(messageHandler.getMessageType()).thenReturn(MPF_DECIDER_ERROR_MESSAGE_TYPE);
             PowerMockito.when(messageHandler.getMessageService()).thenReturn(tlMessageHandler.messageService());
             PowerMockito.when(messageHandler.isDisableTranslation()).thenReturn(tlMessageHandler.disableTranslation());
             PowerMockito.when(messageHandler.getEnforcementPoints()).thenReturn(tlMessageHandler.enforcementPoints());

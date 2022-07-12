@@ -222,4 +222,20 @@ public class MessageStackEntry {
         this.originatingApplication = originatingApplication;
         return this;
     }
+
+    /**
+     * Return a deep copy of this MessageStackEntry.
+     *
+     * @return a deep copy of this MessageStackEntry.
+     */
+    public MessageStackEntry copy() {
+        return new MessageStackEntry()
+                .withMessageProcessingId(messageProcessingId)
+                .withMessageType(messageType)
+                .withMessageService(messageService)
+                .withMessagePublishedTime(messagePublishedTime)
+                .withMessageProcessingStartedTime(messageProcessingStartedTime)
+                .withOriginatingTLRegion(originatingTLRegion)
+                .withOriginatingApplication(originatingApplication);
+    }
 }

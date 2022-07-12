@@ -243,14 +243,11 @@ public class RequestMessageUtils {
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
-                    return Single.just(parentMessage);
-                })
-                .flatMap(parentMessage -> {
-                    mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(), dnpMessageHeaderInternal,
+                    logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
+                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(), dnpMessageHeaderInternal,
                             parentMessage.getMessageProcessingId(), parentMessage.getMessageProcessingStartedTime(),
-                            s3Client);
-                    return Single.just(requestMessage);
-                });
+                            true, s3Client);
+                }).flatMap(ign -> Single.just(requestMessage));
     }
 
     /**

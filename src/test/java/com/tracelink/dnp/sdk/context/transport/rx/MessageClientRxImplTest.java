@@ -58,6 +58,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -437,7 +438,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
-                anyLong(), any(S3ClientRx.class))).thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class))).thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         TimerRequestHolder requestHolder = new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                 tlObject, "AuthTokenOVERWRITE",
@@ -512,7 +513,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "ownerId", Json.encode(List.of(stack)), "{\"id\":\"value\"}",
                 3, 1, 1000L);
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyString(), anyLong(), any(S3ClientRx.class));
+                any(DNPMessageHeaderInternal.class), anyString(), anyLong(), ArgumentMatchers.same(true),
+                any(S3ClientRx.class));
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))

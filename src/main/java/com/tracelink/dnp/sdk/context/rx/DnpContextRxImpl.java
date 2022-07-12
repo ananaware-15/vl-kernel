@@ -211,10 +211,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         EventHeaderUtils.getAuthZUser = (DnpContextRx dnpContextRx) -> {
             DnpContextRxImpl dnpContextRxImpl = (DnpContextRxImpl) dnpContextRx;
             return Try.ofNullable(dnpContextRxImpl.tokenClient.getAuthzClaims().get("User"))
-                            .flatMapTry(user -> Json.convertValue(user, User.class))
-                            .onFailure(ex -> dnpContextRxImpl.log().debug("Cannot get user from current token: {}",
-                                    ex.getMessage()))
-                            .orElse((User) null);
+                    .flatMapTry(user -> Json.convertValue(user, User.class)
+                            .onFailure(ex ->
+                                    dnpContextRxImpl.log().error("Error deserializing User portion of the token", ex)))
+                    .orElse((User) null);
         };
     }
 

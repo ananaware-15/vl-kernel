@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -45,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 /**
  * Test class for message utils.
@@ -118,7 +118,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1)

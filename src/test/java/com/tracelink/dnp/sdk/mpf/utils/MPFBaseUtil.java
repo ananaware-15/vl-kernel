@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -40,6 +39,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -461,7 +462,7 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withMessageType(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
         message.withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
         message.withMessageProcessingId(messageProcessingId);
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));

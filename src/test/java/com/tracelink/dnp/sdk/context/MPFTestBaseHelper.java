@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -53,7 +52,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -87,6 +85,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
+
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -327,7 +327,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
+        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
@@ -488,7 +488,7 @@ public class MPFTestBaseHelper {
         MessageScanRecord record;
         if (Objects.nonNull(tlMessageHandler)) {
             MessageHandler messageHandler = PowerMockito.mock(MessageHandler.class);
-            PowerMockito.when(messageHandler.getMessageType()).thenReturn(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE);
+            PowerMockito.when(messageHandler.getMessageType()).thenReturn(MPF_DECIDER_ERROR_MESSAGE_TYPE);
             PowerMockito.when(messageHandler.getMessageService()).thenReturn(tlMessageHandler.messageService());
             PowerMockito.when(messageHandler.isDisableTranslation()).thenReturn(tlMessageHandler.disableTranslation());
             PowerMockito.when(messageHandler.getEnforcementPoints()).thenReturn(tlMessageHandler.enforcementPoints());

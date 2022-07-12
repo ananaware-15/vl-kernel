@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -60,6 +59,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERV
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 public class MPFErrorHandlingUtil {
 
@@ -472,10 +472,10 @@ public class MPFErrorHandlingUtil {
                                                         MessageS3Detail s3Detail) {
         MessageError messageError = getMessageError(error);
         return MessageUtils.getMessageType(StringUtils.joinWith(COLON_DELIMITER,
-                        MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION))
+                        MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION))
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger,
-                                    MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
+                                    MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
                                     getMPFErrorPayload(messageInError, messageError, currentRetryCount),
                                     header,
                                     redisMessageType, messageProcessingId, messageProcessingStartedTime,

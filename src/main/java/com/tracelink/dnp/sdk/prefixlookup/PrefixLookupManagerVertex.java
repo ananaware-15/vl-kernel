@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
-import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
@@ -30,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -509,11 +509,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         Map<String, String> keyMap = new HashMap<>();
         if (!isOwnerPrometheus) {
             keyMap.put(OWNER_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService,
-                    MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
+                    MPF_DECIDER_ERROR_MESSAGE_TYPE));
         }
-        keyMap.put(PROM_KEY, StringUtils
-                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService,
-                        MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE));
+        keyMap.put(PROM_KEY, StringUtils.joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService,
+                MPF_DECIDER_ERROR_MESSAGE_TYPE));
 
         return keyMap;
     }

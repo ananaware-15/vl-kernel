@@ -1286,7 +1286,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.error("Failed to retrieve customizations from Redis", e);
                     recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
                     recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                    return Single.just(customization);
+                    return Single.error(e);
                 })
                 .map(c -> {
                     // check if schema has the processNetworkId
@@ -1549,7 +1549,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         contextLogger.error("Failed to retrieve customizations from Redis", e);
                         recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
                         recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                        return Single.just(customization);
+                        return Single.error(e);
                     })
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
@@ -1709,7 +1709,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         contextLogger.error("Failed to retrieve customizations from Redis", e);
                         recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
                         recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                        return Single.just(customization);
+                        return Single.error(e);
                     })
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {

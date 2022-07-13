@@ -8,7 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseActivityProcessorV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 
 import java.util.Optional;
 
@@ -21,20 +22,38 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Add an activity message processor
+     * Add a v1 activity message processor
      *
      * @param activityHandlerProcessor - activity message processor
      */
-    public void addActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
+    public void addActivityHandler(DnpBaseActivityProcessorV1 activityHandlerProcessor) {
         super.addMessageHandler(activityHandlerProcessor);
     }
 
     /**
-     * Remove an activity message processor
+     * Add a v2 activity message processor
+     *
+     * @param activityHandlerProcessor - v2 activity message processor
+     */
+    public void addActivityHandler(DnpBaseActivityProcessorV2 activityHandlerProcessor) {
+        super.addMessageHandler(activityHandlerProcessor);
+    }
+
+    /**
+     * Remove a v1 activity message processor
      *
      * @param activityHandlerProcessor - activity message processor
      */
-    public void removeActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
+    public void removeActivityHandler(DnpBaseActivityProcessorV1 activityHandlerProcessor) {
+        super.removeMessageHandler(activityHandlerProcessor);
+    }
+
+    /**
+     * Remove a v2 activity message processor
+     *
+     * @param activityHandlerProcessor - v2 activity message processor
+     */
+    public void removeActivityHandler(DnpBaseActivityProcessorV2 activityHandlerProcessor) {
         super.removeMessageHandler(activityHandlerProcessor);
     }
 
@@ -44,9 +63,9 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
      * @param activityHandlerFQN - activity message handler FQN
      * @return Optional of DnpBaseActivityProcessor
      */
-    public Optional<DnpBaseActivityProcessor> getActivityHandler(String activityHandlerFQN) {
+    public Optional<DnpBaseActivityProcessorV1> getActivityHandler(String activityHandlerFQN) {
         return super.getMessageHandler(activityHandlerFQN)
-                .map(messageProcessor -> (DnpBaseActivityProcessor) messageProcessor);
+                .map(messageProcessor -> (DnpBaseActivityProcessorV1) messageProcessor);
     }
 
     /**

@@ -16,4 +16,9 @@ public class ElasticsearchValidationException extends ValidationException {
     public List<ElasticsearchValidationResult> getFailedItems() {
         return failedItems;
     }
+
+    @Override
+    public String getExceptionName() {
+        return ElasticsearchValidationException.class.getSimpleName();
+    }
 }

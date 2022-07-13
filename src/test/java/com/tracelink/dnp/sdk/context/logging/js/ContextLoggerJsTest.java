@@ -111,7 +111,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.times(2)).isDebugEnabled();
+        Mockito.verify(contextLogger, Mockito.times(3)).isDebugEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -136,7 +136,7 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).debug(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug double format"));
             assertThat(argCaptor1.getValue(), is("debug1"));
             assertThat(argCaptor2.getValue(), is("debug2"));

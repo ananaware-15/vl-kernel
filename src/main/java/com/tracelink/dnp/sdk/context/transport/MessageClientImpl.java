@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
@@ -94,6 +95,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param messageService Target message service
      * @return Try that indicates success or failure of the operation
      */
+    @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
         return ScheduledRxUtils.tryFromCompletable(startProcessingBase(messageType, payload, messageService))
@@ -110,12 +112,46 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param environment    Environment to publish to
      * @return Try that indicates success or failure of the operation
      */
+    @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
         return Try.of(() -> {
             logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
             throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         });
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     *
+     * @param messageType    Message Type of payload
+     * @param messageService Target message service
+     * @param payload        Payload to publish
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> sendRequest(String messageType, String messageService, TLObject payload) {
+        return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload))
+                .onFailure(ex -> logger.error("Fail to send request message", ex));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with a custom retrial config.
+     *
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageService Target message service
+     * @param messageOptions Object holding optional params for the message
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> sendRequest(String messageType, String messageService, TLObject payload,
+                                 MessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload,
+                        messageOptions))
+                .onFailure(ex -> logger.error("Fail to send request message", ex));
     }
 
     /**

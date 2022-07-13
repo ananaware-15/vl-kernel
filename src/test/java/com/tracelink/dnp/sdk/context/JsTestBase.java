@@ -1,29 +1,33 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -32,6 +36,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,14 +46,15 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, MessageClientBase.class})
+@PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, KafkaProducer.class, MessageClientBase.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 15000;
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
-    protected MPFS3HelperImpl mpfs3Helper;
+    protected MPFS3Helper mpfs3Helper;
     protected MPFS3Client mpfs3Client;
+    protected S3ClientRx s3ClientRx;
 
     protected final String sourceCodeLocation;
 
@@ -77,9 +83,15 @@ public class JsTestBase extends ContextTestHelper {
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
-        mpfs3Helper = mock(MPFS3HelperImpl.class);
-        mpfs3Client = mock(MPFS3Client.class);
-        whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3Helper);
+        mpfs3Helper = mock(MPFS3Helper.class);
+        s3ClientRx = mock(S3ClientRx.class);
+        Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
+                .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class))).thenReturn(mpfKafkaMessageInternal);
+        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
+                .thenReturn(Single.just(s3ClientRx));
+        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

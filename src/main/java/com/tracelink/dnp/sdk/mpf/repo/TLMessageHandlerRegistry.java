@@ -6,18 +6,20 @@ package com.tracelink.dnp.sdk.mpf.repo;
  * @author itopping
  */
 public class TLMessageHandlerRegistry {
-    private TLDecidersRepo deciderHandlers;
+    private TLDeciderHandlersRepo deciderHandlers;
     private TLNotificationHandlersRepo notificationHandlers;
     private TLActivityHandlersRepo activityHandlers;
+    private TLErrorHandlersRepo errorHandlers;
 
 
     /**
      * Default constructor. Instantiates all three message handler repositories.
      */
     public TLMessageHandlerRegistry() {
-        deciderHandlers = new TLDecidersRepo();
+        deciderHandlers = new TLDeciderHandlersRepo();
         notificationHandlers = new TLNotificationHandlersRepo();
         activityHandlers = new TLActivityHandlersRepo();
+        errorHandlers = new TLErrorHandlersRepo();
     }
 
     /**
@@ -25,7 +27,7 @@ public class TLMessageHandlerRegistry {
      *
      * @return Value of deciderHandlers
      */
-    public TLDecidersRepo getDeciderHandlers() {
+    public TLDeciderHandlersRepo getDeciderHandlers() {
         return deciderHandlers;
     }
 
@@ -45,5 +47,14 @@ public class TLMessageHandlerRegistry {
      */
     public TLActivityHandlersRepo getActivityHandlers() {
         return activityHandlers;
+    }
+
+    /**
+     * Getter for errorHandlers
+     *
+     * @return Value of errorHandlers
+     */
+    public TLErrorHandlersRepo getErrorHandlers() {
+        return errorHandlers;
     }
 }

@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -20,7 +22,8 @@ import java.util.function.Function;
         description = "View the Message headers")
 public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeaders {
 
-    private final MPFContext mpfContext;
+    private final String messageType;
+    private final String publishingAppName;
 
     /**
      * Construct MessageHeadersImpl.
@@ -37,7 +40,28 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
                               ContextLogger logger,
                               MPFContext mpfContext) {
         super(moduleContext, eventHeaders, tokenClient, logger);
-        this.mpfContext = mpfContext;
+        this.messageType = Optional.ofNullable(mpfContext).map(MPFContext::inputMessageType).orElse(StringUtils.EMPTY);
+        this.publishingAppName = Optional.ofNullable(mpfContext).map(MPFContext::publishingAppName)
+                .orElse(StringUtils.EMPTY);
+    }
+
+    /**
+     * Construct MessageHeadersImpl.
+     *
+     * @param moduleContext - Module context
+     * @param eventHeaders  - Event headers
+     * @param tokenClient   - Authz token client
+     * @param logger        - Context logger
+     * @param message       - V2 MPF Message
+     */
+    public MessageHeadersImpl(ModuleContext moduleContext,
+                              HeadersInternalRequestHeaderV2 eventHeaders,
+                              TLAuthzTokenClient tokenClient,
+                              ContextLogger logger,
+                              Message message) {
+        super(moduleContext, eventHeaders, tokenClient, logger);
+        this.messageType = message.getMessageType();
+        this.publishingAppName = eventHeaders.getContext().getAppName();
     }
 
     @JsFunction(description = "Input message type",
@@ -46,7 +70,7 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
     @Override
     @HostAccess.Export
     public String messageType() {
-        return fromMPFContext(MPFContext::inputMessageType);
+        return messageType;
     }
 
     @JsFunction(description = "Name of app that started the message handler chain",
@@ -55,10 +79,6 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
     @Override
     @HostAccess.Export
     public String publishingAppName() {
-        return fromMPFContext(MPFContext::publishingAppName);
-    }
-
-    private String fromMPFContext(Function<MPFContext, String> func) {
-        return Optional.ofNullable(mpfContext).map(func).orElse(StringUtils.EMPTY);
+        return publishingAppName;
     }
 }

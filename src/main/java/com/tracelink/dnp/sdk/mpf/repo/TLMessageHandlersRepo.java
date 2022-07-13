@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The parent class for singleton message handlers map
  */
-public class TLMessageHandlersRepo {
+public abstract class TLMessageHandlersRepo {
     protected final Map<String, TLMessageProcessor> delegate;
     protected final Map<String, Set<String>> messageServices = new ConcurrentHashMap<>();
 

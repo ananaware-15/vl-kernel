@@ -6,8 +6,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
@@ -247,7 +247,8 @@ public class CallStackUtilsTest {
     }
 
     private HeadersInternalRequestHeaderV2 messageToHeader(MessageInternal messageInternal) {
-        return MessageUtils.getHeadersFromMessage(messageInternal, context,
+        return MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal().getInputMessageType(), context,
                 "appName:messageService:appName:messageType:version");
     }
 

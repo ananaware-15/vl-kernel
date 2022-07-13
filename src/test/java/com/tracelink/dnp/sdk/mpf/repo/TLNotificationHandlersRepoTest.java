@@ -8,8 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 
 import org.junit.After;
 import org.junit.AfterClass;
@@ -55,10 +55,10 @@ public class TLNotificationHandlersRepoTest {
 
     @Test
     public void addRemoveAndGetTest() {
-        DnpNotificationProcessor notificationProcessor = Mockito.mock(DnpNotificationProcessor.class);
+        DnpNotificationProcessorNonRxV1 notificationProcessor = Mockito.mock(DnpNotificationProcessorNonRxV1.class);
         Mockito.when(notificationProcessor.getFQN()).thenReturn("notification-processor");
 
-        DnpNotificationProcessorRx notificationProcessorRx = Mockito.mock(DnpNotificationProcessorRx.class);
+        DnpNotificationProcessorRxV1 notificationProcessorRx = Mockito.mock(DnpNotificationProcessorRxV1.class);
         Mockito.when(notificationProcessorRx.getFQN()).thenReturn("notification-processor-rx");
 
         // Add and Get
@@ -68,8 +68,8 @@ public class TLNotificationHandlersRepoTest {
         Assert.assertEquals(notificationHandlersRepo.getSize(), 2);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor").get(), notificationProcessor);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor-rx").get(), notificationProcessorRx);
-        Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor").get() instanceof DnpNotificationProcessor);
-        Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor-rx").get() instanceof DnpNotificationProcessorRx);
+        Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor").get() instanceof DnpNotificationProcessorNonRxV1);
+        Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor-rx").get() instanceof DnpNotificationProcessorRxV1);
         Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove

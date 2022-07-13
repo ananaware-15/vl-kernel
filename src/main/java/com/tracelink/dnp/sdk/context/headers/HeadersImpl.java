@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "Headers",
@@ -36,6 +38,24 @@ public class HeadersImpl implements Headers {
                        ContextLogger logger) {
         this.eventHeaders = new EventHeadersImpl(moduleContext, eventHeaders, tokenClient, logger);
         this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, logger, mpfContext);
+    }
+
+    /**
+     * Construct HeadersImpl.
+     *
+     * @param moduleContext - Module context
+     * @param eventHeaders  - Event headers
+     * @param tokenClient   - Authz token client
+     * @param message       - V2 MPF Message
+     * @param logger        - Context logger
+     */
+    public HeadersImpl(ModuleContext moduleContext,
+                       HeadersInternalRequestHeaderV2 eventHeaders,
+                       TLAuthzTokenClient tokenClient,
+                       Message message,
+                       ContextLogger logger) {
+        this.eventHeaders = new EventHeadersImpl(moduleContext, eventHeaders, tokenClient, logger);
+        this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, logger, message);
     }
 
     @JsFunction(description = "View the Event headers",

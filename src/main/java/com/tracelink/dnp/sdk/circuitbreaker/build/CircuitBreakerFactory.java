@@ -9,6 +9,9 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnFailureRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnSlowCallRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.vertx.core.json.Json;
 
 import java.util.Map;
@@ -78,15 +81,28 @@ public class CircuitBreakerFactory {
                 .build();
 
         circuitBreaker.getEventPublisher()
-                .onStateTransition(event -> {
-                    if (event.getEventType() != CircuitBreakerEvent.Type.SUCCESS) {
-                        logger.info("Circuit Breaker [{}] Event : {}, transition {} -> {}",
-                                breakerName,
-                                event.getEventType().name(),
-                                event.getStateTransition().getFromState().name(),
-                                event.getStateTransition().getToState().name());
-                    }
-                });
+                .onStateTransition(event -> logger.info(formatEvent(breakerName, event)))
+                .onFailureRateExceeded(event -> logger.warn(formatEvent(breakerName, event)))
+                .onSlowCallRateExceeded(event -> logger.warn(formatEvent(breakerName, event)));
         return circuitBreaker;
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnStateTransitionEvent event) {
+        return formatEventBase(breakerName, event)
+                + event.getStateTransition().getFromState().name()
+                + " -> "
+                + event.getStateTransition().getToState().name();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnFailureRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getFailureRate();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnSlowCallRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getSlowCallRate();
+    }
+
+    private static String formatEventBase(String breakerName, CircuitBreakerEvent event) {
+        return String.format("Circuit Breaker Event %s [%s] : ", event.getEventType().name(), breakerName);
     }
 }

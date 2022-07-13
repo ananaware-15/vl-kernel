@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -800,5 +801,30 @@ public class MessageUtils {
     public static String getMessageServiceFromStack(Message message) {
         List<MessageStackEntry> stack = message.getStack();
         return stack.get(stack.size() - 1).getMessageService();
+    }
+
+    /**
+     * Update the processNetworkId if it has been changed via messageOptions.
+     *
+     * @param header Request Headers Internal
+     * @param messageOptions Message Options object
+     */
+    public static void updateProcessNetworkIdIfNeeded(HeadersInternalRequestHeaderV2 header,
+                                                      MessageOptions messageOptions) {
+        if (null != messageOptions.getHeadersOverride()
+                && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
+            header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
+        }
+    }
+
+    /**
+     * Validate the messageOptions object is not null.
+     *
+     * @param messageOptions MessageOptions to validate.
+     */
+    public static void validateMessageOptions(MessageOptions messageOptions) {
+        if (null == messageOptions) {
+            throw new IllegalArgumentException("messageOptions cannot be null");
+        }
     }
 }

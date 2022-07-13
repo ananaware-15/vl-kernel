@@ -176,6 +176,28 @@ public class MessageClientBase {
     }
 
     /**
+     * Only for use with MPF V2.
+     * The general method to publish Fact, which can be used by both rx and nonRx message client
+     *
+     * @param messageType       - message type
+     * @param payload           - payload
+     * @param messageOptions    - Message config options
+     * @return - Completable
+     */
+    protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> {
+                    if (redisMessageType.getMessageClass() == null) {
+                        throw new IllegalArgumentException("Message options is only compatible with V2 messages");
+                    } else {
+                        return NotificationMessageUtils.createFactMessage(logger, messageType, payload, header,
+                                        Optional.empty(), messageOptions)
+                                .flatMapCompletable(this::sendKafkaMessage);
+                    }
+                });
+    }
+
+    /**
      * The general method to publish a Fact, which can be used by both rx and nonRx message client. This version accepts
      * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
      * jumpbox. You should probably use the safe version instead.

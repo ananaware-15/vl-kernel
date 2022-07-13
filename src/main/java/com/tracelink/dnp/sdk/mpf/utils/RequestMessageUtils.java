@@ -43,6 +43,8 @@ import io.reactivex.Single;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 
 /**
  * Util class for decider message
@@ -307,8 +309,9 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>());
+                translateClient, new ArrayList<>(), new MessageOptions());
     }
+
 
     /**
      * The method to create a Message instance for send request message
@@ -340,28 +343,6 @@ public class RequestMessageUtils {
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
-     * @return Message object for sending an MPF request
-     */
-    public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                       TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                       Optional<TranslateClient> translateClient,
-                                                       List<MessageStackEntry> stack) {
-        return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
-                new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
-                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())));
-    }
-
-    /**
-     * The method to create a Message instance for send request message
-     *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
      * @return Message object for sending an MPF request
      */
@@ -370,14 +351,9 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions) {
-        if (null == messageOptions) {
-            throw new IllegalArgumentException("messageOptions cannot be null");
-        }
+        validateMessageOptions(messageOptions);
         populateRetrialDefaultsIfNeeded(messageOptions);
-        if (null != messageOptions.getHeadersOverride()
-                && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
-            header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
-        }
+        updateProcessNetworkIdIfNeeded(header, messageOptions);
 
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {

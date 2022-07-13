@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -26,7 +25,6 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
@@ -34,6 +32,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
@@ -80,9 +79,9 @@ public class MPFS3Helper {
     /**
      * Generates an s3 key for a v2 message. Only used for S3ClientRx.
      *
-     * @param keyRelative Message processing ID
+     * @param keyRelative       Message processing ID
      * @param contextualOwnerId Contextual owner
-     * @param publishedDate date message was published
+     * @param publishedDate     date message was published
      * @return String key
      */
     protected static String generateKeyForS3ClientRx(String keyRelative, String contextualOwnerId,
@@ -120,10 +119,10 @@ public class MPFS3Helper {
     /**
      * Retrieves the MPF V2 Message from s3.
      *
-     * @param s3ObjectId                    s3 id of object to get
-     * @param dnpHeaders                    dnp headers object
-     * @param messageProcessingStartedTime  UTC time that message processing was started
-     * @param mpfs3Client                   the mpf s3 client
+     * @param s3ObjectId                   s3 id of object to get
+     * @param dnpHeaders                   dnp headers object
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param mpfs3Client                  the mpf s3 client
      * @return json string of object retrieved from s3
      */
     public Single<String> getMPFMessageFromS3(String s3ObjectId,
@@ -144,21 +143,68 @@ public class MPFS3Helper {
     }
 
     /**
+     * Retrieves the MPF V2 Message from s3 using worldview S3 client.
+     *
+     * @param s3ObjectId                   s3 id of object to get
+     * @param dnpHeaders                   dnp headers object
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param s3Client                     the worldview s3 client
+     * @param logger                       context logger
+     * @return json string of object retrieved from s3
+     */
+    public Single<String> getMPFMessageFromS3(String s3ObjectId,
+                                              DNPMessageHeaderInternal dnpHeaders,
+                                              long messageProcessingStartedTime,
+                                              S3ClientRx s3Client,
+                                              ContextLogger logger) {
+        Timer.Sample sample = Timer.start();
+        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+        String fullKey = generateKeyForS3ClientRx(s3ObjectId, dnpHeaders.getContextualOwner(),
+                publishedDate);
+        return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey)
+                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key " + fullKey
+                        + " from s3.")))
+                .map(messageBytes -> new String(messageBytes, StandardCharsets.UTF_8))
+                .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
+                        .censorAuthZToken(responseString)));
+    }
+
+    /**
      * Retrieves the MPF V2 Message from s3.
      *
-     * @param s3ObjectId                    s3 id of object to get
-     * @param messageProcessingStartedTime  UTC time that message processing was started
-     * @param dnpHeaders                    dnp headers object
-     * @param mpfS3Client                   the mpf s3 client
+     * @param s3ObjectId                   s3 id of object to get
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param dnpHeaders                   dnp headers object
+     * @param mpfS3Client                  the mpf s3 client
      * @return json string of object retrieved from s3
      */
     public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,
                                               DNPMessageHeaderInternal dnpHeaders, MPFS3Client mpfS3Client) {
         return getMPFMessageFromS3(s3ObjectId, dnpHeaders,
-                        messageProcessingStartedTime, mpfS3Client)
+                messageProcessingStartedTime, mpfS3Client)
                 .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
                         .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
-                                + s3ObjectId  + " and time: " +  messageProcessingStartedTime)));
+                                + s3ObjectId + " and time: " + messageProcessingStartedTime)));
+    }
+
+    /**
+     * Retrieves the MPF V2 Message from s3 using worldview s3 client.
+     *
+     * @param s3ObjectId                   s3 id of object to get
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param dnpHeaders                   dnp headers object
+     * @param s3Client                     the worldview s3 client
+     * @param logger                       context logger
+     * @return json string of object retrieved from s3
+     */
+    public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,
+                                              DNPMessageHeaderInternal dnpHeaders, S3ClientRx s3Client,
+                                              ContextLogger logger) {
+        return getMPFMessageFromS3(s3ObjectId, dnpHeaders, messageProcessingStartedTime, s3Client, logger)
+                .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
+                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
+                                + s3ObjectId + " and time: " + messageProcessingStartedTime)));
     }
 
     /**
@@ -229,11 +275,11 @@ public class MPFS3Helper {
     /**
      * Saves the given MPF V2 Message to s3 using mpf s3 client.
      *
-     * @param messagePayloadJson            message payload json to store in s3
-     * @param messageHeaderInternal         dnp header object
-     * @param messageProcessingId           message processing ID
-     * @param messageProcessingStartedTime  UTC time that message processing was started
-     * @param mpfs3Client                   the mpf s3 client
+     * @param messagePayloadJson           message payload json to store in s3
+     * @param messageHeaderInternal        dnp header object
+     * @param messageProcessingId          message processing ID
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param mpfs3Client                  the mpf s3 client
      * @return s3 id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,
@@ -252,23 +298,27 @@ public class MPFS3Helper {
     /**
      * Saves the given MPF V2 Message to s3 using worldview S3 client.
      *
-     * @param messagePayloadJson            message payload json to store in s3
-     * @param messageHeaderInternal         dnp header object
-     * @param messageProcessingId           message processing ID
-     * @param messageProcessingStartedTime  UTC time that message processing was started
-     * @param clientRx                      Worldview S3 Client
+     * @param messagePayloadJson           message payload json to store in s3
+     * @param messageHeaderInternal        dnp header object
+     * @param messageProcessingId          message processing ID
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param clientRx                     Worldview S3 Client
+     * @param isUpdate                     True if updating an existing s3 message file. False, if saving a new s3 file.
      * @return s3 id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,
                                              DNPMessageHeaderInternal messageHeaderInternal,
                                              String messageProcessingId,
                                              long messageProcessingStartedTime,
+                                             boolean isUpdate,
                                              S3ClientRx clientRx) {
         Timer.Sample sample = Timer.start();
         String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
         String fullKey = generateKeyForS3ClientRx(messageProcessingId, messageHeaderInternal.getContextualOwner(),
                 publishedDate);
-        return clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes())
+        return (isUpdate
+                ? clientRx.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes())
+                : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes()))
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> messageProcessingId);
     }
@@ -299,9 +349,9 @@ public class MPFS3Helper {
     /**
      * Creates the s3 client. MPF V2 Impl.
      *
-     * @param contextReqs   Required objects to create a context
-     * @param message       MPF Message V2
-     * @return              single of s3 client
+     * @param contextReqs Required objects to create a context
+     * @param message     MPF Message V2
+     * @return single of s3 client
      */
     public Single<S3ClientRx> getS3Client(MPFContextReqsCarrier contextReqs,
                                           Message message) {
@@ -314,10 +364,10 @@ public class MPFS3Helper {
     /**
      * Creates the s3 client.
      *
-     * @param contextReqs               Required objects to create a context
-     * @param requestHeaderV2           Request Headers V2
-     * @param messageHeaderInternal     Message Header Internal
-     * @return                          single of s3 client
+     * @param contextReqs           Required objects to create a context
+     * @param requestHeaderV2       Request Headers V2
+     * @param messageHeaderInternal Message Header Internal
+     * @return single of s3 client
      */
     private Single<S3ClientRx> getS3Client(MPFContextReqsCarrier contextReqs,
                                            HeadersInternalRequestHeaderV2 requestHeaderV2,

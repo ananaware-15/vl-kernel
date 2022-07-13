@@ -58,7 +58,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 public class MPFErrorHandlingUtil {
 
@@ -391,7 +392,7 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayloadV2(Message message, MessageError messageError,
+    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayload(Message message, MessageError messageError,
                                                                             int currentRetryCount) {
         return new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
@@ -470,12 +471,14 @@ public class MPFErrorHandlingUtil {
                                                         int currentRetryCount, String stepName, Throwable error,
                                                         MessageS3Detail s3Detail) {
         MessageError messageError = getMessageError(error);
-        return MessageUtils.getMessageType(MPF_DECIDER_ERROR_MESSAGE)
+        return MessageUtils.getMessageType(StringUtils.joinWith(COLON_DELIMITER,
+                        MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION))
                 .map(redisMessageType -> {
-                    Message message = MessageUtils.createResponseMessage(logger, MPF_DECIDER_ERROR_MESSAGE,
-                                    messageService,
-                                    getMPFErrorPayloadV2(messageInError, messageError, currentRetryCount),
-                                    header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
+                    Message message = MessageUtils.createResponseMessage(logger,
+                                    MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
+                                    getMPFErrorPayload(messageInError, messageError, currentRetryCount),
+                                    header,
+                                    redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                     translateClient, stack)
                             .withRetrialConfiguration(retrialConfiguration)
                             .withCurrentRetryCount(currentRetryCount)

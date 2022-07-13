@@ -44,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 /**
  * Test class for message utils.
@@ -83,7 +84,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         PowerMockito.mockStatic(MessageUtils.class);
         PowerMockito.when(MessageUtils.getMessageType(anyString()))
                 .thenReturn(Single.just(new MessageType().withMessageClass(MessageType.MessageClass.DECIDER_REQUEST)
-                        .withPayloadSchemaName("environment-manager:MPFErrorPayload:v1")));
+                        .withPayloadSchemaName("environment-manager:mpfErrorPayload:v1")));
         PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
                 any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
                 anyLong(), any(Optional.class), anyList())).thenCallRealMethod();
@@ -117,7 +118,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
-                        .equals("environment-manager:mpf-decider-error-message:v1"))
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getCurrentRetryCount() == 1)

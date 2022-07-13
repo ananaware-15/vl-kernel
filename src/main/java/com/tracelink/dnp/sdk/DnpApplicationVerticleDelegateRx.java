@@ -95,7 +95,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     @Override
     public Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
         return delegateHelper
-                .createMessageProcessor(scanRecord, defaultLogger,
+                .createMessageProcessor(scanRecord,
                         handler -> DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(handler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)

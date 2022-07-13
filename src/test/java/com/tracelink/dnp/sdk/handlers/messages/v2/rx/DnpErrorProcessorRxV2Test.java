@@ -19,13 +19,10 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -74,9 +71,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -162,7 +159,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         message.setPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withMessageProcessingStartedTime(Instant.now().getEpochSecond())
                         .withMessageProcessingId(message.getMessageProcessingId()))));
-        message.withPayloadSchemaName(MPF_DECIDER_ERROR_MESSAGE);
+        message.withPayloadSchemaName(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1");
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         parentMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
@@ -180,7 +177,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         grandParentMessage.setStack(parentMessage.getStack().subList(0, 1));
         List<MessageChildListEntry> childList = new ArrayList<>();
         childList.add((MessageChildListEntry) new MessageChildListEntry()
-                .withMessageType(MT_1).withMessageService(MS_1));
+                .withMessageType(MT_1).withMessageService(MS_1)
+                .withMessageProcessingId(message.getMessageProcessingId()));
         parentMessage.getS3Details().setChildList(childList);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(parentMessage, contextReqs);
 
@@ -221,8 +219,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         JsonObject moduleConfig = mock(JsonObject.class);
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("error");
-        messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE);
-        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
+        messageHandler.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
@@ -279,7 +277,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(2)).getMPFMessageFromS3(
                 ArgumentMatchers.same(parentMessage.getMessageProcessingId()), any(DNPMessageHeaderInternal.class),
                 anyLong(), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(messageCaptor.capture(),
+        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
                 any(DNPMessageHeaderInternal.class), messageIdCaptor.capture(), anyLong(), any(MPFS3Client.class));
         Message savedMessage = Json.decodeValue(messageCaptor.getValue(), Message.class);
         assertEquals(messageIdCaptor.getValue(), parentMessage.getMessageProcessingId());
@@ -326,7 +324,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(processedMessage.getContextVariables().size(), 2);
         assertEquals(processedMessage.getContextVariables(), grandParentMessage.getContextVariables());
 
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(messageCaptor.capture(),
+        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
                 any(DNPMessageHeaderInternal.class), messageIdCaptor.capture(), anyLong(), any(MPFS3Client.class));
         Message savedMessage = Json.decodeValue(messageCaptor.getValue(), Message.class);
         assertEquals(messageIdCaptor.getValue(), grandParentMessage.getMessageProcessingId());
@@ -369,7 +367,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()))
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                        .getMessageType()))
                 .assertValue(val -> IllegalArgumentException.class.getCanonicalName()
                         .equals(((Message) val.get(0)).getMessageError().getExceptionClass()));
         }
@@ -410,7 +409,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), "hello apt"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
-                        "message-service-manager:submit-message-timer:v2"));;;
+                        "message-service-manager:submit-message-timer:v2"));
     }
 
 
@@ -440,7 +439,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void noDecisionMessageFailureTest() {
+    public void noDecisionMessageWithoutStackFailureTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -465,11 +464,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> val.size() == 1)
-                .assertValue(val -> ((Message) val.get(0)).getMessageService()
-                        .equals("app-name:decider-service:v1"))
-                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE));
+                .assertNoErrors();
     }
 
     @Test
@@ -493,10 +488,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(ERROR_CODE, details.getErrorCode());
         assertEquals(EXCEPTION_CLASS, details.getExceptionClass());
         assertEquals(ERROR_LOCALIZATION_KEY, details.getErrorLocalizationKey());
-        Mockito.verify(mpfs3Helper, times(1))
+        Mockito.verify(mpfs3Helper, times(4))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(5))
+        Mockito.verify(mpfs3Helper, times(9))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -597,10 +592,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> val.size() == 0);
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(1))
+        Mockito.verify(mpfs3Helper, times(4))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(5))
+        Mockito.verify(mpfs3Helper, times(9))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -619,14 +614,15 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()));
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                        .getMessageType()));
 
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(0))
+        Mockito.verify(mpfs3Helper, times(4))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(5))
+        Mockito.verify(mpfs3Helper, times(9))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -643,14 +639,15 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()));
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                        .getMessageType()));
 
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(1))
+        Mockito.verify(mpfs3Helper, times(4))
                 .saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class), anyString(), anyLong(),
                         any(MPFS3Client.class));
-        Mockito.verify(mpfs3Helper, times(5))
+        Mockito.verify(mpfs3Helper, times(9))
                 .getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
                         any(MPFS3Client.class));
     }
@@ -666,7 +663,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()))
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                        .getMessageType()))
                 .assertValue(val -> {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
@@ -690,7 +688,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE.equals(((Message) val.get(0)).getMessageType()))
+                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                        .getMessageType()))
                 .assertValue(val -> {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);

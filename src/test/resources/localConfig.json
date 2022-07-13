@@ -15,7 +15,7 @@
     "provider": "tracelink",
     "buildName": "build1",
     "applicationName": "app1",
-    "circuitbreakers": {
+    "circuitBreakers": {
       "default": {
         "failureRateThreshold": 1,
         "slowCallRateThreshold": 1,

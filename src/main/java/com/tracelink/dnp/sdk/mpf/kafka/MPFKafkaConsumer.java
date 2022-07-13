@@ -135,7 +135,7 @@ public class MPFKafkaConsumer {
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
 
-            //TODO Replace this with a field in TLKafkaConsumerConfig
+            //TODO TLNK-56780 Replace this with a field in TLKafkaConsumerConfig
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);

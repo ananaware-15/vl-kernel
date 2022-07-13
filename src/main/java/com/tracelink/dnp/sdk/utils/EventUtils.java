@@ -206,17 +206,17 @@ public class EventUtils {
 
         Optional.ofNullable(overrideHeadersMap).orElse(new HashMap<>())
                 .forEach((key, value) -> {
-                        Field temp = null;
-                        try {
-                            temp = existingHeader.getClass().getDeclaredField(key);
-                            temp.setAccessible(true);
-                            temp.set(existingHeader, value);
-                        } catch (NoSuchFieldException | IllegalAccessException e) {
-                            // Do nothing as this field is not part of the header and should be skipped
-                            // But this is a big problem as something was added to HeadersOverride
-                            // that is not part of HeadersInternalRequestHeaderV2
-                            // Might be worth logging an error in this case but we cant use the default logger
-                        }
+                    Field temp = null;
+                    try {
+                        temp = existingHeader.getClass().getDeclaredField(key);
+                        temp.setAccessible(true);
+                        temp.set(existingHeader, value);
+                    } catch (NoSuchFieldException | IllegalAccessException e) {
+                        // Do nothing as this field is not part of the header and should be skipped
+                        // But this is a big problem as something was added to HeadersOverride
+                        // that is not part of HeadersInternalRequestHeaderV2
+                        // Might be worth logging an error in this case but we cant use the default logger
+                    }
                 });
         return existingHeader;
     }

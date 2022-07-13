@@ -54,6 +54,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -458,7 +459,7 @@ public class MPFController {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
-                                    .replace(messageAdapter.getMessageService(), DEFAULT_DECIDER_MESSAGE_TYPE);
+                                    .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
                         }
                     }
@@ -506,7 +507,10 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : Single.just(Pair.of(moduleContext.getPrefix() + messageAdapter.getMessageService(), owner));
+                : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
+                messageAdapter.getMessageService(), moduleContext.getPrefix())
+                .map(pair -> Pair.of(pair.getLeft()
+                        + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 
     }
 

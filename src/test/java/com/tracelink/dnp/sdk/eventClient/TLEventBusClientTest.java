@@ -148,7 +148,7 @@ public class TLEventBusClientTest {
                 .build();
 
         tlCircuitBreakerConfig =
-                deployConfig.at("moduleConfigMap.circuitbreakers.default", TLCircuitBreakerConfig.class);
+                deployConfig.at("moduleConfigMap.circuitBreakers.default", TLCircuitBreakerConfig.class);
 
         ApplicationContext.init(moduleContext);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()

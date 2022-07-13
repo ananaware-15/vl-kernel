@@ -61,7 +61,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class})
 public class HandlerCircuitBreakerRegistryTest {
 
-    private static final String CFG_KEY = "circuitbreakers";
+    private static final String CFG_KEY = "circuitBreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
 
     private static MeterRegistry resourceMeterRegistry;

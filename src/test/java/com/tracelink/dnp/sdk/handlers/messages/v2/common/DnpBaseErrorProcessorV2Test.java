@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.common;
 
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -35,6 +36,8 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 /**
  * The test class for DnpBaseDeciderProcessor
@@ -139,15 +142,15 @@ public class DnpBaseErrorProcessorV2Test {
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseErrorProcessor1.getPrefix();
         String fqn = dnpBaseErrorProcessor1.getFQN();
-        String name = dnpBaseErrorProcessor1.getName();
+        String messageService = dnpBaseErrorProcessor1.getMessageService();
 
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() + messageService);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 
         fqn = dnpBaseErrorProcessor1.getFQN();
-        Assert.assertEquals(fqn, name);
+        Assert.assertEquals(fqn, messageService);
 
     }
 }

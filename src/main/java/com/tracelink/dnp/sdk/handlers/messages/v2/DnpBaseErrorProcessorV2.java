@@ -181,9 +181,4 @@ public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 
     public String getFQN() {
         return disableRouting() ? messageService : getPrefix() + messageService;
     }
-
-    @Override
-    public String getName() {
-        return messageService;
-    }
 }

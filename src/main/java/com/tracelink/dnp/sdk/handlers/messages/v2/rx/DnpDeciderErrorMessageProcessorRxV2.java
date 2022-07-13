@@ -14,7 +14,7 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.utils.functional.Try;
@@ -25,14 +25,15 @@ import io.reactivex.Single;
  * The class for reactive error message processor
  * Created by Alex Stucki 01APR20222
  */
-public class DnpErrorProcessorRxV2 extends DnpBaseErrorProcessorV2 implements DnpMessageProcessorRxV2 {
+public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMessageProcessorV2
+        implements DnpMessageProcessorRxV2 {
 
     /**
-     * The constructor method for DnpNotificationProcessorRx
+     * The constructor method for DnpDeciderErrorMessageProcessorRxV2
      *
      * @param builder - DnpMessageProcessorBuilder
      */
-    public DnpErrorProcessorRxV2(DnpMessageProcessorV2Builder builder) {
+    public DnpDeciderErrorMessageProcessorRxV2(DnpMessageProcessorV2Builder builder) {
 
         super(builder);
         initMessageServiceAndType();

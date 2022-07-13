@@ -35,11 +35,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
  * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
  * Created by astucki 29MAR2022
  */
-public abstract class DnpBaseErrorProcessorV2 extends DnpBaseDeciderProcessorV2 {
+public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDeciderProcessorV2 {
 
     protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
 
-    protected DnpBaseErrorProcessorV2(DnpMessageProcessorV2Builder builder) {
+    protected DnpBaseDeciderErrorMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
     }
 

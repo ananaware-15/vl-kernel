@@ -43,7 +43,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -268,8 +268,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
                 List<TLMessageProcessor> messageProcessors = Whitebox.getInternalState(internalDelegate,
                         "messageProcessors");
                 for (TLMessageProcessor messageProcessor : messageProcessors) {
-                    if (messageProcessor instanceof DnpBaseErrorProcessorV2) {
-                        DnpBaseErrorProcessorV2 errorProcessor = (DnpBaseErrorProcessorV2) messageProcessor;
+                    if (messageProcessor instanceof DnpBaseDeciderErrorMessageProcessorV2) {
                         TlDeciderErrorTestRx errorHandler = Whitebox.getInternalState(messageProcessor,
                                 "errorMessage");
                         if (errorHandler.getClass().getSimpleName().equals("TlDeciderErrorTestRx")) {

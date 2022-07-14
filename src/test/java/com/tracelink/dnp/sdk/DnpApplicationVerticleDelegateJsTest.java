@@ -149,7 +149,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     public void registerApplicationModulesAndHandlers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
@@ -161,7 +160,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
 
                     loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
-                    PowerMockito.when(loggerSpy.get().createChildLogger()).thenReturn(childLoggerSpy);
                     Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
                 }))
                 .test()
@@ -208,19 +206,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-
-        // module-qe onConfigChange function logs a special message
-        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(childLoggerSpy, Mockito.atLeast(1)).info(infoLog.capture());
-        assertThat(infoLog.getValue(), is("***** New config for module1 key1=" + config.get("key1")));
     }
 
     @Test
     public void rxUnregisterConsumers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
-        PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
@@ -250,14 +241,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // after unregister consumers is called the processors should be cleared
         assertEquals(0, jsVerticleDelegate.eventProcessors.size());
         assertEquals(0, jsVerticleDelegate.messageProcessors.size());
-
-        // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
-        // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
-        // called we check the context.
-        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(childLoggerSpy, Mockito.times(2)).info(infoLog.capture());
-        assertThat(infoLog.getAllValues().get(0), is("***** Pre-Destroy handler2"));
-        assertThat(infoLog.getAllValues().get(1), startsWith("Transport Instance ="));
     }
 
     @Test

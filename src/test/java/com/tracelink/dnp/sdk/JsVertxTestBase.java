@@ -69,7 +69,6 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
 public class JsVertxTestBase extends JsTestBase {
 
-    protected ContextLogger contextLogger;
     private final String appName;
     private final String moduleName;
     protected DnpApplicationVerticleDelegateJs jsVerticleDelegate;
@@ -169,7 +168,6 @@ public class JsVertxTestBase extends JsTestBase {
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
-        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)

@@ -72,6 +72,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -133,12 +134,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .awaitDone(10, TimeUnit.SECONDS);
 
         ArgumentCaptor<String> errorLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(loggerSpy.get(), Mockito.times(2)).error(errorLog.capture());
+        Mockito.verify(loggerSpy.get(), times(2)).error(errorLog.capture());
         assertThat(errorLog.getAllValues().get(0), is("Event handler [bad-event] is not registered"));
         assertThat(errorLog.getAllValues().get(1), is("Event handler [bad-eventV2] is not registered"));
 
         ArgumentCaptor<String> debugLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(loggerSpy.get(), Mockito.times(2)).debug(debugLog.capture());
+        Mockito.verify(loggerSpy.get(), times(2)).debug(debugLog.capture());
         assertThat(debugLog.getAllValues().get(0),
                 is("Event handler [bad-eventV2] was not registered but is now registered"));
         assertThat(debugLog.getAllValues().get(1),
@@ -152,15 +153,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
+                .map(result -> result.withProxyHandlers(Collections.emptyList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
-                    dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
-                    jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
 
-                    loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
-                    Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
+                    dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
+                    PowerMockito.when(dnpContextJsSpy.get().log()).thenReturn(contextLogger);
+                    jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
                 .assertNoErrors()
@@ -176,7 +177,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff().size(), is(2));
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
-        assertThat(jsVerticleDelegate.eventProcessors.size(), is(3));
+        assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
         assertThat(jsVerticleDelegate.messageProcessors.size(), is(3));
 
         jsVerticleDelegate.onStartup()
@@ -189,7 +190,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
         // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
         // the context.
-        Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+        Mockito.verify(dnpContextJsSpy.get(), times(1)).transport();
 
         // Verify health check has happened at least once
         var cache = dnpContextJsSpy.get().instanceCache().getCache();
@@ -202,16 +203,21 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 "key1", "value1",
                 "key2", true
         );
+        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
         jsVerticleDelegate.onConfigChange(config)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
+
+        // module-qe onConfigChange function logs a special message
+        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.atLeast(1)).info(infoLog.capture());
+        assertThat(infoLog.getValue(), is("***** New config for module1 key1=" + config.get("key1")));
     }
 
     @Test
     public void rxUnregisterConsumers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
@@ -221,7 +227,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
-                    PowerMockito.when(dnpContextJsSpy.get().log()).thenReturn(logger);
+                    PowerMockito.when(dnpContextJsSpy.get().log()).thenReturn(contextLogger);
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
@@ -233,6 +239,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // the /src/test/resources/js/module-qe directory is a module with 3 message handlers
         assertEquals(3, jsVerticleDelegate.messageProcessors.size());
 
+        Whitebox.setInternalState(jsVerticleDelegate.startupContext, "logger", contextLogger);
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
@@ -241,6 +248,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // after unregister consumers is called the processors should be cleared
         assertEquals(0, jsVerticleDelegate.eventProcessors.size());
         assertEquals(0, jsVerticleDelegate.messageProcessors.size());
+
+        // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
+        // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
+        // called we check the context.
+        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, times(2)).info(infoLog.capture());
+        assertThat(infoLog.getAllValues().get(0), is("***** Pre-Destroy handler2"));
+        assertThat(infoLog.getAllValues().get(1), startsWith("Transport Instance ="));
     }
 
     @Test

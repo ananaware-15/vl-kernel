@@ -415,7 +415,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         disableTranslate
                                 ? Optional.empty()
                                 : Optional.of(translateClient),
-                        stack, tlRequestMessage.getMessageOptions())
+                        stack,
+                        tlRequestMessage.getMessageOptions())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

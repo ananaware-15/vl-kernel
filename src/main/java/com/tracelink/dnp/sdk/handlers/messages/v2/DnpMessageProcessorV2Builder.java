@@ -17,12 +17,12 @@ import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpErrorMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpErrorProcessorRxV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderErrorMessageProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -140,7 +140,7 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
                 messageProcessor = new DnpNotificationProcessorRxV2(this);
                 break;
             case ERROR_RX:
-                messageProcessor = new DnpErrorProcessorRxV2(this);
+                messageProcessor = new DnpDeciderErrorMessageProcessorRxV2(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
@@ -175,7 +175,7 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
                 messageProcessor = new DnpNotificationProcessorJsV2(this);
                 break;
             case ERROR_JS:
-                messageProcessor = new DnpErrorMessageProcessorJsV2(this);
+                messageProcessor = new DnpDeciderErrorMessageMessageProcessorJsV2(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

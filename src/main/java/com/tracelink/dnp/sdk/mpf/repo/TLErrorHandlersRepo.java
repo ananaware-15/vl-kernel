@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 
 import java.util.Optional;
 
@@ -27,19 +27,19 @@ public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
     /**
      * Add a error message processor
      *
-     * @param errorMessageProcessor - error message processor
+     * @param errorMessageProcessorV2 - error message processor
      */
-    public void addErrorHandler(DnpBaseErrorProcessorV2 errorMessageProcessor) {
-        super.addMessageHandler(errorMessageProcessor);
+    public void addErrorHandler(DnpBaseDeciderErrorMessageProcessorV2 errorMessageProcessorV2) {
+        super.addMessageHandler(errorMessageProcessorV2);
     }
 
     /**
      * Remove a v2 error message processor
      *
-     * @param errorProcessor - error message processor
+     * @param errorMessageProcessorV2 - error message processor
      */
-    public void removeErrorHandler(DnpBaseErrorProcessorV2 errorProcessor) {
-        super.removeMessageHandler(errorProcessor);
+    public void removeErrorHandler(DnpBaseDeciderErrorMessageProcessorV2 errorMessageProcessorV2) {
+        super.removeMessageHandler(errorMessageProcessorV2);
     }
 
     /**
@@ -48,8 +48,8 @@ public class TLErrorHandlersRepo extends TLMessageHandlersRepo {
      * @param errorHandlerFQN - error message handler FQN
      * @return Optional of DnpBaseerrorProcessor
      */
-    public Optional<DnpBaseErrorProcessorV2> getErrorHandler(String errorHandlerFQN) {
+    public Optional<DnpBaseDeciderErrorMessageProcessorV2> getErrorHandler(String errorHandlerFQN) {
         return super.getMessageHandler(errorHandlerFQN)
-                .map(messageProcessor -> (DnpBaseErrorProcessorV2) messageProcessor);
+                .map(messageProcessor -> (DnpBaseDeciderErrorMessageProcessorV2) messageProcessor);
     }
 }

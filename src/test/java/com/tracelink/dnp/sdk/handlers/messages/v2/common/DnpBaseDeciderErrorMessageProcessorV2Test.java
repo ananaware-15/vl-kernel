@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -41,7 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
-public class DnpBaseErrorProcessorV2Test {
+public class DnpBaseDeciderErrorMessageProcessorV2Test {
 
     public TLMessageHandlerRegistry handlerRegistry;
     public Vertx vertx;
@@ -52,7 +52,7 @@ public class DnpBaseErrorProcessorV2Test {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpBaseErrorProcessorV2Test.class));
+        System.out.println(String.format("**** Begin Test %s", DnpBaseDeciderErrorMessageProcessorV2Test.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -60,7 +60,7 @@ public class DnpBaseErrorProcessorV2Test {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpBaseErrorProcessorV2Test.class));
+        System.out.println(String.format("**** End Test %s", DnpBaseDeciderErrorMessageProcessorV2Test.class));
         System.out.println("*************************************************************");
     }
 
@@ -78,11 +78,11 @@ public class DnpBaseErrorProcessorV2Test {
     public void clean() {
     }
 
-    static class ErrorDeciderTestProcessorV2 extends DnpBaseErrorProcessorV2 {
+    static class DeciderErrorDeciderTestMessageProcessorV2 extends DnpBaseDeciderErrorMessageProcessorV2 {
 
         String name;
 
-        protected ErrorDeciderTestProcessorV2(DnpMessageProcessorV2Builder builder, String name) {
+        protected DeciderErrorDeciderTestMessageProcessorV2(DnpMessageProcessorV2Builder builder, String name) {
             super(builder);
             this.name = name;
         }
@@ -114,14 +114,14 @@ public class DnpBaseErrorProcessorV2Test {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate(licensePlate);
-        DnpBaseErrorProcessorV2 dnpBaseErrorProcessor1 =
-                new ErrorDeciderTestProcessorV2(builder, "e1");
+        DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
+                new DeciderErrorDeciderTestMessageProcessorV2(builder, "e1");
 
-        Assert.assertEquals(dnpBaseErrorProcessor1.getPrefix(), moduleContext.getPrefix());
-        dnpBaseErrorProcessor1.register(tlContext, handlerRegistry).test();
+        Assert.assertEquals(dnpBaseDeciderErrorMessageProcessorV2.getPrefix(), moduleContext.getPrefix());
+        dnpBaseDeciderErrorMessageProcessorV2.register(tlContext, handlerRegistry).test();
 
         Assert.assertEquals(1, handlerRegistry.getErrorHandlers().getSize());
-        dnpBaseErrorProcessor1.unregister(tlContext, handlerRegistry).test();
+        dnpBaseDeciderErrorMessageProcessorV2.unregister(tlContext, handlerRegistry).test();
         Assert.assertEquals(0, handlerRegistry.getErrorHandlers().getSize());
     }
 
@@ -133,21 +133,21 @@ public class DnpBaseErrorProcessorV2Test {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate(licensePlate);
-        DnpBaseErrorProcessorV2 dnpBaseErrorProcessor1 =
-                new ErrorDeciderTestProcessorV2(messageProcessorBuilder, "e1");
+        DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
+                new DeciderErrorDeciderTestMessageProcessorV2(messageProcessorBuilder, "e1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
-        String prefix = dnpBaseErrorProcessor1.getPrefix();
-        String fqn = dnpBaseErrorProcessor1.getFQN();
-        String name = dnpBaseErrorProcessor1.getName();
+        String prefix = dnpBaseDeciderErrorMessageProcessorV2.getPrefix();
+        String fqn = dnpBaseDeciderErrorMessageProcessorV2.getFQN();
+        String messageService = dnpBaseDeciderErrorMessageProcessorV2.getMessageService();
 
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() + messageService);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 
-        fqn = dnpBaseErrorProcessor1.getFQN();
-        Assert.assertEquals(fqn, name);
+        fqn = dnpBaseDeciderErrorMessageProcessorV2.getFQN();
+        Assert.assertEquals(fqn, messageService);
 
     }
 }

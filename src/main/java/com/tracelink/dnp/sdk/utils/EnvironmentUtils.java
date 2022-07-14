@@ -1,18 +1,30 @@
 package com.tracelink.dnp.sdk.utils;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
     private static final int EVENT_RETRIES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_RETRIES", 5);
-    private static final int MESSAGE_RETRIES =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
     private static final boolean PUBLISH_HEALTH_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLE", false);
 
+    private static final int MESSAGE_RETRIES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_RETRIES", 3);
+    private static final long MESSAGE_BACKOFF_MS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_BACKOFF_MS", 100);
+    private static final int DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT", 3);
+    // Default for the delay to accumulate to one day is 64800 sec/(1+2+4+8)~=12343 sec.
+    private static final long DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 12343);
+    private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
@@ -63,16 +75,6 @@ public class EnvironmentUtils {
     }
 
     /**
-     * Gets the number of retries the MPF should use before putting message with TRANSIENT_ERROR to
-     * the dead letter queue topic
-     *
-     * @return Number of retry
-     */
-    public static int getMessageRetries() {
-        return MESSAGE_RETRIES;
-    }
-
-    /**
      * Gets the size of the event buffer for the processors
      *
      * @return Size of buffers
@@ -88,6 +90,53 @@ public class EnvironmentUtils {
      */
     public static boolean isPublishHealthEnabled() {
         return PUBLISH_HEALTH_ENABLE;
+    }
+
+    /**
+     * Gets the number of in pod retries in case of retryable exception is thrown
+     *
+     * @return Number of in pod retries in case of retryable exception is thrown
+     */
+    public static int getMessageRetries() {
+        return MESSAGE_RETRIES;
+    }
+
+    /**
+     * Gets the parkBackOffDelay in milliseconds to exponentially grow wait time between each retry until max retry
+     * count is reached at pod level.
+     *
+     * @return parkBackOffDelay in milliseconds to exponentially grow wait time between in pod retries.
+     */
+    public static long getMessageBackoffMs() {
+        return MESSAGE_BACKOFF_MS;
+    }
+
+    /**
+     * Gets the default number of 'across' pod retries in case retryable exception is thrown
+     *
+     * @return Gets the default number of 'across' pod retries in case retryable exception is thrown
+     */
+    public static int getDefaultParkMessageMaxRetryCount() {
+        return DEFAULT_PARK_MESSAGE_MAX_RETRY_COUNT;
+    }
+
+    /**
+     * Default parkBackOffDelay in secs to exponentially grow wait time between each retry until max park message retry
+     * count is reached for 'across' pod retries.
+     *
+     * @return Default parkBackOffDelay in secs to exponentially grow wait time for 'across' pod retries
+     */
+    public static long getDefaultParkMessageBackoffSeconds() {
+        return DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS;
+    }
+
+    /**
+     * Gets the list of MPF Retryable exceptions
+     *
+     * @return List of canonical exception classes
+     */
+    public static List<String> getMpfRetryableExceptions() {
+        return MPF_RETRYABLE_EXCEPTIONS;
     }
 
     /**

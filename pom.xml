@@ -106,7 +106,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0</version>
         </dependency>
 
         <dependency>
@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>3.14.0</version>
+            <version>4.0.0</version>
         </dependency>
 
         <dependency>
@@ -136,7 +136,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.58.0</version>
+            <version>1.59.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -196,7 +196,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0</version>
         </dependency>
 
         <dependency>
@@ -711,7 +711,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.8.0</version>
+                <version>3.10.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -734,7 +734,7 @@
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
@@ -750,8 +750,10 @@
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
 
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
+                        <param>schemas/types/message-service-manager:timerPayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
+                        <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>

@@ -326,10 +326,10 @@ public class TranslateClientImpl implements TranslateClient {
 
     // private function to validate IETF code
     private boolean isValidLanguage(String language) {
-        StringUtils.replace(language,"-", "_");
+        String lang = StringUtils.replace(language,"-", "_");
         return Try.of(() -> LocaleUtils
-                .isAvailableLocale(LocaleUtils.toLocale(language))).orElse(false)
-                && StringUtils.isNotEmpty(language);
+                .isAvailableLocale(LocaleUtils.toLocale(lang))).orElse(false)
+                && StringUtils.isNotEmpty(lang);
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {

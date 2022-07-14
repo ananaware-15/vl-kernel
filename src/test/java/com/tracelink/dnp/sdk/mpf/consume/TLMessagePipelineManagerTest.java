@@ -11,9 +11,9 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.reactivex.Completable;
@@ -54,8 +54,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, MPFConfigRetrieverRegistry.class,
-TLMessagePipelineManager.class, MPFConsumer.class, TLMessagePipeline.class})
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
+        MPFKafkaConsumer.class, TLMessagePipeline.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -65,7 +65,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private static TLMessagePipelineManager tlMessagePipelineManager;
     private static TLMessagePipelineManager powerMockTlMessagePipelineManager;
     private static MPFConfigRetriever mpfConfigRetriever;
-    private static MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry;
     private TLMessagePipeline mockPipeline;
 
     private static ClassLoader classLoader;
@@ -104,21 +103,19 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
         mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        mpfConfigRetrieverRegistry = Mockito.mock(MPFConfigRetrieverRegistry.class);
         contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
         when(contextReqs.allNotNull()).thenReturn(true);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
 
-        PowerMockito.mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+        PowerMockito.mockStatic(MPFConfigRetriever.class);
+        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
-        powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()) );
+        powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
 
-        MPFConsumer mpfConsumer = mock(MPFConsumer.class);
-        PowerMockito.whenNew(MPFConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
+        MPFKafkaConsumer mpfConsumer = mock(MPFKafkaConsumer.class);
+        PowerMockito.whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());

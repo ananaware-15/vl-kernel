@@ -9,16 +9,20 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
@@ -76,6 +80,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param environment Environment to publish to
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable publishFact(String messageType, TLObject payload, String environment) {
         logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
@@ -91,6 +96,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param messageService Target message service
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload, String messageService) {
         return super.startProcessingBase(messageType, payload, messageService)
@@ -107,11 +113,44 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @param environment    Environment to publish to
      * @return Completable will indicate successful publishing of message or error
      */
+    @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload,
                                               String messageService, String environment) {
         logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
         return Completable.error(new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     *
+     * @param messageType    Message Type of payload
+     * @param messageService Target message service
+     * @param payload        Payload to publish
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @Override
+    public Completable sendRequest(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload)
+                .doOnError(ex -> logger.error("Fail to send request message", ex));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with specified retrial config.
+     *
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageService Target message service
+     * @param messageOptions Message config options
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @Override
+    public Completable sendRequest(String messageType, String messageService, TLObject payload,
+                                   MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions)
+                .doOnError(ex -> logger.error("Fail to send request message", ex));
     }
 
     /**
@@ -178,10 +217,22 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * Publish a fact message to the current environment, using fields from a message timer.
      *
      * @param factHolder    timerFactHolder with timer params
-     * @return Try that indicates success or failure of the operation
+     * @return Completable that indicates success or failure of the operation
      */
     public Completable timerPublishFact(TimerFactHolder factHolder) {
         return super.timerPublishFactBase(factHolder)
                 .doOnError(err -> logger.error("Fail to publish fact from timer", err));
+    }
+
+    /**
+     * ONLY FOR TIMER MANAGER USAGE.
+     * Publish a request message to the current environment, using fields from a message timer.
+     *
+     * @param requestHolder    timerRequestHolder with timer params
+     * @return Completable that indicates success or failure of the operation
+     */
+    public Completable timerPublishRequest(TimerRequestHolder requestHolder) {
+        return super.timerPublishRequestBase(requestHolder)
+                .doOnError(err -> logger.error("Fail to publish request from timer", err));
     }
 }

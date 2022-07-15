@@ -28,7 +28,7 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public TLMessagePipelineManager getTlMessagePipelineManager() {
         if (!initialized) {
-            throw new IllegalStateException("MPFConfigRetrieverRegistry not initialized");
+            throw new IllegalStateException("MPFMessagePipelineManagerRegistry not initialized");
         }
         return tlMessagePipelineManager;
     }

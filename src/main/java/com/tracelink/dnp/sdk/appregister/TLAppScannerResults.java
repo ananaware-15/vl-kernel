@@ -12,6 +12,7 @@ public class TLAppScannerResults {
     private List<ScanRecord> messageHandlers = Lists.newArrayList();
     private List<ScanRecord> conditionHandlers = Lists.newArrayList();
     private List<ScanRecord> transitionHandlers = Lists.newArrayList();
+    private List<ScanRecord> errorMessageHandlers = Lists.newArrayList();
 
     public int getModelDefinitionVersion() {
         return modelDefinitionVersion;
@@ -76,12 +77,22 @@ public class TLAppScannerResults {
         return this;
     }
 
+    public List<ScanRecord> getErrorMessageHandlers() {
+        return errorMessageHandlers;
+    }
+
+    public TLAppScannerResults withErrorMessageHandlers(List<ScanRecord> errorMessageHandlers) {
+        this.errorMessageHandlers = errorMessageHandlers;
+        return this;
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder().append("ANNOTATION SCANNING RESULTS: \n");
         appendRecords(sb, "  EVENT HANDLERS FOUND: ", eventHandlers);
         appendRecords(sb, "  PROXY HANDLERS FOUND: ", proxyHandlers);
         appendRecords(sb, "  MESSAGE HANDLERS FOUND: ", messageHandlers);
+        appendRecords(sb, "  ERROR MESSAGE HANDLERS FOUND: ", errorMessageHandlers);
         appendRecords(sb, "  CONDITION HANDLERS FOUND: ", conditionHandlers);
         appendRecords(sb, "  TRANSITION HANDLERS FOUND: ", transitionHandlers);
         return sb.toString();

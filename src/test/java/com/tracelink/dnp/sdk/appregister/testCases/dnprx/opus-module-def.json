@@ -105,6 +105,19 @@
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.TransitionHandler",
         "defaultSubscription": true
       }
+    ],
+    "errorMessageHandlers": [
+      {
+        "handlerStyle": "RX",
+        "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.DeciderErrorHandler",
+        "enforcementPoints": [],
+        "messageService": "mpf-test:create-compliance-report-messageService",
+        "extendedTypeNames": [],
+        "implementedTypeNames": [
+          "com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2"
+        ],
+        "disableTranslation": false
+      }
     ]
   },
   "moduleInformation": {

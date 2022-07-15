@@ -51,6 +51,7 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(dnp.getMessageHandlers().size(), is(3));
                     assertThat(dnp.getConditionHandlers().size(), is(0));
                     assertThat(dnp.getTransitionHandlers().size(), is(0));
+                    assertThat(dnp.getErrorMessageHandlers().size(), is(0));
 
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
                     assertThat(dnpRx.getAppModules().size(), is(1));
@@ -59,6 +60,7 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(dnpRx.getMessageHandlers().size(), is(3));
                     assertThat(dnpRx.getConditionHandlers().size(), is(1));
                     assertThat(dnpRx.getTransitionHandlers().size(), is(1));
+                    assertThat(dnpRx.getErrorMessageHandlers().size(), is(1));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)
@@ -77,7 +79,8 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(js.getProxyHandlers().size(), is(0));
                     assertThat(js.getMessageHandlers().size(), is(1));
                     assertThat(js.getConditionHandlers().size(), is(1));
-                    assertThat(js.getTransitionHandlers().size(), is(1));
+                    assertThat(js.getConditionHandlers().size(), is(1));
+                    assertThat(js.getErrorMessageHandlers().size(), is(1));
 
                     // Should be only the proxy handlers (they are always RX handlers)
                     TLAppScannerResults dnpRx = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateRx.class);
@@ -87,6 +90,7 @@ public class TLAppScannerResultsHelperTest {
                     assertThat(dnpRx.getMessageHandlers().size(), is(0));
                     assertThat(dnpRx.getConditionHandlers().size(), is(0));
                     assertThat(dnpRx.getTransitionHandlers().size(), is(0));
+                    assertThat(dnpRx.getErrorMessageHandlers().size(), is(0));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

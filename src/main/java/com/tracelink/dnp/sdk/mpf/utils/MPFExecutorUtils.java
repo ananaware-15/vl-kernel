@@ -1,3 +1,9 @@
+/*
+ *  Copyright (C) 2022. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
@@ -7,6 +13,10 @@ import io.reactivex.schedulers.Schedulers;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * Class to offload MPF consumer task from vert.x unbounded thread pool to custom bounded thread pool
+ * The size of the thread pool is twice the number of core on the machine.
+ */
 public class MPFExecutorUtils {
 
     private static volatile Scheduler scheduler;

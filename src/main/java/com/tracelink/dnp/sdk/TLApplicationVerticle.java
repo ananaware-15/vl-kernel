@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -191,7 +190,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         policyVerifier = new PolicyVerifier(vertx);
 
         baseLogger.info("Creating ContextPoolConductor");
-        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
+        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                 this::createContextReqsCarrier);
@@ -207,16 +206,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
-        Completable conductorWork = contextPoolConductor == null
-                ? Completable.complete()
-                : contextPoolConductor.onConfigChange(configMap);
-
         Completable configWork = Single.just(internalDelegates)
                 .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
                         .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
                         .onErrorComplete());
 
-        return super.onConfigChange(configMap).andThen(conductorWork).andThen(configWork);
+        return super.onConfigChange(configMap).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {

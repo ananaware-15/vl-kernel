@@ -68,7 +68,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -417,6 +419,43 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void timerPublishMultipleFactSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        String licensePlate1 = "licensePlateOVERWRITE";
+        String licensePlate2 = "licensePlateOVERWRITE2";
+        TimerFactHolder factHolder = new TimerFactHolder(
+                messageClientRx, FACT_MESSAGE_TYPE,
+                tlObject, "AuthTokenOVERWRITE",
+                licensePlate1,
+                "localCode",
+                "pnId",
+                "contextualOwner",
+                "ownerId","", "{\"id\":\"value\"}");
+        TimerFactHolder factHolder2 = new TimerFactHolder(
+                messageClientRx, FACT_MESSAGE_TYPE,
+                tlObject, "AuthTokenOVERWRITE2",
+                licensePlate2,
+                "localCode",
+                "pnId",
+                "contextualOwner",
+                "ownerId","", "{\"id\":\"value\"}");
+        spiedMessageClientRx.timerPublishFact(factHolder)
+                .andThen(spiedMessageClientRx.timerPublishFact(factHolder2))
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
+        verify(mpfKafkaProducer, times(2)).publishKafkaMessageNonTransactional(
+                any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(2)).uploadMessageToS3(any(ModuleContext.class),
+                messageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Set<String> savedMessageLicensePlates = messageCaptor.getAllValues().stream().map(message ->
+                message.getContext().getHeaders().getLicensePlate()).collect(Collectors.toSet());
+        assertEquals(savedMessageLicensePlates, Set.of(licensePlate1, licensePlate2));
     }
 
     @Test

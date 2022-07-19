@@ -390,19 +390,21 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {
-        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
-        headerV2.setLicensePlate(factHolder.getLicensePlate());
-        headerV2.setLocalizationCode(factHolder.getLocalizationCode());
-        headerV2.setProcessNetworkId(factHolder.getProcessNetworkId());
-        headerV2.setContextualOwner(factHolder.getContextualOwner());
-        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
-        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
-        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
+        HeadersInternalRequestHeaderV2 clonedHeader = Json.decodeValue(Json.encode(headerV2).get(),
+                HeadersInternalRequestHeaderV2.class).get();
+        clonedHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
+        clonedHeader.setLicensePlate(factHolder.getLicensePlate());
+        clonedHeader.setLocalizationCode(factHolder.getLocalizationCode());
+        clonedHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
+        clonedHeader.setContextualOwner(factHolder.getContextualOwner());
+        clonedHeader.getContext().setOwnerId(factHolder.getOwnerId());
+        clonedHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
+        clonedHeader.getContext().setOwnerId(factHolder.getOwnerId());
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
-        headerV2.setStack(stackMap);
+        clonedHeader.setStack(stackMap);
 
-        return headerV2;
+        return clonedHeader;
     }
 
     /**
@@ -673,6 +675,7 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+        logger.info("SHARK: createMessage LP {}", header.getLicensePlate());
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();

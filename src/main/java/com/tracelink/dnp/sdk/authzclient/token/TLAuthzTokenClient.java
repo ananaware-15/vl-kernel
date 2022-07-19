@@ -234,7 +234,7 @@ public class TLAuthzTokenClient {
                                 return claims;
                             })
                             .onSuccess(ign ->
-                                    defaultLogger.debug("Successfully translated Authz token from v2 to v3 in {} ms",
+                                    defaultLogger.trace("Successfully translated Authz token from v2 to v3 in {} ms",
                                             System.currentTimeMillis() - startTime))
                             .onFailure(exception ->
                                     defaultLogger.error("Failed to translate Authz token from v2 to v3", exception))

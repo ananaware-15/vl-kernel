@@ -675,7 +675,6 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
-        logger.info("SHARK: createMessage LP {}", header.getLicensePlate());
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();

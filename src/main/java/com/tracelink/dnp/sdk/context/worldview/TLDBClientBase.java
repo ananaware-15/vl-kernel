@@ -420,10 +420,6 @@ public abstract class TLDBClientBase {
                     // right of the pair is schemas that are new and need to insert to tldb
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
                             + "new schemas to insert to TLDB.", customizationPair.getRight().size());
-//                    if (customizationPair.getRight().size() != 0) {
-//                        return dbRx.insertSchema(customizationPair.getRight(), contextLogger)
-//                                .map(writeResults -> customizationPair);
-//                    }
                     return Single.just(mapPair);
                 })
                 .flatMap(mapPair -> {

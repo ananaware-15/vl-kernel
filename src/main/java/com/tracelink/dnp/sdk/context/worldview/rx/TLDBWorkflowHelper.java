@@ -1224,16 +1224,20 @@ public class TLDBWorkflowHelper {
      *
      * @param condition object being evaluated
      * @param context   DNP Context
-     * @param snippet   Snippit to invoke
+     * @param snippet   snippet to invoke
      * @return Complete if "true", "Invalid Transition" error if "false"
      */
     private static Completable evaluateJavascriptCondition(CommonConditionV1 condition, DnpContextRx context,
                                                            CodeSnippetTypeDefinition snippet) {
-        return context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
-                context, condition)
-                .flatMapCompletable(result -> Boolean.parseBoolean(result)
-                        ? Completable.complete()
-                        : Completable.error(new ValidationException(INVALID_TRANSITION)));
+        if (!StringUtils.isEmpty(snippet.getCodeSnippet())) {
+            return context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
+                            context, condition)
+                    .flatMapCompletable(result -> Boolean.parseBoolean(result)
+                            ? Completable.complete()
+                            : Completable.error(new ValidationException(INVALID_TRANSITION)));
+        } else {
+            return Completable.complete();
+        }
     }
 
     /**
@@ -1261,17 +1265,34 @@ public class TLDBWorkflowHelper {
                 condition.getData().getToState().getSubState())
                 ? getTransitionJavascriptSnippet(condition, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
-                                .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition)
-                                        .onErrorResumeNext(err -> {
-                                            context.log().error("Error while executing js snippet", err);
-                                            return Single.error(new ValidationException("The event saved changes to "
-                                                    + "your object and transitioned, but "
-                                                    + "transition snippet execution failed: " + err.getMessage(), err));
-                                        })))
-                        .collect(Collectors.toList())))
+                        .getCustomTransitionActionSnippets().stream().map(snippet -> executeJavaScriptTransitionAction(
+                                context, transition, snippet)).collect(Collectors.toList())))
                 : Completable.complete();
+    }
+
+    /**
+     * Checks that the result of a javascript post transition succeeds.
+     *
+     * @param context    DNP Context
+     * @param transition object being evaluated
+     * @param snippet    snippet to invoke
+     * @return Complete if "true", if "false" notifies the user that the event was updated in db but post action failed
+     */
+    private static Completable executeJavaScriptTransitionAction(
+            DnpContextRx context, CommonTransitionV1 transition,
+            com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition snippet) {
+        if (!StringUtils.isEmpty(snippet.getCodeSnippet())) {
+            return Completable.fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
+                            context, transition)
+                    .onErrorResumeNext(err -> {
+                        context.log().error("Error while executing js snippet", err);
+                        return Single.error(new ValidationException("The event saved changes to "
+                                + "your object and transitioned, but "
+                                + "transition snippet execution failed: " + err.getMessage(), err));
+                    }));
+        } else {
+            return Completable.complete();
+        }
     }
 
     /**

@@ -79,7 +79,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger()))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
@@ -107,7 +107,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 messageService,
                                 activityReturn.getResponsePayload())
                         .andThen(Single.defer(() -> RequestMessageUtils.createResponseMessage(
-                                this.defaultLogger,
+                                mpfIntermediateMessage.getContextLogger(),
                                 activityReturn.getMessageType(),
                                 messageService,
                                 activityReturn.getResponsePayload(),

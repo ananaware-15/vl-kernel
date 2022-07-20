@@ -68,7 +68,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger()))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn), postProcessingTimer))
                 .onErrorResumeNext(err -> handleError(messageV2, err));
@@ -85,10 +85,12 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
     private Single<List<MPFPayloadBase>> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
         EnvironmentManagerMpfErrorPayloadV1 payload =
                 (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
-        defaultLogger.debug(() -> "Found messageInError with messageProcessingId "
+        messageV2.getContextLogger()
+                .debug(() -> "Found messageInError with messageProcessingId "
                 + payload.getData().getMessageProcessingId());
         if (messageV2.getMessage().getStack().size() < 1) {
-            defaultLogger.warn("Message with messageProcessingID {} does not have a "
+            messageV2.getContextLogger()
+                    .warn("Message with messageProcessingID {} does not have a "
                             + "stack. Something must have gone wrong",
                     payload.getData().getMessageProcessingId());
             return Single.error(err);
@@ -117,7 +119,8 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                     if (!parentMessage.getStack().isEmpty()) {
                         MessageStackEntry stackEntry = parentMessage.getStack()
                                 .get(parentMessage.getStack().size() - 1);
-                        defaultLogger.info("Message with messageProcessingId: {} encountered errors with downstream "
+                        messageV2.getContextLogger()
+                                .info("Message with messageProcessingId: {} encountered errors with downstream "
                                         + "requests. Notifying parent messageService: {}",
                                 parentMessage.getMessageProcessingId(), stackEntry.getMessageService());
 
@@ -141,12 +144,14 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                         parentMessage.getS3Details())
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
-                        defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
+                        messageV2.getContextLogger()
+                                .info("Message with messageProcessingId: {} has no stack. No parent to notify",
                                 parentMessage.getMessageProcessingId());
                         return Single.just(new ArrayList<MPFPayloadBase>());
                     }
                 }).onErrorResumeNext(s3Err -> {
-                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
+                    messageV2.getContextLogger()
+                            .error("Error encountered Getting and updating the message that triggered the "
                             + "initial error with messageProcessingId: "
                             + parentMessageEntry.getMessageProcessingId(), s3Err);
                     return Single.error(err);

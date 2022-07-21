@@ -577,7 +577,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {
-        if (LivenessManager.getInstance().getLivenessStatus().getIsAlive()) {
+        if (LivenessManager.getInstance().getLivenessStatus().getIsAlive() && !PropertiesUtils.isLocal()) {
             return Observable.fromIterable(deploymentDataList)
                     .flatMapSingle(this::getModuleDef)
                     .toList()

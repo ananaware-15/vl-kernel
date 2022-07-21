@@ -68,7 +68,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).trace(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(contextLogger, Mockito.atLeast(2)).trace(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello trace format"));
             assertThat(argCaptor1.getValue(), is("trace"));
 
@@ -348,6 +348,7 @@ public class ContextLoggerJsTest extends JsTestBase {
         }
     }
 
+    @SuppressWarnings("rawtypes")
     @Test
     public void testAddBusinessContext() {
         final String funcName = "testBusinessContext";

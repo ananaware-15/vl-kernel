@@ -80,7 +80,7 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),
                         preProcessingTimer))
                 .flatMap(this::handleMessageBase)
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger()))
                 .flatMap(messageReturn ->
                         wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer))
                 .map(List::of);
@@ -99,7 +99,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+                                topicName,
+                                mpfIntermediateMessage.getContextLogger()).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -112,7 +113,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
     protected Single<MessageInternal> handleSuccessReturn(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                           TLActivityMessageReturnSuccess activityMessageReturnSuccess) {
         return getTranslateClient(mpfIntermediateMessage).flatMap(translateClient -> ActivityMessageUtils
-                .createActivityMessageInternal(this.defaultLogger, disableTranslation ? Optional.empty()
+                .createActivityMessageInternal(mpfIntermediateMessage.getContextLogger(),
+                        disableTranslation ? Optional.empty()
                                 : Optional.of(translateClient), mpfIntermediateMessage,
                         activityMessageReturnSuccess));
     }

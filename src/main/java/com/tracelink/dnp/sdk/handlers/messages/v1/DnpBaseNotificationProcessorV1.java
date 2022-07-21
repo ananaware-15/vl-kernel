@@ -87,7 +87,7 @@ public abstract class DnpBaseNotificationProcessorV1
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(this::handleMessageBase)
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger()))
                 .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
                         postProcessingTimer));
 
@@ -105,7 +105,8 @@ public abstract class DnpBaseNotificationProcessorV1
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+                                topicName, mpfIntermediateMessage.getContextLogger())
+                        .toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -132,7 +133,7 @@ public abstract class DnpBaseNotificationProcessorV1
                                     MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal()
                                             .clone();
                                     return DeciderMessageUtils.createStartMessageInternal(
-                                            this.defaultLogger,
+                                            mpfIntermediateMessage.getContextLogger(),
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlStartProcessingMessage.getMessageType(),
                                             tlStartProcessingMessage.getMessageService(),
@@ -147,7 +148,7 @@ public abstract class DnpBaseNotificationProcessorV1
                         .flatMapSingle(tlFactMessage -> {
                             MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal().clone();
                             return NotificationMessageUtils.createFactMessageInternal(
-                                    this.defaultLogger,
+                                    mpfIntermediateMessage.getContextLogger(),
                                     messageInternal.getDnpMessageHeaderInternal(),
                                     tlFactMessage.getMessageType(),
                                     tlFactMessage.getPayload(),

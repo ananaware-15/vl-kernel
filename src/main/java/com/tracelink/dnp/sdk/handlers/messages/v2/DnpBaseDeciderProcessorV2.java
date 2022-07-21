@@ -450,7 +450,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Single<Message> parentS3Message = mpfS3Helper.getAndDecodeS3File(parentMessageProcessingId,
-                parentMessageProcessingStartedTime, dnpMessageHeaderInternal, mpfS3Client);
+                parentMessageProcessingStartedTime, dnpMessageHeaderInternal, mpfS3Client,
+                mpfIntermediateMessage.getContextLogger());
         return parentS3Message.flatMap(parentS3 -> {
             mpfIntermediateMessage.getMessage().setContextVariables(parentS3.getContextVariables());
             if (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE) {
@@ -459,7 +460,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 Single<Message> childS3Message = mpfS3Helper.getAndDecodeS3File(
                         mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                         mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(), dnpMessageHeaderInternal,
-                        mpfS3Client);
+                        mpfS3Client, mpfIntermediateMessage.getContextLogger());
                 return childS3Message.flatMap(childS3 -> getMessageWithUpdatedHistory(mpfIntermediateMessage, parentS3,
                                 childS3, dnpMessageHeaderInternal))
                         .onErrorReturn(err -> {
@@ -595,7 +596,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return mpfS3Helper.getAndDecodeS3File(finalMessageProcessingId, finalMessageProcessingStartedTime,
-                        dnpMessageHeaderInternal, mpfS3Client)
+                        dnpMessageHeaderInternal, mpfS3Client,
+                        mpfIntermediateMessage.getContextLogger())
                 .flatMap(message -> updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
@@ -727,7 +729,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                 mpfIntermediateMessage.getMessage().getContext().getHeaders());
         return mpfS3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
-                        dnpMessageHeaderInternal, mpfS3Client).map(message ->
+                        dnpMessageHeaderInternal, mpfS3Client,
+                        mpfIntermediateMessage.getContextLogger()).map(message ->
                         outgoingResponse.withS3Details(message.getS3Details()))
                 .doOnError(err ->
                  mpfIntermediateMessage.getContextLogger()

@@ -205,7 +205,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(responseMessage)));
 
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
-                any(MPFS3Client.class))).thenCallRealMethod();
+                any(MPFS3Client.class), logger)).thenCallRealMethod();
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

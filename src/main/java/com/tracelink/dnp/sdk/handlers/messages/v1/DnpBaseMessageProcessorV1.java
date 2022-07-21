@@ -286,7 +286,8 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
         mpfIntermediateMessage.setPayload(payloadObject);
         return JsonSchemaManager.getInstance(moduleContext)
                 .validateJson(vertx, appName, mpfIntermediateMessage.getMessageInternal().getPayload(),
-                topicName, this.defaultLogger).toSingleDefault(mpfIntermediateMessage);
+                topicName, mpfIntermediateMessage.getContextLogger())
+                .toSingleDefault(mpfIntermediateMessage);
     }
 
     protected Single<MPFIntermediateMessageV1> populateHeader(MPFIntermediateMessageV1 imMessage) {

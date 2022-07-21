@@ -46,7 +46,7 @@ public class DnpNotificationProcessorRxV1 extends DnpBaseNotificationProcessorV1
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
         mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
                         .map(DnpContextRx.class::cast)

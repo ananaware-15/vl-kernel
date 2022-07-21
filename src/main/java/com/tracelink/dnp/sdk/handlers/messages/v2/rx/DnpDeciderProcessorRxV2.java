@@ -51,7 +51,8 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
     @Override
     protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {
-        return verifyPolicy(moduleConfig, getName(), defaultLogger, mpfIntermediateMessage,
+        return verifyPolicy(moduleConfig, getName(),
+                mpfIntermediateMessage.getContextLogger(), mpfIntermediateMessage,
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
                         .map(DnpContextRx.class::cast)

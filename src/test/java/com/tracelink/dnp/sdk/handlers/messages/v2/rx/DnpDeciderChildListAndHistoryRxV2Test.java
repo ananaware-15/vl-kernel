@@ -178,7 +178,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(message)));
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
-                any(MPFS3Client.class))).thenCallRealMethod();
+                any(MPFS3Client.class), logger )).thenCallRealMethod();
 
         when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class),

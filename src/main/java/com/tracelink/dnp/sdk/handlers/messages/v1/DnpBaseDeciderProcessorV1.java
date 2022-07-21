@@ -86,7 +86,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(this::handleMessageBase)
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger()))
                 .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
                         postProcessingTimer));
     }
@@ -103,7 +103,8 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
         }).flatMap(message ->
                 JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName, this.defaultLogger).toSingleDefault(message));
+                                topicName, mpfIntermediateMessage.getContextLogger())
+                        .toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics
@@ -131,7 +132,7 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                                     MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal()
                                             .clone();
                                     return NotificationMessageUtils.createFactMessageInternal(
-                                            this.defaultLogger,
+                                            mpfIntermediateMessage.getContextLogger(),
                                             messageInternal.getDnpMessageHeaderInternal(),
                                             tlFactMessage.getMessageType(),
                                             tlFactMessage.getPayload(),
@@ -144,8 +145,9 @@ public abstract class DnpBaseDeciderProcessorV1 extends DnpBaseMessageProcessorV
                 .flatMap(translateClient -> Single.just(deciderMessage)
                         .flatMap(tlDeciderMessage -> {
                             MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal().clone();
-                            return DeciderMessageUtils.createDecisionMessageInternal(this.defaultLogger,
-                                    messageInternal, tlDeciderMessage, disableTranslation ? Optional.empty()
+                            return DeciderMessageUtils.createDecisionMessageInternal(
+                                    mpfIntermediateMessage.getContextLogger(), messageInternal,
+                                    tlDeciderMessage, disableTranslation ? Optional.empty()
                                             : Optional.of(translateClient));
                         }));
 

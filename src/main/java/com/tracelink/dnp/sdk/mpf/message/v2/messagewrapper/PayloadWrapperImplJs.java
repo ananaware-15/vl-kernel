@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -25,6 +26,7 @@ import org.graalvm.polyglot.Value;
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
  */
+@JsClass(displayName = "PayloadWrapper")
 public class PayloadWrapperImplJs {
     Message message;
     PayloadWrapper.ResponseType responseType;

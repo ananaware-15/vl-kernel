@@ -159,6 +159,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     kernelLogger.error("Failed to process config", ex);
                     LivenessManager.getInstance().setAliveStatusFalse("Failed to process config");
                 })
+                .filter(ign -> Objects.nonNull(deploymentConfig))
                 .flatMapCompletable(this::publishStartupMessage)
                 .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())
@@ -665,7 +666,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(File::toURI)
                 .map(uri -> IOUtils.toString(uri, Charset.defaultCharset()))
                 .switchIfEmpty(Single.just("{}"))
-                .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath.toString() + "]", ex));
+                .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath + "]", ex));
     }
 
     private EnvironmentManagerRuntimeDeploymentDefinitionV1 buildRuntimeDeploymentMessage(

@@ -87,7 +87,8 @@ public abstract class DnpBaseNotificationProcessorV1
                 .flatMap(im -> buildTlContext(getBuilderType(), mpfIntermediateMessage))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(this::handleMessageBase)
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger()))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger() != null
+                        ? mpfIntermediateMessage.getContextLogger() : defaultLogger))
                 .flatMap(messageReturn -> wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn),
                         postProcessingTimer));
 

@@ -79,7 +79,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger()))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(messageV2.getContextLogger() != null
+                        ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))

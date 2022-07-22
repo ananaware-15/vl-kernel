@@ -80,7 +80,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),
                         preProcessingTimer))
                 .flatMap(this::handleMessageBase)
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger()))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(mpfIntermediateMessage.getContextLogger() != null
+                        ? mpfIntermediateMessage.getContextLogger() : defaultLogger))
                 .flatMap(messageReturn ->
                         wrapMetricInSingle(postProcess(mpfIntermediateMessage, messageReturn), postProcessingTimer))
                 .map(List::of);

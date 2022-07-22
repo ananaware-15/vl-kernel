@@ -299,7 +299,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
 
     protected Single<MPFIntermediateMessageV1> populateLogger(MPFIntermediateMessageV1 imMessage) {
         imMessage.setContextLogger(
-                createLoggerForHandler(imMessage.getHeader(), this.getClass().getSimpleName(), moduleContext));
+                createLoggerForHandler(imMessage.getHeader(), this.getClass().getCanonicalName(), moduleContext));
         return Single.just(imMessage);
     }
 

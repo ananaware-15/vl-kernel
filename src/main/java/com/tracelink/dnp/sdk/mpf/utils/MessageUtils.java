@@ -390,21 +390,19 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {
-        HeadersInternalRequestHeaderV2 clonedHeader = Json.decodeValue(Json.encode(headerV2).get(),
+        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = Json.decodeValue(Json.encode(headerV2).get(),
                 HeadersInternalRequestHeaderV2.class).get();
-        clonedHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
-        clonedHeader.setLicensePlate(factHolder.getLicensePlate());
-        clonedHeader.setLocalizationCode(factHolder.getLocalizationCode());
-        clonedHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
-        clonedHeader.setContextualOwner(factHolder.getContextualOwner());
-        clonedHeader.getContext().setOwnerId(factHolder.getOwnerId());
-        clonedHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
-        clonedHeader.getContext().setOwnerId(factHolder.getOwnerId());
+        timerPublishedMessageHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
+        timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
+        timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
+        timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
+        timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
+        timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
-        clonedHeader.setStack(stackMap);
+        timerPublishedMessageHeader.setStack(stackMap);
 
-        return clonedHeader;
+        return timerPublishedMessageHeader;
     }
 
     /**

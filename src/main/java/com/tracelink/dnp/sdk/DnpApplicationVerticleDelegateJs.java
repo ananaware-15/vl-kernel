@@ -6,17 +6,17 @@ import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
-import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
-import com.tracelink.dnp.sdk.graal.JsContextOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -48,6 +47,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     private final JsEntitySet jsEntities = new JsEntitySet();
     private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
+    private DebugControllerImpl debugController = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -57,6 +57,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     protected Completable onInitialize() {
         return super.onInitialize()
                 .andThen(Completable.defer(this::initHotReload))
+                .andThen(Completable.defer(this::initDebugging))
                 .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
     }
 
@@ -93,6 +94,25 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .ignoreElement();
     }
 
+    private Completable initDebugging() {
+        JsonObject config = new JsonObject(parent.moduleContext.getConfigMap());
+
+        return createStartupContext(parent.moduleContext, config)
+                .map(DnpContextJs.class::cast)
+                .flatMap(contextJs ->
+                        DebugControllerImpl.builder()
+                                .withContext(contextJs)
+                                .withConfig(config)
+                                .withJsEntities(jsEntities)
+                                .withMessenger(parent.getMessenger())
+                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .build()
+                                .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
+                                .toMaybe())
+                .doOnSuccess(dbg -> debugController = dbg)
+                .ignoreElement();
+    }
+
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
         return super.onConfigChange(configMap)
@@ -102,13 +122,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     private void processConfigChange(Map<String, Object> configMap) {
         JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
         Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
-
-        JsContextOptions contextOptions = jsConfigOptions.getContextOptions();
-        if (!contextOptions.getHandlers().isEmpty()) {
-            TitleBanner.logAlert(defaultLogger, "JAVASCRIPT DEBUGGING ENABLED");
-            defaultLogger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
-                    contextOptions.getInspect(), contextOptions.getInspectPath(), contextOptions.getHandlers());
-        }
     }
 
     @Override
@@ -186,8 +199,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
         return Single.just(scanRecord)
                 .map(MessageScanRecord.class::cast)
                 .map(MessageScanRecord::getHandlerInfo)
-                .flatMap(messageHandlerInfo -> DnpMessageProcessorBuilderBase.createJsMessageProcessorBuilder(
-                                messageHandlerInfo)
+                .flatMap(messageHandlerInfo -> DnpMessageProcessorBuilderBase
+                        .createJsMessageProcessorBuilder(messageHandlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
@@ -222,6 +235,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
         return super.onStop()
                 .andThen(Completable.fromAction(() ->
                         Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
+                .andThen(Completable.fromAction(() ->
+                        Optional.ofNullable(debugController).ifPresent(DebugControllerImpl::shutdown)))
                 .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
     }
 

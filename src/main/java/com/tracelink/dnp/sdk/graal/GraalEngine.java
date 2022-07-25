@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.oracle.truffle.js.runtime.JSContextOptions;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
@@ -369,8 +370,8 @@ public class GraalEngine {
                 .allowPolyglotAccess(PolyglotAccess.ALL)
                 .allowHostClassLoading(false)
                 .allowHostClassLookup(this::allowedFilter)
-                .option("js.intl-402", "true")
-                .option("js.foreign-object-prototype", "true")
+                .option(JSContextOptions.INTL_402_NAME, Boolean.TRUE.toString())
+                .option(JSContextOptions.FOREIGN_OBJECT_PROTOTYPE_NAME, Boolean.TRUE.toString())
                 .engine(engine);
 
         // Set any custom options

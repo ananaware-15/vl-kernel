@@ -139,17 +139,22 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(errorLog.getAllValues().get(1), is("Event handler [bad-eventV2] is not registered"));
 
         ArgumentCaptor<String> debugLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(loggerSpy.get(), times(2)).debug(debugLog.capture());
-        assertThat(debugLog.getAllValues().get(0),
-                is("Event handler [bad-eventV2] was not registered but is now registered"));
-        assertThat(debugLog.getAllValues().get(1),
-                is("Event handler [bad-event] was not registered but is now registered"));
+        Mockito.verify(loggerSpy.get(), Mockito.atLeast(2)).debug(debugLog.capture());
+
+        long count = debugLog.getAllValues().stream()
+                .filter(str -> str.equals("Event handler [bad-eventV2] was not registered but is now registered"))
+                .count();
+        assertThat(count, is(1L));
+
+        count = debugLog.getAllValues().stream()
+                .filter(str -> str.equals("Event handler [bad-event] was not registered but is now registered"))
+                .count();
+        assertThat(count, is(1L));
     }
 
     @Test
     public void registerApplicationModulesAndHandlers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.ImmutableList;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
@@ -7,12 +8,15 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.List;
 
 public class JsEntity {
+    private static final String NOOP_FUNCTION = "__noop";
+
     private final String sourceCodeLocation;
     private final List<String> defaultExports;
     private List<String> fileExports;
@@ -27,7 +31,7 @@ public class JsEntity {
      */
     public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
         this.sourceCodeLocation = sourceCodeLocation;
-        this.defaultExports = defaultExports;
+        this.defaultExports = ImmutableList.copyOf(defaultExports);
         reloadSourceFile();
     }
 
@@ -114,9 +118,8 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
 
-        return CollectionUtils.isNotEmpty(fileExports) && fileExports.contains(funcName)
-                ? Single.just(dnpContextJs)
-                .observeOn(Schedulers.io())
+        return isFunctionAvailable(funcName)
+                ? Single.just(dnpContextJs).observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(sourceCode, contextPool, ctx, timeoutMs, funcName, funcArgs))
                 : Single.error(new UnsupportedOperationException("Unable to find JavaScript function: " + funcName));
     }
@@ -133,7 +136,7 @@ public class JsEntity {
      */
     public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
                                    DnpContextJs dnpContextJs) {
-        return asyncExecute(contextPool, dnpContextJs, "__noop")
+        return asyncExecute(contextPool, dnpContextJs, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();
     }
@@ -170,6 +173,11 @@ public class JsEntity {
                 .append(sourceCodeLocation)
                 .append(defaultExports)
                 .toHashCode();
+    }
+
+    private boolean isFunctionAvailable(String funcName) {
+        return StringUtils.equals(NOOP_FUNCTION, funcName)
+                || (CollectionUtils.isNotEmpty(fileExports) && fileExports.contains(funcName));
     }
 
     private void setSourceCode(GraalSource sourceCode) {

@@ -119,8 +119,7 @@ public class JsEntity {
                                        Object... funcArgs) {
 
         return isFunctionAvailable(funcName)
-                ? Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
-                .observeOn(Schedulers.io())
+                ? Single.just(dnpContextJs).observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(sourceCode, contextPool, ctx, timeoutMs, funcName, funcArgs))
                 : Single.error(new UnsupportedOperationException("Unable to find JavaScript function: " + funcName));
     }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -44,7 +45,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({CircuitBreaker.class, Schedulers.class})
+@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class})
 public class ResourceCircuitBreakerRegistryTest {
 
     private static ResourceCircuitBreakerRegistry registry;
@@ -75,6 +76,7 @@ public class ResourceCircuitBreakerRegistryTest {
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
+        TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
         verticleMessenger = new VerticleMessenger();

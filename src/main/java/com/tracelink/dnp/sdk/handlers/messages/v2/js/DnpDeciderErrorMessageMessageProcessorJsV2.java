@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseErrorProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
@@ -23,15 +23,16 @@ import io.reactivex.Single;
  * The class for V2 Javascript decider error processor
  * Created by Astucki 14Mar2022
  */
-public class DnpErrorMessageProcessorJsV2 extends DnpBaseErrorProcessorV2 implements DnpMessageProcessorJsV2 {
+public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderErrorMessageProcessorV2
+        implements DnpMessageProcessorJsV2 {
     private final JsMessageHandlerEntityV2<TLDeciderReturnV2> messageHandler;
 
     /**
-     * The constructor method for DnpErrorMessageProcessorJsV2
+     * The constructor method for DnpDeciderErrorMessageMessageProcessorJsV2
      *
      * @param builder - Builder
      */
-    public DnpErrorMessageProcessorJsV2(DnpMessageProcessorV2Builder builder) {
+    public DnpDeciderErrorMessageMessageProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);

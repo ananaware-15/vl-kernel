@@ -98,7 +98,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public static final String MT_1 = "mt1";
     public static final String MS_1 = "ms1";
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> errorMessageHandlerRx;
-    private volatile DnpErrorProcessorRxV2 dnpErrorProcessorRx;
+    private volatile DnpDeciderErrorMessageProcessorRxV2 dnpDeciderErrorMessageProcessorRxV2;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message parentMessage;
@@ -232,8 +232,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(errorMessageHandlerRx));
-        dnpErrorProcessorRx = new DnpErrorProcessorRxV2(messageProcessorBuilder);
-        dnpErrorProcessorRx = spy(dnpErrorProcessorRx);
+        dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
+        dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -264,7 +264,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
@@ -306,7 +306,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(responseMpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -343,7 +343,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -361,7 +361,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -401,7 +401,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -430,7 +430,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -449,7 +449,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(message)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertFailure(err -> err instanceof IllegalStateException);
@@ -461,7 +461,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -472,7 +472,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage)
                 .blockingGet();
 
         Mockito.verify(errorMessageHandlerRx, times(4))
@@ -507,7 +507,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-            dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(errorMessageHandlerRx, times(0))
@@ -533,7 +533,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-            dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(errorMessageHandlerRx, times(0))
@@ -561,7 +561,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-            dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(errorMessageHandlerRx, times(0))
@@ -588,7 +588,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> val.size() == 0);
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
@@ -612,7 +612,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
                 .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                         .getMessageType()));
@@ -637,7 +637,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpErrorProcessorRx.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
                 .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                         .getMessageType()));
@@ -657,7 +657,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
@@ -682,7 +682,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
-        dnpErrorProcessorRx
+        dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)

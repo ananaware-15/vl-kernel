@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -24,6 +25,7 @@ import java.util.Map;
  * Single Message implementation for passing messages to JS v2 message handlers.
  * Created by itopping on 13Dec2021
  */
+@JsClass(displayName = "SingleMessage")
 public class SingleMessageImplJs implements MPFMessageJs {
     String messageProcessingId;
     Map<String, String> contextVariables;

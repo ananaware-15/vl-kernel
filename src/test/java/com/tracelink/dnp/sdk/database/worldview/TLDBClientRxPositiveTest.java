@@ -1217,6 +1217,72 @@ public class TLDBClientRxPositiveTest {
         verify(dnpContext.transport().messages(), times(2)).publishFact(anyString(), any());
     }
 
+    @Test
+    public void testInsertWithWorkflowProcessing_noConditionSnippets() {
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
+
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
+                        "baseDisplayName", "subDisplayName"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockEmptyConditionSnippet());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockEmptyTransitionActionSnippet());
+
+        WriteResult actualResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("", ""), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    public void testSaveWithWorkflowProcessing_noTransitionActionSnippet() {
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
+
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
+                        "baseDisplayName", "subDisplayName"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockEmptyConditionSnippet());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockEmptyTransitionActionSnippet());
+
+        WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.javaScript(), never()).execute(anyString(), anyString(), any(), any());
+    }
+
     private DnpContextRx mockUserId(String userId) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.userId()).thenReturn(userId);
@@ -1273,10 +1339,26 @@ public class TLDBClientRxPositiveTest {
                         .withCustomTransitionConditionSnippets(snippets)));
     }
 
+    private Single<WorkflowManagerGetTransitionConditionsResponseV1> mockEmptyConditionSnippet() {
+        List<CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new CodeSnippetTypeDefinition().withCodeSnippet(""));
+        return Single.just(new WorkflowManagerGetTransitionConditionsResponseV1()
+                .withData(new GetTransitionConditionsResponseData()
+                        .withCustomTransitionConditionSnippets(snippets)));
+    }
+
     private Single<WorkflowManagerGetTransitionActionsResponseV1> mockGetTransitionActionSnippetResponse() {
         List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
         snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
                 .withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
+                .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+    }
+
+    private Single<WorkflowManagerGetTransitionActionsResponseV1> mockEmptyTransitionActionSnippet() {
+        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
+                .withCodeSnippet(""));
         return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
                 .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
     }

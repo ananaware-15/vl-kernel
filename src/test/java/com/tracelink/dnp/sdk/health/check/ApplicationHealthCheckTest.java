@@ -113,7 +113,7 @@ public class ApplicationHealthCheckTest {
         assertFalse(livenessStatus.getIsAlive());
         assertEquals(badHealthCheck.getFailureReason(), livenessStatus.getReasonCode());
 
-        HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, TldbHealthCheck.NAME);
+        HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, "TestHealthCheck");
         ApplicationHealthCheck.register(goodHealthCheck);
         healthChecksToUnregister.add(goodHealthCheck);
 

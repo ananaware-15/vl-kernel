@@ -7,12 +7,17 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -31,6 +36,10 @@ public class JsContextOptions {
         return Json.encode(options)
                 .flatMap(json -> Json.decodeValue(json, JsContextOptions.class))
                 .orElse(new JsContextOptions());
+    }
+
+    public JsonObject toJsonObject() {
+        return JsonObject.mapFrom(this).orElse(new JsonObject());
     }
 
     @JsonProperty("debuggingSource")
@@ -171,6 +180,50 @@ public class JsContextOptions {
         return Stream.concat(debugHandlers.stream(), Stream.of(debuggingSource))
                 .filter(StringUtils::isNotEmpty)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Get whether remote debugging is enabled.
+     *
+     * @return True if remote debugging is enabled; false otherwise.
+     */
+    @JsonIgnore
+    public boolean isDebugEnabled() {
+        return Objects.nonNull(inspect)
+                && (CollectionUtils.isNotEmpty(debugHandlers) || StringUtils.isNotEmpty(debuggingSource));
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (!(other instanceof JsContextOptions)) {
+            return false;
+        }
+
+        JsContextOptions that = (JsContextOptions) other;
+        return new EqualsBuilder()
+                .append(inspectSuspend, that.inspectSuspend)
+                .append(debuggingSource, that.debuggingSource)
+                .append(debugHandlers, that.debugHandlers)
+                .append(inspect, that.inspect)
+                .append(inspectPath, that.inspectPath)
+                .append(additionalProperties, that.additionalProperties)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(debuggingSource)
+                .append(debugHandlers)
+                .append(inspect)
+                .append(inspectPath)
+                .append(inspectSuspend)
+                .append(additionalProperties)
+                .toHashCode();
     }
 
     private Map<String, String> constructInspectOptions() {

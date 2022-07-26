@@ -380,18 +380,17 @@ public class MessageUtils {
     }
 
     /**
-     * The method to preserve the timer specific
-     * information to Internal request header based 
+     * Creates a clone of the given internal request header, replacing some fields with the header values provided
+     * in the given TimerFactHolder.
      *
      * @param headerV2   HeadersInternalRequestHeaderV2
      * @param factHolder timerFactHolder with header values
-     * @return DNP Message header
+     * @return Internal request header based on the given header and header values for a timer-published message.
      */
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {
-        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = Json.decodeValue(Json.encode(headerV2).get(),
-                HeadersInternalRequestHeaderV2.class).get();
+        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = cloneInternalRequestHeaders(headerV2);
         timerPublishedMessageHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
         timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
         timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
@@ -403,6 +402,18 @@ public class MessageUtils {
         timerPublishedMessageHeader.setStack(stackMap);
 
         return timerPublishedMessageHeader;
+    }
+
+    /**
+     * Create a new instance of HeadersInternalRequestHeaderV2 that has the same content as the headers given.
+     *
+     * @param headerV2 Headers to clone.
+     * @return A new instance of HeadersInternalRequestHeaderV2 that has the same content as the given headers.
+     */
+    private static HeadersInternalRequestHeaderV2 cloneInternalRequestHeaders(HeadersInternalRequestHeaderV2 headerV2) {
+        return Json.encode(headerV2)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, HeadersInternalRequestHeaderV2.class))
+                .orElseThrow(err -> new IllegalStateException("Failed to clone HeadersInternalRequestHeaderV2", err));
     }
 
     /**

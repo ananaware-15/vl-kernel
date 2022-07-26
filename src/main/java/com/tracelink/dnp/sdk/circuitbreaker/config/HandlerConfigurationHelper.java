@@ -11,7 +11,7 @@ import java.util.Optional;
 
 public class HandlerConfigurationHelper {
 
-    static final String CFG_KEY = "circuitbreakers";
+    static final String CFG_KEY = "circuitBreakers";
     private static final String ANY_TOPIC_KEY = "default";
     private final HandlerCircuitBreakerConfigurationTypeDefinition defaultHandlerConfig;
     private JsonObject config;

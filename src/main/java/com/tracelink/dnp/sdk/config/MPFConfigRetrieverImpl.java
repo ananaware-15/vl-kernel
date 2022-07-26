@@ -20,9 +20,12 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.Me
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import io.reactivex.Flowable;
@@ -53,6 +56,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
 
     /**
      * The constructure for MPFConfigRetrieverImpl
+     *
      * @param vertx - vertx
      */
     public MPFConfigRetrieverImpl(Vertx vertx) {
@@ -114,14 +118,32 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
 
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
-        return getHashFromCache(APP_MESSAGE_INFO_TABLE, appName)
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                .build();
+        return Single.defer(() -> getHashFromCache(APP_MESSAGE_INFO_TABLE, appName))
+                .doOnError((exception) -> {
+                    String redisRetrievalException = String.format("Retrying the error occurred"
+                            + " while retrieving app config for %s : ", appName);
+                    contextLogger.error(redisRetrievalException, exception);
+                })
+                .retryWhen(backoff)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse("Missing MPF config for App");
                         return Single.error(new MPFBadRequestException(errMsg, err));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse(errMsg);
                         return Single.error(new MPFInternalServerErrorException(errMsg, err));
                     }
                 })
@@ -186,12 +208,12 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever, TLCache {
         if (cachedAddress == null) {
             contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
-                .flatMap(address -> {
-                    contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
-                            BOOTSTRAP_SERVER_ADDRESS, address);
-                    bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
-                    return Single.just(address);
-                });
+                    .flatMap(address -> {
+                        contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
+                                BOOTSTRAP_SERVER_ADDRESS, address);
+                        bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
+                        return Single.just(address);
+                    });
         }
         contextLogger.debug("Found the cached bootstrap address: {}", cachedAddress);
         return Single.just(cachedAddress);

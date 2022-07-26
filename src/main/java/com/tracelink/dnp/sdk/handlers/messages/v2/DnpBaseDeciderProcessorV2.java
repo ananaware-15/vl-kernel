@@ -106,7 +106,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(messageV2.getContextLogger() != null
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))

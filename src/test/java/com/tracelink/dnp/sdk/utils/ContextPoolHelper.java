@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import io.reactivex.Completable;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
 import io.vertx.core.json.Json;
@@ -57,7 +56,6 @@ public class ContextPoolHelper {
 
     public static ContextPoolConductor createConductor() {
         ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
         PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
             String handler = inv.getArgument(0);
             return ContextPoolHelper.getGraalContextPoolForHandler(handler);

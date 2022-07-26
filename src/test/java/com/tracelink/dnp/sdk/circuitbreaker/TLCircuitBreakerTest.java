@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
@@ -34,10 +35,12 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -73,7 +76,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({VertxUtils.class, Schedulers.class})
 public class TLCircuitBreakerTest {
 
     private static final int runCount = 20;
@@ -101,6 +104,12 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLCircuitBreakerTest.class.getSimpleName());
         System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        Vertx vertx = TestUtils.setupVertxMock();
+        TestUtils.setupVertxHttpClientSuccess(vertx);
     }
 
     @After

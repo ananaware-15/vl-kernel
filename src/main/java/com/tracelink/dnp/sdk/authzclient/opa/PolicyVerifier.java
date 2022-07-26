@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -24,14 +25,15 @@ public class PolicyVerifier {
     private static final String NULL_SOLUTION_ID_ALLOW =
             "The app doesn't have a Solution ID yet, but permitting request.";
     private static final String SUFFIX = ".handler.ep";
-    private final TLOpaClientImpl opaClient;
+    private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
     /**
      * @param vertx vertx Instance
      */
     public PolicyVerifier(Vertx vertx) {
-        opaClient = new TLOpaClientImpl(vertx);
+        var client = new TLOpaClientImpl(vertx);
+        this.opaClient = CircuitBreakerProxy.newProxyInstance(client, TLOpaClient.class);
         this.internalVerifier = new StartupVerifier(this);
     }
 

@@ -18,7 +18,7 @@ import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
-public class TLOpaClientImpl {
+public class TLOpaClientImpl implements TLOpaClient {
     private static final int OPA_CLIENT_PORT = 8181;
     private static final String OPA_CLIENT_HOST = "localhost";
     private static final String VERSION_PREFIX = "/v1";
@@ -41,6 +41,7 @@ public class TLOpaClientImpl {
      * @param input    input (must be in json format)
      * @return calculated document
      */
+    @Override
     public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
         return Single.fromCallable(() -> httpClient
                 .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
@@ -52,6 +53,7 @@ public class TLOpaClientImpl {
      * @param dataPath the data path.
      * @return a json object contained at the specified data path.
      */
+    @Override
     public Single<JsonObject> getDataForPath(String dataPath) {
         return Single.fromCallable(() -> httpClient
                 .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
@@ -78,6 +80,7 @@ public class TLOpaClientImpl {
      * @param policiesFullName the policy full name.
      * @return a json object containing the specified policy.
      */
+    @Override
     public Single<List<String>> getPoliciesRawContent(List<String> policiesFullName) {
         return Observable.fromIterable(policiesFullName)
                 .flatMapSingle(this::getPolicyRawContent)
@@ -88,6 +91,7 @@ public class TLOpaClientImpl {
      * @param policyFullName the policy full name.
      * @return a json object containing the specified policy.
      */
+    @Override
     public Single<String> getPolicyRawContent(String policyFullName) {
         return getPolicy(policyFullName)
                 .filter(jsonPolicy -> jsonPolicy.containsKey("result"))
@@ -102,6 +106,7 @@ public class TLOpaClientImpl {
      * @param policyFullName the policy full name.
      * @return a json object containing the specified policy.
      */
+    @Override
     public Single<JsonObject> getPolicy(String policyFullName) {
         return Single.fromCallable(() -> httpClient
                 .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))

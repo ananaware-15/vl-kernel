@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.wv.common.util.Guid;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import io.reactivex.Single;
@@ -215,8 +216,10 @@ public class NotificationMessageUtils {
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
                                                     MessageOptions messageOptions) {
-        validateMessageOptions(messageOptions);
-        updateProcessNetworkIdIfNeeded(header, messageOptions);
-        return createFactMessage(logger, messageType, payload, header, translateClient);
+        return Completable.fromCallable(() -> {
+            validateMessageOptions(messageOptions);
+            updateProcessNetworkIdIfNeeded(header, messageOptions);
+            return Completable.complete();
+        }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient)));
     }
 }

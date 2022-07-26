@@ -91,6 +91,7 @@ public class TestUtils {
     public static void setupVertxHttpClientSuccess() {
         Vertx vertx = setupVertxMock();
         setupVertxHttpClientSuccess(vertx);
+        setupThreading();
     }
 
     public static void setupVertxHttpClientSuccess(Vertx vertx) {

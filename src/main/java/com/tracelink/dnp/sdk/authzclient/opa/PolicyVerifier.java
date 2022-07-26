@@ -242,8 +242,9 @@ public class PolicyVerifier {
                     if (!result.containsKey(TOKEN_VERSION)) {
                         opaInput.getLogger().info("Policy {} expects the principal with token v2 format",
                                 policyPackageName);
-                        opaInput.translatePrincipalToTokenV2Structure();
-                        return evaluatePolicy(policyPackageName, opaInput, true);
+                        return opaInput.copyAndTranslatePrincipalToTokenV2Structure()
+                                .toSingle()
+                                .flatMap(opaInputCopy -> evaluatePolicy(policyPackageName, opaInputCopy, true));
                     }
                 }
             }

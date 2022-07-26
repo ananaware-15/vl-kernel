@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
 import com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership;
@@ -23,7 +24,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class DnpOpaInputTest {
     private final String authzToken =
@@ -130,7 +130,7 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
-    ContextLogger logger = mock(ContextLogger.class);
+    ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
     @Test
     public void appOwnedByPrometheus() {
@@ -257,8 +257,8 @@ public class DnpOpaInputTest {
                 .withProcessNetworkId(processNetworkId);
         Map<String, Object> configMap = Map.of("appName", "application-manager");
         DnpOpaInput inputWithoutData = DnpOpaInput.generate(createDefaultTokenClaims(), headers, configMap, logger);
-        DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
-        input.translatePrincipalToTokenV2Structure();
+        DnpOpaInput originalInput = DnpOpaInput.generate(inputWithoutData, extraData);
+        DnpOpaInput input = originalInput.copyAndTranslatePrincipalToTokenV2Structure().get();
         //verify the principle section using the claims
         var principal = input.toJson().getJsonObject("input").getJsonObject("authorization").getJsonObject("principal");
         var applicationMemberships = principal.at("ApplicationMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership[].class);
@@ -300,6 +300,13 @@ public class DnpOpaInputTest {
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
+
+        //ensure that calling the translation again does not fail
+        originalInput.copyAndTranslatePrincipalToTokenV2Structure().get();
+        //ensure that the original input has not changed
+        var originalPrincipal = originalInput.toJson().getJsonObject("input")
+                .getJsonObject("authorization").getJsonObject("principal");
+        assertTrue(originalPrincipal.containsKey("Roles"));
     }
 
     @Test

@@ -23,7 +23,7 @@ public class OpaCircuitBreaker extends HttpCircuitBreaker {
         return new OpaCircuitBreakerBuilder();
     }
 
-    public static class OpaCircuitBreakerBuilder extends TLCircuitBreakerBuilder<TLDBCircuitBreaker.TLDBCircuitBreakerBuilder> {
+    public static class OpaCircuitBreakerBuilder extends TLCircuitBreakerBuilder<OpaCircuitBreakerBuilder> {
 
         OpaCircuitBreakerBuilder() {
         }

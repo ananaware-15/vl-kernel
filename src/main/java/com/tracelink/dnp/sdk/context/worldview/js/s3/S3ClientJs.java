@@ -1026,7 +1026,7 @@ public class S3ClientJs {
                             description = "A list of message specific suffix string to be appended to keyPrefix")
             },
             returnType = @JsReturnType(type = JsPromise.class,
-                    genericType = Boolean.class,
+                    genericType = List.class,
                     description = "A list of the keys that were successfully deleted."))
     @HostAccess.Export
     public Value deleteObjects(String s3Type, List<String> keyRelatives) {

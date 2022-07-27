@@ -165,7 +165,7 @@ public class MessageClientJsTest extends JsTestBase {
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
 
-        asyncExecuteV1(type, hello, new MessageOptions())
+        asyncExecuteV1(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
 

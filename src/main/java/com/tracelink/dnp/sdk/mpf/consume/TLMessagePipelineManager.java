@@ -90,11 +90,10 @@ public class TLMessagePipelineManager {
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
                     .flatMapSingle(messagePipeline -> mpfConfigRetriever.getEnvironmentManagerAppMesssageInfo()
-                            .map(emAppInfo ->
-                                {
-                                    deadletterQueueTopicName = emAppInfo.getDeadLetterQueue();
-                                    return createMessagePipeline(messagePipeline, deadletterQueueTopicName);
-                                }))
+                            .map(emAppInfo -> {
+                                deadletterQueueTopicName = emAppInfo.getDeadLetterQueue();
+                                return createMessagePipeline(messagePipeline, deadletterQueueTopicName);
+                            }))
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
                     .doOnError(err -> {
                         started.set(false);

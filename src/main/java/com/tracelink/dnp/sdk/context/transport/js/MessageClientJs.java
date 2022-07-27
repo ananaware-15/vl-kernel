@@ -137,17 +137,16 @@ public class MessageClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "payload",
                             description = "Payload to publish"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsonObject.class,
                             name = "messageOptions",
                             description = "MessageOptions to include with request")
             },
             returnType = @JsReturnType(type = JsPromise.class))
     @HostAccess.Export
-    public Value sendRequest(String messageType, String messageService, JsonObject payload,
-                             MessageOptions messageOptions) {
+    public Value sendRequest(String messageType, String messageService, JsonObject payload, JsonObject messageOptions) {
+        MessageOptions options = messageOptions.mapTo(MessageOptions.class);
         return jsJava.toCompletable(
-                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap()),
-                        messageOptions));
+                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap()), options));
     }
 
     /**

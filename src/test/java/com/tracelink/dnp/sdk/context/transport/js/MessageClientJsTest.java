@@ -165,14 +165,15 @@ public class MessageClientJsTest extends JsTestBase {
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
 
-        asyncExecuteV1(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
+        asyncExecuteV1(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
+                .withProcessNetworkId("pnwId")))
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
 
                     Map<String, Object> map =
                             Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
                     assertThat(map.get("type"), is(type));
-                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("success"), is(false));
                     assertThat(map.get("error"), is(not(nullValue())));
 
                     Map<String, Object> error = (Map<String, Object>) map.get("error");
@@ -326,6 +327,30 @@ public class MessageClientJsTest extends JsTestBase {
                 ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
 
         asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("error"), is(nullValue()));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testSendRequestWithMessageOptionsSuccess() {
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
+        String type = "sendRequest";
+        Map<String, Object> hello = Map.of("data",
+                ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
+
+        asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE, new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
 

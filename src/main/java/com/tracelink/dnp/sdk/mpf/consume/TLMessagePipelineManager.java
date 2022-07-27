@@ -67,6 +67,10 @@ public class TLMessagePipelineManager {
         return !messagePipelines.isEmpty();
     }
 
+    protected String getDeadletterQueueTopicName() {
+        return deadletterQueueTopicName;
+    }
+
     /**
      * The method to start TLMessagePipelineManager
      *
@@ -85,7 +89,12 @@ public class TLMessagePipelineManager {
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))
                     .flatMapObservable(Observable::fromIterable)
-                    .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
+                    .flatMapSingle(messagePipeline -> mpfConfigRetriever.getEnvironmentManagerAppMesssageInfo()
+                            .map(emAppInfo ->
+                                {
+                                    deadletterQueueTopicName = emAppInfo.getDeadLetterQueue();
+                                    return createMessagePipeline(messagePipeline, deadletterQueueTopicName);
+                                }))
                     .flatMapCompletable(this::startAndStoreMessagePipeline)
                     .doOnError(err -> {
                         started.set(false);

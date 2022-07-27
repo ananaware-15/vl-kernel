@@ -32,7 +32,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.Collections;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EM_DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,6 +109,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(contextReqs.allNotNull()).thenReturn(true);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        when(mpfConfigRetriever.getEnvironmentManagerAppMesssageInfo())
+                .thenReturn(Single.just(MPFBaseUtil.getMockEMAppMessageInfo()));
 
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
@@ -138,6 +142,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        assertEquals(tlMessagePipelineManager.getDeadletterQueueTopicName(), EM_DEAD_LETTER_QUEUE);
     }
 
     @Test

@@ -47,6 +47,7 @@ public class MPFConfigRetriever implements TLCache {
     private static final String KAFKA_INFO = "KAFKA_INFO";
     private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
+    private static final String EM_APP_NAME = "environment-manager";
 
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;
@@ -176,6 +177,45 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFBadRequestException(errMsg));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse(errMsg);
+                        return Single.error(new MPFInternalServerErrorException(errMsg));
+                    }
+                })
+                .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
+                        .toSingle());
+    }
+
+    /**
+     * Fetches the app message info configuration for Environment Manager
+     *
+     * @return app message info config for EM
+     */
+    public Single<AppMessageInfo> getEnvironmentManagerAppMesssageInfo() {
+        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                .withExponentialDelay(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
+                .withMaximumRetryCount(
+                        EnvironmentUtils.getDefaultAppConfigExceptionRetryCount())
+                .build();
+        return Single.defer(() -> getHashFromCache(APP_MESSAGE_INFO_TABLE, EM_APP_NAME))
+                .doOnError((exception) -> {
+                    String redisRetrievalException = String.format("Retrying the error occurred"
+                            + " while retrieving app config for %s : ", EM_APP_NAME);
+                    contextLogger.error(redisRetrievalException, exception);
+                })
+                .retryWhen(backoff)
+                .onErrorResumeNext(err -> {
+                    String errMsg;
+                    if (err instanceof KeyNotFoundException) {
+                        errMsg = String.format("The Message config for App: %s doesn't exist.", EM_APP_NAME);
+                        // If app config is not found after retrying then restart the pod in kubernetes
+                        LivenessManager.getInstance()
+                                .setAliveStatusFalse("Missing MPF config for App");
+                        return Single.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        errMsg = String.format("Fail to get Message config for App: %s", EM_APP_NAME);
                         // If app config is not found after retrying then restart the pod in kubernetes
                         LivenessManager.getInstance()
                                 .setAliveStatusFalse(errMsg);

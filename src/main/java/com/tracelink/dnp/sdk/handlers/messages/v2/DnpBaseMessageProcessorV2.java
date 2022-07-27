@@ -250,7 +250,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {
         return Single.just(imMessage.withContextLogger(
-                createLoggerForHandler(imMessage.getUpdatedHeader(), this.getClass().getSimpleName(), moduleContext)));
+                createLoggerForHandler(imMessage.getUpdatedHeader(), this.getClass().getCanonicalName(),
+                        moduleContext)));
     }
 
     Single<MPFIntermediateMessageV2> pushMessageToCallStack(MPFIntermediateMessageV2 imMessage) {
@@ -267,7 +268,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, moduleContext.getAppName(), message.getMessage().getPayload(),
                                 FilenameUtils.removeExtension(
-                                        mpfIntermediateMessage.getMessage().getPayloadSchemaName()), this.defaultLogger)
+                                mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
+                                mpfIntermediateMessage.getContextLogger())
                         .toSingleDefault(message));
     }
 
@@ -304,7 +306,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return JsonSchemaManager.getInstance(moduleContext)
                 .validateJson(vertx, moduleContext.getAppName(), mpfIntermediateMessage.getMessage().getPayload(),
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
-                        this.defaultLogger)
+                        mpfIntermediateMessage.getContextLogger())
                 .toSingleDefault(mpfIntermediateMessage
                         .withDecodedPayload(Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
                                 GenericTLObject.class).get()));

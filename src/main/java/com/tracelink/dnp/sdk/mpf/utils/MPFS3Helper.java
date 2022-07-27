@@ -143,6 +143,34 @@ public class MPFS3Helper {
     }
 
     /**
+     * Retrieves the MPF V2 Message from s3.
+     *
+     * @param s3ObjectId                   s3 id of object to get
+     * @param dnpHeaders                   dnp headers object
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param mpfs3Client                  the mpf s3 client
+     * @param messageLogger                logger from the message being processed
+     * @return json string of object retrieved from s3
+     */
+    public Single<String> getMPFMessageFromS3(String s3ObjectId,
+                                              DNPMessageHeaderInternal dnpHeaders,
+                                              long messageProcessingStartedTime,
+                                              MPFS3Client mpfs3Client,
+                                              ContextLogger messageLogger) {
+        Timer.Sample sample = Timer.start();
+        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+        return mpfs3Client.readFromS3(s3ObjectId, dnpHeaders.getContextualOwner(), publishedDate,
+                        dnpHeaders.getDataSpace())
+                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                .map(responseBytes -> {
+                    String responseString = new String(responseBytes.asByteArray());
+                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
+                            .censorAuthZToken(responseString));
+                    return responseString;
+                });
+    }
+
+    /**
      * Retrieves the MPF V2 Message from s3 using worldview S3 client.
      *
      * @param s3ObjectId                   s3 id of object to get
@@ -177,12 +205,14 @@ public class MPFS3Helper {
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @param dnpHeaders                   dnp headers object
      * @param mpfS3Client                  the mpf s3 client
+     * @param messageLogger               the logger from message being processed
      * @return json string of object retrieved from s3
      */
     public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,
-                                              DNPMessageHeaderInternal dnpHeaders, MPFS3Client mpfS3Client) {
+                                              DNPMessageHeaderInternal dnpHeaders, MPFS3Client mpfS3Client,
+                                              ContextLogger messageLogger) {
         return getMPFMessageFromS3(s3ObjectId, dnpHeaders,
-                messageProcessingStartedTime, mpfS3Client)
+                messageProcessingStartedTime, mpfS3Client, messageLogger)
                 .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
                         .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
                                 + s3ObjectId + " and time: " + messageProcessingStartedTime)));

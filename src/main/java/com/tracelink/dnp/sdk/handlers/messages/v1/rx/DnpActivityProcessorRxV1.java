@@ -47,7 +47,7 @@ public class DnpActivityProcessorRxV1 extends DnpBaseActivityProcessorV1 impleme
     @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
         mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
                 .map(DnpContextRx.class::cast)

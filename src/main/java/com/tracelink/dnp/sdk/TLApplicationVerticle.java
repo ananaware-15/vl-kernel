@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -196,10 +195,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
-                .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.fromAction(() -> new VerticleHelper(rxDelegate.defaultLogger,
-                        rxDelegate.getVertex(),
-                        rxDelegate.initialSettings)));
+                .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err));
     }
 
     @Override

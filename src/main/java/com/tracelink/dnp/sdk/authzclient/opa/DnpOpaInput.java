@@ -326,7 +326,7 @@ public class DnpOpaInput {
                                     var role3 = roles3.get(roleId);
                                     if (Objects.isNull(role3)) {
                                         log.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv3 to tokenv2");
+                                                + "opa input from tokenv3 to tokenv2", roleId);
                                         return null;
                                     } else {
                                         var actPerm = Lists.newArrayList(role3.getApplicationActions())
@@ -383,7 +383,7 @@ public class DnpOpaInput {
                                     var role3 = roles3.get(roleId);
                                     if (Objects.isNull(role3)) {
                                         log.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv3 to tokenv2");
+                                                + "opa input from tokenv3 to tokenv2", roleId);
                                         return null;
                                     } else {
                                         var actPerm = Lists.newArrayList(role3.getApplicationActions())

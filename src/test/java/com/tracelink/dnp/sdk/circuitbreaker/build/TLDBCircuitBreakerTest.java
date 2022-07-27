@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.circuitbreaker.build;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
-import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -93,9 +93,9 @@ public class TLDBCircuitBreakerTest {
 
         // Should be 1 WARN log when it cannot connect
         List<Throwable> exs = verifyWarnLogs(2);
-        assertThat(exs.get(0), is(instanceOf(TLDBServerBusyException.class)));
+        assertThat(exs.get(0), is(instanceOf(ServiceTemporaryUnavailableException.class)));
         assertThat(exs.get(0).getMessage(), is("Invalid response from TLDB server, statusCode [503]"));
-        assertThat(exs.get(1), is(instanceOf(TLDBServerBusyException.class)));
+        assertThat(exs.get(1), is(instanceOf(ServiceTemporaryUnavailableException.class)));
         assertThat(exs.get(1).getMessage(), is("Invalid response from TLDB server, statusCode [500]"));
     }
 
@@ -132,9 +132,12 @@ public class TLDBCircuitBreakerTest {
      */
     private void verifyInfoLogs() {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.times(2)).info(logMsg.capture());
-        assertThat(logMsg.getAllValues().get(0), is("Initializing TLDB circuit breaker to OPEN state"));
-        assertThat(logMsg.getAllValues().get(1), is("TLDB server operational, closing TLDB circuit breaker"));
+        ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(logger, Mockito.times(2)).info(logMsg.capture(), logArg.capture());
+        assertThat(logMsg.getAllValues().get(0), is("Initializing {} circuit breaker to OPEN state"));
+        assertThat(logMsg.getAllValues().get(1), is("{} server operational, closing circuit breaker"));
+        assertThat(logArg.getAllValues().get(0), is("TLDB"));
+        assertThat(logArg.getAllValues().get(1), is("TLDB"));
     }
 
     /**
@@ -146,7 +149,7 @@ public class TLDBCircuitBreakerTest {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> logEx = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(logger, Mockito.times(count)).warn(logMsg.capture(), logEx.capture());
-        assertThat(logMsg.getValue(), is("TLDB circuit breaker failed to connect with TLDB server"));
+        assertThat(logMsg.getValue(), is("TLDB circuit breaker failed to connect with server"));
         return logEx.getAllValues();
     }
 

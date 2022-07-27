@@ -5,14 +5,16 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 
-public class JsPromiseValue extends JsPromiseBase<Value> {
+import java.util.List;
 
-    public JsPromiseValue(Single<Value> source, GraalContext context, ContextLogger logger) {
+public class JsPromiseList extends JsPromiseBase<List<String>> {
+
+    public JsPromiseList(Single<List<String>> source, GraalContext context, ContextLogger logger) {
         super(source, context, logger);
     }
 
     @Override
-    Value convertResponseToValue(Value resp) {
-        return resp;
+    Value convertResponseToValue(List<String> resp) {
+        return Value.asValue(resp);
     }
 }

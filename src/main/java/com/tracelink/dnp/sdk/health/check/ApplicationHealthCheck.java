@@ -26,7 +26,6 @@ public class ApplicationHealthCheck {
     private final HealthCheck<Boolean> appHealthChecksManager;
     private static final InitializationHealthCheck NOT_INITIALIZED_HEALTH_CHECK = new InitializationHealthCheck();
     private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
-            OpaHealthCheck.NAME.hashCode(),
             KafkaHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,

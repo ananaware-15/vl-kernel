@@ -96,7 +96,6 @@ public class MPFBaseUtil {
     public static final String FROM_METHOD = "fromMethod";
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
-    public static final String EM_DEAD_LETTER_QUEUE = "environmentManagerDeadLetterQueue";
     public static final String PROVIDER = "provider";
     public static final String APPLICATION_TYPE = "applicationType";
     public static final String TOPIC = "topic";
@@ -273,18 +272,6 @@ public class MPFBaseUtil {
                 .withMessagePipelineList(messagePipelines)
                 .withApplicationName(APP_NAME)
                 .withDeadLetterQueue(DEAD_LETTER_QUEUE)
-                .withProvider(PROVIDER)
-                .withApplicationType(APPLICATION_TYPE);
-    }
-
-    public static AppMessageInfo getMockEMAppMessageInfo() {
-        List<MessagePipeline> messagePipelines = new ArrayList<>();
-        messagePipelines.add(getMockMessagePipeline());
-
-        return new AppMessageInfo()
-                .withMessagePipelineList(messagePipelines)
-                .withApplicationName(APP_NAME)
-                .withDeadLetterQueue(EM_DEAD_LETTER_QUEUE)
                 .withProvider(PROVIDER)
                 .withApplicationType(APPLICATION_TYPE);
     }

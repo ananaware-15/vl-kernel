@@ -9,7 +9,9 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -30,6 +32,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
@@ -48,6 +51,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
  * Created by itopping on 23Nov2021
  */
 public class MessageAdapterV2Impl implements MessageAdapter {
+    private static final String EM_APP = "environment-manager";
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
     private final MPFS3Client mpfs3Client;
@@ -281,6 +285,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage) {
         if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
                 moduleContext.getAppName())) {
+            if (StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+                MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
+                return mpfConfigRetriever.getConfigForAppMesssageInfo(EM_APP)
+                        .map(AppMessageInfo::getDeadLetterQueue);
+            }
             messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
                     config.getDeadletterQueueTopicName()));
             return Single.just(config.getDeadletterQueueTopicName());

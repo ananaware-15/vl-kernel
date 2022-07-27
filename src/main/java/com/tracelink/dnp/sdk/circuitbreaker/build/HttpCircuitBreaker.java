@@ -31,8 +31,8 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
         HttpClient httpClient = vertx.createHttpClient();
 
         ExponentialRetryRx retry = ExponentialRetryRx.builder()
-                .withExponentialDelay(500, 2.0)
-                .withMaximumDelayInMilliseconds(60000)
+                .withExponentialDelay(500, 1.5)
+                .withMaximumDelayInMilliseconds(15000)
                 .build();
 
         httpClient.rxRequest(requestOptions)

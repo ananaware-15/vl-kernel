@@ -75,7 +75,6 @@ public class ResourceCircuitBreakerRegistryTest {
 
     @Before
     public void beforeEach() {
-        TestUtils.setupThreading();
         TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 

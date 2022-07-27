@@ -104,7 +104,6 @@ public class HandlerCircuitBreakerRegistryTest {
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
 
-        TestUtils.setupThreading();
         TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 

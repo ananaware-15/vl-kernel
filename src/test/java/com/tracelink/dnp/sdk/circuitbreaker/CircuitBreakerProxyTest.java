@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
@@ -49,7 +50,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, CircuitBreaker.class, VertxUtils.class})
+@PrepareForTest({Utils.class, CircuitBreaker.class, VertxUtils.class, Schedulers.class})
 public class CircuitBreakerProxyTest {
 
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();

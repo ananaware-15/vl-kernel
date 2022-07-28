@@ -197,7 +197,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(message.getMessageProcessingId()));
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+                any(MPFS3Client.class),
+                any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(message)));
 
         when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
@@ -206,11 +207,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(responseMessage.getMessageProcessingId()));
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+                any(MPFS3Client.class),
+                any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(responseMessage)));
 
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
-                any(MPFS3Client.class))).thenCallRealMethod();
+                any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -500,8 +502,10 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
                 any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+                any(MPFS3Client.class),
+                any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));

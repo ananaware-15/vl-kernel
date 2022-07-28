@@ -56,7 +56,7 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
 
     @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))
                 .flatMap(handlerArgs -> {

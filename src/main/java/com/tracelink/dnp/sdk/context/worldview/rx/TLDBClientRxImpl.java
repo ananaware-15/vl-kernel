@@ -308,10 +308,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx)
                         .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
-                    if (pair.getRight() != null && !pair.getRight().isEmpty()) {
-                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(pair.getRight());
-                    } else {
+                    if (bypassWorkflow) {
                         return Single.just(batch);
+                    } else {
+                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(pair.getRight());
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))

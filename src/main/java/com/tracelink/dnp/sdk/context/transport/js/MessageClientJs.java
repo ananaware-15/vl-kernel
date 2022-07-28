@@ -116,8 +116,8 @@ public class MessageClientJs {
     }
 
     /**
-     * Cannot be called from message handlers with MessageOptions.
-     * Publish a V2 message to a Decider, Activity, or Message Flow handler.
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with MessageOptions.
      *
      * @param messageType       Message Type of payload
      * @param messageService    Target message service

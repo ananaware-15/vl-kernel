@@ -1026,13 +1026,14 @@ public class S3ClientJs {
                             description = "A list of message specific suffix string to be appended to keyPrefix")
             },
             returnType = @JsReturnType(type = JsPromise.class,
-                    genericType = List.class,
+                    genericType = JsDeleteObjectsResponseV1.class,
                     description = "A list of the keys that were successfully deleted."))
     @HostAccess.Export
     public Value deleteObjects(String s3Type, List<String> keyRelatives) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives);
-        return jsJava.toPromiseList(result);
+        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives)
+                .map(JsDeleteObjectsResponseV1::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
     }
 
     /**

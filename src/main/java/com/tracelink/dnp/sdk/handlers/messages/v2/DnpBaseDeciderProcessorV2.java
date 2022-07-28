@@ -410,9 +410,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                       List<MessageStackEntry> stack) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
-        return RequestMessageUtils.createRequestMessage(this.defaultLogger,
-                ? RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
-                : RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
+        return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
                         tlRequestMessage.getMessageType(), messageService,
                         tlRequestMessage.getPayload(),
                         mpfIntermediateMessage.getUpdatedHeader(),

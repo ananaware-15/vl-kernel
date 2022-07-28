@@ -47,7 +47,6 @@ public class MPFConfigRetriever implements TLCache {
     private static final String KAFKA_INFO = "KAFKA_INFO";
     private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
-    private static final String EM_APP_NAME = "environment-manager";
 
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;

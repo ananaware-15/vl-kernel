@@ -45,13 +45,13 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 /**
  * Message adapter for version 2 of MPF.
  * Created by itopping on 23Nov2021
  */
 public class MessageAdapterV2Impl implements MessageAdapter {
-    private static final String EM_APP = "environment-manager";
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
     private final MPFS3Client mpfs3Client;
@@ -286,12 +286,19 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
                 moduleContext.getAppName())) {
             if (StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+                messageLogger.info("No dead letter queue configured for pipeline {}, using {}'s dead letter queue.",
+                        config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-                return mpfConfigRetriever.getConfigForAppMesssageInfo(EM_APP)
-                        .map(AppMessageInfo::getDeadLetterQueue);
+                return mpfConfigRetriever.getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
+                        .map(appMessageInfo -> {
+                            String deadLetterQueueName = appMessageInfo.getDeadLetterQueue();
+                            messageLogger.info("Getting dead letter queue name '{}' for failed message",
+                                    deadLetterQueueName);
+                            return deadLetterQueueName;
+                        });
             }
-            messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
-                    config.getDeadletterQueueTopicName()));
+            messageLogger.info("Getting dead letter queue name '{}' for failed message",
+                    config.getDeadletterQueueTopicName());
             return Single.just(config.getDeadletterQueueTopicName());
         } else {
             return getKafkaTopicName(outgoingMessage);

@@ -98,7 +98,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class})
+        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
@@ -142,7 +142,8 @@ public class ContextTestHelper {
 
         defaultConfig = getDefaultConfig();
         moduleContext = buildModuleContext(defaultConfig);
-        vertx = mock(Vertx.class);
+        vertx = TestUtils.setupVertxMock();
+        TestUtils.setupVertxHttpClientSuccess(vertx);
         coreVertx = mock(io.vertx.core.Vertx.class);
 
         FileSystem fs = new LocalFileSystem();

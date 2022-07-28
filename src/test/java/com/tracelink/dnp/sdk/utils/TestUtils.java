@@ -1,11 +1,21 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.http.HttpClient;
+import io.vertx.reactivex.core.http.HttpClientRequest;
+import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.junit.Assert;
 import org.mockito.BDDMockito;
+import org.powermock.api.mockito.PowerMockito;
 
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
@@ -65,5 +75,35 @@ public class TestUtils {
         return StackWalker.getInstance()
                 .walk(stream -> stream.skip(depth).findFirst().get())
                 .getMethodName();
+    }
+
+    public static Vertx setupVertxMock() {
+        Vertx vertx = PowerMockito.mock(Vertx.class);
+
+        VertxUtils vertxUtils = PowerMockito.mock(VertxUtils.class);
+        PowerMockito.when(vertxUtils.getVertx()).thenReturn(Optional.of(vertx));
+        PowerMockito.mockStatic(VertxUtils.class);
+        PowerMockito.when(VertxUtils.getInstance()).thenReturn(vertxUtils);
+
+        return vertx;
+    }
+
+    public static void setupVertxHttpClientSuccess() {
+        Vertx vertx = setupVertxMock();
+        setupVertxHttpClientSuccess(vertx);
+        setupThreading();
+    }
+
+    public static void setupVertxHttpClientSuccess(Vertx vertx) {
+        HttpClientResponse response = PowerMockito.mock(HttpClientResponse.class);
+        PowerMockito.when(response.statusCode()).thenReturn(200);
+
+        HttpClientRequest request = PowerMockito.mock(HttpClientRequest.class);
+        PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
+
+        HttpClient httpClient = PowerMockito.mock(HttpClient.class);
+        PowerMockito.when(httpClient.rxRequest(any())).thenReturn(Single.just(request));
+
+        PowerMockito.when(vertx.createHttpClient()).thenReturn(httpClient);
     }
 }

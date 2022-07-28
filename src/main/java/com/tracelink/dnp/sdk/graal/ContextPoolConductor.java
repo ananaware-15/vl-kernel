@@ -3,12 +3,13 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
@@ -17,8 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
 public class ContextPoolConductor {
 
@@ -29,16 +28,17 @@ public class ContextPoolConductor {
 
     private final Vertx vertx;
     private final ModuleContext moduleContext;
-    private final ModuleType moduleType;
+    private final VerticleMessenger messenger;
     private final String deployedAt;
     private final ContextLogger logger;
     private final String name;
-    private final Map<String, GraalEngine> engines = Maps.newHashMap();
-    private JsPoolOptions jsPoolOptions;
-    private JsContextOptions jsContextOptions;
-    private List<String> debugHandlers;
+    private final String appConfigSubId;
+    private final String debugConfigSubId;
+    private final Map<String, GraalEngine> engines = Maps.newConcurrentMap();
+    private JsPoolOptions jsPoolOptions = null;
+    private List<String> debugHandlers = List.of();
+    private Map<String, String> buildOptions = null;
     private GenericReferencedObjectPool<GraalContext> standardPool;
-    private GenericReferencedObjectPool<GraalContext> bottomlessPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
 
     /**
@@ -46,50 +46,32 @@ public class ContextPoolConductor {
      *
      * @param vertx         - Vertx instance
      * @param moduleContext - Module context
+     * @param messenger     - Verticle messenger
      * @param logger        - Context logger
      */
     public ContextPoolConductor(Vertx vertx,
                                 ModuleContext moduleContext,
+                                VerticleMessenger messenger,
                                 ContextLogger logger) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
-        this.moduleType = moduleContext.getModuleType();
+        this.messenger = messenger;
         this.deployedAt = moduleContext.getDeployedAt();
         this.logger = logger;
         this.name = String.join("_", moduleContext.getModuleName(), moduleContext.getBuildName());
 
-        handleConfigChange(moduleContext.getConfigMap());
-        prepare();
+        appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
+        debugConfigSubId = messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
+
+        processConfigChange(JsonObject.of(moduleContext.getConfigMap()));
     }
 
     /**
-     * Notify of config change.
-     *
-     * @param configMap - New configMap
-     * @return Completable
+     * Shutdown the conductor.
      */
-    public Completable onConfigChange(Map<String, Object> configMap) {
-        return Maybe.fromCallable(() -> handleConfigChange(configMap))
-                .filter(PoolsConfig::isReqStandardPool)
-                .doOnSuccess(poolsConfig -> prepare())
-                .ignoreElement()
-                .doOnError(ex -> logger.error("Failed to apply config change for pool [" + name + "]", ex))
-                .onErrorComplete();
-    }
-
-    /**
-     * Prepare the pools.
-     */
-    public void prepare() {
-        Optional.ofNullable(standardPool).ifPresent(pool -> {
-            long startTime = utcNow();
-            pool.preparePool().toMaybe()
-                    .doOnComplete(() -> logger.info("Successfully prepared pool [{}], took {} ms",
-                            pool.name(), utcNow() - startTime))
-                    .doOnError(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex))
-                    .subscribeOn(Schedulers.io())
-                    .subscribe();
-        });
+    public void shutdown() {
+        messenger.unsubscribe(appConfigSubId);
+        messenger.unsubscribe(debugConfigSubId);
     }
 
     /**
@@ -102,8 +84,6 @@ public class ContextPoolConductor {
         GenericReferencedObjectPool<GraalContext> pool;
         if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
             pool = debugPool;
-        } else if (JAVASCRIPT_CLIENT_EXECUTE.equals(handlerName)) {
-            pool = bottomlessPool;
         } else {
             pool = standardPool;
         }
@@ -118,7 +98,6 @@ public class ContextPoolConductor {
      */
     public void logStats(ContextLogger logger) {
         Optional.ofNullable(standardPool).ifPresent(pool -> logStats(logger, pool));
-        Optional.ofNullable(bottomlessPool).ifPresent(pool -> logStats(logger, pool));
         Optional.ofNullable(debugPool).ifPresent(pool -> logStats(logger, pool));
     }
 
@@ -127,46 +106,57 @@ public class ContextPoolConductor {
                 pool.name(), Json.encode(pool.getStats()).getOrElseGet(ex -> "?? " + ex.toString())));
     }
 
-    private PoolsConfig handleConfigChange(Map<String, Object> configMap) {
-        // Parse config map into PoolsConfig
-        PoolsConfig poolsConfig = parseConfigMap(configMap);
-
-        // Save configurations
-        jsPoolOptions = poolsConfig.poolOptions;
-        jsContextOptions = poolsConfig.contextOptions;
-        debugHandlers = poolsConfig.handlers;
-
-        // Create pools
-        createPools(poolsConfig);
-        engines.values().forEach(engine -> engine.withBuildOptions(jsContextOptions.getBuildOptions()));
-        return poolsConfig;
+    /**
+     * Notification that the app config has changed.
+     *
+     * @param data - New configuration
+     * @return Completable
+     */
+    private Completable onConfigChange(JsonObject data) {
+        return Completable.fromAction(() -> processConfigChange(data));
     }
 
-    private PoolsConfig parseConfigMap(Map<String, Object> configMap) {
-        return new PoolsConfig(moduleType)
-                .withConfigMap(configMap)
-                .parse()
-                .checkChangesForStandardPool(jsPoolOptions)
-                .checkChangesForDebugPool(jsContextOptions);
+    private void processConfigChange(JsonObject data) {
+        JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
+        buildOptions = configOptions.getContextOptions().getBuildOptions();
+
+        JsPoolOptions poolOptions = configOptions.getPoolOptions();
+        if (!poolOptions.equals(jsPoolOptions)) {
+            jsPoolOptions = poolOptions;
+            var pool = createStandardPool(poolOptions);
+            pool.preparePool()
+                    .onSuccess(() -> standardPool = pool)
+                    .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
+                    .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
+        }
     }
 
-    private void createPools(PoolsConfig poolsConfig) {
-        if (poolsConfig.isReqStandardPool()) {
-            standardPool = createStandardPool(name + "_standard", poolsConfig.poolOptions);
-        }
+    /**
+     * Notification that the remote debugging config has changed.
+     *
+     * @param data - New configuration
+     * @return Completable
+     */
+    private Completable onDebugConfigChange(JsonObject data) {
+        return Completable.fromAction(() -> processDebugConfigChange(data));
+    }
 
-        if (poolsConfig.isReqDebugPool()) {
-            debugPool = createDebugPool(name + "_debug", poolsConfig.contextOptions.getInspectOptions());
-        }
+    private void processDebugConfigChange(JsonObject data) {
+        JsContextOptions contextOptions = JsContextOptions.fromMap(data.getMap());
 
-        if (bottomlessPool == null) {
-            bottomlessPool = createBottomlessPool(name + "_bottomless");
+        if (contextOptions.isDebugEnabled()) {
+            debugPool = createDebugPool(contextOptions.getInspectOptions());
+            debugHandlers = contextOptions.getHandlers();
+        } else {
+            debugPool = null;
+            debugHandlers = List.of();
+            GraalEngine engine = engines.remove(debugPoolName(name));
+            Optional.ofNullable(engine).ifPresent(GraalEngine::close);
         }
     }
 
     @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<GraalContext> createStandardPool(String name,
-                                                                         JsPoolOptions poolOptions) {
+    private GenericReferencedObjectPool<GraalContext> createStandardPool(JsPoolOptions poolOptions) {
 
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
         poolConfig.setBlockWhenExhausted(true);
@@ -179,26 +169,11 @@ public class ContextPoolConductor {
         poolConfig.setSoftMinEvictableIdleTimeMillis(poolOptions.getSoftMinEvictableIdleTimeMillis());
         poolConfig.setNumTestsPerEvictionRun(poolOptions.getNumTestsPerEvictionRun());
 
-        return createPool(name, poolConfig, null);
+        return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, null);
     }
 
     @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<GraalContext> createBottomlessPool(String name) {
-
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(0);
-        poolConfig.setMaxIdle(0);
-        poolConfig.setMaxTotal(2000);
-
-        return createPool(name, poolConfig, null);
-    }
-
-    @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<GraalContext> createDebugPool(String name,
-                                                                      Map<String, String> debugOptions) {
+    private GenericReferencedObjectPool<GraalContext> createDebugPool(Map<String, String> debugOptions) {
 
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
         poolConfig.setBlockWhenExhausted(true);
@@ -208,11 +183,12 @@ public class ContextPoolConductor {
         poolConfig.setMaxIdle(1);
         poolConfig.setMaxTotal(1);
 
-        return createPool(name, poolConfig, debugOptions);
+        return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
     }
 
     @SuppressWarnings("rawtypes")
     private GenericReferencedObjectPool<GraalContext> createPool(String name,
+                                                                 ContextPoolType type,
                                                                  GenericObjectPoolConfig poolConfig,
                                                                  Map<String, String> debugOptions) {
 
@@ -221,11 +197,11 @@ public class ContextPoolConductor {
                 engine.close();
             }
             return new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions)
-                    .withBuildOptions(jsContextOptions.getBuildOptions())
+                    .withBuildOptions(buildOptions)
                     .withDeployedAt(deployedAt);
         });
 
-        return GenericReferencedObjectPool.<GraalContext>builder()
+        var pool = GenericReferencedObjectPool.<GraalContext>builder()
                 .withName(name)
                 .withType(GraalContext.class)
                 .withLogger(logger)
@@ -233,73 +209,18 @@ public class ContextPoolConductor {
                 .withObjectSupplier(graalEngine::newContext)
                 .withPoolConfig(poolConfig)
                 .build();
+
+        ContextPoolCreatedMessage message = new ContextPoolCreatedMessage(name, type, poolConfig, debugOptions);
+        messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+
+        return pool;
     }
 
-    static class PoolsConfig {
-        private final ModuleType moduleType;
-        private JsConfigOptions jsConfigOptions;
-        private JsContextOptions contextOptions;
-        private JsPoolOptions poolOptions;
-        private List<String> handlers;
-        private boolean enableHotReload;
-        private boolean reqDebugPool = false;
-        private boolean reqStandardPool = false;
+    private static String standardPoolName(String name) {
+        return name + "_standard";
+    }
 
-        PoolsConfig(ModuleType moduleType) {
-            this.moduleType = moduleType;
-        }
-
-        PoolsConfig withConfigMap(Map<String, Object> configMap) {
-            this.jsConfigOptions = new JsConfigOptions(configMap);
-            return this;
-        }
-
-        PoolsConfig parse() {
-            contextOptions = jsConfigOptions.getContextOptions();
-            poolOptions = jsConfigOptions.getPoolOptions();
-            handlers = contextOptions.getHandlers();
-            enableHotReload = jsConfigOptions.isEnableHotReload();
-
-            contextOptions.setAdditionalProperty(
-                    GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
-                    enableHotReload);
-            return this;
-        }
-
-        PoolsConfig checkChangesForStandardPool(JsPoolOptions existingPoolOptions) {
-            reqStandardPool = existingPoolOptions == null || !existingPoolOptions.equals(poolOptions);
-            return this;
-        }
-
-        PoolsConfig checkChangesForDebugPool(JsContextOptions existingContextOptions) {
-            var existingInspectOptions = Optional.ofNullable(existingContextOptions)
-                    .map(JsContextOptions::getInspectOptions)
-                    .orElse(Maps.newHashMap());
-
-            var inspectOptions = contextOptions.getInspectOptions();
-
-            reqDebugPool = !inspectOptions.isEmpty() && !inspectOptions.equals(existingInspectOptions);
-            return this;
-        }
-
-        JsContextOptions getContextOptions() {
-            return contextOptions;
-        }
-
-        JsPoolOptions getPoolOptions() {
-            return poolOptions;
-        }
-
-        boolean isEnableHotReload() {
-            return enableHotReload;
-        }
-
-        boolean isReqStandardPool() {
-            return reqStandardPool && moduleType == ModuleType.JAVASCRIPT;
-        }
-
-        boolean isReqDebugPool() {
-            return reqDebugPool && moduleType == ModuleType.JAVASCRIPT;
-        }
+    private static String debugPoolName(String name) {
+        return name + "_debug";
     }
 }

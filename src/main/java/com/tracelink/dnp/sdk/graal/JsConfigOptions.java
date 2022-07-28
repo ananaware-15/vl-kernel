@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
@@ -29,8 +30,18 @@ public class JsConfigOptions {
      *
      * @return JsContextOptions
      */
+    @SuppressWarnings("unchecked")
     public JsContextOptions getContextOptions() {
-        return Try.ofNullable(MapUtils.getMap(configMap, CONTEXT_OPTIONS))
+        return Try.ofNullable(configMap.get(CONTEXT_OPTIONS))
+                .map(obj -> {
+                    if (obj instanceof Map) {
+                        return (Map<String, Object>) obj;
+                    } else if (obj instanceof JsonObject) {
+                        return ((JsonObject) obj).getMap();
+                    } else {
+                        throw new IllegalArgumentException();
+                    }
+                })
                 .filter(MapUtils::isNotEmpty)
                 .map(JsContextOptions::fromMap)
                 .getOrElseGet(ex -> new JsContextOptions());
@@ -41,8 +52,18 @@ public class JsConfigOptions {
      *
      * @return JsPoolOptions
      */
+    @SuppressWarnings("unchecked")
     public JsPoolOptions getPoolOptions() {
-        return Try.ofNullable(MapUtils.getMap(configMap, POOL_OPTIONS))
+        return Try.ofNullable(configMap.get(POOL_OPTIONS))
+                .map(obj -> {
+                    if (obj instanceof Map) {
+                        return (Map<String, Object>) obj;
+                    } else if (obj instanceof JsonObject) {
+                        return ((JsonObject) obj).getMap();
+                    } else {
+                        throw new IllegalArgumentException();
+                    }
+                })
                 .filter(MapUtils::isNotEmpty)
                 .map(JsPoolOptions::fromMap)
                 .getOrElseGet(ex -> new JsPoolOptions());

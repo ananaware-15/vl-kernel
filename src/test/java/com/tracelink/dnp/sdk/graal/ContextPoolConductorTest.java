@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -27,10 +29,8 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 
-import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
@@ -44,6 +44,7 @@ public class ContextPoolConductorTest {
 
     private Vertx vertx;
     private ContextLogger logger;
+    private VerticleMessenger messenger;
 
     @Before
     public void beforeEach() {
@@ -51,6 +52,7 @@ public class ContextPoolConductorTest {
 
         vertx = PowerMockito.mock(Vertx.class);
         logger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        messenger = new VerticleMessenger();
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
@@ -59,19 +61,18 @@ public class ContextPoolConductorTest {
 
     @Test
     public void testJavaApp() {
-        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVA, buildConfigMap(null, null));
-        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, logger);
+        JsPoolOptions jsPoolOptions = new JsPoolOptions().withMinIdle(0).withMaxIdle(20).withMaxTotal(100);
+        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVA, buildConfigMap(null, jsPoolOptions));
+        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
         var standardPool = getPool(conductor, "standardPool");
-        var bottomlessPool = getPool(conductor, "bottomlessPool");
         var debugPool = getPool(conductor, "debugPool");
 
         // Only bottomless pool should be created
-        assertThat(standardPool, is(nullValue()));
-        assertThat(bottomlessPool, is(notNullValue()));
+        assertThat(standardPool, is(notNullValue()));
         assertThat(debugPool, is(nullValue()));
 
-        // Verify bottomless pool was created with correct values
-        verifyBottomlessPool(bottomlessPool);
+        // Verify pools were created with correct values
+        verifyStandardPool(standardPool, jsPoolOptions);
     }
 
     @Test
@@ -82,19 +83,16 @@ public class ContextPoolConductorTest {
         configMap.put("enableHotReload", true);
 
         ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, configMap);
-        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, logger);
+        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
         var standardPool = getPool(conductor, "standardPool");
-        var bottomlessPool = getPool(conductor, "bottomlessPool");
         var debugPool = getPool(conductor, "debugPool");
 
         // Standard and bottomless, no debug
         assertThat(standardPool, is(notNullValue()));
-        assertThat(bottomlessPool, is(notNullValue()));
         assertThat(debugPool, is(nullValue()));
 
         // Verify pools were created with correct values
         verifyStandardPool(standardPool, jsPoolOptions);
-        verifyBottomlessPool(bottomlessPool);
     }
 
     @Test
@@ -102,52 +100,22 @@ public class ContextPoolConductorTest {
         JsContextOptions jsContextOptions = new JsContextOptions().withDebuggingSource("hld1");
         JsPoolOptions jsPoolOptions = new JsPoolOptions().withMinIdle(0).withMaxIdle(20).withMaxTotal(100);
         ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, buildConfigMap(jsContextOptions, jsPoolOptions));
-        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, logger);
+        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
+
+        // Simulate DebugController updating debugging config
+        JsonObject.mapFrom(jsContextOptions)
+                .onSuccess(options -> messenger.publish(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, options));
+
         var standardPool = getPool(conductor, "standardPool");
-        var bottomlessPool = getPool(conductor, "bottomlessPool");
         var debugPool = getPool(conductor, "debugPool");
 
         // Should have all pools
         assertThat(standardPool, is(notNullValue()));
-        assertThat(bottomlessPool, is(notNullValue()));
         assertThat(debugPool, is(notNullValue()));
 
         // Verify pools were created with correct values
         verifyStandardPool(standardPool, jsPoolOptions);
-        verifyBottomlessPool(bottomlessPool);
         verifyDebugPool(debugPool);
-    }
-
-    @Test
-    public void testPoolsConfigParseEmpty() throws Throwable {
-        String configJson = "{\"enableHotReload\":true,\"jsContextOptions\":{},\"jsPoolOptions\":{}}";
-        Map<String, Object> configMap = JsonObject.fromJson(configJson).map(JsonObject::getMap).orElseThrow(ex -> ex);
-
-        ContextPoolConductor.PoolsConfig poolsConfig = new ContextPoolConductor.PoolsConfig(ModuleType.JAVASCRIPT)
-                .withConfigMap(configMap)
-                .parse();
-
-        assertThat(poolsConfig.isEnableHotReload(), is(true));
-        assertThat(poolsConfig.getContextOptions(), is(notNullValue()));
-        assertThat(poolsConfig.getPoolOptions(), is(notNullValue()));
-
-        // Context options should be the default
-        JsContextOptions defaultContextOptions = new JsContextOptions();
-        JsContextOptions contextOptions = poolsConfig.getContextOptions();
-        assertThat(contextOptions.getDebuggingSource(), is(defaultContextOptions.getDebuggingSource()));
-        assertThat(contextOptions.getDebugHandlers(), is(defaultContextOptions.getDebugHandlers()));
-        assertThat(contextOptions.getInspect(), is(defaultContextOptions.getInspect()));
-        assertThat(contextOptions.getInspectPath(), is(not(emptyOrNullString())));
-        assertThat(contextOptions.isInspectSuspend(), is(defaultContextOptions.isInspectSuspend()));
-
-        // Pool options should be the default
-        JsPoolOptions defaultPoolOptions = new JsPoolOptions();
-        JsPoolOptions poolOptions = poolsConfig.getPoolOptions();
-        assertThat(poolOptions.getMinIdle(), is(defaultPoolOptions.getMinIdle()));
-        assertThat(poolOptions.getMaxIdle(), is(defaultPoolOptions.getMaxIdle()));
-        assertThat(poolOptions.getMaxTotal(), is(defaultPoolOptions.getMaxTotal()));
-        assertThat(poolOptions.getTimeBetweenEvictionRunsMillis(), is(defaultPoolOptions.getTimeBetweenEvictionRunsMillis()));
-        assertThat(poolOptions.getSoftMinEvictableIdleTimeMillis(), is(defaultPoolOptions.getSoftMinEvictableIdleTimeMillis()));
     }
 
     private Map<String, Object> buildConfigMap(JsContextOptions jsContextOptions, JsPoolOptions jsPoolOptions) {
@@ -182,21 +150,6 @@ public class ContextPoolConductorTest {
 
     private GenericObjectPool<ReferencedObject<GraalContext>> getObjectPool(GenericReferencedObjectPool<GraalContext> pool) {
         return Whitebox.getInternalState(pool, "objectPool");
-    }
-
-    /**
-     * Verify bottomless pool.
-     */
-    private void verifyBottomlessPool(GenericReferencedObjectPool<GraalContext> pool) {
-        String name = Whitebox.getInternalState(pool, "name");
-        assertThat(name, endsWith("_bottomless"));
-
-        var objectPool = getObjectPool(pool);
-
-        assertThat(objectPool, is(notNullValue()));
-        assertThat(objectPool.getMinIdle(), is(0));
-        assertThat(objectPool.getMaxIdle(), is(0));
-        assertThat(objectPool.getMaxTotal(), is(2000));
     }
 
     /**

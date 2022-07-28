@@ -57,7 +57,8 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     @Override
     protected <T extends TLObject> Single<TLNotificationReturnV2> handleMessage(
             MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {
-        return verifyPolicy(moduleConfig, getName(), defaultLogger, mpfIntermediateMessage,
+        return verifyPolicy(moduleConfig, getName(),
+                mpfIntermediateMessage.getContextLogger(), mpfIntermediateMessage,
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(verifyResult -> {
                     Timer.Sample sample = Timer.start();

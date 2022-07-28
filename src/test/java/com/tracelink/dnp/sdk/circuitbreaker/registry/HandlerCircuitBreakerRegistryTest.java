@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -58,7 +59,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class})
+@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class, VertxUtils.class})
 public class HandlerCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitBreakers";
@@ -103,7 +104,7 @@ public class HandlerCircuitBreakerRegistryTest {
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
 
-        TestUtils.setupThreading();
+        TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
         Map<String, Object> configMap = Maps.newHashMap();

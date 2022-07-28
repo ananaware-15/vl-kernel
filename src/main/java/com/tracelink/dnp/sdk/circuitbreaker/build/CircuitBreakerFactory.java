@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
@@ -28,6 +29,7 @@ public class CircuitBreakerFactory {
         BREAKER_BUILDERS = Map.of(
                 TLDBClient.class, TLDBCircuitBreaker::builder,
                 TLDBClientRx.class, TLDBCircuitBreaker::builder,
+                TLOpaClient.class, OpaCircuitBreaker::builder,
                 AwsClient.class, AWSCircuitBreaker::builder);
     }
 

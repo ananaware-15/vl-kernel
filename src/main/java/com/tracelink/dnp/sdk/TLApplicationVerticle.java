@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -22,19 +21,16 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
-import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -191,7 +187,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         policyVerifier = new PolicyVerifier(vertx);
 
         baseLogger.info("Creating ContextPoolConductor");
-        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
+        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
 
         MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                 this::createContextReqsCarrier);
@@ -199,24 +195,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
-                .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.fromAction(() -> new VerticleHelper(rxDelegate.defaultLogger,
-                        rxDelegate.getVertex(),
-                        rxDelegate.initialSettings)));
+                .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err));
     }
 
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
-        Completable conductorWork = contextPoolConductor == null
-                ? Completable.complete()
-                : contextPoolConductor.onConfigChange(configMap);
-
         Completable configWork = Single.just(internalDelegates)
                 .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
                         .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
                         .onErrorComplete());
 
-        return super.onConfigChange(configMap).andThen(conductorWork).andThen(configWork);
+        return super.onConfigChange(configMap).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {
@@ -383,9 +372,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable startAppHealthChecks() {
         ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
-        if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
-            ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
-        }
         if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
             ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
         }

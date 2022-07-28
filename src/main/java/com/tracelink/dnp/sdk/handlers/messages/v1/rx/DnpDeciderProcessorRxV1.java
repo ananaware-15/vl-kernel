@@ -47,7 +47,7 @@ public class DnpDeciderProcessorRxV1 extends DnpBaseDeciderProcessorV1 implement
     @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 mpfIntermediateMessage) {
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> Single.just(mpfIntermediateMessage.getContext())
                         .map(DnpContextRx.class::cast)

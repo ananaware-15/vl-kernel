@@ -351,11 +351,12 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions) {
-        validateMessageOptions(messageOptions);
-        populateRetrialDefaultsIfNeeded(messageOptions);
-        updateProcessNetworkIdIfNeeded(header, messageOptions);
-
-        return MessageUtils.getMessageType(messageType)
+        return Completable.fromCallable(() -> {
+            validateMessageOptions(messageOptions);
+            populateRetrialDefaultsIfNeeded(messageOptions);
+            updateProcessNetworkIdIfNeeded(header, messageOptions);
+            return Completable.complete();
+        }).andThen(Single.defer(() -> MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
@@ -364,7 +365,7 @@ public class RequestMessageUtils {
                                     .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
-                );
+                )));
     }
 
     /**

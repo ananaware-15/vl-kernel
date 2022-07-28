@@ -158,13 +158,6 @@ public class MessageClientJsTest extends JsTestBase {
         String type = "publishFact";
         Hello hello = new Hello();
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
-
         asyncExecuteV1(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
                 .withProcessNetworkId("pnwId")))
                 .doOnSuccess(resp -> {

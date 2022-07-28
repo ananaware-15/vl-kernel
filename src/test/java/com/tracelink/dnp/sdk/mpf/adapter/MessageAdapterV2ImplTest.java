@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -302,6 +303,17 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(List.of(outgoingMessage));
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+    }
+
+    @Test
+    public void testCreateKafkaMessage() {
+        KafkaOutboundMessageWrapper wrapper = new KafkaOutboundMessageWrapper("name","json","messageType");
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName("environment-manager:dead-letter-queue");
+        spiedMessageAdapter.createKafkaMessage("objectId", outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertResult(wrapper);
+
     }
 
     @Test

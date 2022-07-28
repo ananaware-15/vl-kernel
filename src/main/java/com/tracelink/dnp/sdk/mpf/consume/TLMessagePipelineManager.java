@@ -67,10 +67,6 @@ public class TLMessagePipelineManager {
         return !messagePipelines.isEmpty();
     }
 
-    protected String getDeadletterQueueTopicName() {
-        return deadletterQueueTopicName;
-    }
-
     /**
      * The method to start TLMessagePipelineManager
      *

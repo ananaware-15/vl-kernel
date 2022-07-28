@@ -565,7 +565,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
+                    assertThat(result.get("good").toString(), containsString("{deleted=[" + eventKey + "]}"));
                     assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString(errorText));
                 })

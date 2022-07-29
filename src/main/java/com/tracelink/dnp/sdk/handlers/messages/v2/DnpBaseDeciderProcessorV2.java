@@ -218,7 +218,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                        tlFactMessage.getMessageOptions()
                                 ))).toList());
     }
 
@@ -409,23 +410,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                       List<MessageStackEntry> stack) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
-        return tlRequestMessage.getRetrialConfiguration() != null
-                ? RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
-                tlRequestMessage.getMessageType(), messageService,
-                tlRequestMessage.getPayload(),
-                mpfIntermediateMessage.getUpdatedHeader(),
-                disableTranslate
-                        ? Optional.empty()
-                        : Optional.of(translateClient),
-                stack, new MessageOptions().withRetrialConfiguration(tlRequestMessage.getRetrialConfiguration()))
-                : RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
+        return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
                         tlRequestMessage.getMessageType(), messageService,
                         tlRequestMessage.getPayload(),
                         mpfIntermediateMessage.getUpdatedHeader(),
                         disableTranslate
                                 ? Optional.empty()
                                 : Optional.of(translateClient),
-                        stack)
+                        stack,
+                        tlRequestMessage.getMessageOptions())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

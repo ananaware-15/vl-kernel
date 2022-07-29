@@ -1275,7 +1275,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Timer.Sample customizationSample = Timer.start();
         Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                 .map(customizationFromRedis -> {
-                    customization.set(customizationFromRedis);
+                    customizationFromRedis.ifPresent(customization::set);
                     return customization;
                 })
                 .doOnSuccess(c -> {
@@ -1538,7 +1538,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
-                        customization.set(customizationFromRedis);
+                        customizationFromRedis.ifPresent(customization::set);
                         return customization;
                     })
                     .doOnSuccess(c -> {
@@ -1698,7 +1698,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
-                        customization.set(customizationFromRedis);
+                        customizationFromRedis.ifPresent(customization::set);
                         return customization;
                     })
                     .doOnSuccess(c -> {

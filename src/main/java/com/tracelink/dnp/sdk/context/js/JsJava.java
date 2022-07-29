@@ -70,20 +70,6 @@ public class JsJava {
     }
 
     /**
-     * Converts {@code Single<List<T>>} result to Value.
-     *
-     * @param result - Rx API result
-     * @param <T>    - Object type
-     * @return Encoded javascript promise
-     */
-    public <T> Value toPromiseList(Single<List<T>> result) {
-        var listOfString = result.map(
-                list -> list.stream().map(Object::toString).collect(Collectors.toList()));
-        JsPromiseList executor = new JsPromiseList(listOfString, context, logger);
-        return this.createPromise(executor);
-    }
-
-    /**
      * Converts {@code Single<T>} result to Value.
      *
      * @param result - Rx API result

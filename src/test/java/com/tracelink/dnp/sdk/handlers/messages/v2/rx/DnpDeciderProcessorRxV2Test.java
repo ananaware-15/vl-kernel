@@ -545,8 +545,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         parentDeciderMessage.setMessageProcessingId("parent-id");
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
-                any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+                any(DNPMessageHeaderInternal.class), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -590,8 +589,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         parentDeciderMessage.setMessageProcessingId("parent-id");
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
-                any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+                any(DNPMessageHeaderInternal.class), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -605,27 +603,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> value.size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()));
-    }
-
-    @Test
-    public void deciderResponseNullMessageOptionsTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        requestMessage.setMessageOptions(null);
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
-                .test()
-                .awaitCount(1)
-                .assertError(IllegalArgumentException.class);
     }
 
     @Test

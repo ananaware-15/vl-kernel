@@ -341,24 +341,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void nullMessageOptionsTest() {
-        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
-        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
-        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        tlFactMessage.setPayload(new MessagePayload());
-        tlFactMessage.withMessageOptions(null);
-        returnSuccess.setFactList(List.of(tlFactMessage));
-        returnSuccess.setFactList(List.of(tlFactMessage));
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
-                .test()
-                .assertFailure(IllegalArgumentException.class);
-    }
-
-    @Test
     public void invalidFactFailureTest() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
         TLFactMessageV2 tlFactMessage = new TLFactMessageV2();

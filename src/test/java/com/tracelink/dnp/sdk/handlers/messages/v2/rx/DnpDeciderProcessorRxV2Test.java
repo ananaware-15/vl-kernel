@@ -645,7 +645,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
-                .assertError(err -> err.getMessage().equals("messageType on outgoing request is empty"));
+                .assertError(err -> err.getMessage().equals("messageType on outgoing response is empty"));
     }
 
     @Test

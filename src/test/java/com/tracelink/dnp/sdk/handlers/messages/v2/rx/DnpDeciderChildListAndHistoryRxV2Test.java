@@ -424,7 +424,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         List<TLTimerMessageV2> timerList = new ArrayList<>();
         timerList.add(timerMessage);
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
@@ -462,7 +462,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         factMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
         factMessage.setPayload(new MessagePayload());
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);

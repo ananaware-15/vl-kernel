@@ -348,18 +348,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @return Message object created for the outgoing request/response message.
      */
     protected Single<Message> createOutgoingDeciderResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                           TLRequestMessageV2 tlRequestMessage,
-                                                           String messageProcessingId,
-                                                           long messageProcessingStartedTime,
-                                                           TranslateClient translateClient) {
+                                                                   TLRequestMessageV2 tlRequestMessage,
+                                                                   String messageProcessingId,
+                                                                   long messageProcessingStartedTime,
+                                                                   TranslateClient translateClient) {
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         mpfIntermediateMessage.getContextLogger().debug(() -> "Getting outgoing RESPONSE with messageType "
                 + tlRequestMessage.getMessageType() + " and messageService " + tlRequestMessage.getMessageService());
-            return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage,
-                    messageProcessingId, messageProcessingStartedTime, translateClient, stack)
-                    .flatMap(message -> updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
-                            mpfIntermediateMessage, message));
+        return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage,
+                messageProcessingId, messageProcessingStartedTime, translateClient, stack)
+                .flatMap(message -> updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
+                        mpfIntermediateMessage, message));
     }
 
     /**

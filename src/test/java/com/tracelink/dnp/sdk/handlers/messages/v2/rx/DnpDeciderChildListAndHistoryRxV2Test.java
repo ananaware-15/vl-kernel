@@ -508,7 +508,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(parentDeciderMessage.getMessageProcessingId()));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
                 any(DNPMessageHeaderInternal.class), anyLong(),
                 any(MPFS3Client.class),
                 any(ContextLogger.class)))

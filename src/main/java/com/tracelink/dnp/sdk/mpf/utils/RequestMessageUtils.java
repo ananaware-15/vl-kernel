@@ -125,11 +125,8 @@ public class RequestMessageUtils {
         return Completable.fromCallable(() -> {
             if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
                 return Completable.error(new IllegalArgumentException("messageType on outgoing response is empty"));
-            } else if (requestMessageV2.getMessageType().equals(processedMessageType)) {
-                return Completable.error(new IllegalArgumentException("messageType on outgoing decider response "
-                        + "cannot be the same type that invoked the decider"));
             } else if (requestMessageV2.getPayload() == null) {
-                return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+                return Completable.error(new IllegalArgumentException("payload on outgoing response is empty"));
             } else if (StringUtils.isNotBlank(requestMessageV2.getMessageService())
                     && !requestMessageV2.getMessageService().equals(stackEntryMessageService)) {
                 contextLogger.warn("Message service {} was specified on the response payload. This value will "
@@ -138,7 +135,7 @@ public class RequestMessageUtils {
                         stackEntryMessageService);
             }
             requestMessageV2.setMessageService(stackEntryMessageService);
-            contextLogger.debug(() -> "Setting messaheService, " + stackEntryMessageService
+            contextLogger.debug(() -> "Setting messageService, " + stackEntryMessageService
                     + ", from stack on outgoing response message");
             return Completable.complete();
         }).andThen(Completable.defer(() -> RequestMessageUtils

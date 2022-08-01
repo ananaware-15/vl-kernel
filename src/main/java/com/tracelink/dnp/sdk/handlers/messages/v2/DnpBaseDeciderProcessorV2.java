@@ -269,8 +269,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                     tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() -> createOutgoingDeciderRequestMessage(mpfIntermediateMessage,
-                            tlRequestMessage, deciderReturn, translateClient)));
+                    .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                            tlRequestMessage,
+                            translateClient,
+                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
                                     .getContextLogger(), tlRequestMessage, messageType,
@@ -324,10 +326,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
                                                   boolean isStackEmpty) {
         boolean sendResponse = false;
-        if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
+        if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
+                && CollectionUtils.isNotEmpty(deciderReturn.getRequestList())) {
             contextLogger.debug(() -> "Not decider response. Will send request messages");
             sendResponse = true;
-        } else if (!isStackEmpty) {
+        } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty) {
             contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
             sendResponse = true;
         }

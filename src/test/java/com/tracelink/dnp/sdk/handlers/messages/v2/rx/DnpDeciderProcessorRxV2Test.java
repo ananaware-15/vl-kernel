@@ -72,6 +72,7 @@ import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -606,7 +607,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderResponseEmptyTest() {
+    public void deciderResponseEmptyButStackHasEntryTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2());
@@ -618,8 +619,25 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(value -> value.size() == 0);
+                .assertError(IllegalArgumentException.class)
+                .assertError(err -> err.getMessage().equals("messageType on outgoing request is empty"));
+    }
+
+    @Test
+    public void deciderResponseEmptyAndStackIsEmptyTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.withRequest(new TLRequestMessageV2());
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -656,8 +674,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(value -> value.size() == 0);
+                .assertError(MPFBadRequestException.class)
+                .assertError(err -> err.getMessage().contains("Invalid messageType"));
     }
 
     @Test

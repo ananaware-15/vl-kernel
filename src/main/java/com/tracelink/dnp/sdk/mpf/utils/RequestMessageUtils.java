@@ -124,9 +124,9 @@ public class RequestMessageUtils {
                                                                   String stackEntryMessageService) {
         return Completable.fromCallable(() -> {
             if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
-                return Completable.error(new IllegalArgumentException("messageType on outgoing response is empty"));
+                throw new IllegalArgumentException("messageType on outgoing response is empty");
             } else if (requestMessageV2.getPayload() == null) {
-                return Completable.error(new IllegalArgumentException("payload on outgoing response is empty"));
+                throw new IllegalArgumentException("payload on outgoing response is empty");
             } else if (StringUtils.isNotBlank(requestMessageV2.getMessageService())
                     && !requestMessageV2.getMessageService().equals(stackEntryMessageService)) {
                 contextLogger.warn("Message service {} was specified on the response payload. This value will "
@@ -154,13 +154,12 @@ public class RequestMessageUtils {
     public static Completable validateDeciderResponseMessage(String messageType, String messageService,
                                                              TLObject payload) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return validateEmptyRequestFields(messageType, messageService, payload)
-                .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
+        return mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));

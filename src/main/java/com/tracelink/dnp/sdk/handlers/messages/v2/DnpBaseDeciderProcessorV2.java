@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
-import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
@@ -229,29 +228,58 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                              String finalMessageProcessingId,
                                                              long finalMessageProcessingStartedTime,
                                                              long numTimerRequests) {
-        return validateRequestList(deciderReturn.getRequestList(), numTimerRequests, deciderReturn.getActionType(),
-                mpfIntermediateMessage.getContextLogger())
-                .andThen(Single.defer(() -> shouldDeciderResponseBeSent(deciderReturn)
-                        ? translatedClient
-                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                                //TODO TLNK-35975 Update for Scatter/Gather
-                                .flatMap(tlRequestMessage -> {
-                                    String messageService = deciderReturn.getActionType()
-                                            == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                                            ? tlRequestMessage.getMessageService() : MessageUtils
-                                            .getMessageServiceFromStack(mpfIntermediateMessage.getMessage());
-                                    return validateRequestListMessage(
-                                            deciderReturn, tlRequestMessage, messageService)
-                                            .andThen(Single.defer(() ->
-                                                    createOutgoingDeciderMessage(mpfIntermediateMessage,
-                                                            tlRequestMessage, messageService,
-                                                            finalMessageProcessingId,
-                                                            finalMessageProcessingStartedTime,
-                                                            deciderReturn, translateClient)));
-                                })
-                        )
-                        .map(Optional::of)
-                        : Single.just(Optional.empty())));
+        return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
+                        .getStack()))
+                .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
+                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty)
+                        .andThen(Single.defer(() ->
+                                shouldDeciderResponseBeSent(mpfIntermediateMessage.getContextLogger(), deciderReturn,
+                                        isStackEmpty)
+                                        ? translatedClient
+                                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
+                                                //TODO TLNK-35975 Update for Scatter/Gather
+                                                .flatMap(tlRequestMessage ->
+                                                        validateAndGetRequestListMessages(mpfIntermediateMessage,
+                                                                deciderReturn, finalMessageProcessingId,
+                                                                finalMessageProcessingStartedTime, translateClient,
+                                                                tlRequestMessage))
+                                        )
+                                        .map(Optional::of)
+                                        : Single.just(Optional.empty()))));
+    }
+
+    /**
+     * Validate the messages included in the response's requestList.
+     *
+     * @param mpfIntermediateMessage                -Int. message being processed.
+     * @param deciderReturn                         -Decider return object
+     * @param finalMessageProcessingId              -Message processing ID
+     * @param finalMessageProcessingStartedTime     -Message processing started time
+     * @param translateClient                       -Translate client
+     * @param tlRequestMessage                      -Request Message
+     * @return Single of Message to be published
+     */
+    private Single<Message> validateAndGetRequestListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                              TLDeciderReturnV2 deciderReturn,
+                                                              String finalMessageProcessingId,
+                                                              long finalMessageProcessingStartedTime,
+                                                              TranslateClient translateClient,
+                                                              TLRequestMessageV2 tlRequestMessage) {
+        Single<Message> message;
+        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
+            message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
+                    tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
+                    .andThen(Single.defer(() -> createOutgoingDeciderRequestMessage(mpfIntermediateMessage,
+                            tlRequestMessage, deciderReturn, translateClient)));
+        } else {
+            message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
+                                    .getContextLogger(), tlRequestMessage, messageType,
+                            MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
+                    .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
+                            tlRequestMessage, finalMessageProcessingId, finalMessageProcessingStartedTime,
+                            translateClient)));
+        }
+        return message;
     }
 
     /**
@@ -260,19 +288,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param requestList      Request list to validate.
      * @param numTimerRequests Number of timer requests being sent.
      * @param logger           Context logger.
+     * @param isStackEmpty     Is the message stack empty?
      * @return Completable
      */
     protected static Completable validateRequestList(List<TLRequestMessageV2> requestList,
                                                      long numTimerRequests,
                                                      TLDeciderReturnV2.ActionType actionType,
-                                                     ContextLogger logger) {
+                                                     ContextLogger logger, boolean isStackEmpty) {
         int requestListSize = requestList == null ? 0 : requestList.size();
         if (requestListSize + numTimerRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
             return Completable.error(new MPFBadRequestException("Cannot send a timer response message."));
-        } else if (requestListSize == 0) {
+        } else if (requestListSize == 0 && !isStackEmpty) {
             if (numTimerRequests == 1) {
                 logger.warn("requestList on decider response is empty, but a timer request exists");
                 return Completable.complete();
@@ -284,79 +313,70 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
     }
 
-    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn) {
-        if (CollectionUtils.isEmpty(deciderReturn.getRequestList())) {
-            return false;
+    /**
+     * Determines whether or not a decider response must be sent.
+     *
+     * @param contextLogger     -ContextLogger
+     * @param deciderReturn     -Decider return object
+     * @param isStackEmpty      -Indicates whether or not message stack is empty
+     * @return boolean, with true indicating a response should be sent
+     */
+    protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
+                                                  boolean isStackEmpty) {
+        boolean sendResponse = false;
+        if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
+            contextLogger.debug(() -> "Not decider response. Will send request messages");
+            sendResponse = true;
+        } else if (!isStackEmpty) {
+            contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
+            sendResponse = true;
         }
-        TLRequestMessageV2 response = deciderReturn.getRequestList().get(0);
-        return shouldDeciderResponseBeSent(deciderReturn, response);
+        return sendResponse;
     }
 
     /**
-     * Indicate whether or not the response message should be sent.
-     *
-     * @param deciderReturn Decider return object
-     * @param request       Request message
-     * @return True if response should be sent, else false
-     */
-    protected boolean shouldDeciderResponseBeSent(TLDeciderReturnV2 deciderReturn, TLRequestMessageV2 request) {
-        return !(deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && ((StringUtils.isEmpty(request.getMessageType())
-                && StringUtils.isEmpty(request.getMessageService())
-                && request.getPayload() == null)
-                || (messageType.equals(request.getMessageType())
-                && messageService.equals(request.getMessageService()))));
-    }
-
-    /**
-     * Validates an outgoing Request message, depending on if it is a Response or Request
-     *
-     * @param deciderReturn          Decider return
-     * @param tlRequestMessage       Message to validate
-     * @param responseMessageService messageService for decider response
-     * @return Completable for validating
-     */
-    protected Completable validateRequestListMessage(TLDeciderReturnV2 deciderReturn,
-                                                     TLRequestMessageV2 tlRequestMessage,
-                                                     String responseMessageService) {
-        return deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                ? RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
-                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                : RequestMessageUtils.validateDeciderResponseMessage(tlRequestMessage.getMessageType(),
-                responseMessageService, tlRequestMessage.getPayload());
-    }
-
-    /**
-     * Creates the outgoing Request message, depending on if it is a Response or Request.
+     * Creates the outgoing Request message.
      *
      * @param mpfIntermediateMessage       Decider message for which the request/response is being sent.
      * @param tlRequestMessage             Message to send from decider response.
-     * @param messageService               Message service for decider response.
-     * @param messageProcessingId          Message processing id for response message.
-     * @param messageProcessingStartedTime Message processing start time for response message.
      * @param deciderReturn                Decider return object
      * @param translateClient              Translate client.
      * @return Message object created for the outgoing request/response message.
      */
-    protected Single<Message> createOutgoingDeciderMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    protected Single<Message> createOutgoingDeciderRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                                  TLRequestMessageV2 tlRequestMessage,
+                                                                  TLDeciderReturnV2 deciderReturn,
+                                                                  TranslateClient translateClient) {
+        // If sending a request, add the current message to the stack if not already present
+        mpfIntermediateMessage.getContextLogger().debug(() -> "Getting outgoing REQUEST with messageType "
+                + tlRequestMessage.getMessageType() + " and messageService " + tlRequestMessage.getMessageService());
+        return getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage,
+                translateClient, RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage));
+    }
+
+    /**
+     * Creates the outgoing Response message.
+     *
+     * @param mpfIntermediateMessage       Decider message for which the request/response is being sent.
+     * @param tlRequestMessage             Message to send from decider response.
+     * @param messageProcessingId          Message processing id for response message.
+     * @param messageProcessingStartedTime Message processing start time for response message.
+     * @param translateClient              Translate client.
+     * @return Message object created for the outgoing request/response message.
+     */
+    protected Single<Message> createOutgoingDeciderResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                            TLRequestMessageV2 tlRequestMessage,
-                                                           String messageService,
                                                            String messageProcessingId,
                                                            long messageProcessingStartedTime,
-                                                           TLDeciderReturnV2 deciderReturn,
                                                            TranslateClient translateClient) {
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
-        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            // If sending a request, add the current message to the stack if not already present
-            return getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage, messageService, deciderReturn,
-                    translateClient, RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage));
-        } else {
-            return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage, messageService,
+        mpfIntermediateMessage.getContextLogger().debug(() -> "Getting outgoing RESPONSE with messageType "
+                + tlRequestMessage.getMessageType() + " and messageService " + tlRequestMessage.getMessageService());
+            return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage,
                     messageProcessingId, messageProcessingStartedTime, translateClient, stack)
                     .flatMap(message -> updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
                             mpfIntermediateMessage, message));
-        }
     }
 
     /**
@@ -364,7 +384,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param mpfIntermediateMessage       Intermediate Message
      * @param tlRequestMessage             Request Message
-     * @param messageService               Message Service
      * @param messageProcessingId          Message Processing ID
      * @param messageProcessingStartedTime Time message processing started
      * @param translateClient              Translate Client
@@ -373,14 +392,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     private Single<Message> getOutgoingResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                        TLRequestMessageV2 tlRequestMessage,
-                                                       String messageService,
                                                        String messageProcessingId,
                                                        long messageProcessingStartedTime,
                                                        TranslateClient translateClient,
                                                        List<MessageStackEntry> stack) {
         return RequestMessageUtils.createResponseMessage(mpfIntermediateMessage.getContextLogger(),
                 tlRequestMessage.getMessageType(),
-                messageService,
+                tlRequestMessage.getMessageService(),
                 tlRequestMessage.getPayload(),
                 messageProcessingId,
                 messageProcessingStartedTime,
@@ -396,22 +414,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param mpfIntermediateMessage Intermediate Message
      * @param tlRequestMessage       Request Message
-     * @param messageService         Message Service
-     * @param deciderReturn          Decider Return obj
      * @param translateClient        Translate client
      * @param stack                  Stack
      * @return Single of Message
      */
     private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
-                                                      String messageService,
-                                                      TLDeciderReturnV2 deciderReturn,
                                                       TranslateClient translateClient,
                                                       List<MessageStackEntry> stack) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
-                        tlRequestMessage.getMessageType(), messageService,
+                        tlRequestMessage.getMessageType(), tlRequestMessage.getMessageService(),
                         tlRequestMessage.getPayload(),
                         mpfIntermediateMessage.getUpdatedHeader(),
                         disableTranslate

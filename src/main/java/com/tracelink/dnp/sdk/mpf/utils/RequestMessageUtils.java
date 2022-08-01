@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -106,6 +107,43 @@ public class RequestMessageUtils {
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send activity response is not valid, "
                                 + "should be decider message service"));
+    }
+
+    /**
+     * Validate fields and set messageService on outgoing response message.
+     *
+     * @param contextLogger                 -ContextLogger
+     * @param requestMessageV2              -Request message to serve as response
+     * @param processedMessageType          -MessageType that the decider is currently processing
+     * @param stackEntryMessageService      -Message service of caller
+     * @return Completable
+     */
+    public static Completable validateAndSetDeciderResponseFields(ContextLogger contextLogger,
+                                                                  TLRequestMessageV2 requestMessageV2,
+                                                                  String processedMessageType,
+                                                                  String stackEntryMessageService) {
+        return Completable.fromCallable(() -> {
+            if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
+                return Completable.error(new IllegalArgumentException("messageType on outgoing response is empty"));
+            } else if (requestMessageV2.getMessageType().equals(processedMessageType)) {
+                return Completable.error(new IllegalArgumentException("messageType on outgoing decider response "
+                        + "cannot be the same type that invoked the decider"));
+            } else if (requestMessageV2.getPayload() == null) {
+                return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+            } else if (StringUtils.isNotBlank(requestMessageV2.getMessageService())
+                    && !requestMessageV2.getMessageService().equals(stackEntryMessageService)) {
+                contextLogger.warn("Message service {} was specified on the response payload. This value will "
+                                + "be ignored and the message service of the caller, {}, will be used",
+                        requestMessageV2.getMessageService(),
+                        stackEntryMessageService);
+            }
+            requestMessageV2.setMessageService(stackEntryMessageService);
+            contextLogger.debug(() -> "Setting messaheService, " + stackEntryMessageService
+                    + ", from stack on outgoing response message");
+            return Completable.complete();
+        }).andThen(Completable.defer(() -> RequestMessageUtils
+                .validateDeciderResponseMessage(requestMessageV2.getMessageType(), stackEntryMessageService,
+                        requestMessageV2.getPayload())));
     }
 
     /**

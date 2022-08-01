@@ -8,15 +8,17 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
-import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -41,6 +43,7 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -448,6 +451,32 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfIntermediateMessage.getContextLogger());
         return parentS3Message.flatMap(parentS3 -> {
             mpfIntermediateMessage.getMessage().setContextVariables(parentS3.getContextVariables());
+
+            String parentPnwId = parentS3.getContext().getHeaders().getProcessNetworkId();
+            String currentPnwId = mpfIntermediateMessage.getMessage().getContext().getHeaders()
+                    .getProcessNetworkId();
+
+            // Set the processNetworkId(pnwId) to the parent's pwnId if it is Activity/Decider response
+            // and the parent pnwId is not same as the current pnwId.
+            if ((mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
+                    || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)
+                    && currentPnwId != null && parentPnwId != null
+                    && !currentPnwId.equals(parentPnwId)) {
+
+                defaultLogger.info("Updating PnwId from {} to {}", currentPnwId, parentPnwId);
+                EventHeaders headers = mpfIntermediateMessage.getContext().headers().event();
+
+                Class<CoreHeadersImpl> clazz = CoreHeadersImpl.class;
+                Field eventHeaders = clazz.getDeclaredField("eventHeaders");
+                eventHeaders.setAccessible(true);
+
+                HeadersInternalRequestHeaderV2 headerV2 = (HeadersInternalRequestHeaderV2) eventHeaders.get(headers);
+                Field processNetworkId = HeadersInternalRequestHeaderV2.class.getDeclaredField("processNetworkId");
+                processNetworkId.setAccessible(true);
+                processNetworkId.set(headerV2, parentS3.getContext().getHeaders().getProcessNetworkId());
+
+                defaultLogger.info("PnwId is updated {} ", headers.processNetworkId());
+            }
             if (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE) {
                 return moveActivityFromChildListToHistory(mpfIntermediateMessage, parentS3, dnpMessageHeaderInternal);
             } else {

@@ -338,26 +338,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
-     * Creates the outgoing Request message.
-     *
-     * @param mpfIntermediateMessage       Decider message for which the request/response is being sent.
-     * @param tlRequestMessage             Message to send from decider response.
-     * @param deciderReturn                Decider return object
-     * @param translateClient              Translate client.
-     * @return Message object created for the outgoing request/response message.
-     */
-    protected Single<Message> createOutgoingDeciderRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                                  TLRequestMessageV2 tlRequestMessage,
-                                                                  TLDeciderReturnV2 deciderReturn,
-                                                                  TranslateClient translateClient) {
-        // If sending a request, add the current message to the stack if not already present
-        mpfIntermediateMessage.getContextLogger().debug(() -> "Getting outgoing REQUEST with messageType "
-                + tlRequestMessage.getMessageType() + " and messageService " + tlRequestMessage.getMessageService());
-        return getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage,
-                translateClient, RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage));
-    }
-
-    /**
      * Creates the outgoing Response message.
      *
      * @param mpfIntermediateMessage       Decider message for which the request/response is being sent.

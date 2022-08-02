@@ -591,7 +591,7 @@ public class MPFBaseUtil {
 
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();

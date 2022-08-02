@@ -275,7 +275,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
-                                    .getContextLogger(), tlRequestMessage, messageType,
+                                    .getContextLogger(), tlRequestMessage,
                             MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
                     .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
                             tlRequestMessage, finalMessageProcessingId, finalMessageProcessingStartedTime,

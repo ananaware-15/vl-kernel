@@ -114,13 +114,11 @@ public class RequestMessageUtils {
      *
      * @param contextLogger                 -ContextLogger
      * @param requestMessageV2              -Request message to serve as response
-     * @param processedMessageType          -MessageType that the decider is currently processing
      * @param stackEntryMessageService      -Message service of caller
      * @return Completable
      */
     public static Completable validateAndSetDeciderResponseFields(ContextLogger contextLogger,
                                                                   TLRequestMessageV2 requestMessageV2,
-                                                                  String processedMessageType,
                                                                   String stackEntryMessageService) {
         return Completable.fromCallable(() -> {
             if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
@@ -139,8 +137,7 @@ public class RequestMessageUtils {
                     + ", from stack on outgoing response message");
             return Completable.complete();
         }).andThen(Completable.defer(() -> RequestMessageUtils
-                .validateDeciderResponseMessage(requestMessageV2.getMessageType(), stackEntryMessageService,
-                        requestMessageV2.getPayload())));
+                .validateDeciderResponseMessage(requestMessageV2.getMessageType(), stackEntryMessageService)));
     }
 
     /**
@@ -148,11 +145,9 @@ public class RequestMessageUtils {
      *
      * @param messageType    - message type
      * @param messageService - destination message service
-     * @param payload        - payload
      * @return Completable
      */
-    public static Completable validateDeciderResponseMessage(String messageType, String messageService,
-                                                             TLObject payload) {
+    public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -41,12 +42,12 @@ import org.apache.kafka.common.errors.InvalidPidMappingException;
  * after calling init().
  * Created by alyman on 27Oct2021
  */
-public class MPFKafkaProducer {
+public class MPFKafkaProducer implements TLKafkaProducer {
     private KafkaProducer<Object, String> kafkaProducer;
     private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
-    private static MPFKafkaProducer kafkaProducerInstance;
+    private static TLKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
     private final MPFKafkaConfig config;
 
@@ -62,7 +63,8 @@ public class MPFKafkaProducer {
      */
     public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
         if (!initialized) {
-            kafkaProducerInstance = new MPFKafkaProducer(vertx, moduleContext, config);
+            var producer = new MPFKafkaProducer(vertx, moduleContext, config);
+            kafkaProducerInstance = CircuitBreakerProxy.newProxyInstance(producer, TLKafkaProducer.class);
             initialized = true;
         }
     }
@@ -73,7 +75,7 @@ public class MPFKafkaProducer {
      *
      * @return instance of MPF Kafka Producer
      */
-    public static MPFKafkaProducer getInstance() {
+    public static TLKafkaProducer getInstance() {
         if (!initialized) {
             throw new IllegalStateException("MPFKafkaProducer not initialized");
         }
@@ -104,6 +106,7 @@ public class MPFKafkaProducer {
      * @param bootstrapServerAddress bootstrap server address
      * @return completable
      */
+    @Override
     public Completable createKafkaProducer(String bootstrapServerAddress) {
         if (null != kafkaProducer) {
             return Completable.complete();
@@ -132,6 +135,7 @@ public class MPFKafkaProducer {
      * @param bootstrapServerAddress bootstrap server address
      * @return a Completable
      */
+    @Override
     public Completable recreateKafkaProducer(String bootstrapServerAddress) {
         dispose();
         return createKafkaProducer(bootstrapServerAddress);
@@ -146,6 +150,7 @@ public class MPFKafkaProducer {
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
+    @Override
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
@@ -166,6 +171,7 @@ public class MPFKafkaProducer {
      * @param outboundKafkaMessage message to send
      * @return Result of publishing the Kafka message
      */
+    @Override
     public Single<RecordMetadata> publishKafkaMessageTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
         return publishKafkaMessage(outboundKafkaMessage, kafkaProducer);
     }
@@ -176,6 +182,7 @@ public class MPFKafkaProducer {
      * @param outboundKafkaMessage message to send
      * @return Result of publishing the Kafka message
      */
+    @Override
     public Single<RecordMetadata> publishKafkaMessageNonTransactional(
             KafkaOutboundMessageWrapper outboundKafkaMessage) {
         return ProducerRegistry.getInstance().getKafkaProducer()
@@ -233,6 +240,7 @@ public class MPFKafkaProducer {
     /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
+    @Override
     public synchronized void dispose() {
         kafkaProducer = null;
     }

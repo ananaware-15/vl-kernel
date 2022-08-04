@@ -119,6 +119,8 @@ public class ContextPoolConductor {
     private void processConfigChange(JsonObject data) {
         JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
         buildOptions = configOptions.getContextOptions().getBuildOptions();
+        buildOptions.put(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
+                Boolean.toString(configOptions.isEnableHotReload()));
 
         JsPoolOptions poolOptions = configOptions.getPoolOptions();
         if (!poolOptions.equals(jsPoolOptions)) {

@@ -100,6 +100,7 @@ public class MPFTestBaseHelper {
     protected RedisClient redisClient;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
+    protected static MPFConfigRetriever mpfConfigRetriever;
     protected static MPFKafkaProducer mpfKafkaProducer;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
@@ -287,7 +288,7 @@ public class MPFTestBaseHelper {
 
     public static void initMocks(boolean useProducerMock) throws Exception {
 
-        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
 

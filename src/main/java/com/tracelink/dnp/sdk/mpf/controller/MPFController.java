@@ -197,7 +197,7 @@ public class MPFController {
                 })
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error occurred while processing message before reaching Adapter. "
-                            + "Committing message with exception." + err);
+                            + "Committing message with exception.", err);
                     return Single.just(true);
                 })
                 .observeOn(Schedulers.io());
@@ -230,13 +230,9 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
-                    // If exception happened, mark the message with error message type
+                    // If exception happened, mark the message with error message type and return message to send to DLQ
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
-                    MPFPayloadBase errMessage = messageAdapter.getMessage();
-                    messageAdapter.setMessageTypeForError(
-                            MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-
-                    return Observable.just(List.of(errMessage));
+                    return messageAdapter.getMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
@@ -260,23 +256,16 @@ public class MPFController {
     private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
-        if (outputMessages.isEmpty()) {
+        List<KafkaOutboundMessageWrapper> filteredOutputMessages = outputMessages.stream().filter(messageWrapper ->
+                StringUtils.isNotBlank(messageWrapper.getTopicName())).collect(Collectors.toList());
+        messageAdapter.getMessageLogger().debug(() -> outputMessages.size() - filteredOutputMessages.size()
+                + " outbound messages do not have a configured message topic and will just be committed");
+        if (filteredOutputMessages.isEmpty()) {
             messageAdapter.getMessageLogger().debug("outputMessages is empty.");
             return Single.just(true);
-        } else {
-            //Only need to check the first message type because if there is an error there
-            //will only be one message in the list.
-            String messageType = outputMessages.get(0).getMessageType();
-            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
-                    .isEmpty(config.getDeadletterQueueTopicName())) {
-                messageAdapter.getMessageLogger()
-                        .warn("No dead letter has been configured, the message will be just committed");
-                return Single.just(true);
-            }
         }
-
         return MPFKafkaProducer.getInstance()
-                .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
+                .handleKafkaTransaction(filteredOutputMessages, consumerRecord, messageAdapter.getMessageLogger());
     }
 
     /**
@@ -347,7 +336,7 @@ public class MPFController {
                 })
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err));
+                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
     }
 
     /**

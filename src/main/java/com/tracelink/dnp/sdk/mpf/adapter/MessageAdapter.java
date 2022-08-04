@@ -156,11 +156,12 @@ public interface MessageAdapter {
     MPFPayloadBase getMessage();
 
     /**
-     * Setter for error message type.
+     * Return the message that should be sent to the DLQ when the incoming message fails.
+     * @param error Error that cause the incoming message to fail.
      *
-     * @param inputMessageType input message type
+     * @return the message that should be sent to the DLQ when the incoming message fails.
      */
-    void setMessageTypeForError(String inputMessageType);
+    Single<MPFPayloadBase> getMessageForError(Throwable error);
 
     /**
      * Processes message for the processor.

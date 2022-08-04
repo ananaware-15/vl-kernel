@@ -36,7 +36,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -72,7 +74,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLMessagePipelineManagerTest.class));
+        System.out.printf("**** Begin Test %s%n", TLMessagePipelineManagerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -80,7 +82,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLMessagePipelineManagerTest.class));
+        System.out.printf("**** End Test %s%n", TLMessagePipelineManagerTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -105,7 +107,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
         when(contextReqs.allNotNull()).thenReturn(true);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         PowerMockito.mockStatic(MPFConfigRetriever.class);
@@ -126,7 +128,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startPipelineManagerTest() throws Exception {
+    public void startPipelineManagerTest() {
         Completable[] completables = new Completable[5];
         for (int i = 0; i < 5; i++) {
             completables[i] = tlMessagePipelineManager.start(contextReqs, "app");
@@ -134,7 +136,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         Completable.mergeArray(completables).blockingAwait();
 
-        verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString());
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString(), same(true));
         verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
@@ -154,7 +156,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void pauseResumeForDeploymentTest() {
         AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Single.just(newAppMsgInfo));
 
@@ -185,15 +187,15 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void checkAndConfigChangeTest() throws Exception {
+    public void checkAndConfigChangeTest() {
         AppMessageInfo emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Single.just(emptyAppMsgInfo));
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
-        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();;
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());

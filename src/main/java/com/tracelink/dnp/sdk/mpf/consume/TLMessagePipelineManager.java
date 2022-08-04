@@ -119,7 +119,7 @@ public class TLMessagePipelineManager {
         return Try.ofNullable(appName)
                 .toSingle()
                 .doOnError(err -> contextLogger.error("App name is empty", err))
-                .flatMap(mpfConfigRetriever::getConfigForAppMesssageInfo)
+                .flatMap(applicationName -> mpfConfigRetriever.getConfigForAppMesssageInfo(applicationName, true))
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Fail to get app message info", err))
                 .map(appMessageInfo -> {

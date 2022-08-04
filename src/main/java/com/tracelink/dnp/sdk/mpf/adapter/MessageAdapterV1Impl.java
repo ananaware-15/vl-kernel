@@ -393,7 +393,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     }
 
     @Override
-    public Single<MPFPayloadBase> getMessageForError(Throwable error) {
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
         inputMessageInternal.getMpfHeaderInternal()
                 .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         return Single.just(inputMessageInternal);

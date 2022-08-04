@@ -175,8 +175,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3Id;
 
-        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
-                moduleContext.getAppName())) {
+        if (!isErrorMessageForDLQ(uploadMessage)) {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
@@ -205,8 +204,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3Id;
 
-        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
-                moduleContext.getAppName())) {
+        if (!isErrorMessageForDLQ(uploadMessage)) {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
@@ -226,7 +224,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param mpfMessages map of s3 object ID and message.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     * message type will be used to check for an error message.
      */
     @Override
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
@@ -244,42 +242,41 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     * message type will be used to check for an error message.
      */
     @NotNull
     @Override
     public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                                   MPFKafkaConfig config) {
         Message outgoingMessage = (Message) message;
-        boolean isMessageForDLQ = MPFErrorHandlingUtil.isErrorMessageType(outgoingMessage.getMessageType(),
-                moduleContext.getAppName()) || (incomingMessage != null
-                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getAppName()));
-        outgoingMessage.setS3MessageFile(s3ObjectId);
-        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
-                MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-        int payloadSize = outgoingMessage.getPayload().length();
+        boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
+        return Single.fromCallable(() -> {
+            outgoingMessage.setS3MessageFile(s3ObjectId);
+            int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                    MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+            int payloadSize = outgoingMessage.getPayload().length();
 
-        messageLogger.debug(() -> "Payload size: " + payloadSize);
-        if (isMessageForDLQ) {
-            messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
-                    + "payload only in kafka. Object Id [" + s3ObjectId + "]");
-            outgoingMessage.setStack(null);
-            outgoingMessage.setRetrialConfiguration(null);
-            outgoingMessage.setS3Details(null);
-        } else if (payloadSize < kafkaStoragePayloadSize) {
-            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
-        } else {
-            outgoingMessage.setPayload(null);
-            outgoingMessage.setS3Details(null);
-            outgoingMessage.setStack(null);
-            outgoingMessage.setRetrialConfiguration(null);
-            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
-        }
-
-        return getTopicName(config, (Message) message, isMessageForDLQ)
-                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessage, topic));
+            messageLogger.debug(() -> "Payload size: " + payloadSize);
+            if (isMessageForDLQ) {
+                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
+                        + "payload only in kafka. Object Id [" + s3ObjectId + "]");
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.setS3Details(null);
+            } else if (payloadSize < kafkaStoragePayloadSize) {
+                messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+            } else {
+                outgoingMessage.setPayload(null);
+                outgoingMessage.setS3Details(null);
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+            }
+            return outgoingMessage;
+        }).flatMap(updatedOutgoingMessage -> getTopicName(config, updatedOutgoingMessage, isMessageForDLQ)
+                .map(topic -> getKafkaOutboundMessageWrapper(updatedOutgoingMessage, topic)));
     }
 
     /**
@@ -319,6 +316,18 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         } else {
             return getKafkaTopicName(outgoingMessage);
         }
+    }
+
+    /**
+     * Return true if the given message is an error message that is intended for the DLQ
+     *
+     * @param outgoingMessage Message to determine whether it will be sent to the DLQ.
+     * @return True if given message is intended to be sent to the DLQ. False otherwise.
+     */
+    private boolean isErrorMessageForDLQ(Message outgoingMessage) {
+        return MPFErrorHandlingUtil.isErrorMessageType(outgoingMessage.getMessageType(),
+                moduleContext.getAppName()) || (incomingMessage != null
+                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getAppName()));
     }
 
     /**
@@ -443,7 +452,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public Single<MPFPayloadBase> getMessageForError(Throwable error) {
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
         return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error)
                 .map(message -> {
                     incomingMessage.setMessageType(MPFErrorHandlingUtil

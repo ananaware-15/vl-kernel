@@ -157,11 +157,12 @@ public interface MessageAdapter {
 
     /**
      * Return the message that should be sent to the DLQ when the incoming message fails.
-     * @param error Error that cause the incoming message to fail.
+     * Update the incoming message to indicate that it failed.
      *
+     * @param error Error that cause the incoming message to fail.
      * @return the message that should be sent to the DLQ when the incoming message fails.
      */
-    Single<MPFPayloadBase> getMessageForError(Throwable error);
+    Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
 
     /**
      * Processes message for the processor.

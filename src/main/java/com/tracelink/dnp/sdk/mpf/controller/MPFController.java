@@ -232,7 +232,7 @@ public class MPFController {
                             .ifPresent(Counter::increment);
                     // If exception happened, mark the message with error message type and return message to send to DLQ
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
-                    return messageAdapter.getMessageForError(err).map(List::of).toObservable();
+                    return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))

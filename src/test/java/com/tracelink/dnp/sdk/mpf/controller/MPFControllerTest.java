@@ -159,21 +159,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static ContextLogger contextLogger;
 
-    private static PrefixLookupManagerVertex prefixLookupManager;
-    private static TLMessageHandlerRegistry handlerRegistry;
-    private static WorldviewClientRxImpl worldviewClientRxImpl;
-    private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
-    private static TLDBDelegatorsCache tldbDelegatorCache;
-    private static TLDBDelegator tldbDelegator;
-    private static TLAuthzTokenFactory tlAuthzTokenFactory;
-    private static TLAuthzTokenClient tlAuthzTokenClient;
-    private static TimerClientRxImpl timerClientRx;
-    private static TransportClientRxImpl transportClientRx;
-    private static EventClientRxImpl eventClientRx;
-    private static VaultClient vaultClient;
-
     private static MPFContextReqsCarrier contextReqs;
-    private static MPFController mpfController;
     private static MPFController spiedController;
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapterV1Impl adapterV1;
@@ -181,8 +167,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MessageAdapterV2Impl adapterErrorV2;
     private static MPFKafkaConfig consumerConfig;
     private static MPFS3Client mpfs3Client;
-
-    private static ClassLoader classLoader;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -254,7 +238,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         init();
         Vertx vertx = Vertx.vertx();
 
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -285,41 +269,41 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
-        handlerRegistry = new TLMessageHandlerRegistry();
+        TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
 
-        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
         when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
                 .thenReturn(Single.just(tlAuthzTokenClient));
 
         mockStatic(TLAuthzTokenFactory.class);
         when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
-        timerClientRx = mock(TimerClientRxImpl.class);
+        TimerClientRxImpl timerClientRx = mock(TimerClientRxImpl.class);
         mockStatic(TimerClientRxImpl.class);
         whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
 
-        transportClientRx = mock(TransportClientRxImpl.class);
-        eventClientRx = mock(EventClientRxImpl.class);
+        TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
+        EventClientRxImpl eventClientRx = mock(EventClientRxImpl.class);
         when(transportClientRx.events()).thenReturn(eventClientRx);
         mockStatic(TransportClientRxImpl.class);
         whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
 
-        vaultClient = mock(VaultClient.class);
+        VaultClient vaultClient = mock(VaultClient.class);
         mockStatic(SMClientRxFactory.class);
         when(SMClientRxFactory.getInstance(any(), any(), any())).thenReturn(Maybe.just(vaultClient));
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 
-        worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
+        WorldviewClientRxImpl worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
 
-        walRxClientBuilder = mock(WorldviewClientRxImpl.WALRxClientBuilder.class);
+        WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder = mock(WorldviewClientRxImpl.WALRxClientBuilder.class);
         when(walRxClientBuilder.withTLDB(any(TLDBClientRx.class))).thenReturn(walRxClientBuilder);
         when(walRxClientBuilder.withMemcached(any(MemcachedClientRx.class))).thenReturn(walRxClientBuilder);
         when(walRxClientBuilder.withS3(any(S3ClientRx.class))).thenReturn(walRxClientBuilder);
@@ -329,15 +313,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockStatic(WorldviewClientRxImpl.class);
         when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
 
-        tldbDelegator = mock(TLDBDelegator.class);
-        tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
+        TLDBDelegator tldbDelegator = mock(TLDBDelegator.class);
+        TLDBDelegatorsCache tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
         when(tldbDelegatorCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
                 .thenReturn(Maybe.just(tldbDelegator));
 
         mockStatic(TLDBDelegatorsCache.class);
         when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
-        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of(PREFIX, "ownerId")));
@@ -366,7 +350,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mpfs3Client = mock(MPFS3Client.class);
 
         MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig, mpfs3Client);
-        mpfController = MPFController.getInstance();
+        MPFController mpfController = MPFController.getInstance();
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);
@@ -396,8 +380,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         when(adapterV1.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
-
-    private String value = "{\"messageProcessingId\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"messageType\":\"mpf-decider-error-message\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"stepName\":null,\"messagePublishedTime\":1648568278134,\"messageProcessingStartedTime\":1648568271370,\"destinationTLRegion\":null,\"originatingTLRegion\":null,\"contextVariables\":{},\"messageClass\":\"ERROR_RESPONSE\",\"payloadSchemaName\":\"environment-manager:MPFErrorPayload:v2\",\"payloadFile\":null,\"payload\":\"{\\\"data\\\":{\\\"initiatingPayload\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"4112ffa4-1a71-45d7-b9b3-c9fae68b9ef2\\\\\\\",\\\\\\\"schemaId\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1.json\\\\\\\",\\\\\\\"schemaVersion\\\\\\\":1,\\\\\\\"objectType\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1\\\\\\\",\\\\\\\"data\\\\\\\":{\\\\\\\"MPF_TEST_TRACKER\\\\\\\":\\\\\\\"{\\\\\\\\\\\\\\\"id\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"MPF_TEST_TRACKER-0c103a63-9ab4-42ee-b796-393e116149a6\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"steps\\\\\\\\\\\\\\\":[\\\\\\\\\\\\\\\"MessagePublishEventHandlerRx\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"TopLevelDeciderRx\\\\\\\\\\\\\\\"]}\\\\\\\",\\\\\\\"lotNumber\\\\\\\":\\\\\\\"lotNumber\\\\\\\",\\\\\\\"SCENARIO\\\\\\\":\\\\\\\"SCENARIO_SUB_DECIDERS\\\\\\\",\\\\\\\"packagingCode\\\\\\\":\\\\\\\"12345678901234\\\\\\\",\\\\\\\"createDate\\\\\\\":726857878}}\\\",\\\"errorMessage\\\":\\\"\\\",\\\"errorCode\\\":\\\"\\\",\\\"exceptionClass\\\":\\\"com.tracelink.dnp.api.exceptions.MPFRetryableException\\\",\\\"initiatingMessageService\\\":\\\"mpf-test:sub-decider-one-messageService\\\",\\\"currentRetryCount\\\":1,\\\"errorLocalizationKey\\\":\\\"\\\",\\\"messageProcessingId\\\":\\\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\\\",\\\"failedAtTime\\\":1648568278131,\\\"initiatingMessageType\\\":\\\"mpf-test:sub-decider-one-messageType:v1\\\",\\\"errorArgs\\\":[]}}\",\"s3MessageFile\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"retrialConfiguration\":{\"maxRetryCount\":3,\"parkBackOffInSeconds\":10},\"messageError\":{\"time\":0,\"errorCode\":null,\"errorMessage\":\"\",\"errorLocalizationKey\":null,\"exceptionClass\":\"com.tracelink.dnp.api.exceptions.MPFRetryableException\",\"errorArgs\":null,\"retryableError\":true},\"currentRetryCount\":1,\"messageDelay\":0,\"s3Details\":{\"subscribingApps\":[],\"history\":[],\"childList\":[]},\"messageFlow\":null,\"context\":{\"headers\":{\"headerVersion\":1,\"eventName\":\"mpf-test:top-level-decider-messageService:*\",\"correlationId\":\"\",\"licensePlate\":\"XMs66F-BKWIdE-iQjUb4\",\"localizationCode\":\"en-US\",\"dataspace\":\"default\",\"fromMethod\":\"\",\"isMock\":false,\"stack\":{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\",\"1\":\"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\",\"2\":\"local|mpf-test|module-mpf-test|mpf-test:top-level-decider-messageType:v1|mpf-test:top-level-decider-messageService\",\"3\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"4\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"5\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"6\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"7\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"8\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\"},\"contextualOwner\":\"00000000-0000-0000-0000-000000000000\",\"processNetworkId\":\"\",\"context\":{\"publisher\":\"5305fa5d-3c5a-452c-b896-3b3c20ea9f74\",\"timestamp\":1648568271338,\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"appName\":\"mpf-test\",\"eventId\":\"82991616-5041-4beb-886b-f59385d56ae5\",\"authzToken\":\"[CENSORED]\"},\"inputMessageType\":\"*\"}},\"stack\":[{\"messageProcessingId\":\"mpf-test:top-level-decider-messageService-PROCESS-30722009-af76-11ec-a7b6-fb3ae08c4b7c\",\"messageType\":\"mpf-test:top-level-decider-messageType:v1\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"messagePublishedTime\":1648568269543,\"messageProcessingStartedTime\":1648568269543,\"originatingTLRegion\":null,\"originatingApplication\":\"mpf-test\"}],\"schemaVersion\":\"2\",\"paused\":false}";
 
     private void mockAdapterV2(Vertx vertx, Map<String, MPFPayloadBase> s3Resp) throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
@@ -457,6 +439,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
 
+        String value = "{\"messageProcessingId\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"messageType\":\"mpf-decider-error-message\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"stepName\":null,\"messagePublishedTime\":1648568278134,\"messageProcessingStartedTime\":1648568271370,\"destinationTLRegion\":null,\"originatingTLRegion\":null,\"contextVariables\":{},\"messageClass\":\"ERROR_RESPONSE\",\"payloadSchemaName\":\"environment-manager:MPFErrorPayload:v2\",\"payloadFile\":null,\"payload\":\"{\\\"data\\\":{\\\"initiatingPayload\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"4112ffa4-1a71-45d7-b9b3-c9fae68b9ef2\\\\\\\",\\\\\\\"schemaId\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1.json\\\\\\\",\\\\\\\"schemaVersion\\\\\\\":1,\\\\\\\"objectType\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1\\\\\\\",\\\\\\\"data\\\\\\\":{\\\\\\\"MPF_TEST_TRACKER\\\\\\\":\\\\\\\"{\\\\\\\\\\\\\\\"id\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"MPF_TEST_TRACKER-0c103a63-9ab4-42ee-b796-393e116149a6\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"steps\\\\\\\\\\\\\\\":[\\\\\\\\\\\\\\\"MessagePublishEventHandlerRx\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"TopLevelDeciderRx\\\\\\\\\\\\\\\"]}\\\\\\\",\\\\\\\"lotNumber\\\\\\\":\\\\\\\"lotNumber\\\\\\\",\\\\\\\"SCENARIO\\\\\\\":\\\\\\\"SCENARIO_SUB_DECIDERS\\\\\\\",\\\\\\\"packagingCode\\\\\\\":\\\\\\\"12345678901234\\\\\\\",\\\\\\\"createDate\\\\\\\":726857878}}\\\",\\\"errorMessage\\\":\\\"\\\",\\\"errorCode\\\":\\\"\\\",\\\"exceptionClass\\\":\\\"com.tracelink.dnp.api.exceptions.MPFRetryableException\\\",\\\"initiatingMessageService\\\":\\\"mpf-test:sub-decider-one-messageService\\\",\\\"currentRetryCount\\\":1,\\\"errorLocalizationKey\\\":\\\"\\\",\\\"messageProcessingId\\\":\\\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\\\",\\\"failedAtTime\\\":1648568278131,\\\"initiatingMessageType\\\":\\\"mpf-test:sub-decider-one-messageType:v1\\\",\\\"errorArgs\\\":[]}}\",\"s3MessageFile\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"retrialConfiguration\":{\"maxRetryCount\":3,\"parkBackOffInSeconds\":10},\"messageError\":{\"time\":0,\"errorCode\":null,\"errorMessage\":\"\",\"errorLocalizationKey\":null,\"exceptionClass\":\"com.tracelink.dnp.api.exceptions.MPFRetryableException\",\"errorArgs\":null,\"retryableError\":true},\"currentRetryCount\":1,\"messageDelay\":0,\"s3Details\":{\"subscribingApps\":[],\"history\":[],\"childList\":[]},\"messageFlow\":null,\"context\":{\"headers\":{\"headerVersion\":1,\"eventName\":\"mpf-test:top-level-decider-messageService:*\",\"correlationId\":\"\",\"licensePlate\":\"XMs66F-BKWIdE-iQjUb4\",\"localizationCode\":\"en-US\",\"dataspace\":\"default\",\"fromMethod\":\"\",\"isMock\":false,\"stack\":{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\",\"1\":\"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\",\"2\":\"local|mpf-test|module-mpf-test|mpf-test:top-level-decider-messageType:v1|mpf-test:top-level-decider-messageService\",\"3\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"4\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"5\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"6\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"7\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"8\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\"},\"contextualOwner\":\"00000000-0000-0000-0000-000000000000\",\"processNetworkId\":\"\",\"context\":{\"publisher\":\"5305fa5d-3c5a-452c-b896-3b3c20ea9f74\",\"timestamp\":1648568271338,\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"appName\":\"mpf-test\",\"eventId\":\"82991616-5041-4beb-886b-f59385d56ae5\",\"authzToken\":\"[CENSORED]\"},\"inputMessageType\":\"*\"}},\"stack\":[{\"messageProcessingId\":\"mpf-test:top-level-decider-messageService-PROCESS-30722009-af76-11ec-a7b6-fb3ae08c4b7c\",\"messageType\":\"mpf-test:top-level-decider-messageType:v1\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"messagePublishedTime\":1648568269543,\"messageProcessingStartedTime\":1648568269543,\"originatingTLRegion\":null,\"originatingApplication\":\"mpf-test\"}],\"schemaVersion\":\"2\",\"paused\":false}";
         com.tracelink.dnp.utils.parser.Json.decodeValue(value, Message.class).toMaybe().flatMapSingle(dec -> {
             System.out.println("Message decoded");
             return Single.just("");
@@ -534,7 +517,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_EmptyOutgoingMessages() {
-        doReturn(Single.just(new ArrayList())).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        doReturn(Single.just(new ArrayList<>())).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
                 .awaitCount(1)
@@ -549,7 +532,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_ErrorTypeOutgoingMessage() {
-        List<Triple<String, String, String>> retVal = new ArrayList();
+        List<Triple<String, String, String>> retVal = new ArrayList<>();
         retVal.add(Triple.of("", "", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
         doReturn(Single.just(retVal)).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         doReturn("").when(consumerConfig).getDeadletterQueueTopicName();
@@ -583,39 +566,39 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
     }
 
-    private KafkaConsumerRecords getMockKafkaConsumerRecords() {
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
                 Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)));
-        List<ConsumerRecord> consumerRecordList = new ArrayList<>();
+        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord>> consumerRecordsMap = new HashMap<>();
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
         consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords consumerRecords = new ConsumerRecords(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords records = new KafkaConsumerRecordsImpl(consumerRecords);
-        KafkaConsumerRecords kafkaConsumerRecords = new KafkaConsumerRecords(records);
-        return kafkaConsumerRecords;
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        return new KafkaConsumerRecords<>(records);
     }
 
-    private KafkaConsumerRecord getMockKafkaConsumerRecord() {
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
         return getMockKafkaConsumerRecords().recordAt(0);
     }
 
-    private KafkaConsumerRecords getMockKafkaConsumerRecordsV2() {
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordsV2() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
                 Json.encode(createMockV2Message(contextLogger)));
-        List<ConsumerRecord> consumerRecordList = new ArrayList<>();
+        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord>> consumerRecordsMap = new HashMap<>();
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
         consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords consumerRecords = new ConsumerRecords(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords records = new KafkaConsumerRecordsImpl(consumerRecords);
-        KafkaConsumerRecords kafkaConsumerRecords = new KafkaConsumerRecords(records);
-        return kafkaConsumerRecords;
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        return new KafkaConsumerRecords<>(records);
     }
 
-    private KafkaConsumerRecord getMockKafkaConsumerRecordV2() {
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2() {
         return getMockKafkaConsumerRecordsV2().recordAt(0);
     }
 

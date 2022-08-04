@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
@@ -519,7 +520,8 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         stack.add(entry);
         return (Message) RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet()
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                        new MessageOptions()).blockingGet()
                 .withContextVariables(contextVariables);
     }
 
@@ -556,7 +558,8 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                new MessageOptions()).blockingGet();
     }
 
     public static Message createMockActivityResponseMessage(ContextLogger logger, String messageProcessingId) {
@@ -571,7 +574,8 @@ public class MPFBaseUtil {
         stack.add(entry);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger,
                 ACTIVITY_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack).blockingGet();
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                new MessageOptions()).blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
     }
@@ -587,7 +591,7 @@ public class MPFBaseUtil {
 
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
         requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();

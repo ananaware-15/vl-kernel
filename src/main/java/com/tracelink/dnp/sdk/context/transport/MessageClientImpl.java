@@ -70,6 +70,22 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     }
 
     /**
+     * Only for use with MPF V2.
+     * Cannot be called from message handlers.
+     * Publish a fact message to the current environment with message options.
+     *
+     * @param messageType       Message Type of payload
+     * @param payload           Payload to publish
+     * @param messageOptions    Message config options
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> publishFact(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(publishFactBase(messageType, payload, messageOptions))
+                .onFailure(ex -> logger.error("Fail to publish fact", ex));
+    }
+
+    /**
      * Cannot be called from message handlers.
      * Publish a fact message to the specified environment.
      *

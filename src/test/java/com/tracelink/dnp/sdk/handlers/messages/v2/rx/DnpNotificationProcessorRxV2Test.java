@@ -13,10 +13,13 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
@@ -180,6 +183,28 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void notificationSetProcessNetworkIdPositiveTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        String pnwId = "testPnwId";
+        tlFactMessage.withMessageOptions(
+                new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
+                        .withProcessNetworkId(pnwId)));
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()));
+    }
+
+    @Test
     public void notificationPositiveTest12() {
 
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
@@ -198,6 +223,36 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 0);
+    }
+
+    @Test
+    public void notificationSendRequestWithMessageOptionsTest() {
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+
+        TLRequestMessageV2 startProcessingMessage = new TLRequestMessageV2();
+        startProcessingMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
+        startProcessingMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
+        startProcessingMessage.setPayload(new MessagePayload());
+        String pnwId = "testPnwId";
+        int maxRetries = 7;
+        int parkAndBackoff = 1234;
+        startProcessingMessage.withMessageOptions(new MessageOptions()
+                .withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(maxRetries)
+                        .withParkBackOffInSeconds(parkAndBackoff))
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)));
+        returnSuccess.setRequestList(List.of(startProcessingMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
+                .assertValue(value -> maxRetries == ((Message) value.get(0)).getRetrialConfiguration().getMaxRetryCount())
+                .assertValue(value -> parkAndBackoff == ((Message) value.get(0)).getRetrialConfiguration().getParkBackOffInSeconds());
     }
 
     @Test

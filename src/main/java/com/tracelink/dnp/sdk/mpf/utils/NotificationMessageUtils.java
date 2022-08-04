@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.wv.common.util.Guid;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import io.reactivex.Single;
@@ -36,6 +38,8 @@ import java.util.ArrayList;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 
 /**
  * Util class for notification message
@@ -195,5 +199,27 @@ public class NotificationMessageUtils {
                                     redisMessageType, messageProcessingId, translateClient, new ArrayList<>());
                         }
                 );
+    }
+
+    /**
+     * The method to create a Message instance for publish fact message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param messageOptions  - MessageOptions object
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
+                                                    HeadersInternalRequestHeaderV2 header,
+                                                    Optional<TranslateClient> translateClient,
+                                                    MessageOptions messageOptions) {
+        return Completable.fromCallable(() -> {
+            validateMessageOptions(messageOptions);
+            updateProcessNetworkIdIfNeeded(header, messageOptions);
+            return Completable.complete();
+        }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient)));
     }
 }

@@ -7,6 +7,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -111,8 +112,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // Build module Context
         moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
-                // TODO https://tracelink.jira.com/browse/TLNK-53801
-                .withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition())
+                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);

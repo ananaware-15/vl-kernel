@@ -27,7 +27,10 @@ async function publishFact(client, event) {
     var error;
 
     try {
-        await client.publishFact(event.messageType, event.payload);
+        if (event.messageOptions)
+            await client.publishFact(event.messageType, event.payload, event.messageOptions);
+        else
+            await client.publishFact(event.messageType, event.payload);
         success = true;
     } catch (ex) {
         success = false;
@@ -73,7 +76,10 @@ async function sendRequest(client, event) {
     var error;
 
     try {
-        await client.sendRequest(event.messageType, event.messageService, event.payload);
+        if (event.messageOptions)
+            await client.sendRequest(event.messageType, event.messageService, event.payload, event.messageOptions);
+        else
+            await client.sendRequest(event.messageType, event.messageService, event.payload);
         success = true;
     } catch (ex) {
         success = false;

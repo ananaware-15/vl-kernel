@@ -149,7 +149,8 @@ public class MPFConfigRetriever implements TLCache {
     /**
      * Fetches the app message info configuration based on the app name.
      *
-     * @param appName app name
+     * @param appName             app name
+     * @param restartPodOnFailure True if the liveness status should be set to false on error to restart the pod.
      * @return app message info config
      */
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName, boolean restartPodOnFailure) {

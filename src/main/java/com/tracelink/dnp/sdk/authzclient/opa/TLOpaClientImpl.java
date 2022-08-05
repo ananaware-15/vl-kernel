@@ -64,6 +64,8 @@ public class TLOpaClientImpl implements TLOpaClient {
 
     Single<JsonObject> send(HttpRequest<String> request, String opaInput) {
         return request.rxSendBuffer(Buffer.buffer(opaInput))
+                .onErrorResumeNext(ex ->
+                        Single.error(new InternalServerErrorException("Failed to connect to OPA server", ex)))
                 .flatMap(this::extractBody)
                 .map(JsonObject::fromJson)
                 .flatMap(Try::toSingle);

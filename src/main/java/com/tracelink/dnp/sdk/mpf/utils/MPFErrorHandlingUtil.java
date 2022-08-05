@@ -65,7 +65,6 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
-    public static final String MPF_ERROR_MESSAGE_TYPE = "environment-manager:mpf-error-message:v1";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
@@ -465,7 +464,9 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Creates the error message to be published back to the configured dead letter queue.
+     * Creates the error message to be published back to the configured dead letter queue (DLQ).
+     * As messages being sent to the DLQ will not be uploaded to S3, the initiatingPayload field of the error payload
+     * will be removed to reduce the size of the kafka message.
      *
      * @param logger            ContextLogger
      * @param messageInError    Message that errored
@@ -491,8 +492,6 @@ public class MPFErrorHandlingUtil {
                         return messageInError;
                     });
         } else {
-            // DLQ message will only be published to kafka, so remove initiating payload to keep size down, which can be
-            // looked up from remaining error payload fields.
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
                     messageInError, Optional.empty(), 0, error);
         }
@@ -500,11 +499,11 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Creates the error message to be published to the given message service and type.
+     * Creates the error message to be published to the given message service.
      *
      * @param logger            ContextLogger
-     * @param messageService    Message Service
-     * @param initiatingPayload Initiating payload of message that failed
+     * @param messageService    Message Service to send error message to.
+     * @param initiatingPayload Value to populate the initiatingPayload field of the error payload.
      * @param messageInError    Message that errored
      * @param translateClient   Translate Client
      * @param currentRetryCount Current retry iteration to publish error message for
@@ -551,8 +550,6 @@ public class MPFErrorHandlingUtil {
         MessageError messageError = getMessageError(error);
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
-        // DLQ message will only be published to kafka, so remove initiating payload to keep size down, which can be
-        // looked up from remaining error payload fields.
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
                         messageInError.getContext().getHeaders(), translateClient)

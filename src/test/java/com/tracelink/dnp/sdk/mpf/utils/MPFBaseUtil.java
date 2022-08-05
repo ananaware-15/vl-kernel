@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
@@ -469,9 +471,10 @@ public class MPFBaseUtil {
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
-                .withPayload(MessageUtils.getPayload(contextLogger, new EnvironmentManagerMpfErrorPayloadV1(),
-                        "Error createStartMessageInternal",
-                        Optional.empty()));
+                .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                        .withData(new Data()
+                                .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
+                                .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
         message.withS3MessageFile(messageProcessingId)
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
@@ -492,6 +495,11 @@ public class MPFBaseUtil {
 
         public void setId(String id) {
             this.id = id;
+        }
+
+        public MessagePayload withId(String id) {
+            this.id = id;
+            return this;
         }
 
         public String getName() {
@@ -520,7 +528,7 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
         stack.add(entry);
         return (Message) RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         new MessageOptions()).blockingGet()
                 .withContextVariables(contextVariables);
     }
@@ -585,8 +593,9 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
-        return RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet();
+        return (Message) RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
+                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
+                .withMessageClass(MessageType.MessageClass.FACT);
     }
 
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {

@@ -702,11 +702,31 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKey() {
-        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
-        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String v1 = "hello apt default";
         String v2 = "bye apt default";
-        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        String v3 = "Hallo apt";
+        String v4 = "Tschüss apt";
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValues(v1, EN_LANG, false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValues(v3, DE_LANG, true);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValues(v2, EN_LANG, false);
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = constructLocalizedValues(v4, DE_LANG, true);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
+        Data data1 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Data data2 = new Data().withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         Map<String, String> translateResult = dnpContext.translate().translate("invalid-key", new String[]{k1,
                 k2});
         Assert.assertEquals(v1, translateResult.get(k1));
@@ -715,11 +735,43 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKeyV2() {
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt default";
         String v2 = "bye apt default";
-        initTranslateTestsV2(v1, v2, "Hallo apt", "Tschüss apt");
+        String v3 = "Hallo apt";
+        String v4 = "Tschüss apt";
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2.LocalizedValueTypeDefinition localizedValueTypeDefinitionv1
+                = constructLocalizedValuesV2(v1, EN_LANG);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = constructLocalizedValuesV2(v3, DE_LANG);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = constructLocalizedValuesV2(v2, EN_LANG);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = constructLocalizedValuesV2(v4, DE_LANG);
+        List<com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List
+                .of(localizedValueTypeDefinitionv1, localizedValueTypeDefinitionv2);
+        List<com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List
+                .of(localizedValueTypeDefinitionv3, localizedValueTypeDefinitionv4);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2.Data data1 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2.Data()
+                .withDefaultLanguage(DE_LANG)
+                .withLocalizedValues(localizedValueTypeDefinitionsv1);
+        com.tracelink.dnp.pojos.resourcemanager.resourcev2.Data data2 = new com.tracelink.dnp.pojos
+                .resourcemanager.resourcev2.Data()
+                .withDefaultLanguage(DE_LANG)
+                .withLocalizedValues(localizedValueTypeDefinitionsv2);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey1, Json.encode(data1),
+                        detailedKey2, Json.encode(data2)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         Map<String, String> translateResult = dnpContext.translate().translate("invalid-key", new String[]{k1,
                 k2});
         Assert.assertEquals(v1, translateResult.get(k1));

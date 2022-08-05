@@ -128,6 +128,7 @@
         </dependency>
 
         <dependency>
+
             <artifactId>netty-nio-client</artifactId>
             <groupId>software.amazon.awssdk</groupId>
             <version>${awssdk.version}</version>
@@ -174,7 +175,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.40.0</version>
+            <version>1.41.0</version>
         </dependency>
 
         <dependency>

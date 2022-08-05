@@ -74,7 +74,7 @@ public class TLOpaClientImpl implements TLOpaClient {
     private Single<String> extractBody(HttpResponse<String> response) {
         return Single.fromCallable(() -> {
             int code = response.statusCode();
-            if (code >= 300) {
+            if (code >= 500) {
                 String message = String.format("Invalid response from OPA server [%d] : [%s]",
                         code, response.statusMessage());
                 throw new InternalServerErrorException(message);

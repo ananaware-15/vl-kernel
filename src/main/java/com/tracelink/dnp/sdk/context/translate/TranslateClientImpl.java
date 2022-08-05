@@ -302,9 +302,18 @@ public class TranslateClientImpl implements TranslateClient {
                 : appNames.stream().filter(StringUtils::isNotEmpty)
                 .map(this::getRootSolutionsNonRx)
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
-        // validate language string and if null, empty or invalid IETF, use user token's language
-        //REF: With TLNK-48776, it was default language, but with TLNK-58895, its user token's language
-        language = isValidLanguage(language) ? language : this.language;
+        // validate language/locale string
+        //  --- if null OR empty, use user token's language/locale
+        //  --- if invalid IETF, use default language/locale
+        //REF: With TLNK-48776, TLNK-58895
+        language = StringUtils.isNotEmpty(language)
+                ? isValidIETF(language) ? language : DEFAULT_LANG
+                : this.language;
+
+        locale = StringUtils.isNotEmpty(locale)
+                ? isValidIETF(locale) ? locale : DEFAULT_LOCALE
+                : this.locale;
+
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
@@ -326,11 +335,10 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     // private function to validate IETF code
-    private boolean isValidLanguage(String language) {
-        String lang = StringUtils.replace(language,"-", "_");
+    private boolean isValidIETF(String code) {
+        String sanitizedCode = StringUtils.replace(code, "-", "_");
         return Try.of(() -> LocaleUtils
-                .isAvailableLocale(LocaleUtils.toLocale(lang))).orElse(false)
-                && StringUtils.isNotEmpty(lang);
+                .isAvailableLocale(LocaleUtils.toLocale(sanitizedCode))).orElse(false);
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {

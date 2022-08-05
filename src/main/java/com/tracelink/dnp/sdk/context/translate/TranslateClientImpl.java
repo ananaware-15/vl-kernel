@@ -302,8 +302,9 @@ public class TranslateClientImpl implements TranslateClient {
                 : appNames.stream().filter(StringUtils::isNotEmpty)
                 .map(this::getRootSolutionsNonRx)
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
-        // validate language string and if null, empty or invalid IETF, use default language
-        language = isValidLanguage(language) ? language : DEFAULT_LANG;
+        // validate language string and if null, empty or invalid IETF, use user token's language
+        //REF: With TLNK-48776, it was default language, but with TLNK-58895, its user token's language
+        language = isValidLanguage(language) ? language : this.language;
         logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
                 + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));

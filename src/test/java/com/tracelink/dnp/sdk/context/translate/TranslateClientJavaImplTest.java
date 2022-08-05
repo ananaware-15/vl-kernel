@@ -50,6 +50,9 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String detailedKey4 = "apt.incidentName";
     private static final String EN_LANG = "en-US";
     private static final String DE_LANG = "de";
+    private static final String USER_TOKEN_LANGUAGE_DE = "de";
+    private static final String USER_TOKEN_LOCALE_DE = "de";
+
 
     @Before
     public void beforeEach()
@@ -177,6 +180,25 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 k2});
         Assert.assertEquals(v1, translateResult.get(k1));
         Assert.assertEquals(v2, translateResult.get(k2));
+    }
+
+    @Test
+    public void testEmptyLanguage_TranslateWithTokenLanguage() {
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        var v3 = "Hallo apt";
+        var v4 = "Tschüss apt";
+        initTranslateTests(v1, v2, v3, v4);
+        Map<String, String> translateResult = dnpContext.translate().translate("", new String[]{k1,
+                k2});
+        Assert.assertEquals(v3, translateResult.get(k1));
+        Assert.assertEquals(v4, translateResult.get(k2));
     }
 
     private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, Boolean isDefault) {

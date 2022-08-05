@@ -58,6 +58,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
     private static final String detailedKey4 = "apt.incidentName";
     private static final String EN_LANG = "en-US";
     private static final String DE_LANG = "de";
+    private static final String USER_TOKEN_LANGUAGE_DE = "de";
+    private static final String USER_TOKEN_LOCALE_DE = "de";
 
     @Before
     public void beforeEach()
@@ -226,6 +228,35 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onSuccess(x -> {
                             assertEquals(v1, x.getString(k1));
                             assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testEmptyLanguageKey_TranslateWithTokenLanguage() {
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
+                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        String v3 = "Hallo apt";
+        String v4 = "Tschüss apt";
+        initTranslateTestsV2(v1, v2, v3, v4);
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testEmptyLanguageKey";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v3, x.getString(k1));
+                            assertEquals(v4, x.getString(k2));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)

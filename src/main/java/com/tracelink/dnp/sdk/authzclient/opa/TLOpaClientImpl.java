@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -63,9 +64,23 @@ public class TLOpaClientImpl implements TLOpaClient {
 
     Single<JsonObject> send(HttpRequest<String> request, String opaInput) {
         return request.rxSendBuffer(Buffer.buffer(opaInput))
-                .map(HttpResponse::body)
+                .onErrorResumeNext(ex ->
+                        Single.error(new InternalServerErrorException("Failed to connect to OPA server", ex)))
+                .flatMap(this::extractBody)
                 .map(JsonObject::fromJson)
                 .flatMap(Try::toSingle);
+    }
+
+    private Single<String> extractBody(HttpResponse<String> response) {
+        return Single.fromCallable(() -> {
+            int code = response.statusCode();
+            if (code >= 500) {
+                String message = String.format("Invalid response from OPA server [%d] : [%s]",
+                        code, response.statusMessage());
+                throw new InternalServerErrorException(message);
+            }
+            return response.body();
+        });
     }
 
     private String buildFullOpaDataPath(String partialDataPath) {

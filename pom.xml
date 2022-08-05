@@ -128,7 +128,6 @@
         </dependency>
 
         <dependency>
-
             <artifactId>netty-nio-client</artifactId>
             <groupId>software.amazon.awssdk</groupId>
             <version>${awssdk.version}</version>

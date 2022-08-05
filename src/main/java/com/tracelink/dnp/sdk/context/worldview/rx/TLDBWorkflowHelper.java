@@ -518,7 +518,7 @@ public class TLDBWorkflowHelper {
             return "";
         } else {
             return " The following ids were deleted: " + helper.getJsonMap().get(FactGenerator.Action.DELETE).stream()
-                    .map(deleteJson -> JsonObject.fromJson(deleteJson).get().getString("id"))
+                    .map(deleteKey -> StringUtils.split(deleteKey, "#")[1])
                     .collect(Collectors.toList());
         }
     }

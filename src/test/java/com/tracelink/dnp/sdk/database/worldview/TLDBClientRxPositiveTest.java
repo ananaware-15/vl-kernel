@@ -34,15 +34,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
@@ -69,7 +64,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -958,8 +952,8 @@ public class TLDBClientRxPositiveTest {
         updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
 
         List<String> deleteJsons = new ArrayList<>();
-        deleteJsons.add(TLDBTestUtils.jsonWithId());
-        deleteJsons.add(TLDBTestUtils.jsonWithId2());
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
 
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(createJsons);
@@ -1043,8 +1037,8 @@ public class TLDBClientRxPositiveTest {
         updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
 
         List<String> deleteJsons = new ArrayList<>();
-        deleteJsons.add(TLDBTestUtils.jsonWithId());
-        deleteJsons.add(TLDBTestUtils.jsonWithId2());
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
 
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(createJsons);

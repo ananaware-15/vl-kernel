@@ -3,11 +3,9 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.result.ReadResultEntry;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
@@ -352,16 +350,12 @@ public class TLDBTestUtils {
                 + "}";
     }
 
-    public static String jsonWithId() {
-        return "{\n"
-                + "\t\"id\": \"111\"\n"
-                + "}";
+    public static String deleteKey1() {
+        return "mockObjectType#111";
     }
 
-    public static String jsonWithId2() {
-        return "{\n"
-                + "\t\"id\": \"222\"\n"
-                + "}";
+    public static String deleteKey2() {
+        return "mockObjectType#222";
     }
 
     public static String baseWorkflowBlob() {

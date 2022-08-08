@@ -38,10 +38,6 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
@@ -68,7 +64,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -957,8 +952,8 @@ public class TLDBClientRxPositiveTest {
         updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
 
         List<String> deleteJsons = new ArrayList<>();
-        deleteJsons.add(TLDBTestUtils.jsonWithId());
-        deleteJsons.add(TLDBTestUtils.jsonWithId2());
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
 
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(createJsons);
@@ -976,6 +971,89 @@ public class TLDBClientRxPositiveTest {
                 times(4)).sendTransition(any());
         verify(dnpContext.transport().messages(),
                 times(4)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void batchWriteWorkflowProcessingSuccessfullyUpdateTLDBButPostTransitionFailed() {
+        doReturn(Single.just(TLDBTestUtils.getBatchWriteResultWorkflowProcessing())).when(internalTLDB).saveMany(any(),any());
+        com.tracelink.wv.client.result.ReadResult result1 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState1", "originalSub1"));
+        com.tracelink.wv.client.result.ReadResult result2 = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState2", "originalSub2"));
+        doReturn(Single.just(result1), Single.just(result2)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(false));
+        when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+        when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        Mockito.when(eventHeadersMock.contextualOwner())
+                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2",
+                        "mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+                eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
+                eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("FirstState", "firstStateSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("FirstState", "firstStateSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
+                                "baseDisplayName", "subDisplayName"))),
+                        Single.just(List.of(new WorkflowState("TestSecondState2", "newSub2",
+                                "baseDisplayName2", "subDisplayName2"))));
+
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        List<String> createJsons = new ArrayList<>();
+        createJsons.add(TLDBTestUtils.getRegularJson());
+        createJsons.add(TLDBTestUtils.getRegularJson2());
+
+        List<String> updateJsons = new ArrayList<>();
+        updateJsons.add(TLDBTestUtils.jsonWithState3("TestSecondState", "newSub"));
+        updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
+
+        List<String> deleteJsons = new ArrayList<>();
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
+
+        WriteBatch batch = clientRx.createWriteBatch();
+        batch.create(createJsons);
+        batch.update(updateJsons);
+        batch.delete(deleteJsons);
+
+        try {
+            clientRx.batchWrite(batch, mockWriteContext(), false).blockingGet();
+            fail();
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("The event saved changes to your object and transitioned, "
+                    + "but post-transition events failed."));
+            assertTrue(e.getMessage().contains("The following objects were created/updated successfully"));
+            assertTrue(e.getMessage().contains("The following ids were deleted"));
+        }
     }
 
     @Test

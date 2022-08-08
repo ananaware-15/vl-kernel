@@ -49,6 +49,7 @@ import io.reactivex.Single;
 
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -483,8 +484,9 @@ public class TLDBWorkflowHelper {
                         ? Single.just(results)
                         : Single.error(new WorkflowProcessingException(String.join(", ",
                         bulkOperationHelper.getErrorList()
-                                + " The following objects were created Successfully: "
-                                + createSuccessList(results, bulkOperationHelper.getErrorList())))))));
+                                + " The following objects were created/updated successfully: "
+                                + createSuccessList(results, bulkOperationHelper.getErrorList())
+                                + addDeleteListIntoError(bulkOperationHelper)))))));
     }
 
     /**
@@ -502,6 +504,23 @@ public class TLDBWorkflowHelper {
                 .map(doc -> doc.primaryKey().split("#")[1])
                 .filter(doc -> !formattedErrorList.contains(doc))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Adds deleted object ids into message, if applicable.
+     *
+     * @param helper - Bulk Operation Helper object
+     * @return delete ids if they exist
+     */
+    private static String addDeleteListIntoError(BulkOperationHelper helper) {
+        if (MapUtils.isEmpty(helper.getJsonMap())
+                || CollectionUtils.isEmpty(helper.getJsonMap().get(FactGenerator.Action.DELETE))) {
+            return "";
+        } else {
+            return " The following ids were deleted: " + helper.getJsonMap().get(FactGenerator.Action.DELETE).stream()
+                    .map(deleteKey -> StringUtils.split(deleteKey, "#")[1])
+                    .collect(Collectors.toList());
+        }
     }
 
     /**

@@ -288,6 +288,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
                 + "    }\n"
@@ -300,6 +301,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
                 + "    }\n"
@@ -312,6 +314,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
@@ -323,6 +326,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
@@ -334,6 +338,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
@@ -345,6 +350,7 @@ public class TLDBTestUtils {
                 + "\t\"dataVersion\": 1,\n"
                 + "\t\"contextualOwnerId\": \"mockContextualOwnerId2\",\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";

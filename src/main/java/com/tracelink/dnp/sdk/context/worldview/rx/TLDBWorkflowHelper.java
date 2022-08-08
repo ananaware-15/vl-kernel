@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
@@ -35,6 +36,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -1625,24 +1627,22 @@ public class TLDBWorkflowHelper {
     /**
      * Populates an updated write batch if workflow processing created one.
      *
+     * @param context - dnp context
      * @param workflowProcessedJsonMap - map of jsons for write batch
+     * @param batch - original batch object being updated
+     * @param delegator - tldb delegator
      * @return single of write batch
      */
-    public static Single<WriteBatchImpl> populateUpdatedWriteBatchIfExists(
-            Map<FactGenerator.Action, List<String>> workflowProcessedJsonMap) {
-        WriteBatchImpl updatedBatch = new WriteBatchImpl();
+    public static Single<WriteBatch> populateUpdatedWriteBatchIfExists(
+            DnpContextRx context, Map<FactGenerator.Action, List<String>> workflowProcessedJsonMap, WriteBatch batch,
+            TLDBDelegator delegator) {
+
         if (workflowProcessedJsonMap.get(FactGenerator.Action.CREATE) != null
                 && !workflowProcessedJsonMap.get(FactGenerator.Action.CREATE).isEmpty()) {
-            updatedBatch.create(workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
+            context.log().debug("Updating write batch data with workflow states");
+            delegator.updateCreateJsonsWithWorkflowStates(batch,
+                    workflowProcessedJsonMap.get(FactGenerator.Action.CREATE));
         }
-        if (workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE) != null
-                && !workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE).isEmpty()) {
-            updatedBatch.update(workflowProcessedJsonMap.get(FactGenerator.Action.UPDATE));
-        }
-        if (workflowProcessedJsonMap.get(FactGenerator.Action.DELETE) != null
-                && !workflowProcessedJsonMap.get(FactGenerator.Action.DELETE).isEmpty()) {
-            updatedBatch.delete(workflowProcessedJsonMap.get(FactGenerator.Action.DELETE));
-        }
-        return Single.just(updatedBatch);
+        return Single.just(batch);
     }
 }

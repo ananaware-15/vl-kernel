@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
@@ -514,7 +513,8 @@ public class TLDBWorkflowHelper {
      * @return delete ids if they exist
      */
     private static String addDeleteListIntoError(BulkOperationHelper helper) {
-        if (MapUtils.isEmpty(helper.getJsonMap()) || helper.getJsonMap().get(FactGenerator.Action.DELETE).isEmpty()) {
+        if (MapUtils.isEmpty(helper.getJsonMap())
+                || CollectionUtils.isEmpty(helper.getJsonMap().get(FactGenerator.Action.DELETE))) {
             return "";
         } else {
             return " The following ids were deleted: " + helper.getJsonMap().get(FactGenerator.Action.DELETE).stream()

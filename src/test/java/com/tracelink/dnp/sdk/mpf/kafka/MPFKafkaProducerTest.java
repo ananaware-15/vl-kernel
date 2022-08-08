@@ -103,8 +103,7 @@ public class MPFKafkaProducerTest {
     private static KafkaProducer kafkaProducer;
     private static io.vertx.kafka.client.producer.KafkaProducer kafkaProducerDelegate;
     private static Producer producer;
-    private static MPFKafkaProducer mpfKafkaProducer;
-    private static MPFKafkaProducer spiedMpfKafkaProducer;
+    private static TLKafkaProducer mpfKafkaProducer;
 
     private static ClassLoader classLoader;
 
@@ -175,8 +174,6 @@ public class MPFKafkaProducerTest {
         MPFKafkaProducer.init(vertx, moduleContext, consumerConfig);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
         mpfKafkaProducer.createKafkaProducer("127.0.0.1:9092").subscribe();
-
-        spiedMpfKafkaProducer = spy(mpfKafkaProducer);
     }
 
     @After
@@ -186,7 +183,7 @@ public class MPFKafkaProducerTest {
 
     @Test
     public void handleKafkaTransaction() {
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
@@ -204,7 +201,7 @@ public class MPFKafkaProducerTest {
                 .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Single.just(getMockRecordMetadata()));
 
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
@@ -218,12 +215,12 @@ public class MPFKafkaProducerTest {
     }
 
     @Test
-    public void kafkaPidMappingFailureTest_rxBeginTransaction() throws InterruptedException {
+    public void kafkaPidMappingFailureTest_rxBeginTransaction() {
         when(kafkaProducer.rxBeginTransaction())
                 .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Completable.complete());
 
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)

@@ -366,7 +366,9 @@ public class MPFController {
                         .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
             } else {
                 // For facts, it could also have a destination service if it's a retry instead of the first time publish
-                messageServices = Set.of(messageAdapter.getMessageService());
+                messageServices = Optional.ofNullable(messageAdapter.getMessageService())
+                        .map(Set::of)
+                        .orElseGet(Set::of);
             }
 
             return Observable.fromIterable(messageServices)

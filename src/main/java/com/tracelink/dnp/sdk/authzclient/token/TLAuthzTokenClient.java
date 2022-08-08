@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.adminutils.authorization.TokenHashingUtils;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
@@ -27,6 +30,7 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -37,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -59,6 +64,10 @@ public class TLAuthzTokenClient {
     static final String APP_OWNER_NETWORK_NODE_ID = "applicationOwnerNetworkNodeId";
     static final String PROCESS_NETWORK_MEMBERSHIPS = "ProcessNetworkMemberships";
     static final String PROCESS_NETWORK_ID = "processNetworkId";
+    private static final Cache<String, Claims> TOKEN_CLAIMS_CACHE = CacheBuilder.newBuilder()
+            .maximumSize(200)
+            .expireAfterWrite(18, TimeUnit.MINUTES)
+            .build();
 
     private final ContextLogger defaultLogger;
     private String userId = StringUtils.EMPTY;
@@ -98,6 +107,16 @@ public class TLAuthzTokenClient {
                 .flatMap(this::parseClaims)
                 .doOnSuccess(claims -> authzClaims = claims)
                 .map(x -> this);
+    }
+
+
+    /**
+     * This method is intended for testing purposes.
+     *
+     * @return a view of the cache.
+     */
+    static Map<String, Claims> getCacheView() {
+        return TOKEN_CLAIMS_CACHE.asMap();
     }
 
     /**
@@ -191,7 +210,7 @@ public class TLAuthzTokenClient {
             return Single.just(new DefaultClaims());
         }
 
-        return parseToken(jwtAuthzToken)
+        return getTokenClaimsFromCacheOrParseTokenAndUpdateCache(jwtAuthzToken)
                 .onErrorResumeNext(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException
@@ -202,6 +221,27 @@ public class TLAuthzTokenClient {
                         return Single.error(ex);
                     }
                 });
+    }
+
+    private Single<Claims> getTokenClaimsFromCacheOrParseTokenAndUpdateCache(String jwtAuthzToken) {
+        return TokenHashingUtils.splitIntoHashAndToken(jwtAuthzToken)
+                .toSingle()
+                .flatMap(hashAndToken -> {
+                    if (StringUtils.isNotEmpty(hashAndToken.getLeft())) {
+                        var claimsFromCache = TOKEN_CLAIMS_CACHE.getIfPresent(hashAndToken.getLeft());
+                        return MapUtils.isNotEmpty(claimsFromCache)
+                               ? Single.just(claimsFromCache)
+                               : parseToken(hashAndToken.getRight())
+                                       .doOnSuccess(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
+                    } else {
+                        return parseToken(jwtAuthzToken);
+                    }
+                });
+    }
+
+    private void updateTokenClaimsCache(String hash, Claims claims) {
+        TOKEN_CLAIMS_CACHE.put(hash, claims);
+        defaultLogger.debug(() -> "Added token cache entry. Cache size " + TOKEN_CLAIMS_CACHE.size());
     }
 
     private Single<Claims> parseToken(String jwtAuthzToken) {

@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -57,6 +58,7 @@ import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -1835,5 +1837,28 @@ public class TLDBDelegator implements SchemaRepoObserver {
             this.workingBatch = workingBatch;
             return this;
         }
+    }
+
+    /**
+     * Add workflow states to the data wrapper.
+     *
+     * @param writeBatch - write batch
+     * @param createJsons - list of create json objects
+     */
+    public void updateCreateJsonsWithWorkflowStates(WriteBatch writeBatch, List<String> createJsons) {
+        TLDBWriteBatch tldbWriteBatch = ((WriteBatchImpl) writeBatch).toTLDBWriteBatch();
+        Map<String, DataWrapper> dataWrapperMap = ((TLDBWriteBatchImpl)tldbWriteBatch).getBatch();
+        createJsons.stream().map(JsonObject::fromJson).filter(Try::isSuccess).map(Try::get).forEach(createObject -> {
+            String id = createObject.getString(JsonAttributes.ID);
+            String[] schemaIdArray = StringUtils.split(createObject.getString(JsonAttributes.SCHEMA_ID), ":");
+            String schema = String.join(":", schemaIdArray[0], schemaIdArray[1]);
+            String baseState = createObject.getString(JsonAttributes.WORKFLOW_BASE_STATE);
+            String subState = createObject.getString(JsonAttributes.WORKFLOW_SUB_STATE);
+            if (dataWrapperMap.get(String.join("#", schema, id)) != null) {
+                DataWrapper wrapper = dataWrapperMap.get(String.join("#", schema, id));
+                wrapper.setCurrentBaseState(baseState);
+                wrapper.setCurrentSubState(subState);
+            }
+        });
     }
 }

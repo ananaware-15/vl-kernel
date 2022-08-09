@@ -1397,8 +1397,11 @@ public class TLDBWorkflowHelper {
     }
 
     private static Single<String> sendCacheRebuildMessage(DnpContextRx context, String rebuildMessage) {
+        var rebuildCacheMessage = new WorkflowManagerRebuildCacheMessageV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data());
+
         return context.transport().messages()
-            .publishFact(rebuildMessage, new WorkflowManagerRebuildCacheMessageV1())
+            .publishFact(rebuildMessage, rebuildCacheMessage)
             .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
             .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
     }

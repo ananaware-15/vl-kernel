@@ -8,6 +8,7 @@ import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
@@ -673,11 +674,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
             List<DeploymentData> deploymentDataList) {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1();
+                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+                        .withData(new Data()
+                                .withDeploymentName(deploymentConfig.getDeploymentName())
+                                .withDeploymentTag(deploymentConfig.getDeploymentTag()));
 
         var applications = runtimeDeploymentDefinition.getData()
-                .withDeploymentName(deploymentConfig.getDeploymentName())
-                .withDeploymentTag(deploymentConfig.getDeploymentTag())
                 .getApplications();
 
         deploymentDataList.forEach(dd -> {

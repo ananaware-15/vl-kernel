@@ -28,7 +28,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
-import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
@@ -77,7 +76,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -1064,8 +1062,8 @@ public class TLDBClientRxNegativeTest {
         updateJsons.add(TLDBTestUtils.jsonWithState4("TestSecondState2", "newSub2"));
 
         List<String> deleteJsons = new ArrayList<>();
-        deleteJsons.add(TLDBTestUtils.jsonWithId());
-        deleteJsons.add(TLDBTestUtils.jsonWithId2());
+        deleteJsons.add(TLDBTestUtils.deleteKey1());
+        deleteJsons.add(TLDBTestUtils.deleteKey2());
 
         WriteBatch batch = clientRx.createWriteBatch();
         batch.create(createJsons);

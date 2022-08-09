@@ -311,7 +311,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (bypassWorkflow) {
                         return Single.just(batch);
                     } else {
-                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(pair.getRight());
+                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), batch,
+                                dbRx);
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))

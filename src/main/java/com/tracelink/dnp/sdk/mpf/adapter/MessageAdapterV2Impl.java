@@ -33,6 +33,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -182,7 +183,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
         } else {
-            s3Id = Single.just(uploadMessage.getMessageProcessingId());
+            s3Id = Single.just("");
         }
 
         return s3Id.map(id -> Pair.of(id, message));
@@ -363,7 +364,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayload() {
-        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
+        return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
+                || StringUtils.isBlank(incomingMessage.getS3MessageFile())
                 ? Single.just(this)
                 : retrievePayloadS3();
     }

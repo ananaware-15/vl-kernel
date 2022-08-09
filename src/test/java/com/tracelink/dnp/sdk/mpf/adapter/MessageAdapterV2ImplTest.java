@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -155,11 +154,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
                 MPFIntermediateMessageV2 intermediateMessage, T payload) {
             TLDeciderReturnV2 deciderReturn = new TLDeciderReturnV2()
-                    .withRequest((TLRequestMessageV2) new TLRequestMessageV2()
+                    .withRequest(new TLRequestMessageV2()
                             .withMessageService(DECIDER_MESSAGE_SERVICE)
                             .withMessageType(DECIDER_MESSAGE_TYPE)
                             .withPayload(new HelloResponse())
-                    ).withFact((TLFactMessageV2) new TLFactMessageV2()
+                    ).withFact(new TLFactMessageV2()
                             .withMessageType(FACT_MESSAGE_TYPE)
                             .withPayload(new HelloResponse()));
 
@@ -279,7 +278,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
-                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+                .assertResult(Map.of("", outgoingMessage));
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
                 anyLong(), any(MPFS3Client.class));
@@ -370,6 +369,20 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessage() {
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertResult(spiedMessageAdapter);
+
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
+    }
+
+    @Test
+    public void testInitFromMessageNoS3File() {
+        incomingMessage.setS3MessageFile(null);
+        incomingMessage.setS3Details(null);
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .test()

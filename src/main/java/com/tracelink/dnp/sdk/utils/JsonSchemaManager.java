@@ -22,6 +22,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -29,7 +30,6 @@ import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.join;
 
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
@@ -70,10 +70,11 @@ public class JsonSchemaManager {
     /**
      * Note: For types and relationships schema, the below schema retrieved will have some of the TLDB
      * required fields mentioned in TLDB_CONSTRAINT_FIELDS removed.
-     * @param vertx vertx instance
-     * @param appName appName
-     * @param topic topic
-     * @param contextLogger contextLogger
+     *
+     * @param vertx         - vertx instance
+     * @param appName       - appName
+     * @param topic         - topic
+     * @param contextLogger - contextLogger
      * @return JsonSchema for given topic
      */
     private Maybe<JsonSchema> retrieveSchema(Vertx vertx, String appName, String topic, ContextLogger contextLogger) {
@@ -89,30 +90,30 @@ public class JsonSchemaManager {
                 }
                 String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 String typeName = format("%s/%s.json", TYPES_KEY, topic);
-                String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
+                String relationshipName = format("%s/%s.json", RELATIONSHIPS_KEY, topic);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
-                    .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        contextLogger.debug("Looking for schema : " + typeName);
-                        if (mapOfSchemas.get(eventName) != null) {
-                            contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",
+                        .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
+                            contextLogger.debug("Looking for schema : " + typeName);
+                            if (mapOfSchemas.get(eventName) != null) {
+                                contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",
+                                        topic, appName);
+                                return mapOfSchemas.get(eventName);
+                            } else if (mapOfSchemas.get(typeName) != null) {
+                                contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
+                                        topic, appName);
+                                String schema = mapOfSchemas.get(typeName);
+                                return removeTldbRequiredFields(schema);
+                            } else if (mapOfSchemas.get(relationshipName) != null) {
+                                contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
+                                        + "application: [{}]", topic, appName);
+                                String schema = mapOfSchemas.get(relationshipName);
+                                return removeTldbRequiredFields(schema);
+                            }
+                            String errMsg = String.format("Failed to find schema for topic %s and application %s",
                                     topic, appName);
-                            return mapOfSchemas.get(eventName);
-                        } else if (mapOfSchemas.get(typeName) != null) {
-                            contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
-                                    topic, appName);
-                            String schema = mapOfSchemas.get(typeName);
-                            return removeTldbRequiredFields(schema);
-                        } else if (mapOfSchemas.get(relationshipName) != null) {
-                            contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
-                                    + "application: [{}]", topic, appName);
-                            String schema = mapOfSchemas.get(relationshipName);
-                            return removeTldbRequiredFields(schema);
-                        }
-                        String errMsg = String.format("Failed to find schema for topic %s and application %s",
-                                topic, appName);
-                        throw new BadRequestException(errMsg);
-                    }))
-                    .map(schema -> getJsonSchemaFactory().getSchema(schema));
+                            throw new BadRequestException(errMsg);
+                        }))
+                        .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
             // If header load header
@@ -130,7 +131,8 @@ public class JsonSchemaManager {
 
     /**
      * Remove the TLDB "required" fields listed in TLDB_CONSTRAINT_FIELDS from the given schema
-     * @param schema schema to be updated
+     *
+     * @param schema - schema to be updated
      * @return String of updated schema
      */
     private String removeTldbRequiredFields(String schema) {
@@ -148,16 +150,24 @@ public class JsonSchemaManager {
                 .orElseThrow(ex -> new InternalException("Failed to remove TLDB fields from schema", ex));
     }
 
-    private Try<Void> processValidationReport(Set<ValidationMessage> errorList) {
+    private Try<Void> processValidationReport(String topic,
+                                              String jsonInput,
+                                              ContextLogger logger,
+                                              Set<ValidationMessage> errorList) {
 
         if (errorList.size() > 0) {
-            String errors = join(errorList.stream()
+            List<String> errors = errorList.stream()
                     .map(ValidationMessage::getMessage)
-                    .map(msg -> "\"" + msg + "\"")
-                    .collect(Collectors.toList()), ",");
+                    .collect(Collectors.toList());
 
-            String errorMessage = "{\"validation-failed\": [" + errors + "]}";
-            return Try.failure(new SchemaValidationException(errorMessage));
+            logger.debug(() -> String.format("Schema validation failed for topic:[%s] errors:%s input:%s",
+                    topic, errors, jsonInput));
+
+            JsonObject validation = new JsonObject()
+                    .put("validation-failed", errors)
+                    .put("schema", topic);
+
+            return Try.failure(new SchemaValidationException(validation.toString()));
         } else {
             return Try.success(null);
         }
@@ -167,23 +177,25 @@ public class JsonSchemaManager {
      * Helper method to validate json
      * Will either complete this method or return an error if validation fails
      *
-     * @param schema Schema to validate the input against
-     * @param jsonInput input json
+     * @param schema    - Schema to validate the input against
+     * @param topic     - Schema topic
+     * @param jsonInput - input json
+     * @param logger    - Context logger
      * @return Completable
      */
-    private Try<Void> validate(JsonSchema schema, String jsonInput) {
+    private Try<Void> validate(JsonSchema schema, String topic, String jsonInput, ContextLogger logger) {
         var obj = createJSONObject(jsonInput);
 
         var processed = obj.mapTry(schema::validate)
                 .filter(Objects::nonNull)
                 .mapException(e -> new NullPointerException("Invalid processing report"));
-        return processed.flatMap(this::processValidationReport);
+        return processed.flatMap(errorList -> processValidationReport(topic, jsonInput, logger, errorList));
     }
 
     /**
      * Helper method to convert Json string to JsonNode
      *
-     * @param jsonInput Input Json
+     * @param jsonInput - Input Json
      * @return Single of JsonNode
      */
     private Try<JsonNode> createJSONObject(String jsonInput) {
@@ -194,26 +206,25 @@ public class JsonSchemaManager {
      * Validate the JSON input against the JSON schema.
      * This is used for validating both events and headers
      *
-     *
-     * @param vertx the vertx instance
-     * @param appName app name
-     * @param jsonInput The JSON string to be validated
-     * @param topic     The topic of the schema to validate
-     * @param contextLogger the context logger
+     * @param vertx         - the vertx instance
+     * @param appName       - app name
+     * @param jsonInput     - The JSON string to be validated
+     * @param topic         - The topic of the schema to validate
+     * @param contextLogger - the context logger
      * @return Return input string in Success() if valid
      */
     public Completable validateJson(Vertx vertx, String appName, String jsonInput,
-            String topic, ContextLogger contextLogger) {
+                                    String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
             contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
                     + "or topic is empty");
             return Completable.error(new SchemaValidationException(
-                            "Validation failed for jsonInput. Invalid input arguments."));
+                    "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(vertx, appName, topic, contextLogger)
-                    .flatMapCompletable(schema -> validate(schema, jsonInput)
-                                .map(Completable::complete)
-                                .getOrElseGet(Completable::error));
+                    .flatMapCompletable(schema -> validate(schema, topic, jsonInput, contextLogger)
+                            .map(Completable::complete)
+                            .getOrElseGet(Completable::error));
         }
     }
 }

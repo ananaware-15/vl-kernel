@@ -402,6 +402,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public boolean shouldMessageBeSkipped() {
+        boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
+        if (isMessageFromDLQ) {
+            setSkipMessage(true);
+            messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
+                    incomingMessage.getMessageProcessingId());
+        }
         return skipMessage;
     }
 

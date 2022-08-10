@@ -76,6 +76,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -284,6 +285,12 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 anyLong(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
                 anyString(), anyLong(), any(MPFS3Client.class));
+    }
+
+    @Test
+    public void testSkipMessageFromDLQ() {
+        incomingMessage.setS3MessageFile("");
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped());
     }
 
     @Test

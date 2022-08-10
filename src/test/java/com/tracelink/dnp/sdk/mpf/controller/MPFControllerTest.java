@@ -82,6 +82,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -511,6 +512,27 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV1, never()).getMessage();
         verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecord_SkipMessage_MissingS3MessageFile() {
+        try {
+            mockErrorAdapterV2(Vertx.vertx());
+        } catch (Exception e) {
+            Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
+        }
+        ((Message) adapterErrorV2.getMessage()).setS3MessageFile("");
+        when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2())
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterErrorV2, never()).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        verify(adapterErrorV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterErrorV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }

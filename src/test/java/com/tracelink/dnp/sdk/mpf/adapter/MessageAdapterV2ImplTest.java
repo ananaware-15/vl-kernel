@@ -381,7 +381,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessageNoS3File() {
-        incomingMessage.setS3MessageFile(null);
+        incomingMessage.setS3MessageFile("");
         incomingMessage.setS3Details(null);
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client)

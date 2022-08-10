@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -165,7 +166,9 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.just(consumerRecord.value())
+        return Completable.fromAction(() -> contextLogger.debug(() -> "Kafka message is from topic "
+                        + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                .andThen(Single.just(consumerRecord.value()))
                 .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
@@ -323,7 +326,6 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
-        contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client))
@@ -490,7 +492,7 @@ public class MPFController {
     /**
      * Creates the FQN with the prefix.
      *
-     * @param messageAdapter     message adapter
+     * @param messageAdapter message adapter
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
@@ -499,7 +501,7 @@ public class MPFController {
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
-                messageAdapter.getMessageService(), moduleContext.getPrefix())
+                        messageAdapter.getMessageService(), moduleContext.getPrefix())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

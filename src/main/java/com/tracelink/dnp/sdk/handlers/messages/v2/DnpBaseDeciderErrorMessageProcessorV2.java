@@ -143,10 +143,12 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                         return Single.error(err);
                     }
                 }).onErrorResumeNext(s3Err -> {
-                    messageV2.getContextLogger()
-                            .error("Error encountered Getting and updating the message that triggered the "
-                            + "initial error with messageProcessingId: "
-                            + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    if (!s3Err.equals(err)) {
+                        messageV2.getContextLogger()
+                                .error("Error encountered getting and updating the message that triggered the "
+                                        + "initial error with messageProcessingId: "
+                                        + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    }
                     return Single.error(err);
                 });
     }

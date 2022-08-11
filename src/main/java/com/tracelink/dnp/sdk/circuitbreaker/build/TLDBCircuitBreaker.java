@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import io.vertx.core.http.RequestOptions;
 
 public class TLDBCircuitBreaker extends HttpCircuitBreaker {
@@ -13,10 +14,12 @@ public class TLDBCircuitBreaker extends HttpCircuitBreaker {
     private TLDBCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
         super(builder);
 
-        // Initialize breaker
-        RequestOptions requestOptions = new RequestOptions()
-                .setHost("localhost").setPort(8888).setURI("/health-check").setTimeout(2000L);
-        initCircuitBreaker("TLDB", requestOptions);
+        if (EnvironmentUtils.isWvEnabled()) {
+            // Initialize breaker
+            RequestOptions requestOptions = new RequestOptions()
+                    .setHost("localhost").setPort(8888).setURI("/health-check").setTimeout(2000L);
+            initCircuitBreaker("TLDB", requestOptions);
+        }
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

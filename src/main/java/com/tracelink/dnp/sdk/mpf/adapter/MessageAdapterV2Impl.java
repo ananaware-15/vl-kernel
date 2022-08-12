@@ -249,9 +249,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                                   MPFKafkaConfig config) {
-        Message outgoingMessage = (Message) message;
-        boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
         return Single.fromCallable(() -> {
+            Message outgoingMessage = (Message) message;
+            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
             outgoingMessage.setS3MessageFile(s3ObjectId);
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
@@ -275,9 +275,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }
-            return outgoingMessage;
-        }).flatMap(updatedOutgoingMessage -> getTopicName(config, updatedOutgoingMessage, isMessageForDLQ)
-                .map(topic -> getKafkaOutboundMessageWrapper(updatedOutgoingMessage, topic)));
+            return Pair.of(outgoingMessage, isMessageForDLQ);
+        }).flatMap(outgoingMessageAndIsForDLQ -> getTopicName(config, outgoingMessageAndIsForDLQ.getLeft(),
+                outgoingMessageAndIsForDLQ.getRight())
+                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
     }
 
     /**
@@ -299,8 +300,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME, false)
                         .map(AppMessageInfo::getDeadLetterQueue)
                         .onErrorReturn(err -> {
-                            messageLogger.warn("No dead letter has been configured for the environment, the message "
-                                    + "will just be committed");
+                            messageLogger.warn("No dead letter has been configured for the environment");
                             return "";
                         });
             } else {

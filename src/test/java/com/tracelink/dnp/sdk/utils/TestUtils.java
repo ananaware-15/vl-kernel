@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
@@ -97,6 +98,7 @@ public class TestUtils {
     public static void setupVertxHttpClientSuccess(Vertx vertx) {
         HttpClientResponse response = PowerMockito.mock(HttpClientResponse.class);
         PowerMockito.when(response.statusCode()).thenReturn(200);
+        PowerMockito.when(response.rxEnd()).thenReturn(Completable.complete());
 
         HttpClientRequest request = PowerMockito.mock(HttpClientRequest.class);
         PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));

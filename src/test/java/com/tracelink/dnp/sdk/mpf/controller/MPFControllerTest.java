@@ -557,7 +557,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<Triple<String, String, String>> retVal = new ArrayList<>();
         retVal.add(Triple.of("", "", MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName())));
         doReturn(Single.just(retVal)).when(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        doReturn("").when(consumerConfig).getDeadletterQueueTopicName();
+        doReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()))
+                .when(adapterV1).getMessageType();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
                 .test()
                 .awaitCount(1)
@@ -571,7 +572,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processConsumerRecord_BlankTopicOutgoingMessage() {
+    public void processConsumerRecord_NoDLQOutgoingMessage() {
+        when(adapterV2.getMessageType())
+                .thenReturn(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",

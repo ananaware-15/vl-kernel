@@ -259,16 +259,22 @@ public class MPFController {
     private Single<Boolean> processOutgoingMessages(MessageAdapter messageAdapter,
                                                     List<KafkaOutboundMessageWrapper> outputMessages,
                                                     KafkaConsumerRecord<String, String> consumerRecord) {
-        List<KafkaOutboundMessageWrapper> filteredOutputMessages = outputMessages.stream().filter(messageWrapper ->
-                StringUtils.isNotBlank(messageWrapper.getTopicName())).collect(Collectors.toList());
-        messageAdapter.getMessageLogger().debug(() -> outputMessages.size() - filteredOutputMessages.size()
-                + " outbound messages do not have a configured message topic and will just be committed");
-        if (filteredOutputMessages.isEmpty()) {
+        if (outputMessages.isEmpty()) {
             messageAdapter.getMessageLogger().debug("outputMessages is empty.");
             return Single.just(true);
+        } else {
+            //Only need to check the first message type because if there is an error there
+            //will only be one message in the list.
+            String messageType = messageAdapter.getMessageType();
+            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
+                    .isEmpty(outputMessages.get(0).getTopicName())) {
+                messageAdapter.getMessageLogger()
+                        .warn("No dead letter has been configured, the message will be just committed");
+                return Single.just(true);
+            }
         }
         return MPFKafkaProducer.getInstance()
-                .handleKafkaTransaction(filteredOutputMessages, consumerRecord, messageAdapter.getMessageLogger());
+                .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
     }
 
     /**

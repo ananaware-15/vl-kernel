@@ -24,13 +24,13 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
      * server is verified operational, which is done by calling the server health check endpoint.  Once
      * it is up and running the circuit breaker can be CLOSED, and start behaving normally.
      */
-    protected void initCircuitBreaker(String name, RequestOptions requestOptions) {
+    protected void initCircuitBreaker(String name, RequestOptions healthCheckRequestOptions) {
         // Kick this off to a background thread so that the state transition events are seen
-        Schedulers.io()
-                .scheduleDirect(() -> performCircuitBreakerInit(name, requestOptions), 10, TimeUnit.MILLISECONDS);
+        Schedulers.io().scheduleDirect(() ->
+                        performCircuitBreakerInit(name, healthCheckRequestOptions), 10, TimeUnit.MILLISECONDS);
     }
 
-    private void performCircuitBreakerInit(String name, RequestOptions requestOptions) {
+    private void performCircuitBreakerInit(String name, RequestOptions healthCheckRequestOptions) {
         // Force breaker to the OPEN state
         getLogger().info("Initializing {} circuit breaker to OPEN state", name);
         this.circuitBreaker.transitionToForcedOpenState();
@@ -45,7 +45,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
                 .build();
 
         //noinspection ResultOfMethodCallIgnored
-        httpClient.rxRequest(requestOptions)
+        httpClient.rxRequest(healthCheckRequestOptions)
                 .flatMap(HttpClientRequest::rxSend)
                 .flatMapCompletable(resp -> {
                     int code = resp.statusCode();
@@ -62,7 +62,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
                     this.circuitBreaker.transitionToClosedState();
                 })
                 .doOnError(ex -> {
-                    // TLDB not yet operational
+                    // Server not yet operational
                     getLogger().warn(name + " circuit breaker failed to connect with server", ex);
                 })
                 .retryWhen(retry)

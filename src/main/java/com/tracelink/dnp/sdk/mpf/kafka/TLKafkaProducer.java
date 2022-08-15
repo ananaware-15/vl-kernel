@@ -2,10 +2,13 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import java.util.List;
 
@@ -58,6 +61,18 @@ public interface TLKafkaProducer {
      */
     Single<RecordMetadata> publishKafkaMessageNonTransactional(
             KafkaOutboundMessageWrapper outboundKafkaMessage);
+
+    /**
+     * Publish a producer record.
+     *
+     * @param record     record to send
+     * @param recordSize metric to record size
+     * @param sendTimer  metric to record send time
+     * @return Record metadata
+     */
+    Single<RecordMetadata> publishRecord(KafkaProducerRecord<Object, String> record,
+                                         DistributionSummary recordSize,
+                                         Timer sendTimer);
 
     /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method

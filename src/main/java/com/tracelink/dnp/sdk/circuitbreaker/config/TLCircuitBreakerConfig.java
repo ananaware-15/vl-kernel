@@ -34,6 +34,7 @@ public class TLCircuitBreakerConfig {
     private int permittedNumberOfCallsInHalfOpenState = 10;
     private int slidingWindowSize = 50;
     private long waitDurationInOpenStateMs = 5000;
+    private long maxWaitDurationInHalfOpenStateMs = 120000;
     private List<String> recordExceptions = getDefaultRecordExceptions();
     private Set<String> dependsOn = getDefaultDependsOn();
 
@@ -185,6 +186,24 @@ public class TLCircuitBreakerConfig {
         return this;
     }
 
+    public long getMaxWaitDurationInHalfOpenStateMs() {
+        return maxWaitDurationInHalfOpenStateMs;
+    }
+
+    @JsonIgnore
+    public Duration getMaxWaitDurationInHalfOpenState() {
+        return Duration.of(maxWaitDurationInHalfOpenStateMs, ChronoUnit.MILLIS);
+    }
+
+    public void setMaxWaitDurationInHalfOpenStateMs(long maxWaitDurationInHalfOpenStateMs) {
+        this.maxWaitDurationInHalfOpenStateMs = maxWaitDurationInHalfOpenStateMs;
+    }
+
+    public TLCircuitBreakerConfig withMaxWaitDurationInHalfOpenStateMs(long maxWaitDurationInHalfOpenStateMs) {
+        this.maxWaitDurationInHalfOpenStateMs = maxWaitDurationInHalfOpenStateMs;
+        return this;
+    }
+
     public List<String> getRecordExceptions() {
         return recordExceptions;
     }
@@ -268,6 +287,7 @@ public class TLCircuitBreakerConfig {
                 .minimumNumberOfCalls(this.getMinimumNumberOfCalls())
                 .slowCallDurationThreshold(this.getSlowCallDurationThreshold())
                 .permittedNumberOfCallsInHalfOpenState(this.getPermittedNumberOfCallsInHalfOpenState())
+                .maxWaitDurationInHalfOpenState(this.getMaxWaitDurationInHalfOpenState())
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(this.getSlidingWindowSize())
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())

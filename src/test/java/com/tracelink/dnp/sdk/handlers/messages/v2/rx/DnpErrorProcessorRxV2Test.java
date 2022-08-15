@@ -599,8 +599,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
 
-        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
-                .assertValue(val -> val.size() == 0);
+        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1)
+                .assertError(err -> err instanceof MPFRetryableException);
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
         Mockito.verify(mpfs3Helper, times(4))

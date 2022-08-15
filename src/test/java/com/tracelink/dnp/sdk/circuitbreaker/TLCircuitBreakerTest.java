@@ -60,11 +60,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
@@ -73,6 +75,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("deprecation")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
@@ -81,6 +84,8 @@ public class TLCircuitBreakerTest {
 
     private static final int runCount = 20;
     private static final int minimumNumberOfCalls = 10;
+    private static final long waitDurationInOpenStateMs = 250L;
+    private static final long maxWaitDurationInHalfOpenStateMs = 1000L;
     private static ResourceCircuitBreakerRegistry registry;
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
 
@@ -204,6 +209,57 @@ public class TLCircuitBreakerTest {
     }
 
     @Test
+    public void tldbRxNoResponseTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        ReadResult readResult = PowerMockito.mock(ReadResult.class);
+        PowerMockito.when(readResult.documents()).thenReturn(Lists.newArrayList());
+        PowerMockito.when(readResult.pagingInfo()).thenAnswer(inv -> String.valueOf(readCount.get()));
+
+        TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
+        PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(new InternalServerErrorException("Expected"));
+            } else {
+                return Single.just(readResult);
+            }
+        });
+
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, circuitBreakerState);
+
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
+        String key = uuid();
+        ReadContext readContext = ReadContext.builder().build();
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            client.getOne(key, readContext)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return InternalServerErrorException.class.isAssignableFrom(ex.getClass());
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        // CB should now be open
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_CLOSED state
+        TestUtils.sleep(waitDurationInOpenStateMs);
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.HALF_OPEN));
+
+        // Wait a bit more, CB should return to OPEN state
+        TestUtils.sleep(maxWaitDurationInHalfOpenStateMs);
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+    }
+
+    @Test
     public void s3RxIntegrationTest() {
         AtomicInteger readCount = new AtomicInteger();
 
@@ -272,8 +328,8 @@ public class TLCircuitBreakerTest {
                                         Class<? extends Throwable> initialFailureClass,
                                         Function<T, Single<?>> clientCallback) {
 
-        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -290,13 +346,13 @@ public class TLCircuitBreakerTest {
         }
 
         // CB should now be open
-        assertTrue(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
-        TestUtils.sleep(500);
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
 
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
@@ -305,7 +361,7 @@ public class TLCircuitBreakerTest {
                     .assertNoErrors();
         }
 
-        assertFalse(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
     }
 
     @SuppressWarnings("SameParameterValue")
@@ -315,8 +371,8 @@ public class TLCircuitBreakerTest {
                                        Class<? extends Throwable> initialFailureClass,
                                        Function<T, Maybe<?>> clientCallback) {
 
-        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -333,13 +389,13 @@ public class TLCircuitBreakerTest {
         }
 
         // CB should now be open
-        assertTrue(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
-        TestUtils.sleep(500);
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
 
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
@@ -348,10 +404,12 @@ public class TLCircuitBreakerTest {
                     .assertNoErrors();
         }
 
-        assertFalse(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
     }
 
-    private <T> T setupRxClientTest(T clientImpl, Class<T> targetInterface, AtomicBoolean circuitBreakerOpen) {
+    private <T> T setupRxClientTest(T clientImpl,
+                                    Class<T> targetInterface,
+                                    AtomicReference<CircuitBreaker.State> circuitBreakerState) {
         T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
         breakersToRemove.add(getCircuitBreaker(client));
@@ -360,7 +418,7 @@ public class TLCircuitBreakerTest {
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
-                circuitBreakerOpen.set(event.getStateTransition().getToState() == CircuitBreaker.State.OPEN);
+                circuitBreakerState.set(event.getStateTransition().getToState());
             }
         });
 
@@ -389,6 +447,7 @@ public class TLCircuitBreakerTest {
                 .withFailureRateThreshold(10.0F)
                 .withMinimumNumberOfCalls(minimumNumberOfCalls)
                 .withSlidingWindowSize(minimumNumberOfCalls)
-                .withWaitDurationInOpenStateMs(250L);
+                .withWaitDurationInOpenStateMs(waitDurationInOpenStateMs)
+                .withAdditionalProperty("maxWaitDurationInHalfOpenStateMs", maxWaitDurationInHalfOpenStateMs);
     }
 }

@@ -24,6 +24,9 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -33,9 +36,11 @@ import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.kafka.common.KafkaException;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.junit.After;
@@ -320,6 +325,26 @@ public class TLCircuitBreakerTest {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         rxClientTestSingle(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
+    }
+
+    @Test
+    public void tlKafkaProducerIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        KafkaException kafkaException = new KafkaException("Expected");
+
+        MPFKafkaProducer clientImpl = PowerMockito.mock(MPFKafkaProducer.class);
+        PowerMockito.when(clientImpl.publishKafkaMessageTransactional(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(kafkaException);
+            } else {
+                return Single.just(new RecordMetadata());
+            }
+        });
+
+        KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
+        rxClientTestSingle(clientImpl, TLKafkaProducer.class, readCount, KafkaException.class,
+                client -> client.publishKafkaMessageTransactional(messageWrapper));
     }
 
     private <T> void rxClientTestSingle(T clientImpl,

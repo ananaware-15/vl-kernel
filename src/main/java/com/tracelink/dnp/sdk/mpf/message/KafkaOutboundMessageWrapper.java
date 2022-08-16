@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 /**
  * Wrapper for kafka outbound message.
  * Created by alyman on 08Nov2021
@@ -76,5 +78,9 @@ public class KafkaOutboundMessageWrapper {
 
     public long getPauseDuration() {
         return pauseDuration;
+    }
+
+    public KafkaProducerRecord<Object, String> toProducerRecord() {
+        return KafkaProducerRecord.create(topicName, kafkaMessageJson);
     }
 }

@@ -9,6 +9,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import org.apache.commons.collections4.ListUtils;
+import org.apache.kafka.common.KafkaException;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 
 import java.util.Arrays;
@@ -58,7 +59,7 @@ public class ResourceConfigurationCollection {
         TLCircuitBreakerConfig esConfig = getAwsConfig(config.getElasticsearchCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.ELASTICSEARCH, esConfig);
 
-        TLCircuitBreakerConfig kafkaConfig = TLCircuitBreakerConfig.fromConfig(config.getKafkaCircuitBreaker());
+        TLCircuitBreakerConfig kafkaConfig = getKafkaConfig(config.getKafkaCircuitBreaker());
         setConfig(ResourceCircuitBreakerType.KAFKA, kafkaConfig);
     }
 
@@ -81,6 +82,13 @@ public class ResourceConfigurationCollection {
                 .map(TLCircuitBreakerConfig::fromConfig)
                 .orElse(new TLCircuitBreakerConfig()
                         .withRecordExceptions(recordExceptions(ApiCallTimeoutException.class)));
+    }
+
+    private TLCircuitBreakerConfig getKafkaConfig(ResourceCircuitBreakerConfigurationTypeDefinition config) {
+        return Optional.ofNullable(config)
+                .map(TLCircuitBreakerConfig::fromConfig)
+                .orElse(new TLCircuitBreakerConfig()
+                        .withRecordExceptions(recordExceptions(KafkaException.class)));
     }
 
     private void setConfig(ResourceCircuitBreakerType type, TLCircuitBreakerConfig config) {

@@ -202,7 +202,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.11.0</version>
+            <version>1.13.0-CB-PR-70-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

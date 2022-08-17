@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -20,13 +21,14 @@ import java.util.Set;
  * @see S3ClientRxImpl::build
  */
 public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClientRx");
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClientRx", "dnpContextRx");
 
     //fields specific to S3RxClient
     private PolicyClientRx policyClientRx;
     private EventClientRx eventClientRx;
     private MessageClientRx messageClientRx;
     private S3ClientRxCacheAdapter cacheAdapter;
+    private DnpContextRx dnpContextRx;
 
     public S3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -59,6 +61,11 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return this;
     }
 
+    public S3ClientRxBuilder withDnpContextRx(DnpContextRx dnpContextRx) {
+        this.dnpContextRx = dnpContextRx;
+        return this;
+    }
+
     //getters
     public PolicyClientRx getPolicyClientRx() {
         return policyClientRx;
@@ -85,6 +92,10 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
 
     public S3ClientRxCacheAdapter getCacheAdapter() {
         return cacheAdapter;
+    }
+
+    public DnpContextRx getDnpContextRx() {
+        return dnpContextRx;
     }
 
     /**

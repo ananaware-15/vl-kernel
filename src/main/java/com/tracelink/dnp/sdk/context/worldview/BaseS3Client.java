@@ -142,7 +142,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     boolean isAccessControlsDisabled;
     protected WvFactGenerationConfig wvFactGenerationConfig;
     protected TLAuthzTokenClient tokenClient;
-    RedisClient redisClient;
+    protected RedisClient redisClient;
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(

@@ -122,7 +122,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 wvAccessControls,
                 contextLogger,
                 moduleContext,
-                cacheAdapterMock);
+                cacheAdapterMock,
+                dnpContextRxMock);
 
         S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
 

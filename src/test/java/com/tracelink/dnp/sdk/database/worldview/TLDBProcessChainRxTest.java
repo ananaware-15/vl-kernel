@@ -373,7 +373,7 @@ public class TLDBProcessChainRxTest {
         JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
-        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
@@ -425,7 +425,7 @@ public class TLDBProcessChainRxTest {
         data2 = data2.replaceFirst("\"id\": \"xxx1\",", "");
         data2 = data2.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
         data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
-        WriteResult writeResult = clientRx.saveMany(List.of(data, data2), mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.saveMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
         assertTargetWriteBatchResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();

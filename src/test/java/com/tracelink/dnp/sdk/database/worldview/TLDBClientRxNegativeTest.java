@@ -1014,10 +1014,10 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeaders.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2",
-                        "mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2", "mockContextualOwnerId2",
+                        "mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId",
+                        "mockContextualOwnerId2", "mockContextualOwnerId2", "mockContextualOwnerId2");
 
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))

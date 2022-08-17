@@ -460,7 +460,7 @@
         <dependency>
             <groupId>com.github.fppt</groupId>
             <artifactId>jedis-mock</artifactId>
-            <version>0.1.22</version>
+            <version>1.0.3</version>
             <scope>test</scope>
         </dependency>
         <dependency>

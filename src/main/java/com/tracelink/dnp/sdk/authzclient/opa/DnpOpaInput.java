@@ -81,8 +81,7 @@ public class DnpOpaInput {
      */
     public boolean userBelongsToPrometheusCompany() {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getValue("CompanyMemberships"))
-                .map(CompanyMembership[].class::cast)
+                .map(principal -> principal.at("CompanyMemberships", CompanyMembership[].class))
                 .filter(companies -> companies.length == 1)
                 .map(companies -> companies[0])
                 .map(CompanyMembership::getNetworkNodeId)
@@ -128,8 +127,7 @@ public class DnpOpaInput {
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(
             String appName, String appOwnerId) {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getValue("ApplicationMemberships"))
-                .map(com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class::cast)
+                .map(principal -> principal.at("ApplicationMemberships", ApplicationMembership[].class))
                 .flatMap(appMemberships -> Arrays.stream(appMemberships)
                         .filter(membership -> appName.equals(membership.getApplicationName())
                                 && appOwnerId.equals(membership.getApplicationOwnerNetworkNodeId()))

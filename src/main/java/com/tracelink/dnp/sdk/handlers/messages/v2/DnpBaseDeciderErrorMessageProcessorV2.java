@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -119,43 +118,37 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                         messageV2.getContextLogger())
                 .flatMap(parentMessage -> {
                     if (!parentMessage.getStack().isEmpty()) {
-                        MessageStackEntry stackEntry = parentMessage.getStack()
-                                .get(parentMessage.getStack().size() - 1);
+                        String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)
+                                .getMessageService();
                         messageV2.getContextLogger()
                                 .info("Message with messageProcessingId: {} encountered errors with downstream "
                                         + "requests. Notifying parent messageService: {}",
-                                parentMessage.getMessageProcessingId(), stackEntry.getMessageService());
+                                parentMessage.getMessageProcessingId(), messageService);
 
                         Single<Optional<TranslateClient>> translateClientSingle = disableTranslate
                                 ? Single.just(Optional.empty())
                                 : getTranslateClient(messageV2).flatMap(client -> Single.just(Optional.of(client)));
                         return translateClientSingle
                                 .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
-                                        parentMessage.getStack().get(parentMessage.getStack().size() - 1)
-                                                .getMessageService(),
+                                        messageService,
                                         parentMessage,
-                                        parentMessage.getMessageProcessingId(),
-                                        parentMessage.getMessageProcessingStartedTime(),
-                                        parentMessage.getContext().getHeaders(),
                                         translateClient,
-                                        parentMessage.getStack(),
-                                        parentMessage.getRetrialConfiguration(),
                                         0,
-                                        parentMessage.getStepName(),
-                                        err,
-                                        parentMessage.getS3Details())
+                                        err)
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
                         messageV2.getContextLogger()
                                 .info("Message with messageProcessingId: {} has no stack. No parent to notify",
                                 parentMessage.getMessageProcessingId());
-                        return Single.just(new ArrayList<MPFPayloadBase>());
+                        return Single.error(err);
                     }
                 }).onErrorResumeNext(s3Err -> {
-                    messageV2.getContextLogger()
-                            .error("Error encountered Getting and updating the message that triggered the "
-                            + "initial error with messageProcessingId: "
-                            + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    if (!s3Err.equals(err)) {
+                        messageV2.getContextLogger()
+                                .error("Error encountered getting and updating the message that triggered the "
+                                        + "initial error with messageProcessingId: "
+                                        + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    }
                     return Single.error(err);
                 });
     }

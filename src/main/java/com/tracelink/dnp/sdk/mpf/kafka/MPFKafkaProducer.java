@@ -185,8 +185,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     @Override
     public Single<RecordMetadata> publishKafkaMessageNonTransactional(
             KafkaOutboundMessageWrapper outboundKafkaMessage) {
-        return ProducerRegistry.getInstance().getKafkaProducer()
-                .flatMap(producer -> publishKafkaMessage(outboundKafkaMessage, producer));
+        return publishRecord(outboundKafkaMessage.toProducerRecord(), kafkaMetricRecordSize, kafkaMetricTimer);
     }
 
     /**
@@ -197,15 +196,36 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      * @return Result of publishing the Kafka message
      */
     private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
-                                                      KafkaProducer<Object, String> producer) {
-        KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
-                outboundKafkaMessage.getTopicName(),
-                outboundKafkaMessage.getKafkaMessageJson());
+                                                       KafkaProducer<Object, String> producer) {
+        return publishRecord(producer, outboundKafkaMessage.toProducerRecord(),
+                kafkaMetricRecordSize, kafkaMetricTimer);
+    }
 
-        kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
+    /**
+     * Publish a producer record.
+     *
+     * @param record     record to send
+     * @param recordSize metric to record size
+     * @param sendTimer  metric to record send time
+     * @return Record metadata
+     */
+    @Override
+    public Single<RecordMetadata> publishRecord(KafkaProducerRecord<Object, String> record,
+                                                DistributionSummary recordSize,
+                                                Timer sendTimer) {
+        return ProducerRegistry.getInstance().getKafkaProducer()
+                .flatMap(producer -> publishRecord(producer, record, recordSize, sendTimer));
+    }
+
+    private Single<RecordMetadata> publishRecord(KafkaProducer<Object, String> producer,
+                                                 KafkaProducerRecord<Object, String> record,
+                                                 DistributionSummary recordSize,
+                                                 Timer sendTimer) {
+
+        recordSize.record(record.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
-        return producer.rxSend(producerRecord)
-                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+        return producer.rxSend(record)
+                .doOnEvent((ign, ex) -> sample.stop(sendTimer));
     }
 
     /**

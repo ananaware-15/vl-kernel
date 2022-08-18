@@ -24,7 +24,6 @@ public class PolicyVerifier {
     private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
     private static final String NULL_SOLUTION_ID_ALLOW =
             "The app doesn't have a Solution ID yet, but permitting request.";
-    private static final String SUFFIX = ".handler.ep";
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -45,10 +44,6 @@ public class PolicyVerifier {
      */
     public Single<Boolean> verify(DnpOpaInput opaInput, String solutionId, String... policyNames) {
         var policyNamesList = Lists.newArrayList(policyNames);
-        //TODO removed this for loop in 2022.3 or any 2022.2 patch release
-        for (String policyName : policyNames) {
-            policyNamesList.add(policyName + SUFFIX);
-        }
         opaInput.getLogger().addContextParam(SOLUTION_ID_OPA_VERIFY, solutionId);
         return internalVerifier.verify(opaInput, solutionId, policyNamesList)
                 .doOnEvent((res, ex) -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_VERIFY));

@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -64,6 +65,7 @@ import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -77,6 +79,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -85,8 +88,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
-
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -100,6 +101,7 @@ public class MPFTestBaseHelper {
     protected RedisClient redisClient;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
+    protected static MPFConfigRetriever mpfConfigRetriever;
     protected static MPFKafkaProducer mpfKafkaProducer;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
@@ -287,8 +289,8 @@ public class MPFTestBaseHelper {
 
     public static void initMocks(boolean useProducerMock) throws Exception {
 
-        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
@@ -330,6 +332,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
@@ -366,6 +371,10 @@ public class MPFTestBaseHelper {
             Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
             Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))
                     .thenReturn(Single.just(new RecordMetadata()));
+            Mockito.when(mpfKafkaProducer.publishRecord(any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class)))
+                    .thenCallRealMethod();
+            PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
+                    .thenCallRealMethod();
             PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
                     any(MPFKafkaConfig.class));
         }

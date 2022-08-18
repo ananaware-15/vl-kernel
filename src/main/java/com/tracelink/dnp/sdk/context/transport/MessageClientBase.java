@@ -25,11 +25,10 @@ import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -41,24 +40,19 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-
-import io.reactivex.schedulers.Schedulers;
-
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-
-import java.util.Optional;
-import java.util.function.Supplier;
-
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -382,14 +376,8 @@ public class MessageClientBase {
                             return mpfKafkaMessageInternal;
                         })
                         .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .flatMap(record -> {
-                            kafkaMetricRecordSize
-                                    .record(record.value().toString().getBytes(StandardCharsets.UTF_8).length);
-                            Timer.Sample sample = Timer.start();
-                            return ProducerRegistry.getInstance().getKafkaProducer()
-                                    .flatMap(producer -> producer.rxSend(record)
-                                            .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer)));
-                        }))
+                        .flatMap(record -> MPFKafkaProducer.getInstance()
+                                .publishRecord(record, kafkaMetricRecordSize, kafkaMetricTimer)))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
     }

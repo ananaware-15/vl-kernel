@@ -9,7 +9,9 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -28,20 +30,23 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
 
-import io.micrometer.core.instrument.DistributionSummary;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 /**
  * Message adapter for version 2 of MPF.
@@ -171,15 +176,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3Id;
 
-        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
-                moduleContext.getAppName())) {
+        if (!isErrorMessageForDLQ(uploadMessage)) {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
         } else {
-            s3Id = Single.just(uploadMessage.getMessageProcessingId());
+            s3Id = Single.just("");
         }
 
         return s3Id.map(id -> Pair.of(id, message));
@@ -201,8 +205,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3Id;
 
-        if (!MPFErrorHandlingUtil.isErrorMessageType(uploadMessage.getMessageType(),
-                moduleContext.getAppName())) {
+        if (!isErrorMessageForDLQ(uploadMessage)) {
             DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
                     uploadMessage.getContext().getHeaders());
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
@@ -246,28 +249,36 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                                   MPFKafkaConfig config) {
-        Message outgoingMessage = (Message) message;
+        return Single.fromCallable(() -> {
+            Message outgoingMessage = (Message) message;
+            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
+            outgoingMessage.setS3MessageFile(s3ObjectId);
+            int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
+                    MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
+            int payloadSize = outgoingMessage.getPayload().length();
 
-        outgoingMessage.setS3MessageFile(s3ObjectId);
-        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
-                MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-        int payloadSize = outgoingMessage.getPayload().length();
-
-        messageLogger.debug(() -> "Payload size: " + payloadSize);
-        if (payloadSize < kafkaStoragePayloadSize) {
-            messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
-        } else {
-            outgoingMessage.setPayload(null);
-            outgoingMessage.setS3Details(null);
-            outgoingMessage.setStack(null);
-            outgoingMessage.setRetrialConfiguration(null);
-            messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
-        }
-
-        return getTopicName(config, (Message) message)
-                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessage, topic));
+            messageLogger.debug(() -> "Payload size: " + payloadSize);
+            if (isMessageForDLQ) {
+                messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
+                        + "payload only in kafka. Object Id [" + s3ObjectId + "]");
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.setS3Details(null);
+            } else if (payloadSize < kafkaStoragePayloadSize) {
+                messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+            } else {
+                outgoingMessage.setPayload(null);
+                outgoingMessage.setS3Details(null);
+                outgoingMessage.setStack(null);
+                outgoingMessage.setRetrialConfiguration(null);
+                messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
+                        + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
+            }
+            return Pair.of(outgoingMessage, isMessageForDLQ);
+        }).flatMap(outgoingMessageAndIsForDLQ -> getTopicName(config, outgoingMessageAndIsForDLQ.getLeft(),
+                outgoingMessageAndIsForDLQ.getRight())
+                .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
     }
 
     /**
@@ -276,17 +287,48 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @param config          kafka configuration
      * @param outgoingMessage Message to fetch topic name for
-     * @return topic name
+     * @param isMessageForDLQ True if the message should be put in the configured dead letter queue. False otherwise.
+     * @return kafka topic name
      */
-    private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage) {
-        if (config != null && incomingMessage != null && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(),
-                moduleContext.getAppName())) {
-            messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
-                    config.getDeadletterQueueTopicName()));
-            return Single.just(config.getDeadletterQueueTopicName());
+    private Single<String> getTopicName(MPFKafkaConfig config, Message outgoingMessage, boolean isMessageForDLQ) {
+        if (config != null && incomingMessage != null && isMessageForDLQ) {
+            Single<String> deadLetterQueueName;
+            if (StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
+                messageLogger.info("No dead letter queue configured for pipeline {}, using {}'s dead letter queue.",
+                        config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
+                deadLetterQueueName = MPFConfigRetriever.getInstance()
+                        .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME, false)
+                        .map(AppMessageInfo::getDeadLetterQueue)
+                        .onErrorReturn(err -> {
+                            messageLogger.warn("No dead letter has been configured for the environment");
+                            return "";
+                        });
+            } else {
+                deadLetterQueueName = Single.just(config.getDeadletterQueueTopicName());
+            }
+            return deadLetterQueueName.flatMap(deadLetterQueueTopicName ->
+                    StringUtils.isNotBlank(deadLetterQueueTopicName)
+                            ? Completable.fromAction(() ->
+                                    messageLogger.info("Getting dead letter queue name '{}' for failed message",
+                                            deadLetterQueueTopicName))
+                            .andThen(Single.just(TLMPFKafkaUtils
+                                    .convertMPFTopicFQNToKafkaTopic(deadLetterQueueTopicName)))
+                            : Single.just(deadLetterQueueTopicName));
         } else {
             return getKafkaTopicName(outgoingMessage);
         }
+    }
+
+    /**
+     * Return true if the given message is an error message that is intended for the DLQ
+     *
+     * @param outgoingMessage Message to determine whether it will be sent to the DLQ.
+     * @return True if given message is intended to be sent to the DLQ. False otherwise.
+     */
+    private boolean isErrorMessageForDLQ(Message outgoingMessage) {
+        return MPFErrorHandlingUtil.isErrorMessageType(outgoingMessage.getMessageType(),
+                moduleContext.getAppName()) || (incomingMessage != null
+                && MPFErrorHandlingUtil.isErrorMessageType(getMessageType(), moduleContext.getAppName()));
     }
 
     /**
@@ -322,7 +364,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayload() {
-        return incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null
+        return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
+                || StringUtils.isBlank(incomingMessage.getS3MessageFile())
                 ? Single.just(this)
                 : retrievePayloadS3();
     }
@@ -359,6 +402,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public boolean shouldMessageBeSkipped() {
+        boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
+        if (isMessageFromDLQ) {
+            setSkipMessage(true);
+            messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
+                    incomingMessage.getMessageProcessingId());
+        }
         return skipMessage;
     }
 
@@ -411,8 +460,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public void setMessageTypeForError(String errorMessageType) {
-        incomingMessage.setMessageType(errorMessageType);
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error)
+                .map(message -> {
+                    incomingMessage.setMessageType(MPFErrorHandlingUtil
+                            .getErrorMessageTypeFQN(moduleContext.getAppName()));
+                    return message;
+                });
     }
 
     @Override

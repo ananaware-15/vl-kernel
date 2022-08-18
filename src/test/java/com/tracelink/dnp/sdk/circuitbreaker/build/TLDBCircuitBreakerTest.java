@@ -6,9 +6,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.http.ConnectionPoolTooBusyException;
@@ -41,7 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class})
+@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class, EnvironmentUtils.class})
 public class TLDBCircuitBreakerTest {
 
     @Mock
@@ -71,8 +73,12 @@ public class TLDBCircuitBreakerTest {
     public void beforeEach() {
         TestUtils.setupThreading();
 
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
+
         response = PowerMockito.mock(HttpClientResponse.class);
         request = PowerMockito.mock(HttpClientRequest.class);
+        PowerMockito.when(response.rxEnd()).thenReturn(Completable.complete());
 
         HttpClient httpClient = PowerMockito.mock(HttpClient.class);
         PowerMockito.when(httpClient.rxRequest(any())).thenReturn(Single.just(request));

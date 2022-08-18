@@ -4,11 +4,14 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
+
+import java.util.concurrent.TimeUnit;
 
 abstract class HttpCircuitBreaker extends TLCircuitBreaker {
 
@@ -21,7 +24,13 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
      * server is verified operational, which is done by calling the server health check endpoint.  Once
      * it is up and running the circuit breaker can be CLOSED, and start behaving normally.
      */
-    protected void initCircuitBreaker(String name, RequestOptions requestOptions) {
+    protected void initCircuitBreaker(String name, RequestOptions healthCheckRequestOptions) {
+        // Kick this off to a background thread so that the state transition events are seen
+        Schedulers.io().scheduleDirect(() ->
+                        performCircuitBreakerInit(name, healthCheckRequestOptions), 10, TimeUnit.MILLISECONDS);
+    }
+
+    private void performCircuitBreakerInit(String name, RequestOptions healthCheckRequestOptions) {
         // Force breaker to the OPEN state
         getLogger().info("Initializing {} circuit breaker to OPEN state", name);
         this.circuitBreaker.transitionToForcedOpenState();
@@ -35,31 +44,29 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
                 .withMaximumDelayInMilliseconds(15000)
                 .build();
 
-        httpClient.rxRequest(requestOptions)
+        //noinspection ResultOfMethodCallIgnored
+        httpClient.rxRequest(healthCheckRequestOptions)
                 .flatMap(HttpClientRequest::rxSend)
-                .map(resp -> {
+                .flatMapCompletable(resp -> {
                     int code = resp.statusCode();
-                    if (code >= 300) {
-                        resp.end();
-
-                        throw new ServiceTemporaryUnavailableException(
-                                "Invalid response from " + name + " server, statusCode [" + code + "]");
-                    }
-                    return resp;
+                    return resp.rxEnd().andThen(Completable.fromAction(() -> {
+                        if (code >= 300) {
+                            throw new ServiceTemporaryUnavailableException(
+                                    "Invalid response from " + name + " server, statusCode [" + code + "]");
+                        }
+                    }));
                 })
-                .doOnSuccess(resp -> {
+                .doOnComplete(() -> {
                     // Server is up and running, transition circuit breaker to closed state
                     getLogger().info("{} server operational, closing circuit breaker", name);
                     this.circuitBreaker.transitionToClosedState();
-                    resp.end();
-                    httpClient.close();
                 })
                 .doOnError(ex -> {
-                    // TLDB not yet operational
+                    // Server not yet operational
                     getLogger().warn(name + " circuit breaker failed to connect with server", ex);
                 })
                 .retryWhen(retry)
                 .subscribeOn(Schedulers.io())
-                .subscribe();
+                .subscribe(httpClient::close);
     }
 }

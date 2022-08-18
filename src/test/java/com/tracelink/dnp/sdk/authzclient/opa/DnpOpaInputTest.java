@@ -151,7 +151,7 @@ public class DnpOpaInputTest {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        var authzTokenJson1 = new DefaultClaims();
+        Claims authzTokenJson1 = new DefaultClaims();
         var company1 = new com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership()
                 .withName("PROMETHEUS_APPLICATION")
                 .withNetworkNodeId("00000000-0000-0000-0000-000000000000");

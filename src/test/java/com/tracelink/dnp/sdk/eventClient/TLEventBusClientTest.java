@@ -231,10 +231,8 @@ public class TLEventBusClientTest {
 
     @After
     public void afterEach() {
-        System.out.println("***** afterEach before");
         vertx.rxUndeploy(deploymentId)
                 .test().awaitDone(10, TimeUnit.SECONDS);
-        System.out.println("***** afterEach after");
     }
 
     /**

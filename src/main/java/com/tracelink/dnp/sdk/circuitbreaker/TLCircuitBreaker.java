@@ -107,6 +107,15 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
+     * Returns the Metrics of this CircuitBreaker.
+     *
+     * @return CircuitBreaker metrics
+     */
+    public CircuitBreaker.Metrics getMetrics() {
+        return circuitBreaker.getMetrics();
+    }
+
+    /**
      * Notify the CircuitBreaker of a transition event.
      *
      * @param message - Transition message

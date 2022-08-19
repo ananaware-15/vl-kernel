@@ -365,7 +365,6 @@ public class TLEventBusClientTest {
                                   Class<? extends Throwable> exceptionClass) {
         context.transport().events()
                 .send(topic, req, HelloResponseSchema.class)
-                .doOnError(ex -> System.out.println("**** sendEventFailure error: " + ex.getMessage()))
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

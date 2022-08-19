@@ -2022,7 +2022,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return new WorkflowS3Adapter() {
             @Override
             public Single<String> readWorkflowObject(String objectIdentifier) {
-                ReadContext readContext = ReadContext.builder().build();
                 return getModeledObject(objectIdentifier)
                         .map(JsonObject::toString).toSingle();
             }

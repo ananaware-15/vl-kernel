@@ -201,6 +201,25 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         Assert.assertEquals(v4, translateResult.get(k2));
     }
 
+    @Test
+    public void testEmptyLanguage_InvalidTokenLanguage_TranslateWithUSDefaultLanguage() {
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), "INVALID_LOCALE", "INVALID_LANGUAGE");
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt default";
+        String v2 = "bye apt default";
+        var v3 = "Hallo apt";
+        var v4 = "Tschüss apt";
+        initTranslateTests(v1, v2, v3, v4);
+        Map<String, String> translateResult = dnpContext.translate().translate("", new String[]{k1,
+                k2});
+        Assert.assertEquals(v1, translateResult.get(k1));
+        Assert.assertEquals(v2, translateResult.get(k2));
+    }
+
     private LocalizedValueTypeDefinition constructLocalizedValues(String v1, String language, Boolean isDefault) {
         return new LocalizedValueTypeDefinition()
                 .withRequestIdentifier("")
@@ -384,6 +403,45 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         Map<String, String> translateResult = dnpContext.translate().translate(lang1, "en-GBB",
+                Map.of("unitPrice", unitPrice), k1);
+        Assert.assertEquals(expectedValue, translateResult.get(k1));
+    }
+
+    @Test
+    public void testIncorrectTokenlocale() {
+        PowerMockito.mockStatic(RedisClientHolder.class);
+        PowerMockito.when(RedisClientHolder.getInstance(vertx))
+                .thenReturn(redisClient);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                dnpContext.transport().events(), "INVALID_LOCALE", EN_LANG);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
+        String lang1 = "fr";
+        Double unitPrice = 1.63;
+        String t1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";
+        Handlebars handleBars = new Handlebars();
+        StringHelpers.register(handleBars);
+        Map<String, Object> defaultPayload = Maps.newHashMap();
+        defaultPayload.put("locale", Locale.getDefault().toString());
+        defaultPayload.put("unitPrice", 1.63);
+        String expectedValue = Try.of(() -> handleBars.compileInline(t1))
+                .mapTry(template -> template.apply(defaultPayload))
+                .orElse(t1);
+        com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValuesV2(t1,
+                lang1);
+        List<com.tracelink.dnp.pojos.resourcemanager.resourcev2
+                .LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List
+                .of(localizedValueTypeDefinitionv1);
+        com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.Data data1 = new com.tracelink.dnp.pojos.resourcemanager
+                .resourcev2.Data().withDefaultLanguage(EN_LANG).withLocalizedValues(localizedValueTypeDefinitionsv1);
+        Single<Map<String, String>> allKeysAndValues =
+                Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data1)));
+        doReturn(allKeysAndValues)
+                .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
+        Map<String, String> translateResult = dnpContext.translate().translate(lang1, "",
                 Map.of("unitPrice", unitPrice), k1);
         Assert.assertEquals(expectedValue, translateResult.get(k1));
     }

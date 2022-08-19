@@ -21,7 +21,7 @@ import java.util.Set;
  * @see S3ClientRxImpl::build
  */
 public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClientRx", "dnpContextRx");
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClientRx");
 
     //fields specific to S3RxClient
     private PolicyClientRx policyClientRx;
@@ -129,6 +129,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
                 + ", wvAccessControls=" + this.getWvAccessControls()
                 + ", wvFactGenerationConfig=" + this.getWvFactGenerationConfig()
                 + ", cacheAdapter=" + this.getCacheAdapter()
+                + ", dnpContextRx=" + this.getDnpContextRx()
                 + '}';
     }
 

@@ -1703,8 +1703,8 @@ public class TLDBWorkflowHelper {
      * @return false if not bypassing workflow
      */
     public static boolean bypassWorkflow(DnpContextRx dnpContextRx) {
-        return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
-                !isworkflowEnabledRemote(dnpContextRx);
+        return dnpContextRx == null || (PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
+                isworkflowEnabledRemote(dnpContextRx));
     }
 
     /**

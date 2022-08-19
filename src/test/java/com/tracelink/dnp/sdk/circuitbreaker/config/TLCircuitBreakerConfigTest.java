@@ -12,6 +12,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
@@ -56,5 +58,6 @@ public class TLCircuitBreakerConfigTest {
         assertThat(tlConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
         assertThat(tlConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
         assertThat(tlConfig.getWaitDurationInOpenState(), is(defaultConfig.getWaitDurationInOpenState()));
+        assertThat(tlConfig.getMaxWaitDurationInHalfOpenState(), is(Duration.of(2, ChronoUnit.MINUTES)));
     }
 }

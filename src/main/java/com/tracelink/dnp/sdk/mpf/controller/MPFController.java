@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -165,7 +166,9 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Single.just(consumerRecord.value())
+        return Completable.fromAction(() -> contextLogger.debug(() -> "Kafka message is from topic "
+                        + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                .andThen(Single.just(consumerRecord.value()))
                 .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
@@ -197,7 +200,7 @@ public class MPFController {
                 })
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error occurred while processing message before reaching Adapter. "
-                            + "Committing message with exception." + err);
+                            + "Committing message with exception.", err);
                     return Single.just(true);
                 })
                 .observeOn(Schedulers.io());
@@ -230,13 +233,9 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
-                    // If exception happened, mark the message with error message type
+                    // If exception happened, mark the message with error message type and return message to send to DLQ
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
-                    MPFPayloadBase errMessage = messageAdapter.getMessage();
-                    messageAdapter.setMessageTypeForError(
-                            MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-
-                    return Observable.just(List.of(errMessage));
+                    return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
@@ -266,15 +265,14 @@ public class MPFController {
         } else {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
-            String messageType = outputMessages.get(0).getMessageType();
+            String messageType = messageAdapter.getMessageType();
             if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
-                    .isEmpty(config.getDeadletterQueueTopicName())) {
+                    .isEmpty(outputMessages.get(0).getTopicName())) {
                 messageAdapter.getMessageLogger()
                         .warn("No dead letter has been configured, the message will be just committed");
                 return Single.just(true);
             }
         }
-
         return MPFKafkaProducer.getInstance()
                 .handleKafkaTransaction(outputMessages, consumerRecord, messageAdapter.getMessageLogger());
     }
@@ -334,7 +332,6 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
-        contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client))
@@ -347,7 +344,7 @@ public class MPFController {
                 })
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: " + err));
+                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
     }
 
     /**
@@ -501,7 +498,7 @@ public class MPFController {
     /**
      * Creates the FQN with the prefix.
      *
-     * @param messageAdapter     message adapter
+     * @param messageAdapter message adapter
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFQNForErrorMessage(MessageAdapter messageAdapter) {
@@ -510,7 +507,7 @@ public class MPFController {
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
-                messageAdapter.getMessageService(), moduleContext.getPrefix())
+                        messageAdapter.getMessageService(), moduleContext.getPrefix())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

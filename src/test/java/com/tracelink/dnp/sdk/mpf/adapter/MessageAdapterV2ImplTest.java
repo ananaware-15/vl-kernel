@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -31,6 +30,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -44,7 +44,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -61,10 +65,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.List;
 import java.util.Map;
 
-import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import io.vertx.reactivex.core.Vertx;
-
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -72,12 +73,16 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -104,17 +109,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-
-    private static final String MESSAGE_TYPE_1 = "messageType1";
-    private static final String MESSAGE_TYPE_2 = "messageType2";
-    private static final String MESSAGE_SERVICE = "messageService";
-    private static final String KEY_ID = "keyID";
-    private static final String TEST_SCHEMA = "testSchema";
-    private static final String MPF_ID_1 = "mpfId1";
-    private static final long CONSUMED_TIME = 1L;
-    private static final long PROCESS_TIME = 10L;
-    private static final long PUBLISH_TIME = 11L;
-    private static final int SEQUENCE_NUMBER = 1;
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -161,11 +155,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
                 MPFIntermediateMessageV2 intermediateMessage, T payload) {
             TLDeciderReturnV2 deciderReturn = new TLDeciderReturnV2()
-                    .withRequest((TLRequestMessageV2) new TLRequestMessageV2()
+                    .withRequest(new TLRequestMessageV2()
                             .withMessageService(DECIDER_MESSAGE_SERVICE)
                             .withMessageType(DECIDER_MESSAGE_TYPE)
                             .withPayload(new HelloResponse())
-                    ).withFact((TLFactMessageV2) new TLFactMessageV2()
+                    ).withFact(new TLFactMessageV2()
                             .withMessageType(FACT_MESSAGE_TYPE)
                             .withPayload(new HelloResponse()));
 
@@ -281,11 +275,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3ErrorMessageType() {
-        outgoingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
-                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+                .assertResult(Map.of("", outgoingMessage));
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
                 anyLong(), any(MPFS3Client.class));
@@ -294,14 +288,80 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSkipMessageFromDLQ() {
+        incomingMessage.setS3MessageFile("");
+        assertTrue(spiedMessageAdapter.shouldMessageBeSkipped());
+    }
+
+    @Test
     public void testProcessMessage() {
-        outgoingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
                 .test()
                 .awaitCount(1)
                 .assertResult(List.of(outgoingMessage));
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+    }
+
+    @Test
+    public void testCreateErrorKafkaMessage() {
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        String appDLQName = "app-name:dead-letter-queue";
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null)
+                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper ->
+                        TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(wrapper.getTopicName()).equals(appDLQName))
+                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
+                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
+    }
+
+    @Test
+    public void testErrorKafkaMessageNoAppDLQ() {
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null)
+                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper -> wrapper.getTopicName().equals(DEAD_LETTER_QUEUE))
+                .assertValue(wrapper -> wrapper.getMessageType().equals(outgoingMessage.getMessageType()))
+                .assertValue(wrapper -> wrapper.getKafkaMessageJson().equals(expectedKafkaMessageJson));
+    }
+
+    @Test
+    public void testErrorKafkaMessageNoDLQ() {
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME), anyBoolean()))
+                .thenReturn(Single.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper -> StringUtils.isBlank(wrapper.getTopicName()));
+    }
+
+    @Test
+    public void testErrorKafkaMessageNoEMAppMessageInfo() {
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME), anyBoolean())).thenReturn(Single
+                .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper -> StringUtils.isBlank(wrapper.getTopicName()));
     }
 
     @Test
@@ -316,6 +376,20 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromMessage() {
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertResult(spiedMessageAdapter);
+
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
+    }
+
+    @Test
+    public void testInitFromMessageNoS3File() {
+        incomingMessage.setS3MessageFile("");
+        incomingMessage.setS3Details(null);
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                         moduleContext, contextLogger, contextReqs, mpfs3Client)
                 .test()

@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.http.ConnectionPoolTooBusyException;
@@ -73,6 +74,7 @@ public class OpaCircuitBreakerTest {
 
         response = PowerMockito.mock(HttpClientResponse.class);
         request = PowerMockito.mock(HttpClientRequest.class);
+        PowerMockito.when(response.rxEnd()).thenReturn(Completable.complete());
 
         HttpClient httpClient = PowerMockito.mock(HttpClient.class);
         PowerMockito.when(httpClient.rxRequest(any())).thenReturn(Single.just(request));

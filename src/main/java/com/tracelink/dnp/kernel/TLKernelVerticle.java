@@ -8,6 +8,7 @@ import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
@@ -59,6 +60,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
+import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
@@ -188,9 +190,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
                 .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
-                .subscribe(x -> {
-                    kernelLogger.info("Hello! " + x.toString());
-                });
+                .doOnSuccess(svr ->
+                        kernelLogger.info("Kernel HTTP server started on port {}, paths: {}",
+                                svr.actualPort(),
+                                router.getRoutes().stream().map(Route::getPath).collect(Collectors.toList())))
+                .doOnError(ex -> kernelLogger.error("Failed to start HTTP server", ex))
+                .subscribe();
 
         return Completable.complete();
     }
@@ -673,11 +678,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
             List<DeploymentData> deploymentDataList) {
 
         EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1();
+                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+                        .withData(new Data()
+                                .withDeploymentName(deploymentConfig.getDeploymentName())
+                                .withDeploymentTag(deploymentConfig.getDeploymentTag()));
 
         var applications = runtimeDeploymentDefinition.getData()
-                .withDeploymentName(deploymentConfig.getDeploymentName())
-                .withDeploymentTag(deploymentConfig.getDeploymentTag())
                 .getApplications();
 
         deploymentDataList.forEach(dd -> {

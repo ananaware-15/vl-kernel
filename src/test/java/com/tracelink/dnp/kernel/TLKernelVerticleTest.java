@@ -1,5 +1,7 @@
 package com.tracelink.dnp.kernel;
 
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
@@ -72,6 +74,21 @@ public class TLKernelVerticleTest {
                 Whitebox.invokeMethod(verticle, "onConfigChange", configChange));
         assertThat(whitebox.isSuccess(), is(true));
         assertThat(answered.get(), is(false));
+    }
+
+    /**
+     * Simple test to make sure that the resolution for TLNK-59214 works
+     */
+    @Test
+    public void testNewDataBuildRuntimeDeploymentMessage() {
+        EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
+                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+                        .withData(new Data()
+                                .withDeploymentName("test")
+                                .withDeploymentTag("test"));
+
+        var applications = runtimeDeploymentDefinition.getData()
+                .getApplications();
     }
 
     private TLKernelVerticle setupVerticle() {

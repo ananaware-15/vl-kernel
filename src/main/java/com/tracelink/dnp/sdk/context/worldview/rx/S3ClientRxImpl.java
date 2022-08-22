@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -1271,7 +1270,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject objectFromStore) throws WvClientException, BadRequestException {
 
 
-        WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewClient();
+        WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter();
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = TLDBWorkflowHelper.bypassWorkflow(dnpContextRx);
@@ -1287,7 +1286,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .toSingleDefault(originalJsonObject);
 
                         } else {
-                            return TLDBWorkflowHelper.beginTransition(originalJsonObject.toString(),
+                            contextLogger.info("putModeledObjectInternal:toString:" + originalJsonObject.toString());
+                            contextLogger.info("putModeledObjectInternal:encode:" + originalJsonObject.encode().get());
+                            return TLDBWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
@@ -2018,7 +2019,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /*
      * Creates a worldview client to read an existing object
      */
-    protected WorkflowS3Adapter createWorkflowWorldviewClient() {
+    protected WorkflowS3Adapter createWorkflowWorldviewAdapter() {
         return new WorkflowS3Adapter() {
             @Override
             public Single<String> readWorkflowObject(String objectIdentifier) {

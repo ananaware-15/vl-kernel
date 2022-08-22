@@ -1483,6 +1483,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (key.equals(JsonAttributes.DATA)) {
                 // try to search for partnerNodeId in "data" element
                 String dataStr = jsonObject.getMap().get(JsonAttributes.DATA).toString();
+                contextLogger.info("extractMetadataFromJsonObject-jsonObject" + jsonObject.encode().get());
+                contextLogger.info("extractMetadataFromJsonObject-data" + dataStr);
                 if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                     String partnerNodeId =
                             JsonObject.fromJson(dataStr).get()

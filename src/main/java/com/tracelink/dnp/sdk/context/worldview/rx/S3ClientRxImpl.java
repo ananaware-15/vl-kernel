@@ -1278,7 +1278,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(TLDBWorkflowHelper.isWorkflowObject(typeAndVersion));
-                    contextLogger.info("Workflow Object" + isWorkflowObject.get());
+                    contextLogger.info("TLNK-57752-Solution id:" + dnpContextRx.solution().id());
+                    contextLogger.info("TLNK-57752-typeAndVersion:" + typeAndVersion.getLeft() + " "
+                            + typeAndVersion.getRight());
+                    contextLogger.info("TLNK-57752-Workflow Object" + isWorkflowObject.get());
                     contextLogger.info("TLNK-57752-putModeledObjectInternal-toString:"
                             + originalJsonObject.toString());
                     contextLogger.info("TLNK-57752-putModeledObjectInternal-encode:"
@@ -1299,6 +1302,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.just(originalJsonObject);
                     }
                 }).flatMap(jsonObject -> {
+                    contextLogger.info("TLNK-57752-putModeledObjectInternal-after-workflow-encode:"
+                            + jsonObject.encode().get());
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);

@@ -1278,6 +1278,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(TLDBWorkflowHelper.isWorkflowObject(typeAndVersion));
+                    contextLogger.info("Workflow Object" + isWorkflowObject.get());
+                    contextLogger.info("TLNK-57752-putModeledObjectInternal-toString:"
+                            + originalJsonObject.toString());
+                    contextLogger.info("TLNK-57752-putModeledObjectInternal-encode:"
+                            + originalJsonObject.encode().get());
                     if (isWorkflowObject.get()) {
                         if (update) {
                             return TLDBWorkflowHelper.processWorkflow(originalJsonObject,
@@ -1286,8 +1291,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     .toSingleDefault(originalJsonObject);
 
                         } else {
-                            contextLogger.info("putModeledObjectInternal:toString:" + originalJsonObject.toString());
-                            contextLogger.info("putModeledObjectInternal:encode:" + originalJsonObject.encode().get());
                             return TLDBWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());

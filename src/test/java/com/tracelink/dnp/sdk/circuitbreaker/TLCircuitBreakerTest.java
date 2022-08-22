@@ -148,7 +148,10 @@ public class TLCircuitBreakerTest {
 
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(getCircuitBreaker(client));
+
+        TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
+        breakersToRemove.add(tlCircuitBreaker);
+        assertThat(tlCircuitBreaker.getDisplayName(), is("TLDB"));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -209,7 +212,7 @@ public class TLCircuitBreakerTest {
 
         String key = uuid();
         ReadContext readContext = ReadContext.builder().build();
-        rxClientTestSingle(clientImpl, TLDBClientRx.class, readCount, InternalServerErrorException.class,
+        rxClientTestSingle(clientImpl, TLDBClientRx.class, "TLDB", readCount, InternalServerErrorException.class,
                 client -> client.getOne(key, readContext));
     }
 
@@ -231,7 +234,7 @@ public class TLCircuitBreakerTest {
         });
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
-        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, circuitBreakerState);
+        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "TLDB", circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         String key = uuid();
@@ -281,7 +284,7 @@ public class TLCircuitBreakerTest {
         });
 
         String key = uuid();
-        rxClientTestMaybe(clientImpl, S3ClientRx.class, readCount, S3Exception.class,
+        rxClientTestMaybe(clientImpl, S3ClientRx.class, "S3", readCount, S3Exception.class,
                 client -> client.getModeledObject(S3TypeEnum.DYNAMIC, key));
     }
 
@@ -303,7 +306,7 @@ public class TLCircuitBreakerTest {
         });
 
         List<String> keys = Collections.singletonList(uuid());
-        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
+        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "Elasticsearch", readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
@@ -323,7 +326,7 @@ public class TLCircuitBreakerTest {
         });
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        rxClientTestSingle(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
+        rxClientTestSingle(clientImpl, TLRedisClient.class, "Redis", readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
     }
 
@@ -343,18 +346,19 @@ public class TLCircuitBreakerTest {
         });
 
         KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
-        rxClientTestSingle(clientImpl, TLKafkaProducer.class, readCount, KafkaException.class,
+        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "KafkaProducer", readCount, KafkaException.class,
                 client -> client.publishKafkaMessageTransactional(messageWrapper));
     }
 
     private <T> void rxClientTestSingle(T clientImpl,
                                         Class<T> targetInterface,
+                                        String displayName,
                                         AtomicInteger readCount,
                                         Class<? extends Throwable> initialFailureClass,
                                         Function<T, Single<?>> clientCallback) {
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerState);
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -392,12 +396,13 @@ public class TLCircuitBreakerTest {
     @SuppressWarnings("SameParameterValue")
     private <T> void rxClientTestMaybe(T clientImpl,
                                        Class<T> targetInterface,
+                                       String displayName,
                                        AtomicInteger readCount,
                                        Class<? extends Throwable> initialFailureClass,
                                        Function<T, Maybe<?>> clientCallback) {
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerState);
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -434,10 +439,14 @@ public class TLCircuitBreakerTest {
 
     private <T> T setupRxClientTest(T clientImpl,
                                     Class<T> targetInterface,
+                                    String displayName,
                                     AtomicReference<CircuitBreaker.State> circuitBreakerState) {
         T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(getCircuitBreaker(client));
+
+        TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
+        breakersToRemove.add(tlCircuitBreaker);
+        assertThat(tlCircuitBreaker.getDisplayName(), is(displayName));
 
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));

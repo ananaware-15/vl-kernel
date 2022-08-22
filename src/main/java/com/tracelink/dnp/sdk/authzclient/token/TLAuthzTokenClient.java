@@ -73,6 +73,7 @@ public class TLAuthzTokenClient {
     private String userId = StringUtils.EMPTY;
     private String locale = "en-US";
     private String language = "en-US";
+    private String timeZone = "UTC";
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
@@ -144,6 +145,33 @@ public class TLAuthzTokenClient {
      */
     public String getUserEmail() {
         return userEmail;
+    }
+
+    /**
+     * Return the current user's locale.
+     *
+     * @return User locale
+     */
+    public String getLocale() {
+        return locale;
+    }
+
+    /**
+     * Return the current user's language.
+     *
+     * @return User language
+     */
+    public String getLanguage() {
+        return language;
+    }
+
+    /**
+     * Return the current user's time zone.
+     *
+     * @return User time zone
+     */
+    public String getTimeZone() {
+        return timeZone;
     }
 
     /**
@@ -312,6 +340,9 @@ public class TLAuthzTokenClient {
                         // NOTE: Language claim is optional
                         language = StringUtils.defaultString(user.getLanguage());
 
+                        // NOTE: TimeZone claim is optional
+                        timeZone = StringUtils.defaultString(user.getTimezone());
+
                         // NOTE: USER_EMAIL claim is optional
                         userEmail = StringUtils.defaultString(user.getEmail());
 
@@ -411,21 +442,5 @@ public class TLAuthzTokenClient {
         } else {
             return throwable;
         }
-    }
-
-    public String getLocale() {
-        return locale;
-    }
-
-    public void setLocale(String locale) {
-        this.locale = locale;
-    }
-
-    public String getLanguage() {
-        return language;
-    }
-
-    public void setLanguage(String language) {
-        this.language = language;
     }
 }

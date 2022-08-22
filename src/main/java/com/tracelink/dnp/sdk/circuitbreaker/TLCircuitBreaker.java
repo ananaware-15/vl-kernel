@@ -38,6 +38,7 @@ public class TLCircuitBreaker implements Closeable {
     private final ContextLogger logger;
     private final Set<String> dependsOn;
     private final Consumer<TLCircuitBreaker> closeCallback;
+    private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
 
     /**
@@ -51,6 +52,7 @@ public class TLCircuitBreaker implements Closeable {
         this.logger = builder.getLogger();
         this.dependsOn = builder.getDependsOn();
         this.closeCallback = builder.getCloseCallback();
+        this.displayName = getDisplayNameInternal(circuitBreaker.getName());
     }
 
     /**
@@ -76,7 +78,7 @@ public class TLCircuitBreaker implements Closeable {
      * @return CircuitBreaker display name
      */
     public String getDisplayName() {
-        return getDisplayNameInternal(circuitBreaker.getName());
+        return displayName;
     }
 
     /**
@@ -306,8 +308,15 @@ public class TLCircuitBreaker implements Closeable {
 
     private static String getDisplayNameInternal(String name) {
         if (name.contains(".")) {
+            String[] parts = name.split("\\.");
+            name = parts[parts.length - 1];
+
             Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-            return matcher.find() ? matcher.group(1) : name;
+            String displayName = matcher.find() ? matcher.group(1) : name;
+            if (displayName.startsWith("TL") && !displayName.equals("TLDB")) {
+                displayName = displayName.replaceFirst("TL", "");
+            }
+            return displayName;
         } else {
             return name;
         }

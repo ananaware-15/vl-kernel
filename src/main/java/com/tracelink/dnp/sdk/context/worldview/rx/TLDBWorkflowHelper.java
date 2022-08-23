@@ -1704,7 +1704,7 @@ public class TLDBWorkflowHelper {
      */
     public static boolean bypassWorkflow(DnpContextRx dnpContextRx) {
         return dnpContextRx == null || (PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
-                isworkflowEnabledRemote(dnpContextRx));
+                !isWorkflowEnabledRemote(dnpContextRx));
     }
 
     /**
@@ -1712,7 +1712,7 @@ public class TLDBWorkflowHelper {
      * Defaults to true.
      * @return boolean workflowEnabled
      */
-    private static boolean isworkflowEnabledRemote(DnpContextRx dnpContextRx) {
+    private static boolean isWorkflowEnabledRemote(DnpContextRx dnpContextRx) {
         return dnpContextRx.configuration().getValue("workflowEnabled", true, Boolean.class);
     }
 }

@@ -22,13 +22,6 @@ abstract class BaseCircuitBreakerRegistry {
     private static final String METRIC_NAME_STATE = "circuitBreaker.%s.state";
     private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
     private static final String METRIC_NAME_TOTAL_OPEN = "circuitBreaker.%s.totalOpen";
-    private static final String METRIC_NAME_NUM_SUCCESS = "circuitBreaker.%s.numberSuccessfulCalls";
-    private static final String METRIC_NAME_NUM_SLOW_SUCCESS = "circuitBreaker.%s.numberSlowSuccessfulCalls";
-    private static final String METRIC_NAME_NUM_FAILED = "circuitBreaker.%s.numberFailedCalls";
-    private static final String METRIC_NAME_NUM_SLOW_FAILED = "circuitBreaker.%s.numberSlowFailedCalls";
-    private static final String METRIC_NAME_NUM_NOT_PERMITTED = "circuitBreaker.%s.numberNotPermittedCalls";
-    private static final String METRIC_NAME_FAILURE_RATE = "circuitBreaker.%s.failureRate";
-    private static final String METRIC_NAME_SLOW_RATE = "circuitBreaker.%s.slowCallRate";
 
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, AtomicInteger> states = Maps.newConcurrentMap();
@@ -71,7 +64,7 @@ abstract class BaseCircuitBreakerRegistry {
     protected abstract void publishMessage(CircuitBreakerTransitionMessage message);
 
     private TLCircuitBreaker registerCircuitBreaker(TLCircuitBreaker breaker) {
-        initMetrics(breaker);
+        initializeMetrics(breaker);
         breaker.getEventPublisher().onStateTransition(event -> handleStateTransition(breaker, event));
         return breaker;
     }
@@ -106,26 +99,12 @@ abstract class BaseCircuitBreakerRegistry {
         setStateMetric(breakerName, displayName, transition.getToState());
     }
 
-    private void initMetrics(TLCircuitBreaker breaker) {
+    private void initializeMetrics(TLCircuitBreaker breaker) {
         String displayName = formatDisplayName(breaker);
+        breaker.initializeMetrics(metricRegistry, displayName);
         metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName));
         metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName));
         setStateMetric(breaker.getName(), displayName, CircuitBreaker.State.CLOSED);
-
-        metricRegistry.gauge(String.format(METRIC_NAME_NUM_SUCCESS, displayName), breaker,
-                br -> br.getMetrics().getNumberOfSuccessfulCalls());
-        metricRegistry.gauge(String.format(METRIC_NAME_NUM_SLOW_SUCCESS, displayName), breaker,
-                br -> br.getMetrics().getNumberOfSlowSuccessfulCalls());
-        metricRegistry.gauge(String.format(METRIC_NAME_NUM_FAILED, displayName), breaker,
-                br -> br.getMetrics().getNumberOfFailedCalls());
-        metricRegistry.gauge(String.format(METRIC_NAME_NUM_SLOW_FAILED, displayName), breaker,
-                br -> br.getMetrics().getNumberOfSlowFailedCalls());
-        metricRegistry.gauge(String.format(METRIC_NAME_NUM_NOT_PERMITTED, displayName), breaker,
-                br -> br.getMetrics().getNumberOfNotPermittedCalls());
-        metricRegistry.gauge(String.format(METRIC_NAME_FAILURE_RATE, displayName), breaker,
-                br -> br.getMetrics().getFailureRate());
-        metricRegistry.gauge(String.format(METRIC_NAME_SLOW_RATE, displayName), breaker,
-                br -> br.getMetrics().getSlowCallRate());
     }
 
     private void setStateMetric(String breakerName, String displayName, CircuitBreaker.State cbState) {

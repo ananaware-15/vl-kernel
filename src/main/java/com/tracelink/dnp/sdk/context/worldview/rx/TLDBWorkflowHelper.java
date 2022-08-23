@@ -975,6 +975,8 @@ public class TLDBWorkflowHelper {
                                     condition.getData().getToState().getBaseState());
                             newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
                                     condition.getData().getToState().getSubState());
+                            context.log().info("TLNK-57752-SubState: "
+                                    + condition.getData().getToState().getSubState());
                         } else {
                             return Single.error(new ValidationException("Invalid BaseState for Transition"));
                         }

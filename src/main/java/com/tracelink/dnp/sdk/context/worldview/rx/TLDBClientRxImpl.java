@@ -155,9 +155,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 redisClient, bypassWorkflow)
                 .flatMap(typeAndVersion -> TLDBWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                         bypassWorkflow, condition, redisClient, typeAndVersion))
-                .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
+                .flatMap(writeJson -> {
+                    writeContext.getContextLogger().info("TLNK-57752-TLDBClientRxImpl:" + writeJson);
+                    return getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                        .flatMap(ctx -> dbRx.insertOne(writeJson, packContext)))
+                        .flatMap(ctx -> dbRx.insertOne(writeJson, packContext));})
                 .flatMap(result -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(result.documents());

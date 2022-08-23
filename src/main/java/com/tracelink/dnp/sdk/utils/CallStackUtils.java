@@ -206,6 +206,15 @@ public class CallStackUtils {
     }
 
     /**
+     * Extract the calling app name from the call stack
+     * @param headers the request headers
+     * @return the calling app name (app name of the latest stack entry)
+     */
+    public static String getCallingAppName(HeadersInternalRequestHeaderV2 headers) {
+        return getAppName((String) headers.getStack().entrySet().iterator().next().getValue());
+    }
+
+    /**
      * Extract the event/message topic name from a call stack entry string.
      *
      * @param callStackEntry - Call stack entryr

@@ -92,16 +92,13 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
     private Single<?> executeSingle(Method method, Object[] args) {
         return circuitBreaker.executeSingle(() -> {
-            circuitBreaker.getLogger().info("SJK ----- num calls BEFORE [{}]",
-                    circuitBreaker.getMetrics().getNumberOfSuccessfulCalls());
 
             try {
                 return (Single<?>) method.invoke(target, args);
             } catch (Throwable ex) {
                 return Single.error(ex);
             }
-        }).doOnSuccess(ign -> circuitBreaker.getLogger().info("SJK ----- num calls AFTER [{}]",
-                circuitBreaker.getMetrics().getNumberOfSuccessfulCalls()));
+        });
     }
 
     private Maybe<?> executeMaybe(Method method, Object[] args) {

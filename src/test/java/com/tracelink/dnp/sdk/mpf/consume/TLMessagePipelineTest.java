@@ -24,6 +24,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
@@ -32,19 +33,22 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumerTest;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -253,9 +257,17 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
+        VerticleMessenger messenger = new VerticleMessenger();
+        ModuleCollection.addItems(moduleContext, messenger);
+
         spiedMessagePipeline = spy(new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
                 handlerRegistry, contextLogger, contextReqs));
         spiedMessagePipeline.clearDeploymentPause();
+    }
+
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -283,6 +295,40 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
         when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
+
+        spiedMessagePipeline.shutdown().subscribe();
+
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
+    public void circuitBreakerFailureTest() throws InterruptedException {
+        CircuitBreakerTransitionMessage message =
+                new CircuitBreakerTransitionMessage("testBreaker",
+                        TLCircuitBreakerType.RESOURCE,
+                        CircuitBreaker.State.CLOSED,
+                        CircuitBreaker.State.OPEN);
+
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
+
+        spiedMessagePipeline.start().subscribe();
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
+
+        message = new CircuitBreakerTransitionMessage("testBreaker",
+                TLCircuitBreakerType.RESOURCE,
+                CircuitBreaker.State.OPEN,
+                CircuitBreaker.State.CLOSED);
+        messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
+
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 

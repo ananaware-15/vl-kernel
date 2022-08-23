@@ -92,7 +92,6 @@ public class CircuitBreakerProxy implements InvocationHandler {
 
     private Single<?> executeSingle(Method method, Object[] args) {
         return circuitBreaker.executeSingle(() -> {
-
             try {
                 return (Single<?>) method.invoke(target, args);
             } catch (Throwable ex) {

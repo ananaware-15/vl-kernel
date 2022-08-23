@@ -49,6 +49,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -102,6 +104,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
+    private final HandlerCircuitBreakerRegistry circuitBreakerRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
@@ -112,7 +115,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
-    private HandlerCircuitBreakerRegistry circuitBreakerRegistry;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -130,6 +132,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.exceptionUtils = new ErrorHandlingUtils();
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.handlerEnforcement = isEnableHandlerEnforcement();
+        this.circuitBreakerRegistry =
+                ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
@@ -191,22 +195,18 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseRegister() {
-        return registerTry().toCompletable();
+        return registerEventConsumer().ignoreElement();
     }
 
     protected Completable baseUnregister() {
         return Completable.fromAction(this::closeCircuitBreaker)
-                .andThen(Maybe.fromAction(() -> this.consumerDisposable.dispose()))
-                .doOnError(err -> defaultLogger.error("Error while disposing event consumer:", err))
-                .flatMapCompletable(ign -> messageConsumer.rxUnregister())
-                .doOnError(err -> defaultLogger.error("Error while unregistering event consumer:", err))
-                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully :{}",
-                        this.messageConsumer.address()));
+                .andThen(Completable.defer(this::unregisterEventConsumer));
     }
 
     private void closeCircuitBreaker() {
-        Optional.ofNullable(circuitBreakerRegistry)
-                .ifPresent(registry -> registry.getCircuitBreaker(eventTopic).close());
+        if (StringUtils.isNotEmpty(eventTopic)) {
+            circuitBreakerRegistry.getCircuitBreaker(eventTopic).close();
+        }
     }
 
     protected abstract String getLoggerName();
@@ -298,24 +298,53 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Utils.createLogger(headers, getLoggerName(), moduleContext);
     }
 
-    private Try<MessageConsumer<String>> registerTry() {
+    private void onCircuitBreakerStateTransition(CircuitBreakerOnStateTransitionEvent event) {
+        CircuitBreaker.State fromState = event.getStateTransition().getFromState();
+        CircuitBreaker.State toState = event.getStateTransition().getToState();
+
+        boolean registered = Optional.ofNullable(messageConsumer)
+                .map(MessageConsumer::isRegistered)
+                .orElse(false);
+
+        if (toState == CircuitBreaker.State.OPEN || toState == CircuitBreaker.State.FORCED_OPEN) {
+            if (registered) {
+                defaultLogger.warn("Circuit breaker for topic [{}] {}, closing consumer", eventTopic, toState);
+                unregisterEventConsumer().subscribeOn(Schedulers.io()).subscribe();
+            }
+        } else if (fromState == CircuitBreaker.State.OPEN || fromState == CircuitBreaker.State.FORCED_OPEN) {
+            if (!registered) {
+                defaultLogger.info("Circuit breaker for topic [{}] {}, starting consumer", eventTopic, toState);
+                registerEventConsumer().subscribeOn(Schedulers.io()).subscribe();
+            }
+        }
+    }
+
+    private Completable unregisterEventConsumer() {
+        return Completable.fromAction(() -> consumerDisposable.dispose())
+                .doOnError(ex -> defaultLogger.error("Error while disposing event consumer", ex))
+                .andThen(Completable.defer(() -> messageConsumer.rxUnregister()
+                        .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))))
+                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully: {}",
+                        messageConsumer.address()));
+    }
+
+    private Single<MessageConsumer<String>> registerEventConsumer() {
         return getAnnotationInformation()
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
+                    circuitBreakerRegistry.registerCircuitBreaker(eventTopic, this::onCircuitBreakerStateTransition);
                     String replyTopic = annotationInfo.output();
 
                     String addressFQN = prefix + eventTopic;
                     final String address;
                     if (!PropertiesUtils.disableRouting()) {
-                        defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, eventTopic, addressFQN);
+                        defaultLogger.debug("prefix is {}, topic is {}, the FQN is {}",
+                                prefix, eventTopic, addressFQN);
                         address = addressFQN;
                     } else {
-                        defaultLogger.info("Disabled routing, the FQN is {}", eventTopic);
+                        defaultLogger.debug("Disabled routing, the FQN is {}", eventTopic);
                         address = eventTopic;
                     }
-
-                    circuitBreakerRegistry =
-                            ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
 
                     messageConsumer = eventBus.consumer(address);
                     consumerDisposable = messageConsumer
@@ -329,7 +358,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             })
                             .subscribe(result -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.trace("Registered event handler [{}] @ [{}]", eventTopic, address);
+                    defaultLogger.info("Registered event handler [{}] @ [{}]", eventTopic, address);
 
                     return messageConsumer;
                 })
@@ -337,7 +366,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     String msg = "Error while getting annotation information";
                     defaultLogger.error(msg, ex);
                     return Try.failure(new InternalServerErrorException(msg, ex));
-                });
+                })
+                .toSingle();
     }
 
     private void handleOnComplete(MessageConsumer<String> consumer) {

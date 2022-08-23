@@ -10,6 +10,8 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import io.github.resilience4j.core.EventConsumer;
 import io.reactivex.Completable;
 
 /**
@@ -47,6 +49,20 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
         TLCircuitBreakerConfig config = configurationHelper.getConfig(topicName);
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
+    }
+
+    /**
+     * If a circuit breaker for the topic does not exist, create a new breaker and register for events.
+     *
+     * @param topicName         - Topic name
+     * @param onStateTransition - Event consumer for CircuitBreakerOnStateTransitionEvent event
+     */
+    public void registerCircuitBreaker(String topicName,
+                                       EventConsumer<CircuitBreakerOnStateTransitionEvent> onStateTransition) {
+        if (!hasBreaker(topicName)) {
+            TLCircuitBreaker breaker = getCircuitBreaker(topicName);
+            breaker.getEventPublisher().onStateTransition(onStateTransition);
+        }
     }
 
     @Override

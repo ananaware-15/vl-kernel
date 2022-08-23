@@ -971,10 +971,14 @@ public class TLDBWorkflowHelper {
                             condition.getData().withToState(new WorkflowState()
                                     .withBaseState(transition.getBaseState())
                                     .withSubState(transition.getSubState()));
-                            newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
-                                    condition.getData().getToState().getBaseState());
-                            newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
-                                    condition.getData().getToState().getSubState());
+                            if (StringUtils.isNotBlank(condition.getData().getToState().getBaseState())) {
+                                newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
+                                        condition.getData().getToState().getBaseState());
+                            }
+                            if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+                                newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
+                                        condition.getData().getToState().getSubState());
+                            }
                             context.log().info("TLNK-57752-SubState: "
                                     + condition.getData().getToState().getSubState());
                         } else {

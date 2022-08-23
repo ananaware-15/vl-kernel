@@ -1482,18 +1482,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         jsonObject.getMap().keySet().forEach(key -> {
             if (key.equals(JsonAttributes.DATA)) {
                 // try to search for partnerNodeId in "data" element
-                String dataStr = jsonObject.getMap().get(JsonAttributes.DATA).toString();
+                var dataNode = jsonObject.getJsonObject(JsonAttributes.DATA);
                 contextLogger.info("extractMetadataFromJsonObject-jsonObject" + jsonObject.encode().get());
-                contextLogger.info("extractMetadataFromJsonObject-data" + dataStr);
-                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                    String partnerNodeId =
-                            JsonObject.fromJson(dataStr).get()
-                                    .getString(PARTNER_NETWORK_NODE_ID);
-                    // if found, add it to metadata
-                    if (!(StringUtils.isEmpty(partnerNodeId)
-                            && StringUtils.isBlank(partnerNodeId))) {
-                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
-                    }
+                contextLogger.info("extractMetadataFromJsonObject-data" + dataNode.toString());
+                String partnerNodeId = dataNode.getString(PARTNER_NETWORK_NODE_ID);
+                // if found, add it to metadata
+                if (!(StringUtils.isEmpty(partnerNodeId)
+                        && StringUtils.isBlank(partnerNodeId))) {
+                    metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                 }
             } else if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
                 // add to metadata if it is not supposed to be populated internally

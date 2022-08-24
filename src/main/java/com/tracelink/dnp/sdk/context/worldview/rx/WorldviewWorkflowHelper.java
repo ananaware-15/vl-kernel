@@ -770,8 +770,10 @@ public class WorldviewWorkflowHelper {
                                                                 BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, JsonObject.fromJson(modifiedJson).get(),
-                                bulkOperationHelper.getRedisClient(), bulkOperationHelper.isBypassWorkflow())
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context,
+                                JsonObject.fromJson(modifiedJson).get(),
+                                bulkOperationHelper.getRedisClient(),
+                                bulkOperationHelper.isBypassWorkflow())
                                 .flatMap(typeAndVersion ->
                                         WorldviewWorkflowHelper
                                 .beginTransition(modifiedJson, context, bulkOperationHelper.isBypassWorkflow(),

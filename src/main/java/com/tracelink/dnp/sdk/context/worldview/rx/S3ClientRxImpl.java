@@ -1274,8 +1274,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject, this.redisClient,
-                bypassWorkflow)
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject,
+                this.redisClient, bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
@@ -1499,8 +1499,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
-                                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContextRx,
-                                            workflowS3Adapter, redisClient).map(bool -> result);
+                                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
+                                            dnpContextRx, workflowS3Adapter, redisClient)
+                                            .map(bool -> result);
                                 });
                     } else {
                         return Single.just(result);

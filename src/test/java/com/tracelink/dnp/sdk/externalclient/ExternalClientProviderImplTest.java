@@ -90,15 +90,16 @@ public class ExternalClientProviderImplTest {
     }
 
     private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
                 .withLicensePlate(startupLogger.getLicensePlate())
                 .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withStack(CallStackUtils.buildCallStackStartup(moduleContext, startupLogger))
                 .withDataspace(GlobalConstants.STARTUP_DATASPACE);
-        headers.getContext()
-                .withAppName(moduleContext.getAppName())
-                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                .withAuthzToken("");
         return headers;
     }
 

@@ -41,6 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -189,6 +190,10 @@ public class ExternalClientProviderImplTest {
         Assert.assertTrue(requestHeader.getStack().get("0").toString().contains("onStart:v1"));
         Assert.assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, requestHeader.getContextualOwner());
         Assert.assertEquals("test", requestHeader.getContext().getAppName());
+
+        Assert.assertEquals("test", CallStackUtils.getCallingAppName(requestHeader));
+        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Assert.assertEquals("test", contextParams.get("callingAppName"));
     }
 
     @Test
@@ -206,6 +211,10 @@ public class ExternalClientProviderImplTest {
                 ,requestHeader.getStack().get("0"));
         Assert.assertEquals("contextOwner", requestHeader.getContextualOwner());
         Assert.assertEquals("foo", requestHeader.getContext().getAppName());
+
+        Assert.assertEquals("foo", CallStackUtils.getCallingAppName(requestHeader));
+        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Assert.assertEquals("foo", contextParams.get("callingAppName"));
     }
 
     @Test

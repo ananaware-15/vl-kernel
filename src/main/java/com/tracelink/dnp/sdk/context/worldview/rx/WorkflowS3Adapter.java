@@ -7,8 +7,8 @@ public abstract class WorkflowS3Adapter implements WorkflowWorldviewAdapter {
     protected JsonObject jsonObject;
     protected S3TypeEnum s3TypeEnum;
 
-    WorkflowS3Adapter(S3TypeEnum s3TypeEnum) {
-        s3TypeEnum = s3TypeEnum;
+    protected WorkflowS3Adapter(S3TypeEnum s3TypeEnum) {
+        this.s3TypeEnum = s3TypeEnum;
     }
 
     public void setData(JsonObject jsonObject) {

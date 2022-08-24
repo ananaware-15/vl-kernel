@@ -248,6 +248,17 @@ public class ElasticsearchIndexUtils {
             indexPolicy = indexName + "_" + componentType; //updated based on uw
             policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
 
+        } else {
+            //To delete the no ultrawarm policy if exists
+            componentType = "policy_no_uw";
+            indexPolicy = indexName + "_" + componentType;
+            policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+            deleteElasticsearchISMComponent(componentType, policyUrl);
+
+            //Set parameters related to regular ultrawarm policy to use it in further flow
+            componentType = "policy";
+            indexPolicy = indexName + "_" + componentType;
+            policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
         }
 
         String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";

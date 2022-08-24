@@ -181,7 +181,6 @@ public class Utils {
                 .withDataspace(dataspace)
                 .withEventName(eventName)
                 .withCallingAppName(callingAppName)
-                .withCallingAppName(eventName)
                 .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
 

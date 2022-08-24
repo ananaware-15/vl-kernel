@@ -211,13 +211,17 @@ public class CallStackUtils {
      * @return the calling app name (app name of the latest stack entry)
      */
     public static String getCallingAppName(HeadersInternalRequestHeaderV2 headers) {
-        return getAppName((String) headers.getStack().entrySet().iterator().next().getValue());
+        if (Objects.nonNull(headers.getStack())) {
+            return getAppName((String) headers.getStack().entrySet().iterator().next().getValue());
+        } else {
+            return StringUtils.EMPTY;
+        }
     }
 
     /**
      * Extract the event/message topic name from a call stack entry string.
      *
-     * @param callStackEntry - Call stack entryr
+     * @param callStackEntry - Call stack entry
      * @return The event/message topic name
      */
     public static String getEventOrMessageTopicName(String callStackEntry) {

@@ -116,7 +116,7 @@ public class ExternalClientProviderImplTest {
                 .withDataspace("default")
                 .withEventName(eventName)
                 .withLicensePlate("XXYY")
-                .withStack(Map.of("0", "test:foo:module-foo:" + eventName));
+                .withStack(Map.of("0", String.join("|", "env", "foo", "module-foo", eventName)));
     }
 
     private HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
@@ -202,7 +202,8 @@ public class ExternalClientProviderImplTest {
 
         HeadersInternalRequestHeaderV2 requestHeader = Whitebox.getInternalState(client, HeadersInternalRequestHeaderV2.class);
         Assert.assertEquals("XXYY", requestHeader.getLicensePlate());
-        Assert.assertEquals("test:foo:module-foo:" + eventName, requestHeader.getStack().get("0"));
+        Assert.assertEquals(String.join("|", "env", "foo", "module-foo", eventName)
+                ,requestHeader.getStack().get("0"));
         Assert.assertEquals("contextOwner", requestHeader.getContextualOwner());
         Assert.assertEquals("foo", requestHeader.getContext().getAppName());
     }

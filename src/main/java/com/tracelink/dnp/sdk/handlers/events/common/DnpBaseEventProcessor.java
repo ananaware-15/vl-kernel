@@ -200,6 +200,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable baseUnregister() {
         return Completable.fromAction(this::closeCircuitBreaker)
+                .andThen(Completable.defer(this::disposeOfMessageConsumer))
                 .andThen(Completable.defer(this::unregisterEventConsumer));
     }
 
@@ -298,6 +299,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Utils.createLogger(headers, getLoggerName(), moduleContext);
     }
 
+    private Completable disposeOfMessageConsumer() {
+        return Completable.fromAction(() -> {
+            boolean isDisposed = Optional.ofNullable(consumerDisposable)
+                    .map(Disposable::isDisposed)
+                    .orElse(true);
+            if (!isDisposed) {
+                consumerDisposable.dispose();
+            }
+        });
+    }
+
     private void onCircuitBreakerStateTransition(CircuitBreakerOnStateTransitionEvent event) {
         CircuitBreaker.State fromState = event.getStateTransition().getFromState();
         CircuitBreaker.State toState = event.getStateTransition().getToState();
@@ -320,12 +332,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable unregisterEventConsumer() {
-        return Completable.fromAction(() -> consumerDisposable.dispose())
-                .doOnError(ex -> defaultLogger.error("Error while disposing event consumer", ex))
-                .andThen(Completable.defer(() -> messageConsumer.rxUnregister()
-                        .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))))
+        boolean registered = Optional.ofNullable(messageConsumer)
+                .map(MessageConsumer::isRegistered)
+                .orElse(false);
+
+        return registered
+                ? messageConsumer.rxUnregister()
+                .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))
                 .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully: {}",
-                        messageConsumer.address()));
+                        messageConsumer.address()))
+                : Completable.complete();
     }
 
     private Single<MessageConsumer<String>> registerEventConsumer() {

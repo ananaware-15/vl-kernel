@@ -70,7 +70,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private WvFactGenerationConfig wvFactGenerationConfig;
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
-        this.dbRx = dbRx.withMetricRegistry(tldbMetricRegistry);
+        this.dbRx = dbRx;
     }
 
     public TLDBClientRxImpl setContext(DnpContextRx dnpContext) {

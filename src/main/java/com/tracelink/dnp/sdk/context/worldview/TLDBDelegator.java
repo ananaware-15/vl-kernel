@@ -91,7 +91,6 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
-
 public class TLDBDelegator implements SchemaRepoObserver {
 
     private final String appName;
@@ -125,6 +124,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
         cacheAdapter = builder.cacheAdapter == null ? DEFAULT_CACHE_ADAPTER : builder.cacheAdapter;
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
     }
 
     public static Builder builder() {
@@ -133,11 +133,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     public TLDBDelegator setCacheAdapter(TLDBClientRxCacheAdapter val) {
         this.cacheAdapter = val;
-        return this;
-    }
-
-    public TLDBDelegator withMetricRegistry(TLDBMetricRegistry val) {
-        tldbMetricRegistry = val;
         return this;
     }
 
@@ -345,8 +340,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithDbOnly(
             TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
-                .get().increment();
         return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
@@ -970,6 +963,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
+                .get().increment();
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
     }
@@ -1870,3 +1865,4 @@ public class TLDBDelegator implements SchemaRepoObserver {
         });
     }
 }
+

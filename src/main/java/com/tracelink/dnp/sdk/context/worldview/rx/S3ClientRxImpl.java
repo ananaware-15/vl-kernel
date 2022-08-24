@@ -1270,7 +1270,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject objectFromStore) throws WvClientException, BadRequestException {
 
 
-        WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter();
+        WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = TLDBWorkflowHelper.bypassWorkflow(dnpContextRx);
@@ -2027,11 +2027,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /*
      * Creates a worldview client to read an existing object
      */
-    protected WorkflowS3Adapter createWorkflowWorldviewAdapter() {
-        return new WorkflowS3Adapter() {
+    protected WorkflowS3Adapter createWorkflowWorldviewAdapter(S3TypeEnum s3TypeEnum) {
+        return new WorkflowS3Adapter(s3TypeEnum) {
             @Override
             public Single<String> readWorkflowObject(String objectIdentifier) {
-                return getModeledObject(objectIdentifier)
+                return getModeledObject(s3TypeEnum, objectIdentifier)
                         .map(JsonObject::toString).toSingle();
             }
 

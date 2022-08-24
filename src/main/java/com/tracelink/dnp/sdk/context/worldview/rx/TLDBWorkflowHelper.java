@@ -371,6 +371,7 @@ public class TLDBWorkflowHelper {
 
         return wvClient.readWorkflowObject(objectIdentifier)
                 .flatMap(jsonString -> {
+                    dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-afterReadingFromWv:" + jsonString);
                     String existingJson = jsonString;
                     if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
                         existingJson = getBeginStateJson();

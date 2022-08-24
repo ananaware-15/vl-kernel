@@ -180,6 +180,7 @@ public class ExternalClientProviderImplTest {
     @Test
     public void testProviderStartupHeader() {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        header.withContext(new HeaderContextV2());
         ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
 
         ContextLogger logger = Whitebox.getInternalState(client, ContextLogger.class);

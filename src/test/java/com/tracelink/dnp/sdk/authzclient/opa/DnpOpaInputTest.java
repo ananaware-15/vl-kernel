@@ -135,6 +135,7 @@ public class DnpOpaInputTest {
     @Test
     public void appOwnedByPrometheus() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers, Map.of(), logger);
@@ -149,6 +150,7 @@ public class DnpOpaInputTest {
     @Test
     public void userBelongsToPrometheusCompany() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         Claims authzTokenJson1 = new DefaultClaims();
@@ -194,6 +196,7 @@ public class DnpOpaInputTest {
         String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
         JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
                 "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
@@ -246,6 +249,7 @@ public class DnpOpaInputTest {
         String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
         JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
                 "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");

@@ -340,7 +340,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithDbOnly(
             TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
-        return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
+                .get()
+                .record(() -> db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
                  .onErrorResumeNext(throwable -> {
@@ -348,7 +350,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                              .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
                              .get().increment();
                      return TLDBDelegator.toSingleDnpException(throwable);
-                 });
+                 }));
     }
 
     private Map<String,String> toDocumentsAsJson(List<ReadResultEntry> docs) {
@@ -395,7 +397,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var key = params.getLeft();
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
-        return cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
+                .get()
+                .record(() -> cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
                             .get().increment();
@@ -405,7 +409,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     } else {
                         return TLDBDelegator.toSingleDnpException(throwable);
                     }
-                });
+                }));
     }
 
     /*

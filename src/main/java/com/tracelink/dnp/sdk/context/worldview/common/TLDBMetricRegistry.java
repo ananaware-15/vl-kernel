@@ -32,7 +32,10 @@ public class TLDBMetricRegistry {
         TOTAL_GET_ONE,
         TOTAL_GET_ONE_TIME,
         TOTAL_FAILED_GET_ONE_WITHOUT_CACHE,
-        TOTAL_FAILED_GET_ONE_WITH_CACHE
+        TOTAL_FAILED_GET_ONE_WITH_CACHE,
+        TOTAL_GET_ONE_WITHOUT_CACHE_TIME,
+
+        TOTAL_GET_ONE_WITH_CACHE_TIME
     }
 
     private final Class<?> cls;

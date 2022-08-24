@@ -343,7 +343,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
-                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                 .onErrorResumeNext(throwable -> {
+                     tldbMetricRegistry
+                             .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
+                             .get().increment();
+                     return TLDBDelegator.toSingleDnpException(throwable);
+                 });
     }
 
     private Map<String,String> toDocumentsAsJson(List<ReadResultEntry> docs) {
@@ -390,9 +395,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var key = params.getLeft();
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
-
         return cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
+                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
+                            .get().increment();
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
                         return getOneWithDbOnly(db, key, readContext);
@@ -963,8 +969,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
 
         Pair<String, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(key, readContext);
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
-                .get().increment();
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::getOneWithDb));
     }

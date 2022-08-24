@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
@@ -451,7 +452,7 @@ public class MPFBaseUtil {
                 .withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                         "Decider createStartMessageInternal",
                         Optional.empty()));
-        message.withS3MessageFile(MessageUtils.generateS3ObjectId(message.getMessageProcessingId(), 1))
+        message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail);
         return message;
     }
@@ -538,10 +539,6 @@ public class MPFBaseUtil {
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, MessagePayload messagePayload) {
-        Map<String, String> contextVariables = new HashMap<>();
-        contextVariables.put("MockResponseKey1", "MockResponseValue1");
-        contextVariables.put("MockResponseKey2", "MockResponseValue2");
-        contextVariables.put("MockResponseKey3", "MockResponseValue3");
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
@@ -550,11 +547,11 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
-        return (Message) RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
+        return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
-                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack)
-                .blockingGet()
-                .withContextVariables(contextVariables);
+                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf())
+                .blockingGet();
     }
 
     public static Message createMockActivityMessage(ContextLogger logger) {

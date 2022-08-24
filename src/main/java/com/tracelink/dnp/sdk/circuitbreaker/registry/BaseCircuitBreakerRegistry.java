@@ -61,10 +61,6 @@ abstract class BaseCircuitBreakerRegistry {
         return Lists.newArrayList(circuitBreakerMap.values());
     }
 
-    protected boolean hasBreaker(String breakerName) {
-        return circuitBreakerMap.containsKey(breakerName);
-    }
-
     protected abstract void publishMessage(CircuitBreakerTransitionMessage message);
 
     private TLCircuitBreaker registerCircuitBreaker(TLCircuitBreaker breaker) {

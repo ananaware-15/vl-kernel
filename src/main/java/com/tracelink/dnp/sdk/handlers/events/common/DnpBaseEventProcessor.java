@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
-import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -37,6 +36,9 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -50,7 +52,6 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
@@ -115,6 +116,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
+    private String configSubId;
+    private String breakerSubId;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -145,12 +148,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
         setAnnotationInformation(builder.getScanRecord());
-        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
-    protected Completable onConfigChange(Map<String, Object> configMap) {
+    protected Completable onConfigChange(JsonObject data) {
         return Completable.fromAction(() -> {
-            this.moduleConfig = JsonObject.of(configMap);
+            this.moduleConfig = data;
             this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
             this.handlerEnforcement = isEnableHandlerEnforcement();
         });
@@ -195,10 +197,19 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseRegister() {
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        configSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
+        breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
+                this::onCircuitBreakerTransition);
+
         return registerEventConsumer().ignoreElement();
     }
 
     protected Completable baseUnregister() {
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        messenger.unsubscribe(configSubId);
+        messenger.unsubscribe(breakerSubId);
+
         return Completable.fromAction(this::closeCircuitBreaker)
                 .andThen(Completable.defer(this::disposeOfMessageConsumer))
                 .andThen(Completable.defer(this::unregisterEventConsumer));
@@ -310,25 +321,30 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         });
     }
 
-    private void onCircuitBreakerStateTransition(CircuitBreakerOnStateTransitionEvent event) {
-        CircuitBreaker.State fromState = event.getStateTransition().getFromState();
-        CircuitBreaker.State toState = event.getStateTransition().getToState();
+    private Completable onCircuitBreakerTransition(JsonObject data) {
+        return Completable.fromAction(() -> {
+            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+            if (message.getCircuitBreakerName().equals(eventTopic)) {
+                CircuitBreaker.State fromState = message.getPreviousState();
+                CircuitBreaker.State toState = message.getCurrentState();
 
-        boolean registered = Optional.ofNullable(messageConsumer)
-                .map(MessageConsumer::isRegistered)
-                .orElse(false);
+                boolean registered = Optional.ofNullable(messageConsumer)
+                        .map(MessageConsumer::isRegistered)
+                        .orElse(false);
 
-        if (toState == CircuitBreaker.State.OPEN || toState == CircuitBreaker.State.FORCED_OPEN) {
-            if (registered) {
-                defaultLogger.warn("Circuit breaker for topic [{}] {}, closing consumer", eventTopic, toState);
-                unregisterEventConsumer().subscribeOn(Schedulers.io()).subscribe();
+                if (toState == CircuitBreaker.State.OPEN || toState == CircuitBreaker.State.FORCED_OPEN) {
+                    if (registered) {
+                        defaultLogger.warn("Circuit breaker [{}] {}, closing consumer", eventTopic, toState);
+                        unregisterEventConsumer().subscribeOn(Schedulers.io()).subscribe();
+                    }
+                } else if (fromState == CircuitBreaker.State.OPEN || fromState == CircuitBreaker.State.FORCED_OPEN) {
+                    if (!registered) {
+                        defaultLogger.info("Circuit breaker [{}] {}, starting consumer", eventTopic, toState);
+                        registerEventConsumer().subscribeOn(Schedulers.io()).subscribe();
+                    }
+                }
             }
-        } else if (fromState == CircuitBreaker.State.OPEN || fromState == CircuitBreaker.State.FORCED_OPEN) {
-            if (!registered) {
-                defaultLogger.info("Circuit breaker for topic [{}] {}, starting consumer", eventTopic, toState);
-                registerEventConsumer().subscribeOn(Schedulers.io()).subscribe();
-            }
-        }
+        });
     }
 
     private Completable unregisterEventConsumer() {
@@ -339,7 +355,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return registered
                 ? messageConsumer.rxUnregister()
                 .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))
-                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully: {}",
+                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully [{}]",
                         messageConsumer.address()))
                 : Completable.complete();
     }
@@ -348,7 +364,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return getAnnotationInformation()
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
-                    circuitBreakerRegistry.registerCircuitBreaker(eventTopic, this::onCircuitBreakerStateTransition);
                     String replyTopic = annotationInfo.output();
 
                     String addressFQN = prefix + eventTopic;

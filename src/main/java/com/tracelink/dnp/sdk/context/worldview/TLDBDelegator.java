@@ -397,7 +397,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var key = params.getLeft();
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME)
                 .get()
                 .record(() -> cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {

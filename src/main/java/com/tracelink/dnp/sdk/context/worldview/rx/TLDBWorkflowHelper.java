@@ -375,6 +375,7 @@ public class TLDBWorkflowHelper {
                     if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
                         existingJson = getBeginStateJson();
                     }
+                    dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-existingJson:" + existingJson);
                     return JsonObject.fromJson(existingJson).toSingle();
                 })
                 .flatMapCompletable(existingObject -> {
@@ -423,6 +424,7 @@ public class TLDBWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
+        dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-newObject:" + newObject.toString());
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
@@ -1118,15 +1120,18 @@ public class TLDBWorkflowHelper {
             RedisClient redisClient) {
         WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
-                .flatMap(workflow -> WorkflowUtils.getNextStates(
-                                context, workflow, currentState, context.headers().event().contextualOwner())
-                        .flatMap(nextStates -> nextStates.isEmpty()
-                                && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
-                                && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
-                                context.headers().event().contextualOwner())
-                                ? WorkflowUtils.getNextStates(
-                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
-                                : Single.just(nextStates)));
+                .flatMap(workflow -> {
+                    context.log().info("TLNK-57752-TLDBWorkflowHelper-workflowData:" + workflow.toString());
+                    return WorkflowUtils.getNextStates(
+                            context, workflow, currentState, context.headers().event().contextualOwner())
+                            .flatMap(nextStates -> nextStates.isEmpty()
+                                    && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
+                                    && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
+                                    context.headers().event().contextualOwner())
+                                    ? WorkflowUtils.getNextStates(
+                                    context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    : Single.just(nextStates));
+                });
     }
 
     /**

@@ -1273,28 +1273,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
-        var bypassWorkflow = TLDBWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return TLDBWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject, this.redisClient,
+        var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject, this.redisClient,
                 bypassWorkflow)
                 .flatMap(typeAndVersion -> {
-                    isWorkflowObject.set(TLDBWorkflowHelper.isWorkflowObject(typeAndVersion));
-                    contextLogger.info("TLNK-57752-Solution id:" + dnpContextRx.solution().id());
-                    contextLogger.info("TLNK-57752-typeAndVersion:" + typeAndVersion.getLeft() + " "
-                            + typeAndVersion.getRight());
-                    contextLogger.info("TLNK-57752-Workflow Object" + isWorkflowObject.get());
-                    contextLogger.info("TLNK-57752-putModeledObjectInternal-toString:"
-                            + originalJsonObject.toString());
-                    contextLogger.info("TLNK-57752-putModeledObjectInternal-encode:"
-                            + originalJsonObject.encode().get());
+                    isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
                         if (update) {
-                            return TLDBWorkflowHelper.processWorkflow(originalJsonObject,
+                            return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
                                     this.redisClient, keyRelative, typeAndVersion)
                                     .toSingleDefault(originalJsonObject);
 
                         } else {
-                            return TLDBWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
+                            return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
                                     this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion)
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
@@ -1302,8 +1294,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.just(originalJsonObject);
                     }
                 }).flatMap(jsonObject -> {
-                    contextLogger.info("TLNK-57752-putModeledObjectInternal-after-workflow-encode:"
-                            + jsonObject.encode().get());
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
@@ -1509,7 +1499,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getModeledObjectInternal(s3TypeEnum, keyRelative)
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
-                                    return TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContextRx,
+                                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContextRx,
                                             workflowS3Adapter, redisClient).map(bool -> result);
                                 });
                     } else {
@@ -2032,7 +2022,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             @Override
             public Single<String> readWorkflowObject(String objectIdentifier) {
                 return getModeledObject(s3TypeEnum, objectIdentifier)
-                        .map(JsonObject::toString).toSingle();
+                        .toSingle(JsonObject.fromJson(WorldviewWorkflowHelper.getBeginStateJson()).get())
+                        .map(JsonObject::toString);
             }
 
             @Override

@@ -64,7 +64,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public class TLDBWorkflowHelper {
+public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
@@ -132,9 +132,9 @@ public class TLDBWorkflowHelper {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .flatMapCompletable(jsonObject ->
-                        TLDBWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                 helper.isBypassWorkflow())
-                                .flatMapCompletable(typeAndVersion -> TLDBWorkflowHelper
+                                .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
                                         .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
                                                 helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID)),
                                                 helper.getTldbClient().createWorkflowWorldviewAdapter(),
@@ -330,7 +330,7 @@ public class TLDBWorkflowHelper {
                                     context, newObject.getString(JsonAttributes.OBJECT_TYPE), false);
                         }
                         Timer workflowProcessTimer = context.metric().timer(
-                                TLDBWorkflowHelper.class, "workflowProcessingUpdateTimer");
+                                WorldviewWorkflowHelper.class, "workflowProcessingUpdateTimer");
                         timerMeasure.stop(workflowProcessTimer);
                     });
         } else {
@@ -371,13 +371,7 @@ public class TLDBWorkflowHelper {
 
         return wvClient.readWorkflowObject(objectIdentifier)
                 .flatMap(jsonString -> {
-                    dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-afterReadingFromWv:" + jsonString);
-                    String existingJson = jsonString;
-                    if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
-                        existingJson = getBeginStateJson();
-                    }
-                    dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-existingJson:" + existingJson);
-                    return JsonObject.fromJson(existingJson).toSingle();
+                    return JsonObject.fromJson(jsonString).toSingle();
                 })
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
@@ -425,7 +419,6 @@ public class TLDBWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
-        dnpContextRx.log().info("TLNK-57752-TLDBWorkflowHelper-newObject:" + newObject.toString());
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
@@ -518,7 +511,7 @@ public class TLDBWorkflowHelper {
                                                              BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> Single.defer(() ->
-                        TLDBWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
+                        WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
                                         .get(JsonObject.fromJson(modifiedJson).get()
                                                 .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
                                 context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
@@ -595,7 +588,7 @@ public class TLDBWorkflowHelper {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
                             Objects.isNull(potentialError));
                     Timer workflowProcessTimer = context.metric().timer(
-                            TLDBWorkflowHelper.class, "workflowTransitionTimer");
+                            WorldviewWorkflowHelper.class, "workflowTransitionTimer");
                     timerMeasure.stop(workflowProcessTimer);
                 });
     }
@@ -759,7 +752,7 @@ public class TLDBWorkflowHelper {
                                             newObject.getString(JsonAttributes.OBJECT_TYPE), false);
                                 }
                                 Timer workflowProcessTimer = context.metric().timer(
-                                        TLDBWorkflowHelper.class, "workflowProcessingCreateTimer");
+                                        WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
                                 timerMeasure.stop(workflowProcessTimer);
                             });
                 });
@@ -777,10 +770,10 @@ public class TLDBWorkflowHelper {
                                                                 BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson ->
-                        TLDBWorkflowHelper.getWorkflowTypeAndVersion(context, JsonObject.fromJson(modifiedJson).get(),
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, JsonObject.fromJson(modifiedJson).get(),
                                 bulkOperationHelper.getRedisClient(), bulkOperationHelper.isBypassWorkflow())
                                 .flatMap(typeAndVersion ->
-                                        TLDBWorkflowHelper
+                                        WorldviewWorkflowHelper
                                 .beginTransition(modifiedJson, context, bulkOperationHelper.isBypassWorkflow(),
                                         bulkOperationHelper.getConditionMap()
                                                 .get(JsonObject.fromJson(modifiedJson).get()
@@ -982,8 +975,6 @@ public class TLDBWorkflowHelper {
                                 newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
                                         condition.getData().getToState().getSubState());
                             }
-                            context.log().info("TLNK-57752-SubState: "
-                                    + condition.getData().getToState().getSubState());
                         } else {
                             return Single.error(new ValidationException("Invalid BaseState for Transition"));
                         }
@@ -1121,18 +1112,15 @@ public class TLDBWorkflowHelper {
             RedisClient redisClient) {
         WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
-                .flatMap(workflow -> {
-                    context.log().info("TLNK-57752-TLDBWorkflowHelper-workflowData:" + workflow.toString());
-                    return WorkflowUtils.getNextStates(
-                            context, workflow, currentState, context.headers().event().contextualOwner())
-                            .flatMap(nextStates -> nextStates.isEmpty()
-                                    && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
-                                    && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
-                                    context.headers().event().contextualOwner())
-                                    ? WorkflowUtils.getNextStates(
-                                    context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
-                                    : Single.just(nextStates));
-                });
+                .flatMap(workflow -> WorkflowUtils.getNextStates(
+                        context, workflow, currentState, context.headers().event().contextualOwner())
+                        .flatMap(nextStates -> nextStates.isEmpty()
+                                && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
+                                && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
+                                context.headers().event().contextualOwner())
+                                ? WorkflowUtils.getNextStates(
+                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                                : Single.just(nextStates)));
     }
 
     /**
@@ -1227,7 +1215,7 @@ public class TLDBWorkflowHelper {
      *
      * @return begin state json
      */
-    private static String getBeginStateJson() {
+    public static String getBeginStateJson() {
         return "{\n"
                 + "    \"currentBaseState\": \"Begin\"\n"
                 + "}";
@@ -1473,7 +1461,7 @@ public class TLDBWorkflowHelper {
      * @param succeeded  If the workflow processed successfully or not.
      */
     private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded) {
-        context.metric().counter(TLDBWorkflowHelper.class, "workflowItemsProcessed",
+        context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
                 List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
                         Pair.of("workflowUser", context.headers().event().userEmail()),
                         Pair.of("workflowObjectType", objectType))).increment();

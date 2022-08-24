@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
+
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
@@ -208,11 +210,12 @@ public class CallStackUtils {
     /**
      * Extract the calling app name from the call stack
      * @param headers the request headers
-     * @return the calling app name (app name of the latest stack entry)
+     * @return the calling app name (app name of the latest/last stack entry)
      */
     public static String getCallingAppName(HeadersInternalRequestHeaderV2 headers) {
-        if (Objects.nonNull(headers.getStack())) {
-            return getAppName((String) headers.getStack().entrySet().iterator().next().getValue());
+        if (MapUtils.isNotEmpty(headers.getStack())) {
+            int lastIndex = headers.getStack().size() - 1;
+            return getAppName((String) headers.getStack().get(String.valueOf(lastIndex)));
         } else {
             return StringUtils.EMPTY;
         }

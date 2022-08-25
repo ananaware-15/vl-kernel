@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
@@ -74,15 +75,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         JsonObject configMapAsJsonObject) {
         String ownerId = configMapAsJsonObject.getString("initialOwner");
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(ownerId)
+                .withAuthzToken("");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withContextualOwner(ownerId)
                 .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
-        headers.getContext()
-                .withAppName(moduleContext.getAppName())
-                .withOwnerId(ownerId)
-                .withAuthzToken("");
         return headers;
     }
 

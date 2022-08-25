@@ -131,9 +131,11 @@ public class KernelConfigMonitorTest {
 
     private KernelConfigurationSettingsTypeDefinition createConfig() {
         int maxHeap = RandomUtils.nextInt(0, 100);
+        int cpu = RandomUtils.nextInt(100, 5000);
+        int memory = RandomUtils.nextInt(1000, 10000);
         return new KernelConfigurationSettingsTypeDefinition()
-                .withCpu(new CpuTypeDefinition().withDefaultcpu("500m"))
-                .withMemory(new MemoryTypeDefinition().withDefaultMemory("4000Mi"))
+                .withCpu(new CpuTypeDefinition().withDefaultcpu(cpu + "m"))
+                .withMemory(new MemoryTypeDefinition().withDefaultMemory(memory + "Mi"))
                 .withMemoryPercentForMaxHeap(maxHeap);
     }
 }

@@ -6,17 +6,26 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.google.common.collect.Maps;
+import com.oracle.truffle.js.builtins.helper.JSONData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -34,14 +43,18 @@ import java.util.stream.Collectors;
  * The class for message pipeline
  */
 public class TLMessagePipeline {
-    private Vertx vertx;
-    private ModuleContext moduleContext;
-    private MessagePipeline config;
-    private ContextLogger contextLogger;
-    private String name;
-    private int numberOfConsumers;
-    private long shutdownCheckMaxWaitingTime;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private final Vertx vertx;
+    private final ModuleContext moduleContext;
+    private final MessagePipeline config;
+    private final ContextLogger contextLogger;
+    private final String name;
+    private final int numberOfConsumers;
+    private final long shutdownCheckMaxWaitingTime;
+    private final TLMessageHandlerRegistry messageHandlerRegistry;
+
+    private final VerticleMessenger messenger;
+    private final String subId;
+    private final Map<String, Boolean> circuitBreakerOpenMap = Maps.newConcurrentMap();
 
     private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
     private boolean areConsumersPaused;
@@ -49,10 +62,10 @@ public class TLMessagePipeline {
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
-    private MPFKafkaConfig consumerConfig;
+    private final MPFKafkaConfig consumerConfig;
     // List of mpfConsumers
     private final List<MPFKafkaConsumer> mpfKafkaConsumers;
-    private MPFContextReqsCarrier contextReqs;
+    private final MPFContextReqsCarrier contextReqs;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
@@ -93,6 +106,10 @@ public class TLMessagePipeline {
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
         activePauseTypes.put(PauseType.START, 1);
+
+        this.messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        this.subId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
+                this::onCircuitBreakerTransition);
     }
 
     private MPFKafkaConfig createMPFKafkaConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -134,7 +151,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     public Completable shutdown() {
-
+        messenger.unsubscribe(subId);
         return stopPolls()
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
@@ -257,7 +274,7 @@ public class TLMessagePipeline {
                         .subscribeOn(Schedulers.io())
                         .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
                                         + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". Health "
-                                        + "checks are " + (ApplicationHealthCheck.isHealthy() ? "passing" : "failing")
+                                        + "checks are " + (isHealthy() ? "passing" : "failing")
                                         + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
                                         : "not bypassed.")),
                                 err -> contextLogger.error("Failed to check application health checks for whether "
@@ -273,9 +290,24 @@ public class TLMessagePipeline {
         contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
     }
 
+    private Completable onCircuitBreakerTransition(JsonObject data) {
+        return Completable.fromAction(() -> {
+            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+            if (message.getCircuitBreakerType() == TLCircuitBreakerType.RESOURCE) {
+                circuitBreakerOpenMap.put(message.getCircuitBreakerName(),
+                        message.getCurrentState() == CircuitBreaker.State.OPEN);
+            }
+        });
+    }
+
+    private boolean isHealthy() {
+        return circuitBreakerOpenMap.values().stream().noneMatch(isOpen -> isOpen)
+                && ApplicationHealthCheck.isHealthy();
+    }
+
     private Completable checkApplicationHealthCheck() {
         Completable response = Completable.complete();
-        if (ApplicationHealthCheck.isHealthy()) {
+        if (isHealthy()) {
             if (areConsumersPaused) {
                 response = resumeAllConsumers(PauseType.HEALTH_CHECK);
             } else { // Check if the consumers are still paused when they should be running. If they are, resume them.

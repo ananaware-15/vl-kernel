@@ -18,8 +18,8 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -53,6 +53,7 @@ import io.vertx.spi.cluster.redis.client.RedisClientConfig;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -62,7 +63,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.Charset;
@@ -94,41 +94,69 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
-            Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
+            Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst", "disableShutdown");
     private static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
+    private static RedisServer redisServer;
     private static Vertx vertx;
     private ModuleContext moduleContext;
     private PrefixLookupManagerVertex prefixLookupManager;
     private ContextLogger contextLogger;
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
-    private static String deploymentId;
-
+    private String deploymentId;
 
     @BeforeClass
-    public static void before() {
+    public static void before() throws IOException {
         System.out.println("*************************************************************");
         System.out.println("**** Begin Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
+
+        // Create mock Redis server
+        redisServer = RedisServer.newRedisServer().start();
+
+        String host = redisServer.getHost();
+        int port = redisServer.getBindPort();
+
+        // Setup Vertx instance
+        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
+        ClusterManager mgr = new RedisClusterManager(redisClientConfig);
+
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
+
+        VertxOptions vertxOptions =
+                new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
+        vertx = Vertx.rxClusteredVertx(vertxOptions)
+                .doOnEvent((ign, ex) -> System.out.println("***** " + ign + " : " + ex))
+                .blockingGet();
+
+        // Force this new Vertx instance to be used
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(VertxUtils.class, "instance", new VertxUtils(), true));
+        VertxUtils.getInstance().init(vertx);
+
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(TLDBDelegatorsCache.class, "initialized", false, true));
+        TLDBDelegatorsCache.getInstance().init(vertx);
     }
 
     @AfterClass
-    public static void after() throws IOException {
+    public static void afterAll() throws IOException {
         SYSTEM_PROPERTIES.forEach(System::clearProperty);
+
+        vertx.close();
+        redisServer.stop();
 
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("*************************************************************");
-
-        vertx.undeploy(deploymentId);
-        vertx.close();
     }
 
     @SuppressWarnings({"ConstantConditions"})
     @Before
-    public void setUp() throws MalformedURLException, IOException {
+    public void setUp() throws IOException {
 
         JsonObject deployConfig = Try.of(() ->
                         IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
@@ -151,28 +179,7 @@ public class TLEventBusClientTest {
                 deployConfig.at("moduleConfigMap.circuitBreakers.default", TLCircuitBreakerConfig.class);
 
         ApplicationContext.init(moduleContext);
-        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
-                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
-                .setEnabled(true);
-        BackendRegistries.setupBackend(micrometerMetricsOptions);
-
-        // Create mock Redis server
-        RedisServer redisServer = RedisServer.newRedisServer();
-        redisServer.start();
-
-        String host = redisServer.getHost();
-        int port = redisServer.getBindPort();
-
-        RedisClientConfig redisClientConfig = new RedisClientConfig().withHost(host).withPort(port).withTest(true);
-        ClusterManager mgr = new RedisClusterManager(redisClientConfig);
-
-        VertxOptions vertxOptions =
-                new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
-        vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger = Utils.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
-
-        VertxUtils.getInstance().init(vertx);
-        TLDBDelegatorsCache.getInstance().init(vertx);
 
         //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
@@ -219,6 +226,12 @@ public class TLEventBusClientTest {
                 .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
                         .appendSchemasForApp("demo", map))
+                .test().awaitDone(10, TimeUnit.SECONDS);
+    }
+
+    @After
+    public void afterEach() {
+        vertx.rxUndeploy(deploymentId)
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }
 
@@ -317,6 +330,7 @@ public class TLEventBusClientTest {
         // Send an event that causes an error
         req = new HelloSchema().withMessage("InternalServerErrorException: Initial error");
         sendEventFailure(context, topic, req, InternalServerErrorException.class);
+        TestUtils.sleep(100);
 
         // Send another event that causes an error, circuit should open
         req = new HelloSchema().withMessage("InternalServerErrorException: Second error");

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -651,10 +652,12 @@ public class TLAuthzTokenClientTest {
                 .assertValue(client -> verifyProcessNetworkMembershipIds(client, processNetworkId2, Sets.newHashSet(networkNodeId2)))
                 .awaitDone(10, TimeUnit.SECONDS);
 
+        var headerInterrnalRequestHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2());
         //verify if the opa input can be generated
         createTokenClient()
                 .initialize(jwt1)
-                .map(cl -> DnpOpaInput.generate(cl.getAuthzClaims(), new HeadersInternalRequestHeaderV2(), Map.of(), logger))
+                .map(cl -> DnpOpaInput.generate(cl.getAuthzClaims(), headerInterrnalRequestHeader, Map.of(), logger))
                 .test()
                 .assertValue(dnpOpaInput -> !dnpOpaInput.userBelongsToPrometheusCompany())
                 .assertNoErrors();

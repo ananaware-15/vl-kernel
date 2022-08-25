@@ -82,6 +82,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -106,6 +107,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
     private final HandlerCircuitBreakerRegistry circuitBreakerRegistry;
+    private final AtomicInteger eventsInProgress = new AtomicInteger();
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
@@ -211,7 +213,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         messenger.unsubscribe(breakerSubId);
 
         return Completable.fromAction(this::closeCircuitBreaker)
-                .andThen(Completable.defer(this::disposeOfMessageConsumer))
+                .andThen(Completable.fromAction(this::disposeMessageConsumer))
                 .andThen(Completable.defer(this::unregisterEventConsumer));
     }
 
@@ -310,15 +312,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Utils.createLogger(headers, getLoggerName(), moduleContext);
     }
 
-    private Completable disposeOfMessageConsumer() {
-        return Completable.fromAction(() -> {
-            boolean isDisposed = Optional.ofNullable(consumerDisposable)
-                    .map(Disposable::isDisposed)
-                    .orElse(true);
-            if (!isDisposed) {
-                consumerDisposable.dispose();
-            }
-        });
+    private void disposeMessageConsumer() {
+        boolean isDisposed = Optional.ofNullable(consumerDisposable)
+                .map(Disposable::isDisposed)
+                .orElse(true);
+
+        if (!isDisposed) {
+            consumerDisposable.dispose();
+        }
     }
 
     private Completable onCircuitBreakerTransition(JsonObject data) {
@@ -382,9 +383,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .toFlowable()
                             .observeOn(Schedulers.io())
                             .flatMap(request -> {
+                                eventsInProgress.incrementAndGet();
                                 var timerStart = Timer.start();
                                 return processEvent(request, eventTopic, replyTopic)
-                                        .doOnComplete(() -> timerStart.stop(processEventTimer))
+                                        .doOnEvent(ex -> {
+                                            timerStart.stop(processEventTimer);
+                                            if (eventsInProgress.decrementAndGet() == 0
+                                                    && !messageConsumer.isRegistered()) {
+                                                disposeMessageConsumer();
+                                            }
+                                        })
                                         .toFlowable();
                             })
                             .subscribe(result -> handleOnComplete(messageConsumer),
@@ -394,7 +402,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return messageConsumer;
                 })
                 .recoverWith(ex -> {
-                    String msg = "Error while getting annotation information";
+                    String msg = "Error creating event bus consumer";
                     defaultLogger.error(msg, ex);
                     return Try.failure(new InternalServerErrorException(msg, ex));
                 })

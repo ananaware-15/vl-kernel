@@ -9,16 +9,21 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -26,6 +31,7 @@ import org.junit.Test;
 
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -68,6 +74,9 @@ public class TLDBClientNegativeTest {
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
     private TLDBProcessorChainBase client;
+    private TLDBMetricRegistry tldbMetricRegistry;
+    private ModuleContext moduleContext;
+    private static MeterRegistry registry;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
     private DnpContext dnpContext = spy(DnpContext.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
@@ -89,6 +98,14 @@ public class TLDBClientNegativeTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+
+        //add mock metric registry to avoid npe for getOne related tests
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
+        BackendRegistries.setupBackend(options);
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
+        Whitebox.setInternalState(delegator, "tldbMetricRegistry", tldbMetricRegistry);
 
         client = new TLDBProcessorChainBase(delegator);
         client = spy(client);

@@ -98,7 +98,7 @@ public class EventClientBase {
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
                         .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
                         .toSingle())
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected <T extends TLObject, V extends TLObject> Single<Pair<HeadersInternalResponseHeaderV2, V>>
@@ -108,7 +108,7 @@ public class EventClientBase {
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz)
                         .map(responseClazz -> Pair.of(response.getLeft(), responseClazz))
                         .toSingle())
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     /**
@@ -122,7 +122,7 @@ public class EventClientBase {
         return createEvent(eventName, appName, data, headerV2)
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     /**
@@ -137,14 +137,14 @@ public class EventClientBase {
         return createEvent(eventName, appName, data, headerV2, overrideHeadersMap)
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response.getRight(), clazz).toSingle())
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected Single<String> sendRx(String eventName, String appName, TLObject data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
                 .map(Pair::getRight)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected Single<String> sendRx(
@@ -152,21 +152,21 @@ public class EventClientBase {
         return createEvent(eventName, appName, data, overrideHeadersMap)
                 .flatMap(this::sendMsg)
                 .map(Pair::getRight)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>>
             sendRx(String eventName, String appName, String data) {
         return createEvent(eventName, appName, data)
                 .flatMap(this::sendMsg)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected Single<Pair<HeadersInternalResponseHeaderV2, String>>
             sendRx(String eventName, String appName, String data, Map<String, String> overridesHeadersMap) {
         return createEvent(eventName, appName, data, overridesHeadersMap)
                 .flatMap(this::sendMsg)
-                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+                .onErrorResumeNext(ex -> mapException(ex, eventName, appName));
     }
 
     protected Single<TLObject> sendConditionRx(TLObject data) {
@@ -181,7 +181,7 @@ public class EventClientBase {
                     resp = Single.just(new CommonConditionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
                 } else {
-                    resp = Single.error(mapException(ex, CONDITION_HANDLER_EVENT, appName));
+                    resp = mapException(ex, CONDITION_HANDLER_EVENT, appName);
                 }
                 return resp;
             }));
@@ -199,7 +199,7 @@ public class EventClientBase {
                     resp = Single.just(new CommonTransitionResponseV1().withData(
                         new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
                 } else {
-                    resp = Single.error(mapException(ex, TRANSITION_HANDLER_EVENT, appName));
+                    resp = mapException(ex, TRANSITION_HANDLER_EVENT, appName);
                 }
                 return resp;
             }));
@@ -406,28 +406,32 @@ public class EventClientBase {
                 .getOrElseGet(Single::error);
     }
 
-    private DnpException mapException(Throwable ex, String eventName, String appName) {
+    private <T> Single<T> mapException(Throwable ex, String eventName, String appName) {
         if (ex instanceof DnpException) {
-            return (DnpException) ex;
+            return Single.error(ex);
         } else if (ex instanceof ReplyException) {
             var replyException = (ReplyException) ex;
+            String replyExMessage = replyException.getMessage();
             switch (replyException.failureType()) {
                 case TIMEOUT: {
-                    var splitMsg = replyException.getMessage().split("\\. ");
+                    var splitMsg = replyExMessage.split("\\. ");
                     var details = splitMsg[1].split(", repliedAddress: ");
                     var msg = String.format("[%s] %s", details[1], splitMsg[0]);
-                    return new GatewayTimeoutException(msg);
+                    return Single.error(new GatewayTimeoutException(msg));
                 }
                 case NO_HANDLERS: {
-                    return new NotFoundException(replyException.getMessage());
-
+                    HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+                    return prefixLookupManager.hasEventRoute(eventHeader, logger)
+                            .flatMap(found -> found
+                                    ? Single.error(new ServiceTemporaryUnavailableException(replyExMessage))
+                                    : Single.error(new NotFoundException(replyExMessage)));
                 }
                 case RECIPIENT_FAILURE:
                 default:
-                    return new BadRequestException(ex.getMessage(), ex);
+                    return Single.error(new BadRequestException(replyExMessage, ex));
             }
         } else if (ex instanceof TooManyRetriesException) {
-            return new ServiceTemporaryUnavailableException(ex.getMessage(), ex);
+            return Single.error(new ServiceTemporaryUnavailableException(ex.getMessage(), ex));
         } else {
             String msg = "Failed to send event [" + eventName + "]";
             if (StringUtils.isNotEmpty(appName)) {
@@ -435,8 +439,8 @@ public class EventClientBase {
             }
 
             return (ex instanceof KeyNotFoundException)
-                    ? new NotFoundException(msg, ex)
-                    : new InternalServerErrorException(msg, ex);
+                    ? Single.error(new NotFoundException(msg, ex))
+                    : Single.error(new InternalServerErrorException(msg, ex));
         }
     }
 

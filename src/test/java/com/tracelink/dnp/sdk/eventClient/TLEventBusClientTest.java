@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -193,6 +192,7 @@ public class TLEventBusClientTest {
         ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
@@ -307,7 +307,7 @@ public class TLEventBusClientTest {
 
         // Next event should fail
         System.out.println(">>> Sending event while CB is open");
-        sendEventFailure(context, topic, req, NotFoundException.class);
+        sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
 
         // Sleep a bit to let circuit breaker reset
         TestUtils.sleep(1000);
@@ -341,7 +341,7 @@ public class TLEventBusClientTest {
         // Send another event that causes an error, circuit should be open
         System.out.println(">>> Sending event while CB is open");
         req = new HelloSchema().withMessage("InternalServerErrorException: Second error");
-        sendEventFailure(context, topic, req, NotFoundException.class);
+        sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
 
         // Sleep a bit to let circuit breaker reset
         TestUtils.sleep(1000);

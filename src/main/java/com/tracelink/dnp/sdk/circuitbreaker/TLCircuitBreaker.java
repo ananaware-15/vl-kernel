@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -18,6 +19,7 @@ import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +42,7 @@ public class TLCircuitBreaker implements Closeable {
     private final Consumer<TLCircuitBreaker> closeCallback;
     private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
+    private TLCircuitBreakerMetrics circuitBreakerMetrics;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -53,6 +56,16 @@ public class TLCircuitBreaker implements Closeable {
         this.dependsOn = builder.getDependsOn();
         this.closeCallback = builder.getCloseCallback();
         this.displayName = getDisplayNameInternal(circuitBreaker.getName());
+    }
+
+    /**
+     * Initialize circuit breaker metrics.
+     *
+     * @param metricRegistry    - Metric registry
+     * @param metricDisplayName - Name to be used when creating the metrics
+     */
+    public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetrics(circuitBreaker, metricRegistry, metricDisplayName);
     }
 
     /**
@@ -106,15 +119,6 @@ public class TLCircuitBreaker implements Closeable {
      */
     public CircuitBreaker.State getState() {
         return circuitBreaker.getState();
-    }
-
-    /**
-     * Returns the Metrics of this CircuitBreaker.
-     *
-     * @return CircuitBreaker metrics
-     */
-    public CircuitBreaker.Metrics getMetrics() {
-        return circuitBreaker.getMetrics();
     }
 
     /**
@@ -295,10 +299,13 @@ public class TLCircuitBreaker implements Closeable {
 
     private void onExecuteEvent(long start, Object result, Throwable error) {
         long duration = circuitBreaker.getCurrentTimestamp() - start;
+        TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
-            circuitBreaker.onResult(duration, circuitBreaker.getTimestampUnit(), result);
+            circuitBreaker.onResult(duration, durationUnit, result);
+            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onSuccess(duration, durationUnit));
         } else {
-            circuitBreaker.onError(duration, circuitBreaker.getTimestampUnit(), error);
+            circuitBreaker.onError(duration, durationUnit, error);
+            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onError(duration, durationUnit));
         }
     }
 

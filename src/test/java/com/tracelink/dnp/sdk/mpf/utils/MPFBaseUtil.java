@@ -453,7 +453,10 @@ public class MPFBaseUtil {
                         "Decider createStartMessageInternal",
                         Optional.empty()));
         message.withS3MessageFile(message.getMessageProcessingId())
-                .withS3Details(s3Detail);
+                .withS3Details(s3Detail)
+                .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageType(DECIDER_MESSAGE_TYPE);
         return message;
     }
 

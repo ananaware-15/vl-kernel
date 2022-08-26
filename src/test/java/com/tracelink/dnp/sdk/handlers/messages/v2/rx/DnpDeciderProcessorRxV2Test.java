@@ -76,7 +76,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE;
@@ -87,7 +86,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -311,7 +309,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId().equals(getS3IdForMessage()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime()
-                        == getProcessingStartedTimeForMessage());
+                        == getProcessingStartedTimeForMessage())
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageType()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageClass()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayload()
+                        .equals(mpfIntermediateMessage.getMessage().getPayload()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageService()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
+                        .equals(mpfIntermediateMessage.getMessage().getPayloadSchemaName()));
     }
 
     @Test
@@ -402,7 +410,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
 
-        TLTimerMessageV2 timerMessage = (TLTimerMessageV2) new TLTimerMessageV2()
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2()
                 .withTimerName("responseTimerMessageCreateFailureTest")
                 .withMsUntilExecute(2000)
                 .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
@@ -426,12 +434,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
 
-        TLRequestMessageV2 requestMessage = (TLRequestMessageV2) new TLRequestMessageV2()
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2()
                 .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withPayload(new MessagePayload());
 
-        TLTimerMessageV2 timerMessage = (TLTimerMessageV2) new TLTimerMessageV2()
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2()
                 .withTimerName("TimerCreateTest")
                 .withMsUntilExecute(2000)
                 .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
@@ -628,7 +636,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
-                .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()));
+                .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageType()
+                                .equals(parentDeciderMessage.getMessageType()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
+                                .equals(parentDeciderMessage.getPayloadSchemaName()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPayload()
+                                .equals(parentDeciderMessage.getPayload()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageService()
+                                .equals(parentDeciderMessage.getMessageService()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageClass()
+                                .equals(parentDeciderMessage.getMessageClass()));
     }
 
     @Test

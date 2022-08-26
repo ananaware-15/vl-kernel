@@ -230,8 +230,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             shuttingDown = true;
             if (isProcessing()) {
                 stop();
+                Try.run(shutdownLatch::await);
             }
-            Try.run(shutdownLatch::await);
         });
     }
 

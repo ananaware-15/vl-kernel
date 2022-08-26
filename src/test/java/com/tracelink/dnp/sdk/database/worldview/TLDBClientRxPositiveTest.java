@@ -49,6 +49,7 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -60,6 +61,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -78,6 +80,8 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 
 import org.apache.commons.lang3.RandomStringUtils;
@@ -164,11 +168,15 @@ public class TLDBClientRxPositiveTest {
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private RedisClient redisClient = mock(RedisClient.class);
+    private TLDBMetricRegistry tldbMetricRegistry;
+    private ModuleContext moduleContext;
+    private static MeterRegistry registry;
     private static Counter counter;
     private static MetricClient metric;
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
+
     EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
 
     @Before
@@ -192,11 +200,19 @@ public class TLDBClientRxPositiveTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build());
+
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+        //add mock metric registry to avoid npe for getOne related tests
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
+        BackendRegistries.setupBackend(options);
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
 
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
+        Whitebox.setInternalState(clientRx, "tldbMetricRegistry", tldbMetricRegistry);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));

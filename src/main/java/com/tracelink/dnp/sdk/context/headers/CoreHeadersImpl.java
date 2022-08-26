@@ -58,6 +58,33 @@ public class CoreHeadersImpl implements CoreHeaders {
         return eventHeaders.getLocalizationCode();
     }
 
+    @JsFunction(description = "Language",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "User language"))
+    @Override
+    @HostAccess.Export
+    public String language() {
+        return tokenClient.getLanguage();
+    }
+
+    @JsFunction(description = "Locale",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "User locale"))
+    @Override
+    @HostAccess.Export
+    public String locale() {
+        return tokenClient.getLocale();
+    }
+
+    @JsFunction(description = "Time Zone",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "User time zone"))
+    @Override
+    @HostAccess.Export
+    public String timeZone() {
+        return tokenClient.getTimeZone();
+    }
+
     @JsFunction(description = "The Owner ID",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Owner ID"))

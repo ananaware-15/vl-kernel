@@ -22,20 +22,20 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -91,7 +91,6 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
-
 public class TLDBDelegator implements SchemaRepoObserver {
 
     private final String appName;
@@ -102,6 +101,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private final ContextLogger defaultLogger;
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
+    private TLDBMetricRegistry tldbMetricRegistry;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
@@ -124,6 +124,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
         cacheAdapter = builder.cacheAdapter == null ? DEFAULT_CACHE_ADAPTER : builder.cacheAdapter;
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
     }
 
     public static Builder builder() {
@@ -339,10 +340,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<ReadResult> getOneWithDbOnly(
             TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
-        return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
+                .get()
+                .record(() -> db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
-                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+                 .onErrorResumeNext(throwable -> {
+                     tldbMetricRegistry
+                             .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
+                             .get().increment();
+                     return TLDBDelegator.toSingleDnpException(throwable);
+                 }));
     }
 
     private Map<String,String> toDocumentsAsJson(List<ReadResultEntry> docs) {
@@ -389,16 +397,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var key = params.getLeft();
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
-
-        return cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME)
+                .get()
+                .record(() -> cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
+                    tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
+                            .get().increment();
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
                         return getOneWithDbOnly(db, key, readContext);
                     } else {
                         return TLDBDelegator.toSingleDnpException(throwable);
                     }
-                });
+                }));
     }
 
     /*
@@ -1862,3 +1873,4 @@ public class TLDBDelegator implements SchemaRepoObserver {
         });
     }
 }
+

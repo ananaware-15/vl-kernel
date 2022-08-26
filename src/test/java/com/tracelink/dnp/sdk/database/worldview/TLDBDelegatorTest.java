@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -30,6 +31,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -45,11 +47,14 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -110,6 +115,9 @@ public class TLDBDelegatorTest {
     private MemcachedClientRxImpl memcachedClient = Mockito.mock(MemcachedClientRxImpl.class);
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private TLDBDelegator delegator;
+    private TLDBMetricRegistry tldbMetricRegistry;
+    private ModuleContext moduleContext;
+    private static MeterRegistry registry;
     private TLDBClientRxCacheAdapterImpl cacheAdapter = Mockito.mock(TLDBClientRxCacheAdapterImpl.class);
     private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT = com.tracelink.wv.client.result.ReadResult
             .builder().addPrimaryKey(Guid.type1()).build();
@@ -144,6 +152,14 @@ public class TLDBDelegatorTest {
                                  .withModuleContext(ModuleContext.builder().build())
                                  .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+
+        //add mock metric registry to avoid npe for getOne related tests
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
+        BackendRegistries.setupBackend(options);
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
+        Whitebox.setInternalState(delegator, "tldbMetricRegistry", tldbMetricRegistry);
 
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();

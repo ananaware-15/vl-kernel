@@ -690,8 +690,8 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Checks that data and to state on the condition object are not null, and base state is populat4ed
-     *isWorkflowObject
+     * Checks that data and to state on the condition object are not null, and base state is populated
+     *
      * @param condition populated event signifies transition, blank event signifies ignore transition.
      * @return true if data and state are not null, and to state is populated.
      */

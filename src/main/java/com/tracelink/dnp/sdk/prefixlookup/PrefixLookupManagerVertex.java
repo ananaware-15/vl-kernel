@@ -260,6 +260,19 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     }
 
     /**
+     * Determine whether a route exists for the given header values.
+     *
+     * @param headerV2 - Event header
+     * @param logger   - Context logger
+     * @return True if the route exists; false otherwise
+     */
+    public Single<Boolean> hasEventRoute(HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+        return resolvePrefix(headerV2, logger)
+                .map(ign -> true)
+                .onErrorResumeNext(ex -> Single.just(false));
+    }
+
+    /**
      * Resolve the prefix and gen header
      *
      * @param headerV2 - the starting header
@@ -516,8 +529,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
         return keyMap;
     }
-
-
 
     /**
      * Gets all event routes from the tables.

@@ -24,7 +24,9 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -33,6 +35,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -350,6 +353,25 @@ public class TLCircuitBreakerTest {
                 client -> client.publishKafkaMessageTransactional(messageWrapper));
     }
 
+    @Test
+    public void tlKafkaConsumerIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        KafkaException kafkaException = new KafkaException("Expected");
+
+        MPFKafkaConsumer clientImpl = PowerMockito.mock(MPFKafkaConsumer.class);
+        PowerMockito.when(clientImpl.pauseMessageConsumption()).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Completable.error(kafkaException);
+            } else {
+                return Completable.complete();
+            }
+        });
+
+        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "KafkaConsumer", readCount, KafkaException.class,
+                TLKafkaConsumer::pauseMessageConsumption);
+    }
+
     private <T> void rxClientTestSingle(T clientImpl,
                                         Class<T> targetInterface,
                                         String displayName,
@@ -400,6 +422,50 @@ public class TLCircuitBreakerTest {
                                        AtomicInteger readCount,
                                        Class<? extends Throwable> initialFailureClass,
                                        Function<T, Maybe<?>> clientCallback) {
+
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
+
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            clientCallback.apply(client)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return initialFailureClass.isAssignableFrom(ex.getClass());
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        // CB should now be open
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_CLOSED state
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
+
+        // Next results should succeed
+        for (int i = 0; i < runCount; i++) {
+            clientCallback.apply(client)
+                    .test()
+                    .assertNoErrors();
+        }
+
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    private <T> void rxClientTestCompletable(T clientImpl,
+                                             Class<T> targetInterface,
+                                             String displayName,
+                                             AtomicInteger readCount,
+                                             Class<? extends Throwable> initialFailureClass,
+                                             Function<T, Completable> clientCallback) {
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
         T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);

@@ -169,7 +169,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
-        return dbRx.getOne(key, packContext(readContext));
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).get().increment();
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
+                .get()
+                .record(() -> dbRx.getOne(key, packContext(readContext)));
     }
 
     @Override

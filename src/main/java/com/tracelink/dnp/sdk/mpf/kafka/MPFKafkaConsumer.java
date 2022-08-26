@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -53,7 +54,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
  * All business logic will be found in MPF Controller class.
  */
-public class MPFKafkaConsumer {
+public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final Vertx vertx;
     private final ContextLogger contextLogger;
@@ -75,15 +76,39 @@ public class MPFKafkaConsumer {
     private static final int MS_PER_MIN = 60 * 1000;
 
     /**
-     * Constructor for MPFConsumer
-     *  @param vertx                  vertx
+     * Construct new TLKafkaConsumer instance.
+     *
+     * @param vertx                  vertx
+     * @param moduleContext          module context
+     * @param messageHandlerRegistry Registry of all the app's message handlers
+     * @param config                 MPFConsumerConfig
+     * @param contextReqs            Required objects to create a context
+     * @param mpfs3Client            s3 client to use
+     * @return New TLKafkaConsumer
+     */
+    public static TLKafkaConsumer createConsumer(Vertx vertx,
+                                                 ModuleContext moduleContext,
+                                                 TLMessageHandlerRegistry messageHandlerRegistry,
+                                                 MPFKafkaConfig config,
+                                                 MPFContextReqsCarrier contextReqs,
+                                                 MPFS3Client mpfs3Client) {
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(vertx, moduleContext, messageHandlerRegistry,
+                config, contextReqs, mpfs3Client);
+
+        return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class);
+    }
+
+    /**
+     * Constructor for MPFKafkaConsumer.
+     *
+     * @param vertx                  vertx
      * @param moduleContext          module context
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param config                 MPFConsumerConfig
      * @param contextReqs            Required objects to create a context
      * @param mpfs3Client            s3 client to use
      */
-    public MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
+    MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                             MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
@@ -100,6 +125,7 @@ public class MPFKafkaConsumer {
      *
      * @return Completable
      */
+    @Override
     public Completable init() {
         return MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()
@@ -174,6 +200,7 @@ public class MPFKafkaConsumer {
      * @param isAppStarted True if the app is finished starting up, otherwise false.
      * @return Completable
      */
+    @Override
     public Completable startPoll(boolean isAppStarted) {
         return isAppStarted || PropertiesUtils.isLocal()
                 ? init()
@@ -196,6 +223,7 @@ public class MPFKafkaConsumer {
      *
      * @return Completable
      */
+    @Override
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
@@ -228,6 +256,7 @@ public class MPFKafkaConsumer {
      *
      * @return true if shutting down, false otherwise.
      */
+    @Override
     public boolean isShuttingDown() {
         return shuttingDown;
     }
@@ -368,6 +397,7 @@ public class MPFKafkaConsumer {
      *
      * @return Completable
      */
+    @Override
     public Completable pauseMessageConsumption() {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
@@ -392,6 +422,7 @@ public class MPFKafkaConsumer {
      *
      * @return Completable
      */
+    @Override
     public Completable resumeMessageConsumption() {
         if (kafkaConsumer == null) {
             return startPoll(true);
@@ -416,7 +447,7 @@ public class MPFKafkaConsumer {
      *
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
-
+    @Override
     public Single<Boolean> isMessageConsumptionPaused() {
         if (kafkaConsumer == null) {
             return Single.just(false);

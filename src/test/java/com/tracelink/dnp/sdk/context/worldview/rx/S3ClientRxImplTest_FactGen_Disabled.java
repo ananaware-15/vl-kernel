@@ -114,7 +114,8 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 WvFactGenerationConfig.create(true, false),
                 wvAccessControls,
                 contextLogger, moduleContext,
-                cacheAdapterMock);
+                cacheAdapterMock,
+                dnpContextRxMock);
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 

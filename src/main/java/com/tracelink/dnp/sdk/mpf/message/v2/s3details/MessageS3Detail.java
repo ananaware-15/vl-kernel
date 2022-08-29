@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ public class MessageS3Detail {
     private List<MessageSubscribingAppEntry> subscribingApps;
     private List<MessageHistoryEntry> history;
     private List<MessageChildListEntry> childList;
+    private MessageRequestDetail requestDetails;
 
     /**
      * Gets subscribing apps.
@@ -132,6 +134,35 @@ public class MessageS3Detail {
             childList = new ArrayList<>();
         }
         this.childList.add(childListEntry);
+        return this;
+    }
+
+    /**
+     * Gets message request details.
+     *
+     * @return the message request details
+     */
+    public MessageRequestDetail getRequestDetails() {
+        return requestDetails;
+    }
+
+    /**
+     * Sets message request details.
+     *
+     * @param messageRequestDetail the message request details
+     */
+    public void setRequestDetails(MessageRequestDetail messageRequestDetail) {
+        this.requestDetails = messageRequestDetail;
+    }
+
+    /**
+     * With message request details message.
+     *
+     * @param messageRequestDetail the message request details
+     * @return the message
+     */
+    public MessageS3Detail withRequestDetails(MessageRequestDetail messageRequestDetail) {
+        this.requestDetails = messageRequestDetail;
         return this;
     }
 }

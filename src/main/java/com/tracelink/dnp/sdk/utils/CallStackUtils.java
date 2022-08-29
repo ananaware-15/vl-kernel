@@ -66,11 +66,8 @@ public class CallStackUtils {
         String entry = buildEventEntry(headers);
         int idx = headers.getStack().size();
         headers.getStack().put(String.valueOf(idx), entry);
-        //TODO put back
-        logger.info(String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
-//        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
-//                idx, entry, Json.encode(headers.getStack())));
         return headers;
     }
 
@@ -216,8 +213,25 @@ public class CallStackUtils {
      * @return the calling app name (app name of the latest/last stack entry)
      */
     public static String getCallingAppName(HeadersInternalRequestHeaderV2 headers) {
-        if (MapUtils.isNotEmpty(headers.getStack())) {
-            int lastIndex = headers.getStack().size() - 1;
+        // Ensure the stack is not empty, and has a size greater than 1
+        // Otherwise there is no calling app entry
+        if (MapUtils.isNotEmpty(headers.getStack()) && headers.getStack().size() > 1) {
+            // In the call stack when an event/message gets added it gets key value N,
+            // where N equals the current size (before the currrent event/message is added)
+            // Thus, when the stack is empty the first entry is at 0,
+            // And the second would be 1, then 2, then 3 and so on.
+            // But since getCallingAppName is called AFTER the call stack has been updated with the latest push event
+            // In order to get the callingAppName we actually want stack entry N-2.
+            // As N increased when the stack entry was pushed, so N-1 is the current entry.
+            // E.g.
+            // stack=
+            // {\"0\":\"devtestfkt03|eventgateway|module-eventgateway|qa-jskerneltest:test-override-headers:v2\",
+            //  \"1\":\"devtestfkt03|qa-jskerneltest|module-qa-jskerneltest|qa-jskerneltest:test-override-headers:v2\
+            //  \"2\":\"devtestfkt03|qa-jskerneltest|module-qa-jeskerneltest|qa-jskerneltest:test-hotreloadJS:v1\
+            //  \"3\":\"devtestfkt03|network-administration|naamodule|network-administration:get-solutionId:v1\"}
+            // If we wanted to have the calling app name show up as qa-jskerneltest inside of NOS get-solutiondId
+            // We would want stack entry 2 so we need to do Size(N)-2. 4-2=2
+            int lastIndex = headers.getStack().size() - 2;
             return getAppName((String) headers.getStack().get(String.valueOf(lastIndex)));
         } else {
             return StringUtils.EMPTY;

@@ -371,8 +371,7 @@ public class TLEventBusClientTest {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(ex -> {
-                    assertThat(ex.getMessage(),
-                            not(containsString(ServiceTemporaryUnavailableException.class.getName())));
+                    assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
                     return exceptionClass.isInstance(ex);
                 })
                 .assertNoTimeout();

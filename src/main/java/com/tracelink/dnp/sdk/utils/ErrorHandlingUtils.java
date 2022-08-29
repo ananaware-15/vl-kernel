@@ -100,13 +100,14 @@ public class ErrorHandlingUtils {
                 })
                 .onFailure(() -> log.error("Unknown event handling failure for topic [" + topic + "]", exception));
 
-        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
-        contextV1.withEventId(UUID.randomUUID().toString())
+        HeaderContextV2 contextV1 = new HeaderContextV2()
+                .withEventId(UUID.randomUUID().toString())
                 .withOwnerId("")
                 .withPublisher("")
                 .withTimestamp(utcNow());
-        responseHeaderV1.withIsErr(true)
+
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = new HeadersInternalResponseHeaderV2()
+                .withIsErr(true)
                 .withExceptionName(handlerException
                         .map(HandlerException::getExceptionName)
                         .orElse(InternalServerErrorException.class.getSimpleName()))
@@ -124,10 +125,11 @@ public class ErrorHandlingUtils {
                 .withLicensePlate(log.getLicensePlate())
                 .withLocalizationCode("");
 
+        String headerJson = Json.encode(responseHeaderV1);
         DeliveryOptions options = new DeliveryOptions();
-        options.addHeader("headerJson", Json.encode(responseHeaderV1));
+        options.addHeader("headerJson", headerJson);
 
-        log.info("Replying with error response {}", Json.encodePrettily(responseHeaderV1));
+        log.info("Replying with error response {}", headerJson);
         return Pair.of(options, "");
     }
 

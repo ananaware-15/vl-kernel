@@ -131,12 +131,12 @@ public class TLDBWorkflowHelper {
                                 helper.getConditionMap()
                                         .get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)),
                                 helper.getTldbClient(), helper.getRedisClient())
-                        .onErrorResumeNext(x -> Completable.defer(() -> {
+                        .onErrorResumeNext(x -> {
                             helper.getErrorList()
                                     .add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
                                             + ":" + x.getMessage());
                             return Completable.complete();
-                        })))
+                        }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
                         : Completable.error(new WorkflowProcessingException(String.join(",", helper.getErrorList())))));
@@ -224,15 +224,16 @@ public class TLDBWorkflowHelper {
                                                         RedisClient redisClient) {
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json)
-            .toSingle()
-            .flatMapCompletable(newObject -> {
-                Completable result = Completable.complete();
-                if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
-                    result = getWorkflowDataAndCheckValidTransition(json, context, condition, tldb, redisClient,
-                            timerMeasure, newObject);
-                }
-                return result;
-            });
+                .toSingle()
+                .flatMapCompletable(newObject -> {
+                    Completable result = Completable.complete();
+                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                        result = getWorkflowDataAndCheckValidTransition(json, context, condition, tldb, redisClient,
+                                timerMeasure, newObject);
+                    }
+                    return result;
+                })
+                .andThen(Completable.defer(Completable::complete));
     }
 
     /**

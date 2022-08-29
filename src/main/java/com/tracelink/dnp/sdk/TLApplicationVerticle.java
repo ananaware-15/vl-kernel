@@ -19,14 +19,12 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.health.check.KafkaHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -369,12 +367,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable startAppHealthChecks() {
-        ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
-        if (pipelineManagerRegistry.getTlMessagePipelineManager().hasMessagePipelines() && PropertiesUtils
-                .enableKafkaHealthCheck()) {
-            ApplicationHealthCheck.register(new KafkaHealthCheck(vertx, baseLogger));
-        }
-        return Completable.complete();
+        return Completable.fromAction(() ->
+                ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L));
     }
 
     private Completable registerDefaultEventHandlers() {

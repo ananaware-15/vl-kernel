@@ -397,6 +397,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             DnpContextRx dnpContextRx) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
                 .withContextLogger(dnpContextRx.log())

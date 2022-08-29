@@ -564,9 +564,6 @@ public class TLDBWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
-
-        context.get
-
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

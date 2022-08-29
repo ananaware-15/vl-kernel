@@ -66,8 +66,11 @@ public class CallStackUtils {
         String entry = buildEventEntry(headers);
         int idx = headers.getStack().size();
         headers.getStack().put(String.valueOf(idx), entry);
-        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+        //TODO put back
+        logger.info(String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
+//        logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
+//                idx, entry, Json.encode(headers.getStack())));
         return headers;
     }
 

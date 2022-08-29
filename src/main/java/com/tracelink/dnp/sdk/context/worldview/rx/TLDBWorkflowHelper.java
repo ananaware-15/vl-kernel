@@ -126,18 +126,20 @@ public class TLDBWorkflowHelper {
      */
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
-            .flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
-                .processWorkflow(modifiedJson, context, helper.isBypassWorkflow(),
-                    helper.getConditionMap().get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)),
-                    helper.getTldbClient(), helper.getRedisClient())
-                .onErrorResumeNext(x -> {
-                    helper.getErrorList().add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
-                            + ":" + x.getMessage());
-                    return Completable.complete();
-                }))
-            .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
-                ? Completable.complete()
-                : Completable.error(new WorkflowProcessingException(String.join(",", helper.getErrorList())))));
+                .flatMapCompletable(modifiedJson -> TLDBWorkflowHelper
+                        .processWorkflow(modifiedJson, context, helper.isBypassWorkflow(),
+                                helper.getConditionMap()
+                                        .get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)),
+                                helper.getTldbClient(), helper.getRedisClient())
+                        .onErrorResumeNext(x -> Completable.defer(() -> {
+                            helper.getErrorList()
+                                    .add(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID)
+                                            + ":" + x.getMessage());
+                            return Completable.complete();
+                        })))
+                .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
+                        ? Completable.complete()
+                        : Completable.error(new WorkflowProcessingException(String.join(",", helper.getErrorList())))));
     }
 
     /**
@@ -562,6 +564,9 @@ public class TLDBWorkflowHelper {
      * @return Completable Status of publishing the transition
      */
     private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
+
+        context.get
+
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
                         .withTransitionDateTimeMillis(Instant.now().toEpochMilli())

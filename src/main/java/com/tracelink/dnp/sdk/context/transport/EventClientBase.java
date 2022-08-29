@@ -49,6 +49,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public class EventClientBase {
@@ -370,6 +371,10 @@ public class EventClientBase {
                     return Single.error(new GatewayTimeoutException(msg));
                 }
                 case NO_HANDLERS: {
+                    if (Objects.isNull(prefixLookupManager)) {
+                        return Single.error(new NotFoundException(replyExMessage));
+                    }
+
                     HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
                     return prefixLookupManager.hasEventRoute(eventHeader, logger)
                             .flatMap(found -> found

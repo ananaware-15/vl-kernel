@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
+
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 
@@ -206,9 +208,41 @@ public class CallStackUtils {
     }
 
     /**
+     * Extract the calling app name from the call stack
+     * In the call stack when an event/message gets added it gets key value N,
+     * where N equals the current size (before the current event/message is added)
+     * Thus, when the stack is empty the first entry is at key "0",
+     * And the second would be at key "1", then 2, then 3 and so on.
+     * But since getCallingAppName is called AFTER the call stack has been updated with the latest push event
+     * In order to get the callingAppName we actually want stack entry N-2.
+     * This is to account for N increasing by 1 when the stack entry was pushed, so N-1 is the current entry
+     * And N-2 is the previous stack entry, the event/message that called this event/message.
+     * E.g.
+     * stack=
+     * {\"0\":\"devtestfkt03|eventgateway|module-eventgateway|qa-jskerneltest:test-override-headers:v2\",
+     *  \"1\":\"devtestfkt03|qa-jskerneltest|module-qa-jskerneltest|qa-jskerneltest:test-override-headers:v2\
+     *  \"2\":\"devtestfkt03|qa-jskerneltest|module-qa-jeskerneltest|qa-jskerneltest:test-hotreloadJS:v1\
+     *  \"3\":\"devtestfkt03|network-administration|naamodule|network-administration:get-solutionId:v1\"}
+     * If we wanted to have the calling app name show up as qa-jskerneltest inside of NOS get-solutiondId
+     * We would want stack entry 2 so we need to do Size(N)-2. 4-2=2
+     * @param headers the request headers
+     * @return the calling app name (app name of the penultimate stack entry)
+     */
+    public static String getCallingAppName(HeadersInternalRequestHeaderV2 headers) {
+        // Ensure the stack is not empty, and has a size greater than 1
+        // Otherwise there is no calling app entry
+        if (MapUtils.isNotEmpty(headers.getStack()) && headers.getStack().size() > 1) {
+            int lastIndex = headers.getStack().size() - 2;
+            return getAppName((String) headers.getStack().get(String.valueOf(lastIndex)));
+        } else {
+            return StringUtils.EMPTY;
+        }
+    }
+
+    /**
      * Extract the event/message topic name from a call stack entry string.
      *
-     * @param callStackEntry - Call stack entryr
+     * @param callStackEntry - Call stack entry
      * @return The event/message topic name
      */
     public static String getEventOrMessageTopicName(String callStackEntry) {

@@ -121,8 +121,8 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                 contextLogger, contextReqs, mpfs3Client);
 
         messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.LOGGER_OWNER_ID,
                 MessageAdapterV1Impl.class,
                 inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(),

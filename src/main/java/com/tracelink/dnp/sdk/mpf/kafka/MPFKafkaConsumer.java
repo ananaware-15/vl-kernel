@@ -27,7 +27,6 @@ import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
-import io.vertx.core.Future;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
@@ -179,14 +178,13 @@ public class MPFKafkaConsumer {
         return isAppStarted || PropertiesUtils.isLocal()
                 ? init()
                 .doOnComplete(() ->
-                        poll().doOnComplete(() -> contextLogger.info("Polling stopped"))
-                                .subscribe(
-                                        () -> {
-                                            if (shuttingDown) {
-                                                stop();
-                                            }
-                                        }
-                                )
+                        poll().subscribe(
+                                () -> {
+                                    if (shuttingDown) {
+                                        stop();
+                                    }
+                                }
+                        )
                 )
                 .doOnError(err -> contextLogger.error("Fail to init consumer", err))
                 .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
@@ -261,9 +259,8 @@ public class MPFKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return Completable.never();
-                })
-                .doOnComplete(() -> contextLogger.info("Consumer polling has stopped because of an error!"));
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -322,26 +319,12 @@ public class MPFKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.defer(() -> {
-            Future<Map<TopicPartition, OffsetAndMetadata>> future
-                    = kafkaConsumer.getDelegate().commit(sortedOffsetMap(records));
-            future.onComplete((AsyncResult<Map<TopicPartition, OffsetAndMetadata>> ar) -> {
-                if (ar.failed()) {
-                    contextLogger.error("Error while committing offsets: " + records, ar.cause());
-                } else {
-                    contextLogger.info(() -> "Committed offsets: " + records);
-                }
-            });
-            return Completable.complete();
-        });
-
-
-/*        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                         kafkaOffsetMetricTimer)
                         .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
                         .onErrorResumeNext(this::handleOffsetCommitError))
-                .onErrorResumeNext(this::handleOffsetCommitError);*/
+                .onErrorResumeNext(this::handleOffsetCommitError);
     }
 
     /**

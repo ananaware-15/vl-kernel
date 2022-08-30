@@ -130,7 +130,10 @@ public class WorldviewWorkflowHelper {
      */
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
-                .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
+                .flatMapSingle(modifiedJson -> {
+                    context.log().info("The json we are trying to modify: " + modifiedJson);
+                    return JsonObject.fromJson(modifiedJson).toSingle();
+                })
                 .flatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                         helper.isBypassWorkflow())
@@ -144,7 +147,8 @@ public class WorldviewWorkflowHelper {
                                                             .get(jsonObject.getString(JsonAttributes.ID)),
                                                     helper.getTldbClient().createWorkflowWorldviewAdapter(),
                                                     helper.getRedisClient(),
-                                                    getPrimaryKey(jsonObject), typeAndVersion);
+                                                    getPrimaryKey(jsonObject), typeAndVersion)
+                                            .andThen(Completable.defer(Completable::complete));
                                 })
                                 .onErrorResumeNext(x -> {
                                     context.log().info("The error list has a length of "

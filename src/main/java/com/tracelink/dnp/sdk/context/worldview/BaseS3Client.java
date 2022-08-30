@@ -142,7 +142,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     boolean isAccessControlsDisabled;
     protected WvFactGenerationConfig wvFactGenerationConfig;
     protected TLAuthzTokenClient tokenClient;
-    RedisClient redisClient;
+    protected RedisClient redisClient;
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -1482,11 +1482,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         jsonObject.getMap().keySet().forEach(key -> {
             if (key.equals(JsonAttributes.DATA)) {
                 // try to search for partnerNodeId in "data" element
-                String dataStr = jsonObject.getMap().get(JsonAttributes.DATA).toString();
-                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                    String partnerNodeId =
-                            JsonObject.fromJson(dataStr).get()
-                                    .getString(PARTNER_NETWORK_NODE_ID);
+                var dataNode = jsonObject.getJsonObject(JsonAttributes.DATA);
+                if (dataNode != null) {
+                    String partnerNodeId = dataNode.getString(PARTNER_NETWORK_NODE_ID);
                     // if found, add it to metadata
                     if (!(StringUtils.isEmpty(partnerNodeId)
                             && StringUtils.isBlank(partnerNodeId))) {

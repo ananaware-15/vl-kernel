@@ -205,7 +205,17 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime() ==
                         mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime())
                 .assertValue(value -> ((Message) value.get(0)).getStack()
-                        .equals(mpfIntermediateMessage.getMessage().getStack()));
+                        .equals(mpfIntermediateMessage.getMessage().getStack()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageType()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageClass()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayload()
+                        .equals(mpfIntermediateMessage.getMessage().getPayload()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
+                        .equals(mpfIntermediateMessage.getMessage().getMessageService()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
+                        .equals(mpfIntermediateMessage.getMessage().getPayloadSchemaName()));
     }
 
     @Test

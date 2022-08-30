@@ -1882,7 +1882,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 wvAccessControls,
                 contextLogger,
                 moduleContext,
-                cacheAdapter);
+                cacheAdapter,
+                dnpContextRxMock);
     }
 
     private static void mockGetLatestCustomizationFromRedis(S3ClientRxImpl s3ClientRxImpl, List<String> schemas) throws Exception {

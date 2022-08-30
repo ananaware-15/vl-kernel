@@ -24,14 +24,13 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -151,17 +150,29 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return TLDBWorkflowHelper.beginTransition(modifiedJson, dnpContext, bypassWorkflow, condition, redisClient)
-                .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
-                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                        .flatMap(ctx -> dbRx.insertOne(writeJson, packContext)))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                        result.documents(), redisClient).map(pair -> result));
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext, JsonObject.fromJson(modifiedJson).get(),
+                redisClient, bypassWorkflow)
+                .flatMap(typeAndVersion -> WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
+                        bypassWorkflow, condition, redisClient, typeAndVersion))
+                .flatMap(writeJson -> {
+                    return getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
+                            .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
+                            .flatMap(ctx -> dbRx.insertOne(writeJson, packContext));
+                })
+                .flatMap(result -> {
+                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                    workflowTLDBAdapter.setData(result.documents());
+                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                            workflowTLDBAdapter, redisClient).map(pair -> result);
+                });
     }
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
-        return dbRx.getOne(key, packContext(readContext));
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).get().increment();
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
+                .get()
+                .record(() -> dbRx.getOne(key, packContext(readContext)));
     }
 
     @Override
@@ -190,13 +201,23 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return TLDBWorkflowHelper.processWorkflow(modifiedJson, dnpContext, bypassWorkflow, condition, this,
-                    redisClient)
-                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson)))
+        return JsonObject.fromJson(modifiedJson).toSingle()
+                .flatMapCompletable(jsonObject ->
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext, jsonObject, redisClient,
+                                bypassWorkflow)
+                                .flatMapCompletable(typeAndVersion ->
+                        WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow, condition,
+                                this.createWorkflowWorldviewAdapter(), redisClient,
+                                WorldviewWorkflowHelper.getPrimaryKey(jsonObject), typeAndVersion)))
+                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext))
-                .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                        result.documents(), redisClient).map(pair -> result));
+                .flatMap(result -> {
+                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                    workflowTLDBAdapter.setData(result.documents());
+                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                            workflowTLDBAdapter, redisClient).map(pair -> result);
+                }));
     }
 
     /**
@@ -246,17 +267,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        TLDBWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new TLDBWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
+        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
                         redisClient);
-        return TLDBWorkflowHelper
+        return WorldviewWorkflowHelper
                 .beginMultipleTransitions(dnpContext, bulkOperationHelper)
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, writeJson)
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.insertMany(writeJson, packContext)))
-                .flatMap(result -> TLDBWorkflowHelper
-                        .processMultipleTransitions(dnpContext, result.documents(), bulkOperationHelper)
-                        .map(writeResultEntryList -> result));
+                .flatMap(result -> {
+                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                    workflowTLDBAdapter.setData(result.documents());
+                    return WorldviewWorkflowHelper
+                            .processMultipleTransitions(dnpContext, workflowTLDBAdapter, bulkOperationHelper)
+                            .map(writeResultEntryList -> result);
+                });
     }
 
     @Override
@@ -269,17 +294,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        TLDBWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new TLDBWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
+        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
                     redisClient).withTldbClient(this);
 
-        return TLDBWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
+        return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
             .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
             .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
             .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
-            .flatMap(result -> TLDBWorkflowHelper.processMultipleTransitions(dnpContext, result.documents(),
+            .flatMap(result -> {
+                WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                workflowTLDBAdapter.setData(result.documents());
+                return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
                             bulkOperationHelper)
-                    .map(writeResultEntryList -> result));
+                    .map(writeResultEntryList -> result);
+            });
     }
 
     @Override
@@ -301,26 +330,30 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        TLDBWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new TLDBWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
+        WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
+                new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         new ArrayList<>(), redisClient).withTldbClient(this);
-        return TLDBWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
+        return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
                 .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx)
                         .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
                     if (bypassWorkflow) {
                         return Single.just(batch);
                     } else {
-                        return TLDBWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), batch,
-                                dbRx);
+                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), 
+                                batch, dbRx);
                     }
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))
-                .flatMap(batchWriteResult ->  bulkOperationHelper.getModifiedJsons() != null
-                        && !bulkOperationHelper.getModifiedJsons().isEmpty()
-                        ? TLDBWorkflowHelper.processMultipleTransitions(dnpContext,
-                            batchWriteResult.getDocuments(), bulkOperationHelper).map(response -> batchWriteResult)
-                        : Single.just(batchWriteResult));
+                .flatMap(batchWriteResult -> {
+                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                    workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
+                    return bulkOperationHelper.getModifiedJsons() != null
+                            && !bulkOperationHelper.getModifiedJsons().isEmpty()
+                            ? WorldviewWorkflowHelper.processMultipleTransitions(dnpContext,
+                            workflowTLDBAdapter, bulkOperationHelper).map(response -> batchWriteResult)
+                            : Single.just(batchWriteResult);
+                });
     }
 
     @Override
@@ -517,5 +550,33 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         })
                         .toList()
                         .map(list -> contextPack));
+    }
+
+    /*
+     * Creates a worldview client to read an existing object
+     */
+    protected WorkflowTLDBAdapter createWorkflowWorldviewAdapter() {
+        return new WorkflowTLDBAdapter() {
+            @Override
+            public Single<String> readWorkflowObject(String objectIdentifier) {
+                ReadContext readContext = ReadContext.builder().build();
+                return readObject(objectIdentifier, readContext)
+                        .map(jsonString -> {
+                            if (jsonString.contains(DOCUMENT_NOT_FOUND)) {
+                                return WorldviewWorkflowHelper.getBeginStateJson();
+                            } else {
+                                return jsonString;
+                            }
+                        });
+            }
+
+            @Override
+            public String getWrittenPayload(CommonConditionV1 condition) {
+                return results.stream()
+                        .filter(entry -> entry.payload().contains(condition.getId()))
+                        .findAny().get().payload();
+            }
+
+        };
     }
 }

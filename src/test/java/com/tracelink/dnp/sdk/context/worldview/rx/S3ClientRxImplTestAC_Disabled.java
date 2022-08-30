@@ -124,7 +124,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 wvAccessControls,
                 contextLogger,
                 moduleContext,
-                cacheAdapterMock);
+                cacheAdapterMock,
+                dnpContextRxMock);
 
         S3ClientRxImpl clientUnderTest = PowerMockito.spy(s3ClientRx);
 

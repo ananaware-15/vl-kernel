@@ -313,7 +313,8 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
 
     /**
      * The clone method to create a new instance of MessageInternal that has the same content
-     * @return  - a new instance that has the same content for this MessageInternal instance
+     *
+     * @return - a new instance that has the same content for this MessageInternal instance
      */
     public Message clone() {
         return Json.encode(this)
@@ -329,5 +330,20 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
     public Message populateSelfToS3ChildList() {
         s3Details.withChildListEntry(MessageChildListEntry.convertToChildListEntry(this));
         return this;
+    }
+
+    /**
+     * Gets the request message details from this message if it is a response or creates them if it is a request.
+     *
+     * @return The request message details for this message.
+     */
+    public MessageRequestDetail createMessageRequestDetailForSelf() {
+        return messageClass.isRequest ? new MessageRequestDetail().withRequestMessageType(messageType)
+                .withRequestMessageService(messageService)
+                .withRequestPayloadSchemaName(payloadSchemaName)
+                .withRequestPayload(payload)
+                .withRequestMessageClass(messageClass)
+                : s3Details.getRequestDetails();
+
     }
 }

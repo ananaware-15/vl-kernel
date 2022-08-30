@@ -125,8 +125,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 contextLogger, contextReqs, mpfs3Client);
 
         messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.LOGGER_OWNER_ID,
                 MessageAdapterV2Impl.class,
                 incomingMessage.getContext().getHeaders().getLicensePlate(),

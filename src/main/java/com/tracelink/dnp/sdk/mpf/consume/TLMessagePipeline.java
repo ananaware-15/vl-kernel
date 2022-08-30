@@ -7,15 +7,15 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Maps;
-import com.oracle.truffle.js.builtins.helper.JSONData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -24,7 +24,6 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -64,7 +63,7 @@ public class TLMessagePipeline {
 
     private final MPFKafkaConfig consumerConfig;
     // List of mpfConsumers
-    private final List<MPFKafkaConsumer> mpfKafkaConsumers;
+    private final List<TLKafkaConsumer> mpfKafkaConsumers;
     private final MPFContextReqsCarrier contextReqs;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
@@ -138,7 +137,7 @@ public class TLMessagePipeline {
         contextLogger.debug("Consumer config: {}", consumerConfig);
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(new MPFKafkaConsumer(vertx, moduleContext, messageHandlerRegistry,
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(vertx, moduleContext, messageHandlerRegistry,
                     consumerConfig, contextReqs, mpfs3Client));
         }
         return startHealthCheckTimer()
@@ -176,7 +175,7 @@ public class TLMessagePipeline {
     private Completable stopPolls() {
 
         List<Completable> consumerStops = mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::stopPoll)
+                .map(TLKafkaConsumer::stopPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStops);
@@ -196,7 +195,7 @@ public class TLMessagePipeline {
                 + " due to " + pauseType.name());
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::pauseMessageConsumption)
+                .map(TLKafkaConsumer::pauseMessageConsumption)
                 .collect(Collectors.toList()));
     }
 
@@ -236,7 +235,7 @@ public class TLMessagePipeline {
         return areConsumersPaused
                 ? Completable.complete()
                 : Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                .map(MPFKafkaConsumer::resumeMessageConsumption)
+                .map(TLKafkaConsumer::resumeMessageConsumption)
                 .collect(Collectors.toList()));
     }
 

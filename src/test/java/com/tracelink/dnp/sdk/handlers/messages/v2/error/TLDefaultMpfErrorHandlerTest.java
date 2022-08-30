@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -125,7 +126,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList())).thenReturn(message);
+                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -135,8 +136,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
                 .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
                         payloadV2.getData().getCurrentRetryCount() * 1000)
-                .assertValue(val -> ((String) ((GenericTLObject) val.getTimerList()
-                        .get(0).getPayload()).get("key")).equals("value"));
+                .assertValue(val -> ((GenericTLObject) val.getTimerList()
+                        .get(0).getPayload()).get("key").equals("value"));
     }
 
     @Test
@@ -157,7 +158,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2));
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList())).thenReturn(message);
+                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -184,7 +185,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2));
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList())).thenReturn(message);
+                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 

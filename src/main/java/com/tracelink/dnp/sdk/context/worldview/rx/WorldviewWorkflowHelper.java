@@ -285,8 +285,6 @@ public class WorldviewWorkflowHelper {
     public static boolean isWorkflowObject(@NotNull Pair<String, String> typeAndVersion) {
         return !StringUtils.contains(typeAndVersion.getLeft(), WORKFLOW_DIRECTORY_NONE)
                 && !StringUtils.isEmpty(typeAndVersion.getRight());
-
->>>>>>> mainline:src/main/java/com/tracelink/dnp/sdk/context/worldview/rx/WorldviewWorkflowHelper.java
     }
 
 

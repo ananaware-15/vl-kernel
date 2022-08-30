@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,10 +50,12 @@ public class TLDefaultMpfErrorHandler implements
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                     SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
+        dnpContextRx.log().debug("PNW ID for TLDefaultMpfErrorHandler {}",
+                dnpContextRx.headers().event().processNetworkId());
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
-                TLDeciderReturnV2 resp = new TLDeciderReturnV2()
+                final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                         .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                         .withContextVariables(message.getContextVariables());
                 long waitIntervalSecs = retrialConfiguration.getParkBackOffInSeconds() * 2
@@ -65,8 +69,15 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(),
                         waitIntervalSecs);
+                String parentProcessNetworkId = (String) message.getPayload().getData().getAdditionalProperties()
+                        .get("parentProcessNetworkId");
+                dnpContextRx.log().info("parentProcessNetworkId {}", parentProcessNetworkId);
                 MessageOptions messageOptions = new MessageOptions()
                         .withRetrialConfiguration(retrialConfiguration);
+                if (StringUtils.isNotBlank(parentProcessNetworkId)) {
+                    messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
+                            .withProcessNetworkId(parentProcessNetworkId));
+                }
                 TLTimerMessageV2 timer = new TLTimerMessageV2()
                         .withMsUntilExecute(waitIntervalSecs * 1000)
                         .withMessageOptions(messageOptions)

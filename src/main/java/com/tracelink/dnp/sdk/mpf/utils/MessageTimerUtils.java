@@ -9,39 +9,32 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 
 /**
  * Util class for message timers
@@ -114,15 +107,17 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param defaultLogger             -logger to use
      * @param recurInterval             -interval for timer to recur
      * @param recurIntervalType         -type of interval
+     * @param messageOptions            -the message options
      * @return  New Fact Timer with a request payload.
      */
     public static Single<Message> createTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                     String payload, String messageType,
-                                                     String messageService, String timerName,
-                                                     long msUntilExecute,
-                                                     TranslateClient translateClient,
-                                                     boolean disableTranslate, ContextLogger defaultLogger,
-                                                     int recurInterval, TimeUnit recurIntervalType) {
+                                              String payload, String messageType,
+                                              String messageService, String timerName,
+                                              long msUntilExecute,
+                                              TranslateClient translateClient,
+                                              boolean disableTranslate, ContextLogger defaultLogger,
+                                              int recurInterval, TimeUnit recurIntervalType,
+                                              MessageOptions messageOptions) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
@@ -131,6 +126,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         Long parkBackOffInSeconds = message.getRetrialConfiguration() != null
                 ? message.getRetrialConfiguration().getParkBackOffInSeconds()
                 : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
+
+        String processNetworkId = header.getProcessNetworkId();
+        if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)) {
+            processNetworkId = messageOptions.getHeadersOverride().getProcessNetworkId();
+        }
+        String finalProcessNetworkId = processNetworkId;
         return MessageTimerUtils
                 .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(
@@ -152,7 +153,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withAuthZToken(header.getContext().getAuthzToken())
                                         .withLicensePlate(header.getLicensePlate())
                                         .withLocalizationCode(header.getLocalizationCode())
-                                        .withProcessNetworkIdentifier(header.getProcessNetworkId())
+                                        .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
                                         .withStack(Json.encode(RequestMessageUtils
@@ -198,7 +199,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 timerMessage.getMsUntilExecute(),
                                                 translateClient, disableTranslate,
                                                 defaultLogger, timerMessage.getRecurInterval(),
-                                                timerMessage.getRecurIntervalType())))
+                                                timerMessage.getRecurIntervalType(),
+                                                timerMessage.getMessageOptions())))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());
     }

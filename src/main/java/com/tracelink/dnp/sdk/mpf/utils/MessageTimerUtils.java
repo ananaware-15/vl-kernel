@@ -128,7 +128,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 : EnvironmentUtils.getDefaultParkMessageBackoffSeconds();
 
         String processNetworkId = header.getProcessNetworkId();
-        if (message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)) {
+
+        // Use header overrides
+        if (messageOptions != null && messageOptions.getHeadersOverride() != null) {
             processNetworkId = messageOptions.getHeadersOverride().getProcessNetworkId();
         }
         String finalProcessNetworkId = processNetworkId;

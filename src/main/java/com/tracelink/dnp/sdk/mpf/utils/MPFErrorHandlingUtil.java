@@ -410,8 +410,7 @@ public class MPFErrorHandlingUtil {
                         .withCurrentRetryCount(currentRetryCount)
                         .withMessageProcessingId(message.getMessageProcessingId())
                         .withMessageProcessingStartedTime(message.getMessageProcessingStartedTime())
-                        .withAdditionalProperty("parentProcessNetworkId",
-                                message.getContext().getHeaders().getProcessNetworkId()));
+                        .withProcessNetworkId(message.getContext().getHeaders().getProcessNetworkId()));
     }
 
     /**

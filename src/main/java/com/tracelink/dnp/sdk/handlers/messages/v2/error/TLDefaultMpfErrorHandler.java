@@ -69,8 +69,7 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(),
                         waitIntervalSecs);
-                String parentProcessNetworkId = (String) message.getPayload().getData().getAdditionalProperties()
-                        .get("parentProcessNetworkId");
+                String parentProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
                 dnpContextRx.log().debug("parentProcessNetworkId {}", parentProcessNetworkId);
                 MessageOptions messageOptions = new MessageOptions()
                         .withRetrialConfiguration(retrialConfiguration);

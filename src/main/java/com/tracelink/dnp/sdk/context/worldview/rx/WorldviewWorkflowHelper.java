@@ -134,7 +134,7 @@ public class WorldviewWorkflowHelper {
                     context.log().info("The json we are trying to modify: " + modifiedJson);
                     return JsonObject.fromJson(modifiedJson).toSingle();
                 })
-                .flatMapCompletable(jsonObject ->
+                .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                         helper.isBypassWorkflow())
                                 .flatMapCompletable(typeAndVersion -> {
@@ -147,8 +147,7 @@ public class WorldviewWorkflowHelper {
                                                             .get(jsonObject.getString(JsonAttributes.ID)),
                                                     helper.getTldbClient().createWorkflowWorldviewAdapter(),
                                                     helper.getRedisClient(),
-                                                    getPrimaryKey(jsonObject), typeAndVersion)
-                                            .andThen(Completable.defer(Completable::complete));
+                                                    getPrimaryKey(jsonObject), typeAndVersion);
                                 })
                                 .onErrorResumeNext(x -> {
                                     context.log().info("The error list has a length of "

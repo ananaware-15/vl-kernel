@@ -296,11 +296,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
-                        redisClient).withTldbClient(this);
+                    redisClient).withTldbClient(this);
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(Completable.defer(Completable::complete))
-                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+                .andThen(Single.defer(() -> getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
                 .flatMap(result -> {

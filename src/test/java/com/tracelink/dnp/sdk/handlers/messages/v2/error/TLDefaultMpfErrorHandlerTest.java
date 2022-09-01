@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
@@ -61,6 +63,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     private TLDefaultMpfErrorHandler defaultMpfErrorHandler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
+    private Headers headers = mock(Headers.class);
+    private EventHeaders eventHeaders = mock(EventHeaders.class);
     private static ClassLoader classLoader;
 
 
@@ -99,6 +103,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         defaultMpfErrorHandler = new TLDefaultMpfErrorHandler();
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
+        Mockito.when(context.headers()).thenReturn(headers);
+        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
     }
 
     @After

@@ -233,7 +233,6 @@ public class ElasticsearchIndexUtils {
         props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
 
         String indexName = BaseElasticsearchClient.getIndexByType(indexType);
-        String indexTemplate = indexName + "_template";
 
         String componentType;
         String indexPolicy;
@@ -261,8 +260,9 @@ public class ElasticsearchIndexUtils {
         }
         indexPolicy = indexName + "_" + componentType; //updated based on uw
         policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
-
         String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";
+
+        String indexTemplate = indexName + "_template";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
 
         HttpRequest policyGetRequest = HttpRequest.newBuilder()

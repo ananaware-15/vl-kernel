@@ -306,8 +306,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                 workflowTLDBAdapter.setData(result.documents());
                 return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
-                                bulkOperationHelper)
-                        .map(writeResultEntryList -> result);
+                            bulkOperationHelper)
+                    .map(writeResultEntryList -> result);
             });
     }
 

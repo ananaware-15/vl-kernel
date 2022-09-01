@@ -235,18 +235,19 @@ public class ElasticsearchIndexUtils {
         String indexName = BaseElasticsearchClient.getIndexByType(indexType);
         String indexTemplate = indexName + "_template";
 
-        String componentType = "policy";
-        String indexPolicy = indexName + "_" + componentType;
-        String policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+        String componentType;
+        String indexPolicy;
+        String policyUrl;
 
         if (!ultrawarmAvailable) {
-
-            // if ultrawarm not existed delete the old ultrawarm policy and
-            // update the url to use the no ultrawarm policy
-            deleteElasticsearchISMComponent(componentType, policyUrl);
-            componentType = "policy_no_uw";
-            indexPolicy = indexName + "_" + componentType; //updated based on uw
+            //To delete the ultrawarm policy if exists
+            componentType = "policy";
+            indexPolicy = indexName + "_" + componentType;
             policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
+            deleteElasticsearchISMComponent(componentType, policyUrl);
+
+            //Set parameter related to no ultrawarm policy to use it in further flow
+            componentType = "policy_no_uw";
 
         } else {
             //To delete the no ultrawarm policy if exists
@@ -255,11 +256,11 @@ public class ElasticsearchIndexUtils {
             policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
             deleteElasticsearchISMComponent(componentType, policyUrl);
 
-            //Set parameters related to regular ultrawarm policy to use it in further flow
+            //Set parameter related to regular ultrawarm policy to use it in further flow
             componentType = "policy";
-            indexPolicy = indexName + "_" + componentType;
-            policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
         }
+        indexPolicy = indexName + "_" + componentType; //updated based on uw
+        policyUrl = elasticsearchEndpoint + "/_opendistro/_ism/policies/" + indexPolicy;
 
         String policyUpdateUrl = policyUrl + "?if_seq_no=%s&if_primary_term=%s";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;

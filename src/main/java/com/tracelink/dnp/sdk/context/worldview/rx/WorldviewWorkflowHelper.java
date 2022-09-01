@@ -137,24 +137,23 @@ public class WorldviewWorkflowHelper {
                 .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                         helper.isBypassWorkflow())
-                                .flatMapCompletable(typeAndVersion -> {
-                                    context.log().info("The error list has a length of "
-                                            + helper.getErrorList().size()
-                                            + " in the flatMapCompletable");
-                                    return WorldviewWorkflowHelper
-                                            .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
-                                                    helper.getConditionMap()
-                                                            .get(jsonObject.getString(JsonAttributes.ID)),
-                                                    helper.getTldbClient().createWorkflowWorldviewAdapter(),
-                                                    helper.getRedisClient(),
-                                                    getPrimaryKey(jsonObject), typeAndVersion);
-                                })
+                                .flatMapCompletable(typeAndVersion ->
+                                        WorldviewWorkflowHelper.processWorkflow(jsonObject, context,
+                                                helper.isBypassWorkflow(),
+                                                helper.getConditionMap()
+                                                        .get(jsonObject.getString(JsonAttributes.ID)),
+                                                helper.getTldbClient().createWorkflowWorldviewAdapter(),
+                                                helper.getRedisClient(),
+                                                getPrimaryKey(jsonObject), typeAndVersion))
                                 .onErrorResumeNext(x -> {
+                                    context.log().info("There was an error with message: " + x.getMessage());
+
+                                    helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID)
+                                            + ":" + x.getMessage());
+
                                     context.log().info("The error list has a length of "
                                             + helper.getErrorList().size()
                                             + " in the onErrorResume");
-                                    helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID)
-                                            + ":" + x.getMessage());
                                     return Completable.complete();
                                 }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
@@ -340,6 +339,7 @@ public class WorldviewWorkflowHelper {
         if (StringUtils.isNotEmpty(workflowVersionId)) {
             return isValidTransition(context, newObject, condition, wvClient, redisClient,
                     workflowType, workflowVersionId, objectIdentifier)
+                    .andThen(Completable.defer(Completable::complete))
                     .doOnEvent(potentialError -> {
                         if (Objects.nonNull(potentialError)) {
                             incrementWorkflowProcessCounter(
@@ -386,9 +386,7 @@ public class WorldviewWorkflowHelper {
                                                    String workflowVersionId, String objectIdentifier) {
 
         return wvClient.readWorkflowObject(objectIdentifier)
-                .flatMap(jsonString -> {
-                    return JsonObject.fromJson(jsonString).toSingle();
-                })
+                .flatMap(jsonString -> JsonObject.fromJson(jsonString).toSingle())
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
                     if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
@@ -435,6 +433,9 @@ public class WorldviewWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
+
+        dnpContextRx.log().info("Got to validateTransition for " + newObject.getString(JsonAttributes.ID));
+
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
@@ -448,6 +449,8 @@ public class WorldviewWorkflowHelper {
                     if (matchingTransition.isPresent()) {
                         return Completable.complete();
                     } else {
+                        dnpContextRx.log().info("An error was found for the transition of this object: "
+                                + newObject.getString(JsonAttributes.ID));
                         return Completable.error(new ValidationException(INVALID_TRANSITION));
                     }
                 });

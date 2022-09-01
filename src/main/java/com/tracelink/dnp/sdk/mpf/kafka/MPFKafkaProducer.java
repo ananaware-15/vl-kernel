@@ -49,7 +49,6 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     private final ContextLogger contextLogger;
     private static TLKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
-    private final MPFKafkaConfig config;
 
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
@@ -59,11 +58,10 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      *
      * @param vertx         vertx instance
      * @param moduleContext module context
-     * @param config        kafka configuration
      */
-    public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
+    public static synchronized void init(Vertx vertx, ModuleContext moduleContext) {
         if (!initialized) {
-            var producer = new MPFKafkaProducer(vertx, moduleContext, config);
+            var producer = new MPFKafkaProducer(vertx, moduleContext);
             kafkaProducerInstance = CircuitBreakerProxy.newProxyInstance(producer, TLKafkaProducer.class);
             initialized = true;
         }
@@ -88,12 +86,10 @@ public class MPFKafkaProducer implements TLKafkaProducer {
      *
      * @param vertx         vertx instance
      * @param moduleContext module context
-     * @param config        kafka configuration
      */
-    private MPFKafkaProducer(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
+    private MPFKafkaProducer(Vertx vertx, ModuleContext moduleContext) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-        this.config = config;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");

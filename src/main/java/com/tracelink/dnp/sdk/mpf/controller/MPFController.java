@@ -95,7 +95,6 @@ public class MPFController {
         if (!initialized) {
             controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config,
                     mpfs3Client);
-            MPFKafkaProducer.init(vertx, moduleContext, config);
             initialized = true;
         }
     }

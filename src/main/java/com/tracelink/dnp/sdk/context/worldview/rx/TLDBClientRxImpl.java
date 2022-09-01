@@ -299,16 +299,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     redisClient).withTldbClient(this);
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
-                .flatMap(result -> {
-                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
-                    workflowTLDBAdapter.setData(result.documents());
-                    return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
-                                    bulkOperationHelper)
-                            .map(writeResultEntryList -> result);
-                });
+            .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+            .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
+            .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
+            .flatMap(result -> {
+                WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                workflowTLDBAdapter.setData(result.documents());
+                return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
+                                bulkOperationHelper)
+                        .map(writeResultEntryList -> result);
+            });
     }
 
     @Override

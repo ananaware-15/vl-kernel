@@ -130,10 +130,7 @@ public class WorldviewWorkflowHelper {
      */
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
-                .flatMapSingle(modifiedJson -> {
-                    context.log().info("The json we are trying to modify: " + modifiedJson);
-                    return JsonObject.fromJson(modifiedJson).toSingle();
-                })
+                .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                         helper.isBypassWorkflow())
@@ -146,14 +143,8 @@ public class WorldviewWorkflowHelper {
                                                 helper.getRedisClient(),
                                                 getPrimaryKey(jsonObject), typeAndVersion))
                                 .onErrorResumeNext(x -> {
-                                    context.log().info("There was an error with message: " + x.getMessage());
-
                                     helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID)
                                             + ":" + x.getMessage());
-
-                                    context.log().info("The error list has a length of "
-                                            + helper.getErrorList().size()
-                                            + " in the onErrorResume");
                                     return Completable.complete();
                                 }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
@@ -210,11 +201,6 @@ public class WorldviewWorkflowHelper {
         if (CollectionUtils.isNotEmpty(helper.getModifiedJsons())) {
             return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                     .map(updatedHelper -> {
-
-                        context.log().info("the helper object has "
-                                + updatedHelper.getErrorList().size()
-                                + " errors after bulkProcessWorkflow");
-
                         List<String> jsons = new ArrayList<>();
                         if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
                                 && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
@@ -287,6 +273,7 @@ public class WorldviewWorkflowHelper {
     public static boolean isWorkflowObject(@NotNull Pair<String, String> typeAndVersion) {
         return !StringUtils.contains(typeAndVersion.getLeft(), WORKFLOW_DIRECTORY_NONE)
                 && !StringUtils.isEmpty(typeAndVersion.getRight());
+
     }
 
 
@@ -433,9 +420,6 @@ public class WorldviewWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
-
-        dnpContextRx.log().info("Got to validateTransition for " + newObject.getString(JsonAttributes.ID));
-
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
@@ -449,8 +433,6 @@ public class WorldviewWorkflowHelper {
                     if (matchingTransition.isPresent()) {
                         return Completable.complete();
                     } else {
-                        dnpContextRx.log().info("An error was found for the transition of this object: "
-                                + newObject.getString(JsonAttributes.ID));
                         return Completable.error(new ValidationException(INVALID_TRANSITION));
                     }
                 });

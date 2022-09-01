@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.externalclient.ExternalClient;
 import com.tracelink.dnp.adminutils.externalclient.ExternalClientProvider;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -17,6 +18,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
+
+import java.util.Objects;
 
 public class ExternalClientProviderImpl implements ExternalClientProvider {
     /**
@@ -39,30 +42,36 @@ public class ExternalClientProviderImpl implements ExternalClientProvider {
                                                            HeadersInternalRequestHeaderV2 internalHeader) {
         ModuleContext moduleContext = baseContext.getModuleContext();
         Vertx vertx = VertxUtils.getInstance().getVertx().orElseThrow();
-        HeadersInternalRequestHeaderV2 mergedHeader = mergeHeader(baseContext, internalHeader);
 
-        // Create new logger when header has licensePlate
-        ContextLogger logger;
-        if (StringUtils.isEmpty(internalHeader.getLicensePlate())) {
-            logger = baseContext.log();
-        } else {
-            logger = Utils.createLogger(mergedHeader, ExternalClient.class, moduleContext);
-        }
+        return mergeHeader(baseContext, internalHeader)
+                .flatMap(mergedHeader -> {
+                    // Create new logger when header has licensePlate
+                    ContextLogger logger;
+                    if (StringUtils.isEmpty(internalHeader.getLicensePlate())) {
+                        logger = baseContext.log();
+                    } else {
+                        logger = Utils.createLogger(mergedHeader, ExternalClient.class, moduleContext);
+                    }
 
-        return PrefixLookupManagerVertex.build(vertx, logger, moduleContext.getConfigMap())
-                .initializeRedisClient()
-                .map(prefixLookupManager -> DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                        .withVertx(vertx)
-                        .withLogger(logger)
-                        .withHeader(mergedHeader)
-                        .withModuleContext(moduleContext)
-                        .withPrefixLookupManager(prefixLookupManager));
+                    return PrefixLookupManagerVertex.build(vertx, logger, moduleContext.getConfigMap())
+                            .initializeRedisClient()
+                            .map(prefixLookupManager -> DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                    .withVertx(vertx)
+                                    .withLogger(logger)
+                                    .withHeader(mergedHeader)
+                                    .withModuleContext(moduleContext)
+                                    .withPrefixLookupManager(prefixLookupManager));
+                });
     }
 
-    private HeadersInternalRequestHeaderV2 mergeHeader(DnpContextRxImpl baseContext,
-                                                       HeadersInternalRequestHeaderV2 header) {
+    private Single<HeadersInternalRequestHeaderV2> mergeHeader(DnpContextRxImpl baseContext,
+                                                               HeadersInternalRequestHeaderV2 header) {
+        if (Objects.isNull(header.getContext())) {
+            header.setContext(new HeaderContextV2());
+        }
+
         return Json.convertValue(header, HeadersInternalRequestHeaderV2.class)
-                .onSuccess(hdr -> {
+                .map(hdr -> {
                     // Use values from base context to fill missing fields
                     if (StringUtils.isEmpty(hdr.getLicensePlate())) {
                         hdr.setLicensePlate(baseContext.headers().event().licensePlate());
@@ -86,7 +95,9 @@ public class ExternalClientProviderImpl implements ExternalClientProvider {
                     if (StringUtils.isEmpty(headerContext.getAppName())) {
                         headerContext.setAppName(baseContext.headers().event().appName());
                     }
+
+                    return hdr;
                 })
-                .get();
+                .toSingle();
     }
 }

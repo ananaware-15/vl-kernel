@@ -384,9 +384,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         MPFKafkaProducer kafProducer = mock(MPFKafkaProducer.class);
         Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(kafProducer);
         Mockito.when(kafProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
-        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
-                any(MPFKafkaConfig.class));
-
+        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
         mockStatic(MPFController.class);
         controller = mock(MPFController.class);

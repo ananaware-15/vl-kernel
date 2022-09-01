@@ -69,13 +69,13 @@ public class TLDefaultMpfErrorHandler implements
                         message.getPayload().getData().getCurrentRetryCount(),
                         retrialConfiguration.getMaxRetryCount(),
                         waitIntervalSecs);
-                String parentProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
-                dnpContextRx.log().debug("parentProcessNetworkId {}", parentProcessNetworkId);
+                String initiatingProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
+                dnpContextRx.log().debug("initiatingProcessNetworkId {}", initiatingProcessNetworkId);
                 MessageOptions messageOptions = new MessageOptions()
                         .withRetrialConfiguration(retrialConfiguration);
-                if (StringUtils.isNotBlank(parentProcessNetworkId)) {
+                if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
                     messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
-                            .withProcessNetworkId(parentProcessNetworkId));
+                            .withProcessNetworkId(initiatingProcessNetworkId));
                 }
                 TLTimerMessageV2 timer = new TLTimerMessageV2()
                         .withMsUntilExecute(waitIntervalSecs * 1000)

@@ -133,12 +133,10 @@ public class WorldviewWorkflowHelper {
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
-                                        helper.isBypassWorkflow())
-                                .flatMapCompletable(typeAndVersion ->
-                                        WorldviewWorkflowHelper.processWorkflow(jsonObject, context,
-                                                helper.isBypassWorkflow(),
-                                                helper.getConditionMap()
-                                                        .get(jsonObject.getString(JsonAttributes.ID)),
+                                helper.isBypassWorkflow())
+                                .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
+                                        .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
+                                                helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID)),
                                                 helper.getTldbClient().createWorkflowWorldviewAdapter(),
                                                 helper.getRedisClient(),
                                                 getPrimaryKey(jsonObject), typeAndVersion))
@@ -326,7 +324,6 @@ public class WorldviewWorkflowHelper {
         if (StringUtils.isNotEmpty(workflowVersionId)) {
             return isValidTransition(context, newObject, condition, wvClient, redisClient,
                     workflowType, workflowVersionId, objectIdentifier)
-                    .andThen(Completable.defer(Completable::complete))
                     .doOnEvent(potentialError -> {
                         if (Objects.nonNull(potentialError)) {
                             incrementWorkflowProcessCounter(
@@ -373,7 +370,9 @@ public class WorldviewWorkflowHelper {
                                                    String workflowVersionId, String objectIdentifier) {
 
         return wvClient.readWorkflowObject(objectIdentifier)
-                .flatMap(jsonString -> JsonObject.fromJson(jsonString).toSingle())
+                .flatMap(jsonString -> {
+                    return JsonObject.fromJson(jsonString).toSingle();
+                })
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
                     if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)

@@ -24,6 +24,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -95,7 +96,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, PrefixLookupManagerVertex.class, JsonSchemaManager.class,
-        ApplicationHealthCheck.class, TLMessagePipeline.class, VertxUtils.class})
+        ApplicationHealthCheck.class, TLMessagePipeline.class, VertxUtils.class, CircuitBreakerProxy.class})
 public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -252,7 +253,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
-        whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfKafkaConsumer);
+
+        mockStatic(CircuitBreakerProxy.class);
+        when(CircuitBreakerProxy.newProxyInstance(any(), any())).thenReturn(mpfKafkaConsumer);
 
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();

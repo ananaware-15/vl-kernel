@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -772,18 +773,22 @@ public class MessageUtils {
      * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
      * @param translateClient               - translateClient
      * @param stack                         - message stack to persist
+     * @param messageRequestDetail          - message request details to preserve
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
-                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                         MessageType redisMessageType, String messageProcessingId,
-                                         long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
-                                         List<MessageStackEntry> stack) {
+                                                TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                MessageType redisMessageType, String messageProcessingId,
+                                                long messageProcessingStartedTime,
+                                                Optional<TranslateClient> translateClient,
+                                                List<MessageStackEntry> stack,
+                                                MessageRequestDetail messageRequestDetail) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return (Message) MessageUtils.createNewMessage(stack, header)
+        Message newMessage = MessageUtils.createNewMessage(stack, header);
+        return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

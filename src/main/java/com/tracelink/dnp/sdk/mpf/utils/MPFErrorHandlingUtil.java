@@ -468,9 +468,9 @@ public class MPFErrorHandlingUtil {
      * As messages being sent to the DLQ will not be uploaded to S3, the initiatingPayload field of the error payload
      * will be removed to reduce the size of the kafka message.
      *
-     * @param logger            ContextLogger
-     * @param messageInError    Message that errored
-     * @param error             Throwable error encountered
+     * @param logger         ContextLogger
+     * @param messageInError Message that errored
+     * @param error          Throwable error encountered
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessageForDLQ(ContextLogger logger,
@@ -525,13 +525,14 @@ public class MPFErrorHandlingUtil {
                                     errorPayload, messageInError.getContext().getHeaders(),
                                     redisMessageType, messageInError.getMessageProcessingId(),
                                     messageInError.getMessageProcessingStartedTime(),
-                                    translateClient, messageInError.getStack())
+                                    translateClient, messageInError.getStack(),
+                                    messageInError.createMessageRequestDetailForSelf())
                             .withRetrialConfiguration(messageInError.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
-                            .withMessageError(messageError)
-                            .withS3Details(messageInError.getS3Details());
-                    message.setStepName(messageInError.getStepName());
-                    return message;
+                            .withMessageError(messageError);
+                    return (Message) message.withS3Details(messageInError.getS3Details()
+                                    .withRequestDetails(message.getS3Details().getRequestDetails()))
+                            .withStepName(messageInError.getStepName());
                 });
     }
 
@@ -545,8 +546,8 @@ public class MPFErrorHandlingUtil {
      * @return Single of a fact error Message
      */
     private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
-                                                            Optional<TranslateClient> translateClient,
-                                                            Throwable error) {
+                                                             Optional<TranslateClient> translateClient,
+                                                             Throwable error) {
         MessageError messageError = getMessageError(error);
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);

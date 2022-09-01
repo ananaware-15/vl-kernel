@@ -299,7 +299,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     redisClient).withTldbClient(this);
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-                .andThen(Single.defer(() -> getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext))
                 .flatMap(result -> {

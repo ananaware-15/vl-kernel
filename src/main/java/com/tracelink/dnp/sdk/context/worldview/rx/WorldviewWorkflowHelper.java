@@ -131,7 +131,7 @@ public class WorldviewWorkflowHelper {
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
-                .flatMapCompletable(jsonObject ->
+                .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
                                 helper.isBypassWorkflow())
                                 .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper

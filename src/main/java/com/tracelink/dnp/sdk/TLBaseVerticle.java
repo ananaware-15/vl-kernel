@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -109,6 +110,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // Load config when running locally
         loadLocalConfig();
 
+        // Initialize resource circuit breaker monitor
+        ResourceCircuitBreakerMonitor.getInstance().init();
+
         // Build module Context
         moduleContext = ModuleContext.builder(config)
                 .withModuleClassLoader(this.getClass().getClassLoader())
@@ -186,6 +190,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
+                .andThen(Completable.fromAction(() ->
+                        ResourceCircuitBreakerRegistry.getInstance().replayTransitionMessages(verticleMessenger)))
                 .andThen(Completable.defer(this::onStartup));
     }
 

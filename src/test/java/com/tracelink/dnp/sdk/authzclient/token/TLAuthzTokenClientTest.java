@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.authorization.TokenHashingUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
@@ -438,18 +437,32 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m1, m3))
                 .compact();
-        createTokenClient().initialize(TokenHashingUtils.prefixWithHash(jwt5).get())
+        createTokenClient().initialize(jwt5)
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1))
                         && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
-        assertEquals(1, TLAuthzTokenClient.getCacheView().size());
+        assertEquals(5, TLAuthzTokenClient.getCacheView().size());
         var cachedUser = TLAuthzTokenClient.getCacheView().values().stream()
                 .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
         assertEquals(user.get("id"), cachedUser.getId());
         assertEquals(user.get("email"), cachedUser.getEmail());
+
+        //trying the same token again to verify that is in the cache and no new entry is added to the cache
+        createTokenClient().initialize(jwt5)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1))
+                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2))
+                )
+                .awaitDone(10, TimeUnit.SECONDS);
+        assertEquals(5, TLAuthzTokenClient.getCacheView().size());
+        var cachedUser1 = TLAuthzTokenClient.getCacheView().values().stream()
+                .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
+        assertEquals(user.get("id"), cachedUser1.getId());
+        assertEquals(user.get("email"), cachedUser1.getEmail());
 
         // user 6 - no membership for app 1, inactive owner for app 2, partner for app 2
         String jwt6 = Jwts.builder()
@@ -460,14 +473,14 @@ public class TLAuthzTokenClientTest {
                 .claim(TLAuthzTokenClient.COMPANY_MEMBERSHIPS, List.of(company))
                 .claim(TLAuthzTokenClient.APP_MEMBERSHIPS, List.of(m4, m6))
                 .compact();
-        createTokenClient().initialize(TokenHashingUtils.prefixWithHash(jwt6).get())
+        createTokenClient().initialize(jwt6)
                 .test()
                 .assertNoErrors()
                 .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet())
                         && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1, app2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
-        assertEquals(2, TLAuthzTokenClient.getCacheView().size());
+        assertEquals(6, TLAuthzTokenClient.getCacheView().size());
     }
 
     @Test

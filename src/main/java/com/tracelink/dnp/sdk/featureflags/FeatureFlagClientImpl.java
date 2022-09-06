@@ -5,6 +5,7 @@ import com.launchdarkly.sdk.server.Components;
 import com.launchdarkly.sdk.server.LDClient;
 import com.launchdarkly.sdk.server.LDConfig;
 import com.launchdarkly.sdk.server.integrations.Redis;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -71,12 +72,29 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
      *
      * @param key          – The unique key of the feature flag.
      * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
-     * @param context      - java dnp context
+     * @param context      - java dnp rx context
      * @return variation value
      */
     @Override
     @HostAccess.Export
     public boolean check(String key, boolean defaultValue, DnpContextRx context) {
+        LDUser ldUser = new LDUser
+                .Builder(context.headers().event().ownerId())
+                .name(context.headers().event().ownerId())
+                .build();
+        return this.ldClient.boolVariation(key, ldUser, defaultValue);
+    }
+
+    /**
+     * Check if provided feature flag is enabled or disabled
+     *
+     * @param key          – The unique key of the feature flag.
+     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
+     * @param context      - java dnp context
+     * @return variation value
+     */
+    @Override
+    public boolean check(String key, boolean defaultValue, DnpContext context) {
         LDUser ldUser = new LDUser
                 .Builder(context.headers().event().ownerId())
                 .name(context.headers().event().ownerId())

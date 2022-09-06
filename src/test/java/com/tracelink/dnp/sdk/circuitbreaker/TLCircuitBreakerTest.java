@@ -255,18 +255,25 @@ public class TLCircuitBreakerTest {
                     });
         }
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+
         // CB should now be open
+        logger.debug(">>> Expecting state to be OPEN");
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
-        // Wait a bit for CB to go to HALF_CLOSED state
-        TestUtils.sleep(waitDurationInOpenStateMs);
+        // Wait a bit for CB to go to HALF_OPEN state
+        logger.debug(">>> Waiting for state to transition to HALF_OPEN");
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
+        logger.debug(">>> Expecting state to be HALF_OPEN");
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.HALF_OPEN));
 
         // Wait a bit more, CB should return to OPEN state
-        TestUtils.sleep(maxWaitDurationInHalfOpenStateMs);
+        logger.debug(">>> Waiting for state to return to OPEN");
+        TestUtils.sleep(maxWaitDurationInHalfOpenStateMs - 100);
+        logger.debug(">>> Expecting state to be OPEN");
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
     }
 

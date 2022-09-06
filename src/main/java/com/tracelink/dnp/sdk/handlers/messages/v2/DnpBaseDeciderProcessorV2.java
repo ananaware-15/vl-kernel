@@ -457,8 +457,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             String currentPnwId = mpfIntermediateMessage.getMessage().getContext().getHeaders()
                     .getProcessNetworkId();
 
-            if ((mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                    || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)
+            MPFMessageClass messageClass = mpfIntermediateMessage.getMessage().getMessageClass();
+            if ((messageClass == ACTIVITY_RESPONSE
+                    || messageClass == DECIDER_RESPONSE
+                    ||  messageClass == ERROR_RESPONSE)
                     && !StringUtil.equals(currentPnwId, parentPnwId)) {
 
                 mpfIntermediateMessage.getContextLogger()

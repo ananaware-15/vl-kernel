@@ -164,14 +164,8 @@ public class MPFKafkaProducerTest {
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
-        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
-                .withConsumerGroupName(CONSUMER_GROUP_NAME)
-                .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
-                .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
-                .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
-                .withTopicsToPoll(topicsToPoll);
 
-        MPFKafkaProducer.init(vertx, moduleContext, consumerConfig);
+        MPFKafkaProducer.init(vertx, moduleContext);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
         mpfKafkaProducer.createKafkaProducer("127.0.0.1:9092").subscribe();
     }

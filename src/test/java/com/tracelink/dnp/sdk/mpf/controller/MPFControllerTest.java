@@ -345,8 +345,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         kafkaProducer = mock(MPFKafkaProducer.class);
         Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(kafkaProducer);
         Mockito.when(kafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
-        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
-                any(MPFKafkaConfig.class));
+        PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
         mpfs3Client = mock(MPFS3Client.class);
 

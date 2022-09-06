@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
@@ -483,7 +482,8 @@ public class MPFBaseUtil {
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID);
         stack.add(entry);
         message.setStack(stack);
         return message;
@@ -529,7 +529,9 @@ public class MPFBaseUtil {
         contextVariables.put("MockKey1", "MockValue1");
         contextVariables.put("MockKey2", "MockValue2");
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID);
         stack.add(entry);
         return (Message) RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
@@ -544,10 +546,12 @@ public class MPFBaseUtil {
     public static Message createMockDeciderResponseMessage(ContextLogger logger, MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE));
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withOwnerId(OWNER_ID).withDataspace(DATASPACE));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
@@ -563,7 +567,9 @@ public class MPFBaseUtil {
 
     public static Message createMockActivityMessage(ContextLogger logger, MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id").withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
@@ -578,7 +584,8 @@ public class MPFBaseUtil {
                                                             MessagePayload messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
-                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE);
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger,
                 ACTIVITY_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,

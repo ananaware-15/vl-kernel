@@ -113,9 +113,9 @@ public class RequestMessageUtils {
     /**
      * Validate fields and set messageService on outgoing response message.
      *
-     * @param contextLogger                 -ContextLogger
-     * @param requestMessageV2              -Request message to serve as response
-     * @param stackEntryMessageService      -Message service of caller
+     * @param contextLogger            -ContextLogger
+     * @param requestMessageV2         -Request message to serve as response
+     * @param stackEntryMessageService -Message service of caller
      * @return Completable
      */
     public static Completable validateAndSetDeciderResponseFields(ContextLogger contextLogger,
@@ -151,11 +151,11 @@ public class RequestMessageUtils {
     public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
-                                ? Single.error(new MPFBadRequestException("Invalid messageType "
-                                + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType "
+                        + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
+                        : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));
@@ -267,18 +267,16 @@ public class RequestMessageUtils {
             return Single.just(requestMessage);
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-        DNPMessageHeaderInternal dnpMessageHeaderInternal =
-                MessageUtils.createDNPMessageHeader(requestMessage.getContext().getHeaders());
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client,
-                        logger)
+                        parentMessageStackEntry.getMessageProcessingStartedTime(), parentMessageStackEntry.getOwnerId(),
+                        s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(), dnpMessageHeaderInternal,
-                            parentMessage.getMessageProcessingId(), parentMessage.getMessageProcessingStartedTime(),
-                            true, s3Client);
+                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
+                            parentMessageStackEntry.getOwnerId(), parentMessage.getMessageProcessingId(),
+                            parentMessage.getMessageProcessingStartedTime(), true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));
     }
 
@@ -320,6 +318,8 @@ public class RequestMessageUtils {
                 .withMessageService(processedMessage.getMessageService())
                 .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
+                .withOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
+                .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName()));
     }

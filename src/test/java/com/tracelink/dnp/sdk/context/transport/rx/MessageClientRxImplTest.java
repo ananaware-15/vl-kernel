@@ -518,7 +518,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
@@ -565,12 +565,11 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest_getParentFailure() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyString(), anyLong(), ArgumentMatchers.same(true),
-                any(S3ClientRx.class));
+                anyString(), anyString(), anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class));
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -597,15 +596,17 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withMessageService(parentMessage.getMessageService())
                 .withMessagePublishedTime(parentMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(parentMessage.getMessageProcessingStartedTime())
+                .withOwnerId(parentMessage.getContext().getHeaders().getContext().getOwnerId())
+                .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyLong(), any(S3ClientRx.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), anyString(),
+                anyLong(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(

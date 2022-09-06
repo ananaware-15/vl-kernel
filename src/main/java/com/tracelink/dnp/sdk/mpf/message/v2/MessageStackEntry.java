@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -16,6 +16,8 @@ public class MessageStackEntry {
     private String messageService;
     private long messagePublishedTime;
     private long messageProcessingStartedTime;
+    private String ownerId;
+    private String dataspace;
     private String originatingTLRegion;
     private String originatingApplication;
 
@@ -166,6 +168,66 @@ public class MessageStackEntry {
     }
 
     /**
+     * Gets owner id.
+     *
+     * @return the owner id
+     */
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    /**
+     * Sets owner id.
+     *
+     * @param ownerId the owner id
+     */
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
+    }
+
+
+    /**
+     * With owner id
+     *
+     * @param ownerId the owner id
+     * @return the message stack entry
+     */
+    public MessageStackEntry withOwnerId(String ownerId) {
+        this.ownerId = ownerId;
+        return this;
+    }
+
+    /**
+     * Gets dataspace.
+     *
+     * @return the dataspace
+     */
+    public String getDataspace() {
+        return dataspace;
+    }
+
+    /**
+     * Sets dataspace.
+     *
+     * @param dataspace the dataspace
+     */
+    public void setDataspace(String dataspace) {
+        this.dataspace = dataspace;
+    }
+
+
+    /**
+     * With dataspace
+     *
+     * @param dataspace the dataspace
+     * @return the message stack entry
+     */
+    public MessageStackEntry withDataspace(String dataspace) {
+        this.dataspace = dataspace;
+        return this;
+    }
+
+    /**
      * Gets originating tl region.
      *
      * @return the originating tl region
@@ -235,6 +297,8 @@ public class MessageStackEntry {
                 .withMessageService(messageService)
                 .withMessagePublishedTime(messagePublishedTime)
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
+                .withOwnerId(ownerId)
+                .withDataspace(dataspace)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withOriginatingApplication(originatingApplication);
     }

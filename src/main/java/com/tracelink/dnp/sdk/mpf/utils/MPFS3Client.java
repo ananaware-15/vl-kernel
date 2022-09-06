@@ -158,12 +158,12 @@ public class MPFS3Client {
      * Generates an s3 key for a v2 message.
      *
      * @param keyRelative Message processing ID
-     * @param contextualOwnerId Contextual owner
+     * @param ownerId the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace data space
      * @return String key
      */
-    protected static String generateKeyV2(String keyRelative, String contextualOwnerId, String publishedDate,
+    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
                                           String dataspace) {
         String delimiter = "/";
         return String.join(delimiter,
@@ -171,7 +171,7 @@ public class MPFS3Client {
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,
-                contextualOwnerId,
+                ownerId,
                 keyRelative
         );
     }
@@ -205,14 +205,14 @@ public class MPFS3Client {
      *
      * @param keyRelative           Relative key of object
      * @param bytes                 the object in bytes
-     * @param contextualOwnerId     Contextual Owner
+     * @param ownerId               the ownerId of the message
      * @param processingStartedDate the timestamp of message processing start
      * @param dataspace             the dataspace
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, byte[] bytes, String contextualOwnerId,
+    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, byte[] bytes, String ownerId,
                                                       String processingStartedDate, String dataspace) {
-        String fullKey = generateKeyV2(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
@@ -253,24 +253,24 @@ public class MPFS3Client {
      * Reads a v2 message file from S3
      *
      * @param keyRelative           the key
-     * @param contextualOwnerId     the contextualOwnerId of the message
+     * @param ownerId               the ownerId of the message
      * @param processingStartedDate the UTC date when message processing started for this message.
      * @param dataspace             the dataspace
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String contextualOwnerId,
+    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String ownerId,
                                                                String processingStartedDate, String dataspace) {
-        // handle empty relativeKey, contextualOwnerId, or processingStartedDate
+        // handle empty relativeKey, ownerId, or processingStartedDate
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
-        if (isEmpty(contextualOwnerId)) {
-            return Single.error(new IllegalArgumentException("contextualOwnerId cannot be empty"));
+        if (isEmpty(ownerId)) {
+            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
         }
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, contextualOwnerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullKey);

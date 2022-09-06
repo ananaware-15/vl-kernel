@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -33,7 +32,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -177,9 +175,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Single<String> s3Id;
 
         if (!isErrorMessageForDLQ(uploadMessage)) {
-            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
-                    uploadMessage.getContext().getHeaders());
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
+                    uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
+                    uploadMessage.getContext().getHeaders().getDataspace(),
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                     mpfs3Client);
         } else {
@@ -206,9 +204,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Single<String> s3Id;
 
         if (!isErrorMessageForDLQ(uploadMessage)) {
-            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
-                    uploadMessage.getContext().getHeaders());
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
+                    uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
                     uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(), false,
                     clientRx);
         } else {
@@ -379,9 +376,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
-                        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()),
-                        incomingMessage.getMessageProcessingStartedTime(), mpfs3Client)
+                        incomingMessage.getContext().getHeaders().getContext().getOwnerId(),
+                        incomingMessage.getContext().getHeaders().getDataspace(),
+                        incomingMessage.getMessageProcessingStartedTime(), mpfs3Client, messageLogger)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
                         .map(decodedValue ->
                                 incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))

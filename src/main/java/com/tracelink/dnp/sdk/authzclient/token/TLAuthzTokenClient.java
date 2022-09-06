@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.authorization.TokenHashingUtils;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
@@ -252,8 +251,8 @@ public class TLAuthzTokenClient {
     }
 
     private Single<Claims> getTokenClaimsFromCacheOrParseTokenAndUpdateCache(String jwtAuthzToken) {
-        return TokenHashingUtils.splitIntoHashAndToken(jwtAuthzToken)
-                .toSingle()
+        return Single.just(jwtAuthzToken)
+                .map(tok -> Pair.of(StringUtils.substringAfterLast(tok, "."), tok))
                 .flatMap(hashAndToken -> {
                     if (StringUtils.isNotEmpty(hashAndToken.getLeft())) {
                         var claimsFromCache = TOKEN_CLAIMS_CACHE.getIfPresent(hashAndToken.getLeft());

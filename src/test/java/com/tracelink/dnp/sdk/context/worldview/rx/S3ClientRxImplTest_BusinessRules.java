@@ -118,7 +118,8 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger, moduleContext,
-                cacheAdapterMock);
+                cacheAdapterMock,
+                dnpContextRxMock);
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 

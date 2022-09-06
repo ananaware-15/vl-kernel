@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -67,6 +68,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetriever.getInstance().init(getVertex());
+        MPFKafkaProducer.init(getVertex(), parent.moduleContext);
         parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
                 parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
@@ -79,13 +81,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withAppName(moduleContext.getAppName())
                 .withOwnerId(ownerId)
                 .withAuthzToken("");
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+        return new HeadersInternalRequestHeaderV2()
                 .withContext(headerContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withContextualOwner(ownerId)
                 .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
-        return headers;
     }
 
     @Override

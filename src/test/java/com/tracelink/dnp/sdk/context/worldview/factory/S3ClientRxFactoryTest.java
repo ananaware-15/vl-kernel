@@ -121,6 +121,7 @@ public class S3ClientRxFactoryTest {
                 .withS3Client(awsS3ClientMock)
                 .withS3AsyncClient(s3AsyncClientMock)
                 .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
+                .withDnpContextRx(dnpContextMock)
                 .withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
                         moduleContextMock.isLinking(),
                         moduleContextMock.getLinkingOff(),

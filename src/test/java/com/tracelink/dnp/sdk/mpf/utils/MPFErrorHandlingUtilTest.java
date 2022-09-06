@@ -112,7 +112,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"));
+                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
+                        .equals(intermediateMessageV2.getMessage().getMessageType()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
+                        .equals(intermediateMessageV2.getMessage().getMessageClass()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
+                        .equals(intermediateMessageV2.getMessage().getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
+                        .equals(intermediateMessageV2.getMessage().getPayloadSchemaName()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayload()
+                        .equals(intermediateMessageV2.getMessage().getPayload()));
     }
 
     @Test

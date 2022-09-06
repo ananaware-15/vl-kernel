@@ -394,7 +394,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 disableTranslate
                         ? Optional.empty()
                         : Optional.of(translateClient),
-                stack);
+                stack,
+                mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf());
     }
 
     /**
@@ -456,8 +457,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             String currentPnwId = mpfIntermediateMessage.getMessage().getContext().getHeaders()
                     .getProcessNetworkId();
 
-            if ((mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                    || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE)
+            MPFMessageClass messageClass = mpfIntermediateMessage.getMessage().getMessageClass();
+            if ((messageClass == ACTIVITY_RESPONSE
+                    || messageClass == DECIDER_RESPONSE
+                    ||  messageClass == ERROR_RESPONSE)
                     && !StringUtil.equals(currentPnwId, parentPnwId)) {
 
                 mpfIntermediateMessage.getContextLogger()
@@ -752,7 +755,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return mpfS3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
                         dnpMessageHeaderInternal, mpfS3Client,
                         mpfIntermediateMessage.getContextLogger()).map(message ->
-                        outgoingResponse.withS3Details(message.getS3Details()))
+                        outgoingResponse.withS3Details(message.getS3Details()
+                                .withRequestDetails(message.createMessageRequestDetailForSelf())))
                 .doOnError(err ->
                  mpfIntermediateMessage.getContextLogger()
                  .warn("Failed to update latest S3 details. Error: ", err))

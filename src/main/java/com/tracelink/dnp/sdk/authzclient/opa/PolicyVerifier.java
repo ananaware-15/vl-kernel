@@ -69,7 +69,7 @@ public class PolicyVerifier {
     private abstract static class InternalVerifier {
         static final String ALLOW_KEY = "allow";
         static final String TOKEN_VERSION = "token_version";
-        protected final List<JsonObject> bootstrapAllowResult = List.of(
+        protected final List<JsonObject> defaultAllowResult = List.of(
                 new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
         protected final PolicyVerifier parent;
 
@@ -137,7 +137,7 @@ public class PolicyVerifier {
                     || opaInput.userHasSpecialPermission()) {
                 if (StringUtils.isEmpty(solutionId)) {
                     logger.warn(NULL_SOLUTION_ID_ALLOW);
-                    return Single.just(bootstrapAllowResult);
+                    return Single.just(defaultAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
@@ -150,7 +150,7 @@ public class PolicyVerifier {
                                 return parent.internalVerifier.evaluate(opaInput, solutionId, policyNames);
                             } else {
                                 logger.warn("There are still no policies in OPA for solution id : {}", solutionId);
-                                return Single.just(bootstrapAllowResult);
+                                return Single.just(defaultAllowResult);
                             }
                         })
                         .doOnError(error -> logger.error("Startup verifier failed ", error));
@@ -172,12 +172,23 @@ public class PolicyVerifier {
         @Override
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
+            if (CollectionUtils.isEmpty(policyNames)) {
+                return Single.error(new IllegalArgumentException("No policies specified for evaluation"));
+            }
+
             if (Objects.nonNull(opaInput)) {
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
                     opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);
-                    return Single.just(bootstrapAllowResult);
+                    return Single.just(defaultAllowResult);
                 }
+
+                if (policyNames.size() == 1 && opaInput.isWorkflowCommonInvokedByThisApp(policyNames.get(0))) {
+                    opaInput.getLogger().debug(() ->
+                            String.format("Allowing %s workflow request", policyNames.get(0)));
+                    return Single.just(defaultAllowResult);
+                }
+
                 return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
@@ -192,8 +203,6 @@ public class PolicyVerifier {
             if (StringUtils.isEmpty(solutionId)) {
                 logger.error("Detected attempt to evaluate a policy for an app that does not have a solution id");
                 return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
-            } else if (CollectionUtils.isEmpty(policyNames)) {
-                return Single.error(new IllegalArgumentException("No policies specified for verification"));
             } else {
                 String solutionIdStart = solutionId + ".";
                 var res = policyNames.stream()

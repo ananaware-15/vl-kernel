@@ -20,6 +20,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
@@ -29,6 +30,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -40,6 +44,9 @@ public class DnpOpaInput {
     private static final String DATA_KEY = "data";
     private static final String INITIATE_SOLUTION_TOPIC = "solution-builder:initiate-solution";
     private static final Set<String> SPECIAL_PERMISSIONS = Set.of(INITIATE_SOLUTION_TOPIC);
+    private static final Set<String> WORKFLOW_COMMON_HANDLERS = Set.of(
+            CONDITION_HANDLER_EVENT,
+            TRANSITION_HANDLER_EVENT);
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -87,6 +94,30 @@ public class DnpOpaInput {
                 .map(CompanyMembership::getNetworkNodeId)
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
+    }
+
+    /**
+     * Determines if the passed in handler name is a workflow common handler and if this app called it.
+     *
+     * @param handlerName the name of the handler.
+     * @return true if the handlerName is a workflow common handler and it was called by this app.
+     */
+    public boolean isWorkflowCommonInvokedByThisApp(String handlerName) {
+        return WORKFLOW_COMMON_HANDLERS.contains(handlerName)
+                && isCurrentAppLastCallingApp();
+    }
+
+    private boolean isCurrentAppLastCallingApp() {
+        return isLastCallingApp(internalHeader.getContext().getAppName());
+    }
+
+    private boolean isLastCallingApp(String expectedAppName) {
+        Map<String, Object> stack = internalHeader.getStack();
+        if (MapUtils.isNotEmpty(stack) && stack.size() >= 2) {
+            var lastEntry = (String) stack.get(String.valueOf(stack.size() - 2));
+            return StringUtils.equals(expectedAppName, CallStackUtils.getAppName(lastEntry));
+        }
+        return false;
     }
 
     /**

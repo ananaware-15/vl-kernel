@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -384,6 +385,52 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertFalse(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testIsWorkflowCommonInvokedByThisApp_Success() {
+        //Note: the current app for this test is solution-builder
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1"));
+
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|common:transition:v1");
+        DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input1.isWorkflowCommonInvokedByThisApp("common:transition:v1"));
+
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|common:condition:v1");
+        DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input2.isWorkflowCommonInvokedByThisApp("common:condition:v1"));
+    }
+
+    @Test
+    public void testIsWorkflowCommonInvokedByThisApp_Failure() {
+        //Note: the current app for this test is solution-builder
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1",
+                "2", "prod|solution-builder|solution-builder:import-solutionPackage:v2"));
+
+        //Fail for non workflow handler
+        DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertFalse(input1.isWorkflowCommonInvokedByThisApp("solution-builder:import-solutionPackage:v2"));
+
+        //Fail for other app calling the workflow handler
+        Map<String, Object> stackInfo2 = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:common:transition:v1",
+                "1", "prod|solution-builder|module-solution-builder|common:transition:v1"));
+        DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo2);
+        assertFalse(input2.isWorkflowCommonInvokedByThisApp("common:transition:v1"));
+    }
+
+    private DnpOpaInput createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(Map<String, Object> stackInfo) {
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        return DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
     }
 
     private Claims createDefaultTokenClaims() {

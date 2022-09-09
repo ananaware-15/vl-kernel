@@ -15,6 +15,7 @@
     <version>4.8.0-SNAPSHOT</version>
 
     <properties>
+        <skipTests>true</skipTests>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -310,7 +311,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.22.0</version>
+            <version>5.23.0-integration-TLNK-61063-true-query-cache-support-for-faceted-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

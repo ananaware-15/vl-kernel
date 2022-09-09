@@ -7,13 +7,14 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
+import java.util.Objects;
 import java.util.Optional;
 
 public class HandlerConfigurationHelper {
 
     static final String CFG_KEY = "circuitBreakers";
     private static final String ANY_TOPIC_KEY = "default";
-    private final HandlerCircuitBreakerConfigurationTypeDefinition defaultHandlerConfig;
+    private HandlerCircuitBreakerConfigurationTypeDefinition defaultHandlerConfig;
     private JsonObject config;
 
     /**
@@ -40,7 +41,7 @@ public class HandlerConfigurationHelper {
     }
 
     /**
-     * Update configuration.
+     * Updated application configuration.
      *
      * @param data - New config data
      * @return true if config has changed; false otherwise
@@ -53,6 +54,23 @@ public class HandlerConfigurationHelper {
                 this.config = cfg;
                 changed = true;
             }
+        }
+
+        return changed;
+    }
+
+    /**
+     * Updated kernel configuration.
+     *
+     * @param config - New config data
+     * @return true if config has changed; false otherwise
+     */
+    public boolean updateKernelConfig(KernelConfigurationSettingsTypeDefinition config) {
+        boolean changed = false;
+        var handlerConfig = config.getDefaultHandlerCircuitBreaker();
+        if (Objects.nonNull(handlerConfig) && !handlerConfig.equals(defaultHandlerConfig)) {
+            defaultHandlerConfig = handlerConfig;
+            changed = true;
         }
 
         return changed;

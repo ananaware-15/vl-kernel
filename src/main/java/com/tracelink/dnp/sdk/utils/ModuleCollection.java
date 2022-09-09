@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 
+import java.io.Closeable;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +19,9 @@ public class ModuleCollection {
 
     /**
      * Add an item to the collection associated with the given module context.
+     * <p>
+     * If the item implements {@link Closeable} then its {@link Closeable#close()} method will be called if/when it
+     * gets removed from the collection.
      *
      * @param moduleContext - Module context
      * @param items         - Items to add
@@ -47,6 +52,13 @@ public class ModuleCollection {
      * @param moduleContext - Module context
      */
     public static void removeAll(ModuleContext moduleContext) {
-        COLLECTION.remove(moduleContext.moduleHash());
+        Map<Class<?>, Object> moduleMap = COLLECTION.remove(moduleContext.moduleHash());
+        Try.ofNullable(moduleMap)
+                .map(Map::values)
+                .forEach(obj -> {
+                    if (obj instanceof Closeable) {
+                        Try.run(((Closeable) obj)::close);
+                    }
+                });
     }
 }

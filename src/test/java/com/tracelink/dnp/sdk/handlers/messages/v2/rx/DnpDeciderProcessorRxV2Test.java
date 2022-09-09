@@ -805,7 +805,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();

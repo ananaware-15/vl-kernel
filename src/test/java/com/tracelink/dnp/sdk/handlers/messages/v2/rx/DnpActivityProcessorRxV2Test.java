@@ -296,7 +296,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         try {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
             dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {

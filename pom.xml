@@ -12,7 +12,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>4.10.0-integration-TLNK-61063-true-query-cache-support-for-faceted-SNAPSHOT</version>
+    <version>4.10.0-SNAPSHOT</version>
 
     <properties>
         <skipTests>true</skipTests>

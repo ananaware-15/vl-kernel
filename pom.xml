@@ -12,7 +12,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>4.8.0-SNAPSHOT</version>
+    <version>4.10.0-SNAPSHOT</version>
 
     <properties>
         <skipTests>true</skipTests>
@@ -125,7 +125,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
-            <version>1.4.0</version>
+            <version>1.5.0</version>
         </dependency>
 
         <dependency>
@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.41.0</version>
+            <version>1.43.0</version>
         </dependency>
 
         <dependency>
@@ -209,7 +209,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.7.0</version>
+            <version>1.8.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

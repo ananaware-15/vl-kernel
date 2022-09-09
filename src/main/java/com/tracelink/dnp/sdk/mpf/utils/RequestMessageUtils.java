@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -428,6 +429,7 @@ public class RequestMessageUtils {
      * @param header                       - Headers for the message being created
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
+     * @param messageRequestDetail         - message request details to preserve
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -435,11 +437,12 @@ public class RequestMessageUtils {
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
-                                                        List<MessageStackEntry> stack) {
+                                                        List<MessageStackEntry> stack,
+                                                        MessageRequestDetail messageRequestDetail) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                translateClient, stack)
+                                translateClient, stack, messageRequestDetail)
                         .withS3MessageFile("s3-file-url"));
     }
 

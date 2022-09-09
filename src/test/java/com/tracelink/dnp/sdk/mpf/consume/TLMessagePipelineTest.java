@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
@@ -47,6 +48,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vavr.control.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -59,6 +61,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -171,7 +174,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLMessagePipelineTest.class));
+        System.out.println("**** Begin Test " + TLMessagePipelineTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -179,7 +182,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLMessagePipelineTest.class));
+        System.out.println("**** End Test " + TLMessagePipelineTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -215,6 +218,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         mockStatic(ApplicationHealthCheck.class);
         whenNew(ApplicationHealthCheck.class).withAnyArguments().thenReturn(applicationHealthCheck);
         Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        ResourceCircuitBreakerMonitor.getInstance().init();
 
         TLDeciderTest handler = new TLDeciderTest();
         DnpMessageProcessorV1Builder messageProcessorBuilder =
@@ -315,7 +319,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                         CircuitBreaker.State.CLOSED,
                         CircuitBreaker.State.OPEN);
 
-        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        VerticleMessenger messenger = Try.of(() ->
+                Whitebox.getInternalState(ResourceCircuitBreakerMonitor.getInstance(), VerticleMessenger.class)).get();
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 

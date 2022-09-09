@@ -7,6 +7,9 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
+
+import org.apache.commons.lang3.StringUtils;
+
 import io.vertx.core.json.JsonObject;
 
 import java.util.Objects;
@@ -66,7 +69,7 @@ public class Utils {
                                              String licensePlate,
                                              ModuleContext moduleContext) {
 
-        return createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
+        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
                 .createLogger(className);
     }
 
@@ -96,13 +99,15 @@ public class Utils {
         String dataspace = STARTUP_DATASPACE;
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
+        String callingAppName = Objects.isNull(moduleContext)
+                ? StringUtils.EMPTY : moduleContext.getAppName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
-                        createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(dataspace, eventName, callingAppName, ownerId, licensePlate, moduleContext)
                                 .createLoggerWithLevelOnStartup(className, loggingConfiguration))
                 .getOrElseGet(x ->
-                        createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(dataspace, eventName, callingAppName, ownerId, licensePlate, moduleContext)
                                 .createLogger(className));
     }
 
@@ -132,13 +137,15 @@ public class Utils {
         String dataspace = STARTUP_DATASPACE;
         String eventName = STARTUP_EVENTNAME;
         String ownerId = PROMETHEUS_OWNER_ID;
+        String callingAppName = Objects.isNull(moduleContext)
+                ? StringUtils.EMPTY : moduleContext.getAppName();
 
         return getLoggingConfiguration(moduleContext)
                 .map(loggingConfiguration ->
-                        createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(dataspace, eventName, callingAppName, ownerId, licensePlate, moduleContext)
                                 .createLoggerWithLevelOnStartup(className, loggingConfiguration))
                 .getOrElseGet(x ->
-                        createBuilder(dataspace, eventName, ownerId, licensePlate, moduleContext)
+                        createBuilder(dataspace, eventName, callingAppName, ownerId, licensePlate, moduleContext)
                                 .createLogger(className));
     }
 
@@ -152,8 +159,10 @@ public class Utils {
 
     private static DnpLoggerFactory.Builder createBuilder(HeadersInternalRequestHeaderV2 headers,
                                                           ModuleContext moduleContext) {
+
         return createBuilder(headers.getDataspace(),
                 headers.getEventName(),
+                CallStackUtils.getCallingAppName(headers),
                 headers.getContext().getOwnerId(),
                 headers.getLicensePlate(),
                 moduleContext)
@@ -163,6 +172,7 @@ public class Utils {
 
     private static DnpLoggerFactory.Builder createBuilder(String dataspace,
                                                           String eventName,
+                                                          String callingAppName,
                                                           String ownerId,
                                                           String licensePlate,
                                                           ModuleContext moduleContext) {
@@ -170,6 +180,7 @@ public class Utils {
         var logBuilder = DnpLoggerFactory.builder()
                 .withDataspace(dataspace)
                 .withEventName(eventName)
+                .withCallingAppName(callingAppName)
                 .withLicensePlate(licensePlate)
                 .withOwnerId(ownerId);
 

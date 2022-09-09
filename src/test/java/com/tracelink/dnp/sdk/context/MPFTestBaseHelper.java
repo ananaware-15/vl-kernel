@@ -375,8 +375,7 @@ public class MPFTestBaseHelper {
                     .thenCallRealMethod();
             PowerMockito.when(mpfKafkaProducer, "publishRecord", any(KafkaProducer.class), any(KafkaProducerRecord.class), any(DistributionSummary.class), any(Timer.class))
                     .thenCallRealMethod();
-            PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class),
-                    any(MPFKafkaConfig.class));
+            PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
         }
 
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);

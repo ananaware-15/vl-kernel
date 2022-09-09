@@ -79,7 +79,9 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -368,7 +370,10 @@ public class TLEventBusClientTest {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(exceptionClass)
+                .assertError(ex -> {
+                    assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
+                    return exceptionClass.isInstance(ex);
+                })
                 .assertNoTimeout();
     }
 

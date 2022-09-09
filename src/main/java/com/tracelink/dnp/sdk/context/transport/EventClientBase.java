@@ -55,8 +55,8 @@ public class EventClientBase {
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
     private static final String EVENT_HEADER_FIELD = "headerJson";
     private static final String HEADER_VERSION_FIELD = "headerVersion";
-    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
-    private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    public static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+    public static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";

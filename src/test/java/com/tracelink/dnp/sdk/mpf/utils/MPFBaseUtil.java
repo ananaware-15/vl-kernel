@@ -87,9 +87,11 @@ public class MPFBaseUtil {
     public static final String LICENSE_PLATE = "licensePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
+    public static final String OWNER_ID_2 = "ownerId2";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
     public static final String AUTHZ_TOKEN = "authzToken";
+    public static final String AUTHZ_TOKEN_2 = "authzToken2";
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
     public static final String PAYLOAD_URI = "payloadUri";
@@ -571,8 +573,12 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
+        HeadersInternalRequestHeaderV2 headers = createMockHeadersInternalRequestHeader();
+        headers.getContext().setOwnerId(OWNER_ID_2);
+        headers.setContextualOwner(OWNER_ID_2);
+        headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                messagePayload, headers, Optional.empty(), stack,
                 new MessageOptions()).blockingGet();
     }
 
@@ -587,10 +593,13 @@ public class MPFBaseUtil {
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
-        Message activityResponse = RequestMessageUtils.createRequestMessage(logger,
-                ACTIVITY_RESPONSE_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                new MessageOptions()).blockingGet();
+        HeadersInternalRequestHeaderV2 headers = createMockHeadersInternalRequestHeader();
+        headers.getContext().setOwnerId(OWNER_ID_2);
+        headers.setContextualOwner(OWNER_ID_2);
+        headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
+        Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
+                DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions())
+                .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
     }

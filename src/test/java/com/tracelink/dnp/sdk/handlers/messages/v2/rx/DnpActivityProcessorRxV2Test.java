@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -29,8 +30,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -46,7 +45,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -57,6 +55,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -78,13 +78,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpActivityProcessorRxV2 dnpActivityProcessorRx;
     private volatile TLActivityMessageHandlerRxV2<TLObject> disableTranslateActivityMessageHandlerRx;
     private volatile DnpActivityProcessorRxV2 disableTranslateDnpActivityProcessorRx;
-    private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
-    private DnpContextRx context = mock(DnpContextRx.class);
-    private Headers headers;
     private EventHeaders eventHeaders;
-    private MessageHeaders messageHeaders;
-    private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
 
@@ -106,7 +101,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -118,28 +113,25 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void init() {
         super.init();
         activityMessageHandlerRx = mock(Activity.class);
-        context = mock(DnpContextRx.class);
+        DnpContextRx context = mock(DnpContextRx.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
-        headers = mock(Headers.class);
+        Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
-        messageHeaders = mock(MessageHeaders.class);
+        MessageHeaders messageHeaders = mock(MessageHeaders.class);
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
-        message = MPFBaseUtil.createMockActivityMessage(logger);
+        Message message = MPFBaseUtil.createMockActivityMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleRequestError(any(MPFIntermediateMessageV2.class), anyBoolean(),
                 any(Throwable.class)))
-                .thenAnswer(new Answer<Single<List<MPFPayloadBase>>>() {
-            @Override
-            public Single<List<MPFPayloadBase>> answer(InvocationOnMock invocationOnMock) {
-                Object[] args = invocationOnMock.getArguments();
-                return Single.error((Throwable) args[2]);
-            }
-        });
+                .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
+                    Object[] args = invocationOnMock.getArguments();
+                    return Single.error((Throwable) args[2]);
+                });
         Mockito.when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         Mockito.when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
 
@@ -219,6 +211,34 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityPositiveUpdateContextTest() {
+        Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
+        Mockito.when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(new MessagePayload().withId("1231231"));
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(),
+                        "app-name:decider-service:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
+                        mpfIntermediateMessage.getMessage().getMessageProcessingId()))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
+                        .getAuthzToken().equals(AUTHZ_TOKEN_2))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContextualOwner()
+                        .equals(OWNER_ID_2))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
+                        .getOwnerId().equals(OWNER_ID_2));
+    }
+
+    @Test
     public void activityEmptyStackTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
@@ -232,7 +252,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         Message incomingMessage = mpfIntermediateMessage.getMessage().clone().withStack(List.of());
-
 
         dnpActivityProcessorRx
                 .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
@@ -322,8 +341,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void handlerThrowExceptionFailureTest() {
-
-
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
@@ -346,7 +363,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class,
                         "Illegal State");
-
 
         Mockito.verify(activityMessageHandlerRx, times(1))
                 .processMessage(any(), any());

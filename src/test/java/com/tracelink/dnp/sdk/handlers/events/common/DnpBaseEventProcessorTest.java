@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -78,8 +77,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class,
-        FeatureToggleClient.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 

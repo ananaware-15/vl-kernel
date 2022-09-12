@@ -375,7 +375,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContextualOwner()
                         .equals(OWNER_ID_2))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
-                        .getOwnerId().equals(OWNER_ID_2));
+                        .getOwnerId().equals(OWNER_ID_2))
+                .assertValue(messages -> ((Message) messages.get(0)).getS3Details().getRequestDetails()
+                        .getRequestMessageContext().getHeaders().getContext().getOwnerId().equals(OWNER_ID));
 
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         verify(errorMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),

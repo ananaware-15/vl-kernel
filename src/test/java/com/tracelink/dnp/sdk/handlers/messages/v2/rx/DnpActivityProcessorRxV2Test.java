@@ -55,7 +55,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertTrue;
@@ -78,6 +79,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpActivityProcessorRxV2 dnpActivityProcessorRx;
     private volatile TLActivityMessageHandlerRxV2<TLObject> disableTranslateActivityMessageHandlerRx;
     private volatile DnpActivityProcessorRxV2 disableTranslateDnpActivityProcessorRx;
+    private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private EventHeaders eventHeaders;
     private static ModuleContext moduleContext;
@@ -122,7 +124,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
-        Message message = MPFBaseUtil.createMockActivityMessage(logger);
+        message = MPFBaseUtil.createMockActivityMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
@@ -193,28 +195,30 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service:v1"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId()))
+                        message.getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime() ==
-                        mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime())
+                        message.getMessageProcessingStartedTime())
                 .assertValue(value -> ((Message) value.get(0)).getStack()
-                        .equals(mpfIntermediateMessage.getMessage().getStack()))
+                        .equals(message.getStack()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
-                        .equals(mpfIntermediateMessage.getMessage().getMessageType()))
+                        .equals(message.getMessageType()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
-                        .equals(mpfIntermediateMessage.getMessage().getMessageClass()))
+                        .equals(message.getMessageClass()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayload()
-                        .equals(mpfIntermediateMessage.getMessage().getPayload()))
+                        .equals(message.getPayload()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
-                        .equals(mpfIntermediateMessage.getMessage().getMessageService()))
+                        .equals(message.getMessageService()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
-                        .equals(mpfIntermediateMessage.getMessage().getPayloadSchemaName()));
+                        .equals(message.getPayloadSchemaName()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
+                        .equals(message.getContext()));
     }
 
     @Test
     public void activityPositiveUpdateContextTest() {
-        Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
-        Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
-        Mockito.when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID);
+        Mockito.when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN);
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
                 .withMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE)
@@ -229,13 +233,17 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(),
                         "app-name:decider-service:v1"))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId()))
+                        message.getMessageProcessingId()))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
-                        .getAuthzToken().equals(AUTHZ_TOKEN_2))
+                        .getAuthzToken().equals(AUTHZ_TOKEN))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContextualOwner()
-                        .equals(OWNER_ID_2))
+                        .equals(OWNER_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
-                        .getOwnerId().equals(OWNER_ID_2));
+                        .getOwnerId().equals(OWNER_ID))
+                .assertValue(messages -> ((Message) messages.get(0)).getS3MessageFile()
+                        .equals(message.getS3MessageFile()))
+                .assertValue(messages -> ((Message) messages.get(0)).getS3Details().getRequestDetails()
+                        .getRequestMessageContext().getHeaders().getContext().getOwnerId().equals(OWNER_ID_2));
     }
 
     @Test
@@ -251,7 +259,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        Message incomingMessage = mpfIntermediateMessage.getMessage().clone().withStack(List.of());
+        Message incomingMessage = message.clone().withStack(List.of());
 
         dnpActivityProcessorRx
                 .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))

@@ -4,9 +4,10 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message.v2;
+package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 
 /**
  * Request message details to preserve when sending a response.
@@ -18,6 +19,7 @@ public class MessageRequestDetail {
     private String requestPayloadSchemaName;
     private String requestPayload;
     private MPFMessageClass requestMessageClass;
+    private MessageContext requestMessageContext;
 
     /**
      * Gets request message type.
@@ -161,6 +163,35 @@ public class MessageRequestDetail {
      */
     public MessageRequestDetail withRequestMessageClass(MPFMessageClass requestMessageClass) {
         this.requestMessageClass = requestMessageClass;
+        return this;
+    }
+
+    /**
+     * Gets request message context.
+     *
+     * @return the request message context
+     */
+    public MessageContext getRequestMessageContext() {
+        return requestMessageContext;
+    }
+
+    /**
+     * Sets request message context.
+     *
+     * @param requestMessageContext the request message context
+     */
+    public void setRequestMessageContext(MessageContext requestMessageContext) {
+        this.requestMessageContext = requestMessageContext;
+    }
+
+    /**
+     * With request message context.
+     *
+     * @param requestMessageContext the request message context
+     * @return this message request detail for chaining
+     */
+    public MessageRequestDetail withRequestMessageContext(MessageContext requestMessageContext) {
+        this.requestMessageContext = requestMessageContext;
         return this;
     }
 }

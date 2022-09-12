@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.module.js;
 
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -18,6 +19,7 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -29,6 +31,7 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest(FeatureToggleClient.class)
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     private ReferencedObject<GraalContext> context;

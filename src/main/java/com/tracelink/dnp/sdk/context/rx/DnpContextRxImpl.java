@@ -157,7 +157,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
-        ((TransportClientRxImpl) translateClient).initialize(this);
+        ((TransportClientRxImpl) transportClient).initialize(this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;

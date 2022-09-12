@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -80,6 +81,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegate
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
@@ -149,6 +151,7 @@ public class DnpContextImpl implements DnpContext {
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         this.timerClient = new TimerClientImpl(builder.getVertx(), this);
+        ((TransportClientImpl) transportClient).initialize(this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;
@@ -411,6 +414,12 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public TranslateClient translate() {
         return translateClient;
+    }
+
+    @Override
+    public int getMpfVersion() {
+        return FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
+                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)), this) ? 2 : 1;
     }
 
     @Override

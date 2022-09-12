@@ -13,16 +13,16 @@ import java.util.stream.Collectors;
 @JsClass(displayName = "Facet")
 public class WorldviewFacetImpl implements Facet {
 
-    private final String indexName;
+    private String indexName;
 
-    private final List<String> path;
+    private List<String> path;
 
-    private final long matchedDocsCount;
+    private long matchedDocsCount;
 
-    private final long childFacetsCount;
+    private long childFacetsCount;
 
     @JsonDeserialize(contentAs = FacetedCounterImpl.class)
-    private final List<FacetedCounter> childFacets;
+    private List<FacetedCounter> childFacets;
 
     @JsClass(displayName = "FacetedCounter")
     public static class FacetedCounterImpl implements FacetedCounter {
@@ -50,6 +50,8 @@ public class WorldviewFacetImpl implements Facet {
             return matchedDocsCount;
         }
     }
+
+    public WorldviewFacetImpl() {}
 
     /**
      * Constructor for Worldview Facet

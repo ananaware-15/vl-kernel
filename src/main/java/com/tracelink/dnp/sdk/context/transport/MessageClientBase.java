@@ -333,7 +333,7 @@ public class MessageClientBase {
         return Completable.fromCallable(() -> {
             if (isMpfV2()) {
                 return Completable.complete();
-            }else {
+            } else {
                 throw new IllegalArgumentException(APP_CONFIGURED_FOR_V1);
             }
         });

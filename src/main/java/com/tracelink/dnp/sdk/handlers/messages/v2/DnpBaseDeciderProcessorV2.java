@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -32,6 +31,8 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResp
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -120,8 +121,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         mpfIntermediateMessage.getContextLogger().debug(() ->
                 "[INSIDE DECIDER PROCESSOR] messageProcessingId: "
-                + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
-                + mpfIntermediateMessage.getMessage().getS3MessageFile());
+                        + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
+                        + mpfIntermediateMessage.getMessage().getS3MessageFile());
         return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
             if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
                     || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
@@ -167,18 +168,21 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
         long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        // If sending a response, pop latest entry if the message class is ACTIVITY_RESPONSE or DECIDER_RESPONSE
-        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
+        String s3MessageFile = mpfIntermediateMessage.getMessage().getS3MessageFile();
+        // If receiving a response, the latest stack entry is the message to update for response or childlist.
+        if (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
                 || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
-            MessageStackEntry requestMessage = stack.remove(stack.size() - 1);
+                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE) {
+            MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
-
+            s3MessageFile = MPFS3Client.generateKeyV2(messageProcessingId, requestMessage.getOwnerId(),
+                    MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), requestMessage.getDataspace());
+            // Only remove the stack entry if also sending a response message at this time.
+            if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
+                stack.remove(stack.size() - 1);
+            }
         }
-        String finalMessageProcessingId = messageProcessingId;
-        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
@@ -189,13 +193,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())).count();
 
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
-                deciderReturn, finalMessageProcessingId, finalMessageProcessingStartedTime, timerRequestExists);
-
+                deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageFile, timerRequestExists);
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
                         mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
 
+        String finalS3MessageFile = s3MessageFile;
         return Single.zip(factList, requestMessage, timersInternal,
                 (facts, requests, timers) -> {
                     List<MPFPayloadBase> messageList = new ArrayList<>(facts);
@@ -204,7 +208,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     return messageList;
                 }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
-                ? updateS3FileForOutgoingRequests(mpfIntermediateMessage, messages, deciderReturn)
+                ? updateS3FileForOutgoingRequests(finalS3MessageFile, mpfIntermediateMessage, messages, deciderReturn)
                 .toSingleDefault(messages) : Single.just(messages));
     }
 
@@ -230,8 +234,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     private Single<Optional<Message>> getRequestListMessages(Single<TranslateClient> translatedClient,
                                                              MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLDeciderReturnV2 deciderReturn,
-                                                             String finalMessageProcessingId,
-                                                             long finalMessageProcessingStartedTime,
+                                                             String messageProcessingId,
+                                                             long messageProcessingStartedTime,
+                                                             String s3MessageFile,
                                                              long numTimerRequests) {
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
                         .getStack()))
@@ -245,9 +250,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 //TODO TLNK-35975 Update for Scatter/Gather
                                                 .flatMap(tlRequestMessage ->
                                                         validateAndGetRequestListMessages(mpfIntermediateMessage,
-                                                                deciderReturn, finalMessageProcessingId,
-                                                                finalMessageProcessingStartedTime, translateClient,
-                                                                tlRequestMessage))
+                                                                deciderReturn, messageProcessingId,
+                                                                messageProcessingStartedTime, s3MessageFile,
+                                                                translateClient, tlRequestMessage))
                                         )
                                         .map(Optional::of)
                                         : Single.just(Optional.empty()))));
@@ -256,24 +261,26 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Validate the messages included in the response's requestList.
      *
-     * @param mpfIntermediateMessage                -Int. message being processed.
-     * @param deciderReturn                         -Decider return object
-     * @param finalMessageProcessingId              -Message processing ID
-     * @param finalMessageProcessingStartedTime     -Message processing started time
-     * @param translateClient                       -Translate client
-     * @param tlRequestMessage                      -Request Message
+     * @param mpfIntermediateMessage       -Int. message being processed.
+     * @param deciderReturn                -Decider return object
+     * @param messageProcessingId          -Message processing ID
+     * @param messageProcessingStartedTime -Message processing started time
+     * @param s3MessageFile                -S3 message file
+     * @param translateClient              -Translate client
+     * @param tlRequestMessage             -Request Message
      * @return Single of Message to be published
      */
     private Single<Message> validateAndGetRequestListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                               TLDeciderReturnV2 deciderReturn,
-                                                              String finalMessageProcessingId,
-                                                              long finalMessageProcessingStartedTime,
+                                                              String messageProcessingId,
+                                                              long messageProcessingStartedTime,
+                                                              String s3MessageFile,
                                                               TranslateClient translateClient,
                                                               TLRequestMessageV2 tlRequestMessage) {
         Single<Message> message;
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
-                    tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
+                            tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
                     .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
@@ -283,8 +290,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     .getContextLogger(), tlRequestMessage,
                             MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
                     .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
-                            tlRequestMessage, finalMessageProcessingId, finalMessageProcessingStartedTime,
-                            translateClient)));
+                            tlRequestMessage, messageProcessingId, messageProcessingStartedTime,
+                            s3MessageFile, translateClient)));
         }
         return message;
     }
@@ -323,9 +330,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Determines whether or not a decider response must be sent.
      *
-     * @param contextLogger     -ContextLogger
-     * @param deciderReturn     -Decider return object
-     * @param isStackEmpty      -Indicates whether or not message stack is empty
+     * @param contextLogger -ContextLogger
+     * @param deciderReturn -Decider return object
+     * @param isStackEmpty  -Indicates whether or not message stack is empty
      * @return boolean, with true indicating a response should be sent
      */
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
@@ -349,6 +356,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage             Message to send from decider response.
      * @param messageProcessingId          Message processing id for response message.
      * @param messageProcessingStartedTime Message processing start time for response message.
+     * @param s3MessageFile                S3 message file for response message.
      * @param translateClient              Translate client.
      * @return Message object created for the outgoing request/response message.
      */
@@ -356,15 +364,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                                    TLRequestMessageV2 tlRequestMessage,
                                                                    String messageProcessingId,
                                                                    long messageProcessingStartedTime,
+                                                                   String s3MessageFile,
                                                                    TranslateClient translateClient) {
         Message processedMessage = mpfIntermediateMessage.getMessage();
         List<MessageStackEntry> stack = processedMessage.getStack();
         mpfIntermediateMessage.getContextLogger().debug(() -> "Getting outgoing RESPONSE with messageType "
                 + tlRequestMessage.getMessageType() + " and messageService " + tlRequestMessage.getMessageService());
         return getOutgoingResponseMessage(mpfIntermediateMessage, tlRequestMessage,
-                messageProcessingId, messageProcessingStartedTime, translateClient, stack)
-                .flatMap(message -> updateLatestChildAndHistory(messageProcessingId, messageProcessingStartedTime,
-                        mpfIntermediateMessage, message));
+                messageProcessingId, messageProcessingStartedTime, s3MessageFile, translateClient, stack)
+                .flatMap(message -> updateLatestChildAndHistory(message, mpfIntermediateMessage.getContextLogger()));
     }
 
     /**
@@ -376,12 +384,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param messageProcessingStartedTime Time message processing started
      * @param translateClient              Translate Client
      * @param stack                        Stack
+     * @param s3MessageFile                S3 message file for response message.
      * @return Single of Message object
      */
     private Single<Message> getOutgoingResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                        TLRequestMessageV2 tlRequestMessage,
                                                        String messageProcessingId,
                                                        long messageProcessingStartedTime,
+                                                       String s3MessageFile,
                                                        TranslateClient translateClient,
                                                        List<MessageStackEntry> stack) {
         return RequestMessageUtils.createResponseMessage(mpfIntermediateMessage.getContextLogger(),
@@ -395,7 +405,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         ? Optional.empty()
                         : Optional.of(translateClient),
                 stack,
-                mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf());
+                mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
+                s3MessageFile);
     }
 
     /**
@@ -444,7 +455,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             MPFIntermediateMessageV2 mpfIntermediateMessage) {
         List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
         MessageStackEntry parentMessageStackEntry = stack.get(stack.size() - 1);
-        HeadersInternalRequestHeaderV2 messageHeaders = mpfIntermediateMessage.getMessage().getContext().getHeaders();
         Single<Message> parentS3Message =
                 mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(), parentMessageStackEntry.getOwnerId(),
@@ -459,7 +469,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             MPFMessageClass messageClass = mpfIntermediateMessage.getMessage().getMessageClass();
             if ((messageClass == ACTIVITY_RESPONSE
                     || messageClass == DECIDER_RESPONSE
-                    ||  messageClass == ERROR_RESPONSE)
+                    || messageClass == ERROR_RESPONSE)
                     && !StringUtil.equals(currentPnwId, parentPnwId)) {
 
                 mpfIntermediateMessage.getContextLogger()
@@ -481,23 +491,20 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 return moveActivityFromChildListToHistory(mpfIntermediateMessage, parentS3);
             } else {
                 Single<Message> childS3Message = mpfS3Helper.getAndDecodeS3File(
-                        mpfIntermediateMessage.getMessage().getMessageProcessingId(),
-                        mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(),
-                        messageHeaders.getContext().getOwnerId(), messageHeaders.getDataspace(),
+                        mpfIntermediateMessage.getMessage().getS3MessageFile(),
                         mpfS3Client, mpfIntermediateMessage.getContextLogger());
                 return childS3Message.flatMap(childS3 -> getMessageWithUpdatedHistory(mpfIntermediateMessage, parentS3,
                                 childS3))
                         .onErrorReturn(err -> {
                             mpfIntermediateMessage.getContextLogger()
                                     .error("Failed to update child list and history for message with id "
-                                    + parentMessageStackEntry.getMessageProcessingId(), err);
+                                            + parentMessageStackEntry.getMessageProcessingId(), err);
                             return mpfIntermediateMessage;
                         });
             }
-        }).doOnError(err ->
-                mpfIntermediateMessage.getContextLogger()
-                .error("Failed to update context variables, child list, and history for "
-                + "message with id " + parentMessageStackEntry.getMessageProcessingId(), err));
+        }).doOnError(err -> mpfIntermediateMessage.getContextLogger()
+                .error("Failed to update context variables, child list, and history for message with id "
+                        + parentMessageStackEntry.getMessageProcessingId(), err));
     }
 
     /**
@@ -513,10 +520,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected Single<MPFIntermediateMessageV2> getMessageWithUpdatedHistory(
             MPFIntermediateMessageV2 mpfIntermediateMessage, Message parentS3, Message childS3) {
         Message message = updateParentS3Object(mpfIntermediateMessage, parentS3, childS3);
-        return mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                        parentS3.getContext().getHeaders().getContext().getOwnerId(),
-                        parentS3.getContext().getHeaders().getDataspace(),
-                        parentS3.getMessageProcessingId(), parentS3.getMessageProcessingStartedTime(), mpfS3Client)
+        return mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), parentS3.getS3MessageFile(), mpfS3Client)
                 .ignoreElement().toSingleDefault(mpfIntermediateMessage).onErrorReturn(err -> {
                     mpfIntermediateMessage.getContextLogger().error("Error saving message with updated history.", err);
                     return mpfIntermediateMessage;
@@ -542,13 +546,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (childList.isEmpty()) {
             mpfIntermediateMessage.getContextLogger()
                     .warn("No matching child found in child list with messageProcessingId: {}",
-                    mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
             return parentS3;
         } else if (childList.size() > 1) {
             mpfIntermediateMessage.getContextLogger()
                     .warn("Duplicate child entries found in child list with messageProcessingId: {}."
-                    + " Picking the first one for history updation",
-                    mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                                    + " Picking the first one for history updation",
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
         }
 
         //DECIDER_REQUEST history is populated with its child history
@@ -595,45 +599,29 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * Fetches s3 file for message supplied and updates the context variables, outgoing child requests to history, and
      * childList sections based on whether the outgoing message is a fact or a request respectively.
      *
+     * @param s3MessageFile          full key of S3 file to update
      * @param mpfIntermediateMessage mpfIntermediateMessage
      * @param childRequests          outgoing requests
+     * @param deciderReturnV2        decider return with outgoing requests
      * @return Completable
      */
-    private Completable updateS3FileForOutgoingRequests(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Completable updateS3FileForOutgoingRequests(String s3MessageFile,
+                                                        MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                         List<MPFPayloadBase> childRequests,
                                                         TLDeciderReturnV2 deciderReturnV2) {
         if (childRequests.isEmpty()) {
             return Completable.complete();
         }
-        String messageProcessingId = mpfIntermediateMessage.getMessage().getMessageProcessingId();
-        long messageProcessingStartedTime = mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime();
-        List<MessageStackEntry> stack = mpfIntermediateMessage.getMessage().getStack();
-        String ownerId = mpfIntermediateMessage.getMessage().getContext().getHeaders().getContext().getOwnerId();
-        String dataspace = mpfIntermediateMessage.getMessage().getContext().getHeaders().getDataspace();
-        if (stack.size() > 0 && (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
-                || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE)) {
-            MessageStackEntry stackEntryForMessageToUpdate = stack.get(stack.size() - 1);
-            messageProcessingId = stackEntryForMessageToUpdate.getMessageProcessingId();
-            messageProcessingStartedTime = stackEntryForMessageToUpdate.getMessageProcessingStartedTime();
-            ownerId = stackEntryForMessageToUpdate.getOwnerId();
-            dataspace = stackEntryForMessageToUpdate.getDataspace();
-        }
-        String finalMessageProcessingId = messageProcessingId;
-        long finalMessageProcessingStartedTime = messageProcessingStartedTime;
-        String finalOwnerId = ownerId;
-        String finalDataspace = dataspace;
         mpfIntermediateMessage.getContextLogger()
-            .debug("Writing children to messageProcessingId: {}", messageProcessingId);
-        return mpfS3Helper.getAndDecodeS3File(finalMessageProcessingId, finalMessageProcessingStartedTime,
-                        finalOwnerId, finalDataspace, mpfS3Client, mpfIntermediateMessage.getContextLogger())
+                .debug("Writing children to s3 message file: {}", s3MessageFile);
+        return mpfS3Helper.getAndDecodeS3File(s3MessageFile, mpfS3Client, mpfIntermediateMessage.getContextLogger())
                 .flatMap(message -> updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
-                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), finalOwnerId,
-                        finalDataspace, finalMessageProcessingId, finalMessageProcessingStartedTime, mpfS3Client))
+                .flatMap(message ->
+                        mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), s3MessageFile, mpfS3Client))
                 .doOnError(err -> mpfIntermediateMessage.getContextLogger()
-                        .error("Failed to update childList and context variables to S3 for id "
-                                        + finalMessageProcessingId, err))
+                        .error("Failed to update childList and context variables to S3 for file "
+                                + s3MessageFile, err))
                 .ignoreElement();
     }
 
@@ -678,19 +666,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (childList.isEmpty()) {
             mpfIntermediateMessage.getContextLogger()
                     .warn("No matching child found in child list with messageProcessingId: {}",
-                    mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
             mpfIntermediateMessage.setMessage(parentS3);
             return Single.just(mpfIntermediateMessage);
         } else if (childList.size() > 1) {
             mpfIntermediateMessage.getContextLogger()
                     .warn("Duplicate child entries found in child list with messageProcessingId: "
-                    + "{}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                            + "{}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
             return Single.just(mpfIntermediateMessage);
         }
         return updateAndSaveParentS3Obj(mpfIntermediateMessage, parentS3, childList)
                 .onErrorReturn(err -> {
                     mpfIntermediateMessage.getContextLogger()
-                        .error("Error moving activity from child list to history", err);
+                            .error("Error moving activity from child list to history", err);
                     return mpfIntermediateMessage;
                 });
     }
@@ -698,23 +686,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Update and save the parent s3 obj.
      *
-     * @param mpfIntermediateMessage   Intermediate message
-     * @param parentS3                 Parent S3 object
-     * @param childList                Child List
+     * @param mpfIntermediateMessage Intermediate message
+     * @param parentS3               Parent S3 object
+     * @param childList              Child List
      * @return Single of intermediate message
      */
     private Single<MPFIntermediateMessageV2> updateAndSaveParentS3Obj(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                                       Message parentS3,
                                                                       List<MessageChildListEntry> childList) {
         updateParentS3Obj(mpfIntermediateMessage, parentS3, childList);
-        return mpfS3Helper.saveMPFMessageToS3(
-                        Json.encode(parentS3).get(), parentS3.getContext().getHeaders().getContext().getOwnerId(),
-                        parentS3.getContext().getHeaders().getDataspace(), parentS3.getMessageProcessingId(),
-                        parentS3.getMessageProcessingStartedTime(), mpfS3Client)
+        return mpfS3Helper.saveMPFMessageToS3(Json.encode(parentS3).get(), parentS3.getS3MessageFile(), mpfS3Client)
                 .ignoreElement()
                 .doOnError(err ->
-                 mpfIntermediateMessage.getContextLogger()
-                .warn("Failed to write history. Error: ", err))
+                        mpfIntermediateMessage.getContextLogger().warn("Failed to write history. Error: ", err))
                 .onErrorComplete()
                 .toSingleDefault(mpfIntermediateMessage);
     }
@@ -744,23 +728,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Update the S3 Details on the outgoing message
      *
-     * @param messageProcessingId          Message Processing ID
-     * @param messageProcessingStartedTime Start time of processing
-     * @param mpfIntermediateMessage       Intermediate message
-     * @param outgoingResponse             Outgoing response message
+     * @param outgoingResponse Outgoing response message
+     * @param logger           Context logger
      * @return Single Message
      */
-    private Single<Message> updateLatestChildAndHistory(String messageProcessingId, long messageProcessingStartedTime,
-                                                        MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        Message outgoingResponse) {
-        return mpfS3Helper.getAndDecodeS3File(messageProcessingId, messageProcessingStartedTime,
-                        outgoingResponse.getContext().getHeaders().getContext().getOwnerId(),
-                        outgoingResponse.getContext().getHeaders().getDataspace(), mpfS3Client,
-                        mpfIntermediateMessage.getContextLogger())
+    private Single<Message> updateLatestChildAndHistory(Message outgoingResponse, ContextLogger logger) {
+        return mpfS3Helper.getAndDecodeS3File(outgoingResponse.getS3MessageFile(), mpfS3Client, logger)
                 .map(message -> outgoingResponse.withS3Details(message.getS3Details()
                         .withRequestDetails(message.createMessageRequestDetailForSelf())))
-                .doOnError(err -> mpfIntermediateMessage.getContextLogger()
-                        .warn("Failed to update latest S3 details. Error: ", err))
+                .doOnError(err -> logger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
     }
 }

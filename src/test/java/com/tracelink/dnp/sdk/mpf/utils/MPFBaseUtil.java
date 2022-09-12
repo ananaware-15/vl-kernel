@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -473,14 +474,14 @@ public class MPFBaseUtil {
         message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
         message.withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
         message.withMessageProcessingId(messageProcessingId);
+        message.withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
-        message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
-        message.withS3MessageFile(messageProcessingId)
+        message.populateS3MessageFileForSelf()
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
@@ -522,6 +523,21 @@ public class MPFBaseUtil {
     //* V2 MESSAGE HELPERS DOWN HERE
     //********************************
 
+    public static Message createMockParentDeciderMessage(ContextLogger logger, Message childMessage) {
+        MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
+        Message parentMessage = (Message) createMockDeciderMessage(logger, new MessagePayload()).withS3Details(
+                new MessageS3Detail().withChildList(new ArrayList(List.of(MessageChildListEntry
+                        .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>())))))
+                .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
+                .withMessageProcessingStartedTime(parentStackEntry.getMessageProcessingStartedTime())
+                .withMessageType(parentStackEntry.getMessageType())
+                .withMessageService(parentStackEntry.getMessageService())
+                .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime());
+        parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
+                .getContext().setOwnerId(parentStackEntry.getOwnerId());
+        return parentMessage.populateS3MessageFileForSelf();
+    }
+
     public static Message createMockDeciderMessage(ContextLogger logger) {
         return createMockDeciderMessage(logger, new MessagePayload());
     }
@@ -559,7 +575,22 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf())
+                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
+                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
+                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE))
+                .blockingGet();
+    }
+
+    public static Message createMockDeciderResponseMessage(ContextLogger logger, Message requestMessage) {
+        List<MessageStackEntry> stack = requestMessage.getStack();
+        String messageProcessingId = requestMessage.getMessageProcessingId();
+        long messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
+        return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
+                        messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
+                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
+                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE))
                 .blockingGet();
     }
 

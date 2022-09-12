@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -138,8 +137,8 @@ public class MPFS3Client {
     /**
      * Generate an MPF V1 S3 Key.
      *
-     * @param keyRelative   Key relative
-     * @param dataspace     Data space
+     * @param keyRelative Key relative
+     * @param dataspace   Data space
      * @return String key
      * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String)}
      */
@@ -157,14 +156,14 @@ public class MPFS3Client {
     /**
      * Generates an s3 key for a v2 message.
      *
-     * @param keyRelative Message processing ID
-     * @param ownerId the ownerId of the message
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
-     * @param dataspace data space
+     * @param dataspace     data space
      * @return String key
      */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace) {
+    public static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                       String dataspace) {
         String delimiter = "/";
         return String.join(delimiter,
                 S3TypeEnum.STATIC.toString().toLowerCase(),
@@ -203,16 +202,11 @@ public class MPFS3Client {
     /**
      * Writes a v2 message object to S3
      *
-     * @param keyRelative           Relative key of object
-     * @param bytes                 the object in bytes
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the timestamp of message processing start
-     * @param dataspace             the dataspace
+     * @param fullKey Full key of object
+     * @param bytes   the object in bytes
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, byte[] bytes, String ownerId,
-                                                      String processingStartedDate, String dataspace) {
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes) {
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
@@ -274,6 +268,27 @@ public class MPFS3Client {
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullKey);
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Reads a v2 message file from S3
+     *
+     * @param fullS3Key full s3 key of object to read from s3
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String fullS3Key) {
+        // handle empty fullS3Key
+        if (isEmpty(fullS3Key)) {
+            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+        }
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(staticBucketName)
+                .key(fullS3Key);
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());

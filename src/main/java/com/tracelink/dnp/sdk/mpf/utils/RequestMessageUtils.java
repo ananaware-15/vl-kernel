@@ -20,7 +20,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
@@ -28,19 +27,15 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.Guid;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-
-import io.reactivex.Completable;
-import io.reactivex.Single;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
@@ -244,7 +239,6 @@ public class RequestMessageUtils {
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder)
-                                    .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(retrialConfig);
                         }
                 );
@@ -276,7 +270,8 @@ public class RequestMessageUtils {
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
                     return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
                             parentMessageStackEntry.getOwnerId(), parentMessage.getMessageProcessingId(),
-                            parentMessage.getMessageProcessingStartedTime(), true, s3Client);
+                            parentMessage.getMessageProcessingStartedTime(), parentMessageStackEntry.getDataspace(),
+                            true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));
     }
 
@@ -392,7 +387,6 @@ public class RequestMessageUtils {
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
-                                    .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
@@ -430,6 +424,7 @@ public class RequestMessageUtils {
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
+     * @param requestS3MessageFile         - s3MessageFile of request message where response will be stored
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -438,12 +433,12 @@ public class RequestMessageUtils {
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
-                                                        MessageRequestDetail messageRequestDetail) {
+                                                        MessageRequestDetail messageRequestDetail,
+                                                        String requestS3MessageFile) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                translateClient, stack, messageRequestDetail)
-                        .withS3MessageFile("s3-file-url"));
+                                requestS3MessageFile, translateClient, stack, messageRequestDetail));
     }
 
 }

@@ -58,7 +58,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
     private ContextLogger messageLogger;
-    private Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
 
@@ -82,7 +81,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
-        this.vertx = vertx;
         this.contextReqs = contextReqs;
     }
 
@@ -175,10 +173,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Single<String> s3Id;
 
         if (!isErrorMessageForDLQ(uploadMessage)) {
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                    uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                    uploadMessage.getContext().getHeaders().getDataspace(),
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), uploadMessage.getS3MessageFile(),
                     mpfs3Client);
         } else {
             s3Id = Single.just("");
@@ -206,7 +201,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         if (!isErrorMessageForDLQ(uploadMessage)) {
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
                     uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(), false,
+                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                    uploadMessage.getContext().getHeaders().getDataspace(), false,
                     clientRx);
         } else {
             s3Id = Single.just(uploadMessage.getMessageProcessingId());
@@ -375,13 +371,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<MessageAdapter> retrievePayloadS3() {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
-                        incomingMessage.getContext().getHeaders().getContext().getOwnerId(),
-                        incomingMessage.getContext().getHeaders().getDataspace(),
-                        incomingMessage.getMessageProcessingStartedTime(), mpfs3Client, messageLogger)
+        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(), mpfs3Client, messageLogger)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
-                        .map(decodedValue ->
-                                incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
+                        .map(decodedValue -> incomingMessage = decodedValue))
                 .map(ign -> this);
     }
 

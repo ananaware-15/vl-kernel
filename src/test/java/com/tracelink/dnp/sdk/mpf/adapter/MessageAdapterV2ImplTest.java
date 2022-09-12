@@ -241,11 +241,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         mpfs3Client = mock(MPFS3Client.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
 
-        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyString(), anyLong(),
-                any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong(),
-                any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
 
         mockStatic(MPFS3Helper.class);
@@ -267,10 +265,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
-                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), anyString(),
-                anyString(), anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -418,8 +415,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
-                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
     }
 
     /*************************
@@ -427,6 +424,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
      *************************/
 
     private String getS3IdForMessage() {
-        return outgoingMessage.getMessageProcessingId();
+        return outgoingMessage.getS3MessageFile();
     }
 }

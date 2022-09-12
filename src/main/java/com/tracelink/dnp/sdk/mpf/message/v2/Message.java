@@ -11,6 +11,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.List;
@@ -344,6 +346,16 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
                 .withRequestPayload(payload)
                 .withRequestMessageClass(messageClass)
                 : s3Details.getRequestDetails();
+    }
 
+    /**
+     * Populates the s3 message file where this message will be stored and returns this message object.
+     *
+     * @return This message, with s3MessageFile populated.
+     */
+    public Message populateS3MessageFileForSelf() {
+        s3MessageFile = MPFS3Client.generateKeyV2(messageProcessingId, context.getHeaders().getContext().getOwnerId(),
+                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), context.getHeaders().getDataspace());
+        return this;
     }
 }

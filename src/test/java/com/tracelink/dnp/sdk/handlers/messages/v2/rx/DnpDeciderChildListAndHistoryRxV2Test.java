@@ -71,7 +71,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
@@ -84,6 +90,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -132,7 +139,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         init();
     }
 
-
     public void init() {
         super.init();
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
@@ -159,8 +165,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
 
-        Message responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -168,22 +172,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
 
-        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.contains(message.getMessageProcessingId()), anyString(),
-                anyString(), ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(message)));
+
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(),
                 any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
-
-        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyString(), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(responseMessage.getMessageProcessingId()));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(responseMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(responseMessage)));
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenCallRealMethod();
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -243,8 +239,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(((CoreHeadersImpl) eventHeaders).getAuthZToken()).thenReturn(AUTHZ_TOKEN_2);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -252,10 +248,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         returnSuccess.withContextVariable("CVKey2", "CVValue2");
 
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> ownerIds = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ownerIds.capture(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -273,42 +267,38 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessage.capture());
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
-                MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+                ACTIVITY_MESSAGE_SERVICE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
-                MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+                ACTIVITY_MESSAGE_TYPE);
         assertEquals(capturedSingleMessage.getContextVariables(), mpfIntermediateMessage.getMessage().getContextVariables());
         assertEquals(capturedSingleMessage.getContextVariables().size(), 2);
         assertEquals(capturedMessage.getContextVariables().size(), 2);
         assertEquals(capturedMessage.getContextVariables().get("CVKey1"), "CVValue1");
         assertEquals(capturedMessage.getContextVariables().get("CVKey2"), "CVValue2");
-        assertEquals(ownerIds.getValue(), OWNER_ID);
     }
 
     @Test
     public void deciderUpdateChildListForActivityAndFactTest() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLFactMessageV2 factMessage = new TLFactMessageV2();
-        factMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        factMessage.setPayload(new MessagePayload());
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setFactList(List.of(factMessage));
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -316,9 +306,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class),
-                        anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -330,21 +319,18 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderUpdateChildListForDeciderAndFactTest() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLFactMessageV2 factMessage = new TLFactMessageV2();
-        factMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        factMessage.setPayload(new MessagePayload());
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setFactList(List.of(factMessage));
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -352,8 +338,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
 
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -366,23 +352,20 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderUpdateChildListForDeciderAndTimerTest() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
-        timerMessage.setTimerName("TimerCreateTest");
-        timerMessage.setMsUntilExecute(2000);
-        timerMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        timerMessage.setPayload(new MessagePayload());
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setTimerList(List.of(timerMessage));
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withTimerName("TimerCreateTest")
+                        .withMsUntilExecute(2000))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -390,8 +373,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -403,23 +386,20 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderUpdateChildListForDeciderAndTimerTest2() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
-        timerMessage.setTimerName("TimerCreateTest");
-        timerMessage.setMsUntilExecute(2000);
-        timerMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        timerMessage.setPayload(new MessagePayload());
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        returnSuccess.setTimerList(List.of(timerMessage));
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withTimerName("TimerCreateTest")
+                        .withMsUntilExecute(2000))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -427,8 +407,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -441,21 +421,18 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderUpdateChildListForDeciderResponseAndFactTest() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLFactMessageV2 factMessage = new TLFactMessageV2();
-        factMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        factMessage.setPayload(new MessagePayload());
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        returnSuccess.setFactList(List.of(factMessage));
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageFile()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -463,15 +440,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
-        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MPFBaseUtil.FACT_MESSAGE_TYPE);
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(), FACT_MESSAGE_TYPE);
     }
 
     @Test
@@ -481,15 +457,13 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message activityResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(logger,
                 activityRequestMessage.getMessageProcessingId());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
-        Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
-                new MessageS3Detail().withChildList(Collections.emptyList()));
-        parentDeciderMessage.setMessageProcessingId("id");
-        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(), anyString(), anyLong(),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(parentDeciderMessage.getMessageProcessingId()));
+        Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage)
+                .withS3Details(new MessageS3Detail().withChildList(Collections.emptyList()));
+
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong(), any(MPFS3Client.class),
                 any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -498,22 +472,22 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-        Mockito.verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(), anyString(),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class));
+        Mockito.verify(mpfs3Helper, never()).saveMPFMessageToS3(anyString(), anyString(), anyString(), anyString(),
+                anyLong(), any(MPFS3Client.class));
+        Mockito.verify(mpfs3Helper, never()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("moveActivityFromChildListToHistory", any(), any());
     }
 
     @Test
     public void deciderErrorInUpdatingChildListTest() throws Exception {
-        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.contains(message.getMessageProcessingId()), anyString(),
-                anyString(),
-                ArgumentMatchers.same(message.getMessageProcessingId()), anyLong(), any(MPFS3Client.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(ArgumentMatchers.contains(message.getMessageProcessingId()),
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFS3Client.class)))
                 .thenReturn(Single.error(new Exception("Failed to save message to S3")));
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -523,8 +497,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertError(err -> err.getMessage().equals("Failed to save message to S3"));
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
     }
 
     @Test
@@ -532,11 +506,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new Exception("Failed to read message from s3")));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.error(new Exception("Failed to read message from s3")));
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setMessageType(ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(ACTIVITY_MESSAGE_SERVICE);
         requestMessage.setPayload(new MessagePayload());
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         returnSuccess.setRequestList(List.of(requestMessage));
@@ -546,8 +523,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertError(err -> err.getMessage().equals("Failed to read message from s3"));
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateS3FileForOutgoingRequests", any(MPFIntermediateMessageV2.class), anyList(), any());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageFile()), any(MPFIntermediateMessageV2.class), anyList(), any());
     }
 
     @Test
@@ -557,18 +534,17 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message activityResponseMessage = MPFBaseUtil.createMockActivityResponseMessage(logger,
                 activityRequestMessage.getMessageProcessingId());
         mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
-        MessageChildListEntry activityRequestEntry = MessageChildListEntry.convertToChildListEntry(
-                activityRequestMessage);
-        Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
-                new MessageS3Detail().withChildList(new ArrayList<>(List.of(activityRequestEntry))));
-        parentDeciderMessage.setMessageProcessingId("id");
+        Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage);
+
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> ownerIds = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ownerIds.capture(),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(parentDeciderMessage.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), any(MPFS3Client.class)))
+                .thenReturn(Single.just(parentDeciderMessage.getS3MessageFile()));
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
                 ownerIds.capture(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -578,8 +554,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
-        Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(anyString(), anyString(),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class));
+        Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("moveActivityFromChildListToHistory", any(), any());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -607,34 +582,29 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         subDeciderResponseMessage.setMessageProcessingId("grand-child-id");
         subDeciderResponseMessage.setStack(subDeciderStack);
 
-        Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger)
+        Message deciderRequestMessage = ((Message) MPFBaseUtil.createMockDeciderMessage(logger)
                 .withS3Details(new MessageS3Detail().withHistory(new ArrayList(List.of(MessageHistoryEntry
                         .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(subDeciderRequestMessage))
                         .withResponse(MessageChildResponseDetails
-                                .convertToMessageResponseDetail(subDeciderResponseMessage))))));
-        Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-        deciderRequestMessage.setMessageProcessingId("child-id");
+                                .convertToMessageResponseDetail(subDeciderResponseMessage))))))
+                .withMessageProcessingId("child-id"))
+                .populateS3MessageFileForSelf();
+        Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
-        Message parentDeciderMessage = MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
-                new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
-                        .convertToChildListEntry(deciderRequestMessage.withContextVariables(new HashMap<>()))))));
-        parentDeciderMessage.setMessageProcessingId("parent-id");
+        Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, deciderRequestMessage);
         parentDeciderMessage.getContextVariables().put("ParentKey", "ParentValue");
         TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
 
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(subDeciderRequestMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(subDeciderResponseMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(deciderRequestMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(deciderRequestMessage.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(deciderRequestMessage)));
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(any(), anyString(), anyString(), anyString(), anyLong(),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(parentDeciderMessage.getMessageProcessingId()));
+        when(mpfs3Helper.saveMPFMessageToS3(any(), anyString(), any(MPFS3Client.class)))
+                .thenReturn(Single.just(parentDeciderMessage.getS3MessageFile()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -644,11 +614,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(updatedMessage.capture(),
-                anyString(), anyString(), anyString(), anyLong(), any(MPFS3Client.class));
+                anyString(), any(MPFS3Client.class));
         Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
 
-        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("getMessageWithUpdatedHistory", any(), any(Message.class), any(Message.class));
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("getMessageWithUpdatedHistory",
+                any(), any(Message.class), any(Message.class));
         assertEquals(capturedMessage.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.DECIDER_REQUEST);
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
@@ -669,26 +639,28 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseFromDeciderWithChildReadErrorTest() throws Exception {
-        Message deciderRequestMessage = MPFBaseUtil.createMockDeciderMessage(logger);
-        Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
-        deciderRequestMessage.setMessageProcessingId("child-id");
+        Message deciderRequestMessage = ((Message) MPFBaseUtil.createMockDeciderMessage(logger)
+                .withMessageProcessingId("child-id"))
+                .populateS3MessageFileForSelf();
+        Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("Key1", "Value1");
         contextVariables.put("Key2", "Value2");
-        Message parentDeciderMessage = (Message) MPFBaseUtil.createMockDeciderMessage(logger).withS3Details(
-                        new MessageS3Detail().withChildList(new ArrayList<>(List.of(MessageChildListEntry
-                                .convertToChildListEntry(deciderRequestMessage)))))
+        Message parentDeciderMessage = (Message) MPFBaseUtil.createMockParentDeciderMessage(logger, deciderRequestMessage)
                 .withContextVariables(contextVariables);
-        parentDeciderMessage.setMessageProcessingId("parent-id");
         TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
         ArgumentCaptor<SingleMessage<TLObject>> updatedSingleMessage = ArgumentCaptor.forClass(SingleMessage.class);
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(deciderResponseMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(parentDeciderMessage.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(deciderResponseMessage.getS3MessageFile()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new Exception("Failed to read child s3 message from S3.")));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -700,6 +672,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         Mockito.verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(), anyString(),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class));
+        Mockito.verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(), anyString(),
+                any(MPFS3Client.class));
 
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("getMessageWithUpdatedHistoryAndContextVariables", any());

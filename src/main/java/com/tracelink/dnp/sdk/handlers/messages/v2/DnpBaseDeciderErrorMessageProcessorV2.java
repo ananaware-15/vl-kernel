@@ -114,10 +114,10 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                     if (!parentMessage.getStack().isEmpty()) {
                         String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)
                                 .getMessageService();
-                        messageV2.getContextLogger()
-                                .info("Message with messageProcessingId: {} encountered errors with downstream "
-                                        + "requests. Notifying parent messageService: {}",
-                                parentMessage.getMessageProcessingId(), messageService);
+                        messageV2.getContextLogger().info("Message with messageProcessingId: "
+                                        + parentMessage.getMessageProcessingId()
+                                        + "encountered errors with downstream requests. Notifying parent "
+                                        + "messageService: " + messageService + ". Errors encountered were:", err);
 
                         Single<Optional<TranslateClient>> translateClientSingle = disableTranslate
                                 ? Single.just(Optional.empty())

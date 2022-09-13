@@ -252,7 +252,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return builder.metadata(metadata).build();
                 })
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                    return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> headObject(s3TypeEnum, keyRelative, s3Options),
                             () -> {
                                 contextLogger.debug(String.format("Error when calling headObject for key relative %s",
@@ -429,7 +429,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(metadata -> getModeledObjectInternal(
                         s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                    return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getModeledObject(fullKeyWithVersion),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                             Maybe.class);
@@ -464,7 +464,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return Maybe.just(getObjectResponse.asByteArray());
                 })
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                    return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                             Maybe.class);
@@ -506,7 +506,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Maybe.just(metadata);
                         })
                         .onErrorResumeNext(ex -> {
-                            return fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                            return fallbackWithExceptionHandling(ex, keyRelative,
                                     () -> getMetadata(s3TypeEnum, keyRelative, s3Options),
                                     () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                                     Maybe.class);
@@ -535,7 +535,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                    return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getTags(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                             Maybe.class);
@@ -656,14 +656,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(objectFromStore -> {
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true, objectFromStore);
                 })
-                .onErrorResumeNext(e -> fallbackWithExceptionHandling(e, s3TypeEnum, keyRelative,
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
                         () -> {
-                            if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                                 return Single.error(keyRelativeNotFoundException(keyRelative));
                             }
-                            contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
-                            return Single.error(e);
+                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                            return Single.error(ex);
                         },
                         Single.class));
 
@@ -723,7 +723,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadataToS3, true);
-                        }).onErrorResumeNext(e -> fallbackWithExceptionHandling(e, s3TypeEnum, keyRelative,
+                        }).onErrorResumeNext(e -> fallbackWithExceptionHandling(e, keyRelative,
                                 () -> updateUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, bytes, s3Options),
                                 () -> Single.error(e),
                                 Single.class));
@@ -755,9 +755,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(accessDeniedException());
                     }
                     return deleteObjectInternal(s3TypeEnum, keyRelative, metadata);
-                }).onErrorResumeNext(e -> fallbackWithExceptionHandling(e, s3TypeEnum, keyRelative,
+                }).onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> deleteObject(s3TypeEnum, keyRelative),
-                        () -> Single.error(e),
+                        () -> Single.error(ex),
                         Single.class));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);

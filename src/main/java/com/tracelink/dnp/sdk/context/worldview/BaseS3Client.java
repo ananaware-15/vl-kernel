@@ -736,24 +736,26 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
-        contextLogger.info("dnpHeaderData OwnerId : {}", ownerId);
-        contextLogger.info("dnpHeaderData application : {}", application);
-        contextLogger.info("dnpHeaderData keyRelative : {}", keyRelative);
-
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative, Boolean isCacheKey) {
         ArrayList<String> s3PathComponents = new ArrayList<>(
                 List.of(s3TypeEnum.toString().toLowerCase(),
                         dataspace,
                         application));
-        if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+        //In case of cache key - OwnerId must be part of key.
+        //In case of s3 key, OwnerId should be added conditionally.
+        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
             s3PathComponents.add(ownerId);
         }
         s3PathComponents.add(keyRelative);
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.info("dnpHeaderData str with delimiter s3Path : {}", s3Path);
+        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
+    }
+
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return this.generateKey(s3TypeEnum, keyRelative, false);
     }
 
     protected Single<String> getPresignedUrlInternal(
@@ -826,7 +828,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return ScheduledRxUtils
                 .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                 .flatMap(response -> Single.just(true))
-                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, s3TypeEnum, keyRelative,
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> doesObjectExistInternal(s3TypeEnum, keyRelative, versionId),
                         () -> {
                             if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
@@ -886,7 +888,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected String getCacheKey(S3TypeEnum s3TypeEnum, String keyRelative, String version) {
-        return generateKey(s3TypeEnum, keyRelative) + VERSION_DELIMITER + version;
+        return generateKey(s3TypeEnum, keyRelative, true) + VERSION_DELIMITER + version;
     }
 
     protected Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
@@ -1793,8 +1795,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Maybe.error(ex);
     }
 
-    protected <T> T fallbackWithExceptionHandling(Throwable ex, S3TypeEnum s3Type, String keyRelative,
-                                                  Supplier<T> fallbackExec, Supplier<T> errorExec, Class<T> resType) {
+    protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
+                                                  Supplier<T> errorExec, Class<T> resType) {
         //To retry on old path in case of request fails to retrieve a file from new path (ownerId based)
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
                 || ex.getMessage().contains("NoSuchKeyException")

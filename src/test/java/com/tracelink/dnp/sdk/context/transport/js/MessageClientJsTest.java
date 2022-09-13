@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -68,6 +70,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -136,6 +139,7 @@ public class MessageClientJsTest extends JsTestBase {
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
         asyncExecuteV1(type, hello)
                 .doOnSuccess(resp -> {
@@ -233,6 +237,7 @@ public class MessageClientJsTest extends JsTestBase {
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
         asyncExecuteV1(type, hello)
                 .doOnSuccess(resp -> {

@@ -408,7 +408,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void submitRecurringMessageTimerSuccessTest_days() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.DAYS)
+                        3, TimeUnit.DAYS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
@@ -423,7 +423,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void submitRecurringMessageTimerSuccessTest_Hours() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.HOURS)
+                        3, TimeUnit.HOURS)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
@@ -436,7 +436,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void submitRecurringMessageTimerSuccessTest_Minutes() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.MINUTES)
+                        3, TimeUnit.MINUTES)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
@@ -455,7 +455,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}");
+                "ownerId", "", "{\"id\":\"value\"}");
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
@@ -484,7 +484,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId,"", "{\"id\":\"value\"}");
+                ownerId, "", "{\"id\":\"value\"}");
         TimerFactHolder factHolder2 = new TimerFactHolder(
                 messageClientRx, FACT_MESSAGE_TYPE,
                 tlObject, "AuthTokenOVERWRITE2",
@@ -492,7 +492,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId,"", "{\"id\":\"value\"}");
+                ownerId, "", "{\"id\":\"value\"}");
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -518,6 +518,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
@@ -535,7 +536,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+                outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = outgoingMessageCaptor.getValue();
+        assertEquals(outgoingMessage.getS3MessageFile(),
+                MPFS3Client.generateKeyV2(outgoingMessage.getMessageProcessingId(), requestHolder.getOwnerId(),
+                        MPFS3Helper.getDateFromEpochTime(outgoingMessage.getMessageProcessingStartedTime()),
+                        outgoingMessage.getContext().getHeaders().getDataspace()));
     }
 
     @Test
@@ -653,7 +659,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                0, TimeUnit.DAYS)
+                        0, TimeUnit.DAYS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
@@ -666,7 +672,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                5, TimeUnit.SECONDS)
+                        5, TimeUnit.SECONDS)
                 .test()
                 .assertFailure(error -> error.getMessage()
                         .equals("Message Timer recur interval type only supports days, hours and minutes."));

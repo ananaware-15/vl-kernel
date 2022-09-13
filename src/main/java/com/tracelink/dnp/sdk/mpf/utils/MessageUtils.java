@@ -734,7 +734,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return (Message) new Message()
+        return ((Message) new Message()
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
@@ -758,7 +758,8 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
+                .populateS3MessageFileForSelf();
     }
 
     /**

@@ -260,7 +260,6 @@ public class DnpContextJs implements TLContext {
         return translateClient;
     }
 
-
     public DnpContextRx contextRx() {
         return dnpContextRx;
     }

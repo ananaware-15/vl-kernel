@@ -260,16 +260,6 @@ public class DnpContextJs implements TLContext {
         return translateClient;
     }
 
-    @JsFunction(description = "Returns the Configured MPF version.",
-            parameters = {},
-            returnType = @JsReturnType(
-                    type = Integer.class,
-                    description = "The configured MPF version."))
-    @HostAccess.Export
-    public int getMpfVersion() {
-        return contextRx().getMpfVersion();
-    }
-
 
     public DnpContextRx contextRx() {
         return dnpContextRx;

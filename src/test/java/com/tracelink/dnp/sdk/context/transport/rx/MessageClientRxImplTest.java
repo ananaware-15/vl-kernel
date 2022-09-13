@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -91,6 +92,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -932,6 +934,32 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("multi region start message processing error encountered: " + e))
                 .test()
                 .assertFailure(error -> CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED.equals(error.getMessage()));
+    }
+
+    @Test
+    public void getMpfVersionV1Test() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        assertEquals(MPFVersion.V1, spiedMessageClientRx.getMpfVersion());
+    }
+
+    @Test
+    public void getMpfVersionV2Test() {
+        assertEquals(MPFVersion.V2, spiedMessageClientRx.getMpfVersion());
+    }
+
+    @Test
+    public void clientNotInitializedTest() {
+        MessageClientRxImpl client = new MessageClientRxImpl(contextLogger,
+                messageClientHeaders,
+                moduleContext,
+                vertx,
+                eventClient, contextReqs);
+        try {
+            client.getMpfVersion();
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("MessageClient is not initialized", e.getMessage());
+        }
     }
 }
 

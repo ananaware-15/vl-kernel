@@ -69,21 +69,6 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         }
     }
 
-    @Test
-    public void getMpfVersionV2Test() {
-        DnpContextBuilder builder = createBuilder();
-        DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
-        assertEquals(2, source.getMpfVersion());
-    }
-
-    @Test
-    public void getMpfVersionV1Test() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        DnpContextBuilder builder = createBuilder();
-        DnpContextRxImpl source = (DnpContextRxImpl) builder.buildRx().blockingGet();
-        assertEquals(1, source.getMpfVersion());
-    }
-
     private DnpContextBuilder createBuilder() {
         return fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
     }

@@ -417,12 +417,6 @@ public class DnpContextImpl implements DnpContext {
     }
 
     @Override
-    public int getMpfVersion() {
-        return FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)), this) ? 2 : 1;
-    }
-
-    @Override
     public SolutionClient solution() {
         return solutionClient;
     }

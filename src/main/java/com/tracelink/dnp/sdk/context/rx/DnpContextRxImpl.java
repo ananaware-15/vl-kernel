@@ -506,12 +506,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         return translateClient;
     }
 
-    @Override
-    public int getMpfVersion() {
-        return FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)), this) ? 2 : 1;
-    }
-
     public ModuleContext getModuleContext() {
         return moduleContext;
     }

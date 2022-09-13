@@ -60,11 +60,6 @@ public class MockDnpContext implements DnpContext {
     public TranslateClient translate() { return null;}
 
     @Override
-    public int getMpfVersion() {
-        return 0;
-    }
-
-    @Override
     public SolutionClient solution() {
         return null;
     }

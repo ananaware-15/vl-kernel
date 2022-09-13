@@ -73,11 +73,6 @@ public class MockDnpContextRx implements DnpContextRx {
     }
 
     @Override
-    public int getMpfVersion() {
-        return 0;
-    }
-
-    @Override
     public ContextLogger log() {
         return null;
     }

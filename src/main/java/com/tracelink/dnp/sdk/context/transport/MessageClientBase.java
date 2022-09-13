@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -232,16 +233,25 @@ public class MessageClientBase {
      * @return true if configured for v2, else false
      */
     private boolean isMpfV2() {
+        return getMpfVersion() == MPFVersion.V2;
+    }
+
+    /**
+     * Return the configured MPFVersion
+     *
+     * @return Configured MPF Version
+     */
+    public MPFVersion getMpfVersion() {
         if (null == context) {
-            throw new IllegalArgumentException("MessageClient was not initialized");
+            throw new IllegalArgumentException("MessageClient is not initialized");
         }
         return context instanceof DnpContextRx
                 ? FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
                 Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContextRx) context)
+                (DnpContextRx) context) ? MPFVersion.V2 : MPFVersion.V1
                 : FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
                 Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContext) context);
+                (DnpContext) context) ? MPFVersion.V2 : MPFVersion.V1;
     }
 
     /**

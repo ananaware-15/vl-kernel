@@ -303,17 +303,16 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
-        return validateVersionForRequest()
-                .andThen(Single.defer(() -> {
+        return Single.fromCallable(() -> {
                     if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
-                        return Single.error(new IllegalArgumentException("messageType or payload is empty"));
+                        throw new IllegalArgumentException("messageType or payload is empty");
                     }
                     if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-                        return Single.error(new IllegalArgumentException("messageService is empty"));
+                        throw new IllegalArgumentException("messageService is empty");
                     }
-                    return Single.just(new Gson().fromJson(requestHolder.getStack(),
-                            new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()));
-                }))
+                    return new Gson().fromJson(requestHolder.getStack(),
+                            new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+                })
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,

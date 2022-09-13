@@ -27,8 +27,8 @@ public class WorldviewFacetImpl implements Facet {
     @JsClass(displayName = "FacetedCounter")
     public static class FacetedCounterImpl implements FacetedCounter {
 
-        private final String facetedName;
-        private final long matchedDocsCount;
+        private String facetedName;
+        private long matchedDocsCount;
 
         /**
          * Constructor for Worldview Facet counter
@@ -39,6 +39,8 @@ public class WorldviewFacetImpl implements Facet {
             this.facetedName = facetedName;
             this.matchedDocsCount = matchedDocsCount;
         }
+
+        public FacetedCounterImpl() {}
 
         @HostAccess.Export
         public String getFacetedName() {

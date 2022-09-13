@@ -384,10 +384,10 @@ public class MessageClientBase {
     protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         return Completable.fromCallable(() -> {
             if (isMpfV2()) {
-                return Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V2));
+                throw new IllegalArgumentException(APP_CONFIGURED_FOR_V2);
             }
             if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
-                return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
+                throw new IllegalArgumentException("messageType or payload is empty");
             }
             return Completable.complete();
         }).andThen(Completable.defer(() -> DeciderMessageUtils.createStartMessageInternal(logger,

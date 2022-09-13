@@ -255,9 +255,6 @@ public class MessageClientBase {
      */
     protected Completable publishFactBaseUnsafe(String messageType, String payload) {
         return Completable.fromCallable(() -> {
-            if (!isMpfV2()) {
-                throw new IllegalArgumentException(APP_CONFIGURED_FOR_V2);
-            }
             if (StringUtils.isEmpty(messageType) || payload == null) {
                 throw new IllegalArgumentException("messageType or payload is empty");
             }

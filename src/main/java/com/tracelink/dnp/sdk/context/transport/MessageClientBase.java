@@ -201,12 +201,14 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable publishFactBaseUnsafe(String messageType, String payload) {
-        if (StringUtils.isEmpty(messageType) || payload == null) {
-            return Completable.error(new IllegalArgumentException("messageType or payload is empty"));
-        }
-        return NotificationMessageUtils.createFactMessageInternalUnsafe(
-                        MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
+        return NotificationMessageUtils.validateFactUnsafe(messageType, payload)
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternalUnsafe(
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessageUnsafe(logger, messageType,
+                                payload, header)
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false)));
     }
 
     /**

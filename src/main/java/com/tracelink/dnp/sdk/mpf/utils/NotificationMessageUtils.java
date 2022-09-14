@@ -179,6 +179,47 @@ public class NotificationMessageUtils {
     }
 
     /**
+     * Validate String Payload Fact message
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @return Completable
+     */
+    public static Single<MessageType> validateFactUnsafe(String messageType, String payload) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            return Single.error(new IllegalArgumentException("messageType or payload is empty"));
+        }
+
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
+                        != MPFMessageClass.FACT)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType for publishFact endpoint."))
+                        : Single.just(existingMessageType));
+    }
+
+    /**
+     * The method to create a Message instance for publish fact message using a string payload
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createFactMessageUnsafe(ContextLogger logger, String messageType,
+                                                          String payload, HeadersInternalRequestHeaderV2 header) {
+        return MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateFactMessageId(messageType, guid);
+                            return MessageUtils.createMessageUnsafe(logger, messageType, null, payload, header,
+                                    redisMessageType, messageProcessingId, new ArrayList<>());
+                        }
+                );
+    }
+
+    /**
      * The method to create a Message instance for publish fact message
      *
      * @param logger          - contextLogger to log errors

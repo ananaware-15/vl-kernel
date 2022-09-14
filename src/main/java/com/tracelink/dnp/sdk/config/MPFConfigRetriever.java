@@ -97,7 +97,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
+                .flatMap(messageType -> Json.IMPL.decodeValueRelaxed(messageType, MessageType.class)
                         .toSingle());
     }
 
@@ -120,7 +120,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
+                .flatMap(messageService -> Json.IMPL.decodeValueRelaxed(messageService, MessageService.class)
                         .toSingle());
     }
 
@@ -142,7 +142,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
+                .flatMap(messageTopic -> Json.IMPL.decodeValueRelaxed(messageTopic, MessageTopic.class)
                         .toSingle());
     }
 
@@ -187,7 +187,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
+                .flatMap(appMessageInfo -> Json.IMPL.decodeValueRelaxed(appMessageInfo, AppMessageInfo.class)
                         .toSingle());
     }
 

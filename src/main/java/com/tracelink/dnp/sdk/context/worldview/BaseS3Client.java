@@ -1795,9 +1795,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Maybe.error(ex);
     }
 
+    /**
+     * To retry on old path in case of request fails to retrieve a s3 file from new path (ownerId based)
+     *
+     * @param ex : Execption to be checked if reported one is NoSuchKeyException or not
+     * @param keyRelative : key relative act as primary key
+     * @param fallbackExec : Function to be executed as fallback mechanism
+     * @param errorExec : Function to be executed to handle the error
+     * @param resType : Response type of fallbackExec & errorExec
+     * @return T
+     * @param <T> : Generic type based on resType
+     */
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
                                                   Supplier<T> errorExec, Class<T> resType) {
-        //To retry on old path in case of request fails to retrieve a file from new path (ownerId based)
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
                 || ex.getMessage().contains("NoSuchKeyException")
                 || ex.getCause() instanceof NoSuchKeyException)

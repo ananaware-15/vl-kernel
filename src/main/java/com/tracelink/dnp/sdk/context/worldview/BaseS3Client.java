@@ -1803,8 +1803,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param fallbackExec : Function to be executed as fallback mechanism
      * @param errorExec : Function to be executed to handle the error
      * @param resType : Response type of fallbackExec & errorExec
-     * @return T
      * @param <T> : Generic type based on resType
+     * @return T
      */
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
                                                   Supplier<T> errorExec, Class<T> resType) {

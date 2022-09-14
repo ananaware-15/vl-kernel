@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;

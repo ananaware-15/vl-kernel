@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
 
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 
 import java.util.ArrayList;

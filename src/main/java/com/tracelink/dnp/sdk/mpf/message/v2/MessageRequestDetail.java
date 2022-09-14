@@ -4,10 +4,9 @@
  *  www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.message.v2.s3details;
+package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 
 /**
  * Request message details to preserve when sending a response.

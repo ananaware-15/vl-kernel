@@ -67,8 +67,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
  */
 @SuppressWarnings("unchecked")
 public class MessageClientBase {
-    public static final String APP_CONFIGURED_FOR_V1 = "App is configured for MPF V1"
-            + " but is attempting to publish a V2 message";
     public static final String APP_CONFIGURED_FOR_V2 = "App is configured for MPF V2"
             + " but is attempting to publish a V1 message";
     protected final ContextLogger logger;

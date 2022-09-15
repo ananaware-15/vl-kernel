@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -212,6 +213,45 @@ public class MPFS3HelperTest {
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
         spiedMpfs3Helper = spy(mpfs3Helper);
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageFromS3() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        when(mpfs3Client.readFromS3(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        Json.encode(message).get().getBytes())));
+
+        spiedMpfs3Helper
+                .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()),
+                        mpfs3Client, contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageWithAdditionalFieldsFromS3() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        when(mpfs3Client.readFromS3(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        spiedMpfs3Helper
+                .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()), mpfs3Client,
+                        contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(msg -> message.getMessageProcessingId().equals(msg.getMessageProcessingId()))
+                .assertValue(msg -> message.getMessageProcessingStartedTime() == msg.getMessageProcessingStartedTime())
+                .assertValue(msg -> Json.encode(msg).get().equals(Json.encode(message).get()));
     }
 
     @Test

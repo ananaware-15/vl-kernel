@@ -108,8 +108,10 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
         MessageStackEntry parentMessageEntry =
                 messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1);
         return mpfS3Helper.getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
-                        parentMessageEntry.getMessageProcessingStartedTime(), parentMessageEntry.getOwnerId(),
-                        parentMessageEntry.getDataspace(), mpfS3Client, messageV2.getContextLogger())
+                        parentMessageEntry.getMessageProcessingStartedTime(),
+                        parentMessageEntry.getOrDefaultOwnerId(messageV2.getUpdatedHeader().getContextualOwner()),
+                        parentMessageEntry.getOrDefaultDataspace(messageV2.getUpdatedHeader().getDataspace()),
+                        mpfS3Client, messageV2.getContextLogger())
                 .flatMap(parentMessage -> {
                     if (!parentMessage.getStack().isEmpty()) {
                         String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)

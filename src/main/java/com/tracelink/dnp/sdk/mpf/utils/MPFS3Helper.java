@@ -381,13 +381,19 @@ public class MPFS3Helper {
                 .map(ign -> MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate, dataspace));
     }
 
+    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                   long messageProcessingStartedTime, String dataspace) {
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId,
+                getDateFromEpochTime(messageProcessingStartedTime), dataspace);
+    }
+
     /**
      * Get the UTC date in yyyyMMdd format for the given epoch millisecond time.
      *
      * @param epochTime milliseconds from epoch to get date for.
      * @return UTC date for given epoch time.
      */
-    public static String getDateFromEpochTime(long epochTime) {
+    protected static String getDateFromEpochTime(long epochTime) {
         Date publishedDate = Date.from(Instant.ofEpochMilli(epochTime));
         DateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
         dateFormat.setTimeZone(TimeZone.getTimeZone(UTC_TIMEZONE_ID));

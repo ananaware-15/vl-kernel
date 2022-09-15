@@ -704,7 +704,7 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
-                .populateS3MessageFileForSelf();
+                .populateS3MessageKeyForSelf();
     }
 
     /**
@@ -759,7 +759,7 @@ public class MessageUtils {
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
-                .populateS3MessageFileForSelf();
+                .populateS3MessageKeyForSelf();
     }
 
     /**
@@ -773,7 +773,7 @@ public class MessageUtils {
      * @param redisMessageType              - Message type from Redis
      * @param messageProcessingId           - Message ID of the corresponding request message
      * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
-     * @param s3MessageFile                 - Full S3 key where response message will be stored
+     * @param s3MessageKey                  - Full S3 key where response message will be stored
      * @param translateClient               - translateClient
      * @param stack                         - message stack to persist
      * @param messageRequestDetail          - message request details to preserve
@@ -783,7 +783,7 @@ public class MessageUtils {
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                 MessageType redisMessageType, String messageProcessingId,
                                                 long messageProcessingStartedTime,
-                                                String s3MessageFile,
+                                                String s3MessageKey,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail) {
@@ -793,7 +793,7 @@ public class MessageUtils {
         }
         Message newMessage = MessageUtils.createNewMessage(stack, header);
         return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
-                .withS3MessageFile(s3MessageFile)
+                .withS3MessageKey(s3MessageKey)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

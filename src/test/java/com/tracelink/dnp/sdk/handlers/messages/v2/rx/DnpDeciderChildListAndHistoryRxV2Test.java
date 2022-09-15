@@ -588,7 +588,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withResponse(MessageChildResponseDetails
                                 .convertToMessageResponseDetail(subDeciderResponseMessage))))))
                 .withMessageProcessingId("child-id"))
-                .populateS3MessageFileForSelf();
+                .populateS3MessageKeyForSelf();
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, deciderRequestMessage);
@@ -641,7 +641,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseFromDeciderWithChildReadErrorTest() throws Exception {
         Message deciderRequestMessage = ((Message) MPFBaseUtil.createMockDeciderMessage(logger)
                 .withMessageProcessingId("child-id"))
-                .populateS3MessageFileForSelf();
+                .populateS3MessageKeyForSelf();
         Message deciderResponseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger, deciderRequestMessage);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(deciderResponseMessage, contextReqs);
         Map<String, String> contextVariables = new HashMap<>();

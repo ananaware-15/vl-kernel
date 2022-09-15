@@ -162,8 +162,8 @@ public class MPFS3Client {
      * @param dataspace     data space
      * @return String key
      */
-    public static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                       String dataspace) {
+    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                          String dataspace) {
         String delimiter = "/";
         return String.join(delimiter,
                 S3TypeEnum.STATIC.toString().toLowerCase(),

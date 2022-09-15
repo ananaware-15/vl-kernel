@@ -539,8 +539,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageFile(),
-                MPFS3Client.generateKeyV2(outgoingMessage.getMessageProcessingId(), requestHolder.getOwnerId(),
-                        MPFS3Helper.getDateFromEpochTime(outgoingMessage.getMessageProcessingStartedTime()),
+                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
     }
 

@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import org.apache.commons.lang.StringUtils;
+
 /**
  * Message stack entry for S3/kafka.
  * Created by alyman on 18Nov2021
@@ -177,6 +179,16 @@ public class MessageStackEntry {
     }
 
     /**
+     * Gets owner id if not blank. If it is blank, uses the given default
+     *
+     * @param defaultOwnerId Owner id to use if the ownerId on the stack entry is blank.
+     * @return the owner id
+     */
+    public String getOrDefaultOwnerId(String defaultOwnerId) {
+        return StringUtils.isBlank(ownerId) ? defaultOwnerId : ownerId;
+    }
+
+    /**
      * Sets owner id.
      *
      * @param ownerId the owner id
@@ -204,6 +216,16 @@ public class MessageStackEntry {
      */
     public String getDataspace() {
         return dataspace;
+    }
+
+    /**
+     * Gets dataspace if not blank. If it is blank, uses the given default.
+     *
+     * @param defaultDataspace Default value to use for dataspace if dataspace is blank on stack entry.
+     * @return the dataspace
+     */
+    public String getOrDefaultDataspace(String defaultDataspace) {
+        return StringUtils.isBlank(dataspace) ? defaultDataspace : dataspace;
     }
 
     /**

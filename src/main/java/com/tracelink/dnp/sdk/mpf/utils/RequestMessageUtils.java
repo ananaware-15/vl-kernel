@@ -262,15 +262,20 @@ public class RequestMessageUtils {
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(), parentMessageStackEntry.getOwnerId(),
+                        parentMessageStackEntry.getMessageProcessingStartedTime(),
+                        parentMessageStackEntry.getOrDefaultOwnerId(requestMessage.getContext().getHeaders()
+                                .getContextualOwner()),
                         s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
                     return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
-                            parentMessageStackEntry.getOwnerId(), parentMessage.getMessageProcessingId(),
-                            parentMessage.getMessageProcessingStartedTime(), parentMessageStackEntry.getDataspace(),
+                            parentMessageStackEntry.getOrDefaultOwnerId(requestMessage.getContext().getHeaders()
+                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
+                            parentMessage.getMessageProcessingStartedTime(),
+                            parentMessageStackEntry.getOrDefaultDataspace(requestMessage.getContext().getHeaders()
+                                    .getDataspace()),
                             true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));
     }
@@ -424,7 +429,7 @@ public class RequestMessageUtils {
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
-     * @param requestS3MessageFile         - s3MessageFile of request message where response will be stored
+     * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -434,11 +439,11 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageFile) {
+                                                        String requestS3MessageKey) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                requestS3MessageFile, translateClient, stack, messageRequestDetail));
+                                requestS3MessageKey, translateClient, stack, messageRequestDetail));
     }
 
 }

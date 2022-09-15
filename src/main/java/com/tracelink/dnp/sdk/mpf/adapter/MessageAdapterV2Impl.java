@@ -173,7 +173,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Single<String> s3Id;
 
         if (!isErrorMessageForDLQ(uploadMessage)) {
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), uploadMessage.getS3MessageFile(),
+            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), uploadMessage.determineS3MessageKey(),
                     mpfs3Client);
         } else {
             s3Id = Single.just("");
@@ -244,11 +244,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFKafkaConfig config) {
         return Single.fromCallable(() -> {
             Message outgoingMessage = (Message) message;
-            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
-            outgoingMessage.setS3MessageFile(s3ObjectId);
+            outgoingMessage.setS3MessageFile(outgoingMessage.getMessageProcessingId());
+            outgoingMessage.setS3MessageKey(s3ObjectId);
+
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
             int payloadSize = outgoingMessage.getPayload().length();
+            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
             messageLogger.debug(() -> "Payload size: " + payloadSize);
             if (isMessageForDLQ) {
@@ -359,6 +361,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<MessageAdapter> retrievePayload() {
         return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
                 || StringUtils.isBlank(incomingMessage.getS3MessageFile())
+                // TODO figure out how to distinguish dlq messages here
                 ? Single.just(this)
                 : retrievePayloadS3();
     }
@@ -369,11 +372,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
+        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(), mpfs3Client, messageLogger)
+        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(), mpfs3Client, messageLogger)
                 .map(responseString -> Json.decodeValue(responseString, Message.class)
-                        .map(decodedValue -> incomingMessage = decodedValue))
+                        .map(decodedValue -> incomingMessage =
+                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
                 .map(ign -> this);
     }
 
@@ -392,6 +396,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public boolean shouldMessageBeSkipped() {
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
+        // TODO distinguish dlq somehow
         if (isMessageFromDLQ) {
             setSkipMessage(true);
             messageLogger.warn("No s3 message file found for message with id {}, skipping message.",
@@ -427,7 +432,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public String getS3ObjectId() {
-        return incomingMessage.getS3MessageFile();
+        return incomingMessage.determineS3MessageKey();
     }
 
     @Override

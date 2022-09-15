@@ -37,7 +37,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -481,7 +480,7 @@ public class MPFBaseUtil {
                         .withData(new Data()
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
-        message.populateS3MessageFileForSelf()
+        message.populateS3MessageKeyForSelf()
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
@@ -535,7 +534,7 @@ public class MPFBaseUtil {
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime());
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
                 .getContext().setOwnerId(parentStackEntry.getOwnerId());
-        return parentMessage.populateS3MessageFileForSelf();
+        return parentMessage.populateS3MessageKeyForSelf();
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger) {

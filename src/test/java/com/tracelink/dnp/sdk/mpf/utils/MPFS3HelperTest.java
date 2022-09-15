@@ -255,6 +255,26 @@ public class MPFS3HelperTest {
     }
 
     @Test
+    public void testRetrieveAndDecodeMessageWithAdditionalFieldsFromS3_s3Client() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
+                .thenReturn(Maybe.just(messageAsStringWithAdditionalFields.getBytes()));
+        spiedMpfs3Helper
+                .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()), s3ClientRx,
+                        contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(msg -> message.getMessageProcessingId().equals(msg.getMessageProcessingId()))
+                .assertValue(msg -> message.getMessageProcessingStartedTime() == msg.getMessageProcessingStartedTime())
+                .assertValue(msg -> Json.encode(msg).get().equals(Json.encode(message).get()));
+    }
+
+    @Test
     public void testRetrieveFromS3() {
         MessageInternal messageInternal = createMockMessageInternal();
         HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(

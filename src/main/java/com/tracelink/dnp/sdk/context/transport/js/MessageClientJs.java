@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -273,5 +274,15 @@ public class MessageClientJs {
     public Value cancelMessageTimer(String timerName) {
         var result = delegate.cancelMessageTimer(timerName);
         return jsJava.toCompletable(result);
+    }
+
+    @JsFunction(description = "Returns the Configured MPF version.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = MPFVersion.class,
+                    description = "The configured MPF version."))
+    @HostAccess.Export
+    public MPFVersion getMpfVersion() {
+        return delegate.getMpfVersion();
     }
 }

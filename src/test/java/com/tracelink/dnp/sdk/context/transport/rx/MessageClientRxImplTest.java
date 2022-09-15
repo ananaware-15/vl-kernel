@@ -299,6 +299,22 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void publishV2FactSuccessConfiguredForV1Test() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE, tlObject)
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
     public void publishV2FactWithProcessNetworkIdSuccessTest() {
         TLObject tlObject = new HelloRequest();
         ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
@@ -353,6 +369,22 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendRequestSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject)
+                .doOnComplete(() -> System.out.println("Send Request succeeded."))
+                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void sendRequestConfiguredForV1SuccessTest() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))

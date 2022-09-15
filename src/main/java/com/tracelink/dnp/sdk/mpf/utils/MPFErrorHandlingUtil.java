@@ -483,9 +483,8 @@ public class MPFErrorHandlingUtil {
         } else if (messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE) {
             errorMessage = Single.just(messageInError.clone())
                     .map(errMessage -> {
-                        EnvironmentManagerMpfErrorPayloadV1 errorPayload =
-                                Json.IMPL.decodeValueRelaxed(messageInError.getPayload(),
-                                        EnvironmentManagerMpfErrorPayloadV1.class).get();
+                        EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.decodeValue(messageInError.getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class).get();
                         errorPayload.getData().setInitiatingPayload(null);
                         return (Message) errMessage.withPayload(Json.encode(errorPayload).get());
                     }).onErrorReturn(err -> {

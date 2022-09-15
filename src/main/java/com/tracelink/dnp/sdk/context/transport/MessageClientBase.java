@@ -183,19 +183,17 @@ public class MessageClientBase {
         return NotificationMessageUtils.validateFact(messageType, payload)
                 .flatMapCompletable(redisMessageType -> {
                             Completable response;
-                            boolean isMpfV2 = isMpfV2();
                             if (redisMessageType.getMessageClass() == null) {
-                                response = isMpfV2
+                                response = isMpfV2()
                                         ? Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V2))
                                         : NotificationMessageUtils.createFactMessageInternal(logger,
                                                 MessageUtils.createDNPMessageHeader(header), messageType, payload,
                                                 Optional.empty())
                                         .flatMapCompletable(this::sendKafkaMessage);
                             } else {
-                                response = isMpfV2 ? NotificationMessageUtils.createFactMessage(logger, messageType,
+                                response = NotificationMessageUtils.createFactMessage(logger, messageType,
                                                 payload, header, Optional.empty())
-                                        .flatMapCompletable(this::sendKafkaMessage)
-                                        : Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V1));
+                                        .flatMapCompletable(this::sendKafkaMessage);
                             }
                             return response;
                         }
@@ -217,12 +215,9 @@ public class MessageClientBase {
                     if (redisMessageType.getMessageClass() == null) {
                         throw new IllegalArgumentException("Message options is only compatible with V2 messages");
                     } else {
-                        return Single.fromCallable(this::isMpfV2)
-                                .flatMapCompletable(isV2 -> isV2
-                                        ? NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                                header, Optional.empty(), messageOptions)
-                                        .flatMapCompletable(this::sendKafkaMessage)
-                                        : Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V1)));
+                        return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
+                                        header, Optional.empty(), messageOptions)
+                                .flatMapCompletable(this::sendKafkaMessage);
                     }
                 });
     }
@@ -331,21 +326,6 @@ public class MessageClientBase {
     }
 
     /**
-     * Validate that app is configured for V2 when sending a request.
-     *
-     * @return Completed completable or Exception
-     */
-    private Completable validateVersionForRequest() {
-        return Completable.fromCallable(() -> {
-            if (isMpfV2()) {
-                return Completable.complete();
-            } else {
-                throw new IllegalArgumentException(APP_CONFIGURED_FOR_V1);
-            }
-        });
-    }
-
-    /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
      *
      * @param messageType    - message type
@@ -354,12 +334,10 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
-        return validateVersionForRequest()
-                .andThen(Completable.defer(() ->
-                        RequestMessageUtils.validateRequest(messageType, messageService, payload)
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(this::sendKafkaMessage)));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -374,12 +352,10 @@ public class MessageClientBase {
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload,
                                           MessageOptions messageOptions) {
-        return validateVersionForRequest()
-                .andThen(Completable.defer(() ->
-                        RequestMessageUtils.validateRequest(messageType, messageService, payload)
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                .flatMapCompletable(this::sendKafkaMessage)));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**

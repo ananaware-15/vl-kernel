@@ -299,23 +299,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishV2FactFailureWrongVersionTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE, tlObject)
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class)
-                .assertError(err -> APP_CONFIGURED_FOR_V1.equals(err.getMessage()));
-
-        verify(adapter, times(0)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
-        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
     public void publishV2FactWithProcessNetworkIdSuccessTest() {
         TLObject tlObject = new HelloRequest();
         ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
@@ -384,23 +367,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void sendRequestFailureWrongVersionTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class)
-                .assertError(err -> APP_CONFIGURED_FOR_V1.equals(err.getMessage()));
-
-        verify(adapter, times(0)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
-        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
     public void sendRequestWithMsgOptsNullFailureTest() {
         TLObject tlObject = new HelloRequest();
         ArgumentCaptor<MPFPayloadBase> s3MessageCaptor = ArgumentCaptor.forClass(MPFPayloadBase.class);
@@ -462,26 +428,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class), any(Message.class),
                 any(S3ClientRx.class), any(MPFS3Helper.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
-    public void sendRequestWithMessageOptionsFailureWrongVersionTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-        String pnwId = "testPnwId";
-        spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
-                        new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10))
-                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)))
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class)
-                .assertError(err -> APP_CONFIGURED_FOR_V1.equals(err.getMessage()));
-
-        verify(adapter, times(0)).uploadMessageToS3(any(ModuleContext.class), any(Message.class),
-                any(S3ClientRx.class), any(MPFS3Helper.class));
-        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
     @Test

@@ -13,15 +13,12 @@ import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
@@ -29,11 +26,8 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.secret.SecretClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
-import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
@@ -65,8 +59,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -79,8 +71,6 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -149,6 +139,7 @@ public class DnpContextImpl implements DnpContext {
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         this.timerClient = new TimerClientImpl(builder.getVertx(), this);
+        ((TransportClientImpl) transportClient).initialize(this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;

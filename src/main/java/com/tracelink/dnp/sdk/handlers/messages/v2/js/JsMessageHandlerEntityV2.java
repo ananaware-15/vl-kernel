@@ -77,7 +77,7 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
     private Single<T> toMessageReturn(String json, Class<T> returnClass) {
         return StringUtils.isEmpty(json)
                 ? null
-                : Json.decodeValue(json, returnClass).toSingle();
+                : Json.IMPL.decodeValue(json, returnClass).toSingle();
     }
 
     /**

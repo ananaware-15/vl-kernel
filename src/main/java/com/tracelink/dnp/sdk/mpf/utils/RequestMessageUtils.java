@@ -263,7 +263,7 @@ public class RequestMessageUtils {
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(),
-                        parentMessageStackEntry.getOrDefaultOwnerId(requestMessage.getContext().getHeaders()
+                        parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
                                 .getContextualOwner()),
                         s3Client, logger)
                 .flatMap(parentMessage -> {
@@ -271,10 +271,10 @@ public class RequestMessageUtils {
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
                     return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
-                            parentMessageStackEntry.getOrDefaultOwnerId(requestMessage.getContext().getHeaders()
+                            parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
                                     .getContextualOwner()), parentMessage.getMessageProcessingId(),
                             parentMessage.getMessageProcessingStartedTime(),
-                            parentMessageStackEntry.getOrDefaultDataspace(requestMessage.getContext().getHeaders()
+                            parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
                                     .getDataspace()),
                             true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));

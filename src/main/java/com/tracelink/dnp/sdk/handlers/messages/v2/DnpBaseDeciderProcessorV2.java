@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResp
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -177,9 +176,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
             s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                    requestMessage.getOrDefaultOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
+                    requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
                     messageProcessingStartedTime,
-                    requestMessage.getOrDefaultDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()));
+                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()));
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
                 stack.remove(stack.size() - 1);
@@ -460,9 +459,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Message> parentS3Message =
                 mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(),
-                        parentMessageStackEntry.getOrDefaultOwnerId(mpfIntermediateMessage.getUpdatedHeader()
+                        parentMessageStackEntry.getOwnerId(mpfIntermediateMessage.getUpdatedHeader()
                                 .getContextualOwner()),
-                        parentMessageStackEntry.getOrDefaultDataspace(mpfIntermediateMessage.getUpdatedHeader()
+                        parentMessageStackEntry.getDataspace(mpfIntermediateMessage.getUpdatedHeader()
                                 .getDataspace()), mpfS3Client, mpfIntermediateMessage.getContextLogger());
         return parentS3Message.flatMap(parentS3 -> {
             mpfIntermediateMessage.getMessage().setContextVariables(parentS3.getContextVariables());

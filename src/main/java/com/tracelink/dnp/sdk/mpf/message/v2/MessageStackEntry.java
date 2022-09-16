@@ -184,7 +184,7 @@ public class MessageStackEntry {
      * @param defaultOwnerId Owner id to use if the ownerId on the stack entry is blank.
      * @return the owner id
      */
-    public String getOrDefaultOwnerId(String defaultOwnerId) {
+    public String getOwnerId(String defaultOwnerId) {
         return StringUtils.isBlank(ownerId) ? defaultOwnerId : ownerId;
     }
 
@@ -224,7 +224,7 @@ public class MessageStackEntry {
      * @param defaultDataspace Default value to use for dataspace if dataspace is blank on stack entry.
      * @return the dataspace
      */
-    public String getOrDefaultDataspace(String defaultDataspace) {
+    public String getDataspace(String defaultDataspace) {
         return StringUtils.isBlank(dataspace) ? defaultDataspace : dataspace;
     }
 

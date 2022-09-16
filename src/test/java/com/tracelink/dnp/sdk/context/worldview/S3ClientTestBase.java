@@ -5,22 +5,15 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvClientException;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
@@ -34,7 +27,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -53,20 +45,11 @@ import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -82,7 +65,8 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase extends WorldviewClientTestBase {
 
-    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
+    //localstack docker image version is upgraded to 1.1.0 to support the S3 SSE related UTs
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:1.1.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)

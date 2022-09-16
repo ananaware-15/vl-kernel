@@ -1799,7 +1799,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * To retry on old path in case of request fails to retrieve a s3 file from new path (ownerId based)
      *
      * @param ex : Execption to be checked if reported one is NoSuchKeyException or not
-     * @param keyRelative : key relative act as primary key
+     * @param keyRelative : key relative acts as primary key
      * @param fallbackExec : Function to be executed as fallback mechanism
      * @param errorExec : Function to be executed to handle the error
      * @param resType : Response type of fallbackExec & errorExec

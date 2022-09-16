@@ -35,12 +35,14 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -459,6 +461,18 @@ public class MPFBaseUtil {
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageType(DECIDER_MESSAGE_TYPE);
         return message;
+    }
+
+    public static String createMockV2MessageJsonStringWithAdditionalFields(Message message) {
+        JsonObject jsonObject = JsonObject.fromJson(Json.encode(message).get()).get();
+        jsonObject.put("additionalMessageField", "full/path/of/message/file/in/s3");
+        jsonObject.getJsonArray("stack").getJsonObject(0).put("additionalStackEntryField", "some-new-value");
+        if (Objects.isNull(jsonObject.getJsonObject("s3Details"))) {
+            jsonObject.put("s3Details", JsonObject.fromJson(Json.encode(new MessageS3Detail()).get()).get());
+        }
+        jsonObject.getJsonObject("s3Details").put("additionalS3DetailsField", new JsonObject().put("new", "object"));
+
+        return jsonObject.encode().get();
     }
 
     public static Message createMockErrorMessage(ContextLogger contextLogger) {

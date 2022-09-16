@@ -122,6 +122,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -464,6 +465,23 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordSuccess_v2WithAdditionalFields() {
+        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(false));
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordAdditionalFieldsV2())
+                .test()
+                .awaitCount(1)
+                .assertResult(false);
+
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void processErrorMessageSuccess_v2() throws Exception {
         mockErrorAdapterV2(Vertx.vertx());
         when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
@@ -626,5 +644,21 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         return getMockKafkaConsumerRecordsV2().recordAt(0);
     }
 
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordsAdditionalFieldsV2() {
+        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
+                createMockV2MessageJsonStringWithAdditionalFields(createMockErrorMessage(contextLogger)));
+        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
+        consumerRecordList.add(consumerRecord);
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
+        consumerRecordsMap.put(topicPartition, consumerRecordList);
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        return new KafkaConsumerRecords<>(records);
+    }
 
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordAdditionalFieldsV2() {
+        return getMockKafkaConsumerRecordsAdditionalFieldsV2().recordAt(0);
+    }
 }

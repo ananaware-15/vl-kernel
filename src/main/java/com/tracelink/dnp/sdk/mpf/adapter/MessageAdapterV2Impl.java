@@ -375,7 +375,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(), mpfs3Client, messageLogger)
-                .map(responseString -> Json.decodeValue(responseString, Message.class)
+                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                         .map(decodedValue -> incomingMessage =
                                 decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
                 .map(ign -> this);

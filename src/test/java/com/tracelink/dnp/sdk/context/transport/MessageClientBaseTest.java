@@ -1,0 +1,239 @@
+package com.tracelink.dnp.sdk.context.transport;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImplTest;
+import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
+
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.producer.Producer;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doNothing;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Utils.class, MPFS3Helper.class, ProducerRegistry.class, TLAuthzTokenFactory.class,
+        Producer.class, JsonSchemaManager.class, MessageAdapterV2Impl.class,
+        ClassLoader.class, MessageClientBase.class, PrefixLookupManagerVertex.class,
+        VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
+public class MessageClientBaseTest extends MPFTestBaseHelper {
+    private static ModuleContext moduleContext;
+    private static ContextLogger contextLogger;
+    private static Vertx vertx;
+    private static DnpContextRx context;
+    private static HeadersInternalRequestHeaderV2 messageClientHeaders;
+    private static TransportClientRx clients;
+    private static EventClientRx eventClient;
+    private static MessageClientBase messageClientBase;
+    private static MessageClientBase spiedMessageClientBase;
+    private static ProducerRegistry producerRegistry;
+    private static KafkaProducer<Object, String> kafkaProducer;
+    private static io.vertx.kafka.client.producer.KafkaProducer<Object, String> kafkaProducerDelegate;
+    private static Producer<Object, String> producer;
+    private static MPFS3Helper mpfs3Helper;
+    private static S3ClientRx s3ClientRx;
+    private static MessageAdapterV2Impl adapter;
+    private static TLAuthzTokenFactory tlAuthzTokenFactory;
+    private static TLAuthzTokenClient tlAuthzTokenClient;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", MessageClientRxImplTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", MessageClientRxImplTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        init();
+        JsonObject config = new JsonObject(getMockDefaultConfigMap());
+        moduleContext = ModuleContext.builder(config).build();
+        contextLogger = mock(ContextLogger.class);
+        doNothing().when(contextLogger).info(anyString(), any(Object.class));
+
+        mpfs3Helper = mock(MPFS3Helper.class);
+        s3ClientRx = mock(S3ClientRx.class);
+        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
+        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(kafkaMessageInternal));
+        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
+                any(MPFContextReqsCarrier.class))).thenReturn(Single.just(kafkaMessageInternal));
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(messageInternal)));
+        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
+                .thenReturn(Single.just(s3ClientRx));
+
+        mockStatic(MPFS3Helper.class);
+        whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
+
+        producer = mock(Producer.class);
+        doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
+
+        kafkaProducerDelegate = mock(io.vertx.kafka.client.producer.KafkaProducer.class);
+        when(kafkaProducerDelegate.unwrap()).thenReturn(producer);
+
+        kafkaProducer = mock(KafkaProducer.class);
+        when(kafkaProducer.rxBeginTransaction()).thenReturn(Completable.complete());
+        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
+        when(kafkaProducer.rxCommitTransaction()).thenReturn(Completable.complete());
+        when(kafkaProducer.rxAbortTransaction()).thenReturn(Completable.complete());
+        when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
+
+        producerRegistry = mock(ProducerRegistry.class);
+        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
+        mockStatic(ProducerRegistry.class);
+        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
+
+        adapter = mock(MessageAdapterV2Impl.class);
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
+                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
+        when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
+                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
+        whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
+
+        mockStatic(MessageAdapterV2Impl.class);
+        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(Message.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class)))
+                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
+        when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
+                any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
+
+        clients = mock(TransportClientRx.class);
+        eventClient = mock(EventClientRx.class);
+        context = mock(DnpContextRx.class);
+
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
+        vertx = mock(Vertx.class);
+        messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
+        messageClientBase = new MessageClientRxImpl(contextLogger,
+                messageClientHeaders,
+                moduleContext,
+                vertx,
+                eventClient, contextReqs);
+        spiedMessageClientBase = spy(messageClientBase);
+        spiedMessageClientBase.initialize(context);
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
+    }
+
+    @Test
+    public void publishV1FactSuccessTest() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        String payload = Json.encode(new HelloRequest());
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_V1_MESSAGE_TYPE, payload)
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
+                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
+    }
+
+    @Test
+    public void publishV2FactSuccessTest() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        String payload = Json.encode(new HelloRequest());
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, payload)
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+    }
+}

@@ -707,7 +707,6 @@ public class MessageUtils {
                                               String payload, HeadersInternalRequestHeaderV2 header,
                                               MessageType redisMessageType, String messageProcessingId,
                                               List<MessageStackEntry> stack) {
-        logger.debug("Creating v2 Message from String payload");
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();

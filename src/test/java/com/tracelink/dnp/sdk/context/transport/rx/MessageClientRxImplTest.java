@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -588,6 +589,35 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
+                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+
+        spiedMessageClientRx.timerPublishRequest(requestHolder)
+                .doOnComplete(() -> System.out.println("publish request succeeded."))
+                .doOnError(e -> System.out.println("publish request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
+        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        assertEquals(capturedMessage.getS3Details().getChildList().size(), 1);
+        assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
+                any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void timerPublishRequestSuccessTest_stackWithAdditionalFields() {
+        Message parentMessage = createMockDeciderMessage(contextLogger);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+
+        JsonArray jsonStack = JsonArray.fromJson(requestHolder.getStack()).get();
+        jsonStack.getJsonObject(0).put("additionalKey", "additionalValue");
+        requestHolder.setStack(jsonStack.encode().get());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
                 anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))

@@ -64,6 +64,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -417,6 +418,34 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
+
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
+                anyLong(), any(MPFS3Client.class));
+    }
+
+    @Test
+    public void testInitFromS3WithAdditionalFields() {
+        incomingMessage.setPayload(null);
+        incomingMessage.setS3Details(null);
+        String messageStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage);
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
+                any(MPFS3Client.class))).thenReturn(Single.just(messageStringWithAdditionalFields));
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
+        try {
+            whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+        } catch (Exception ex) {
+            fail();
+        }
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(spiedMessageAdapter)
+                .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
 
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
                 anyLong(), any(MPFS3Client.class));

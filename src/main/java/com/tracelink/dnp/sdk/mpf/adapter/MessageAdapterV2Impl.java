@@ -205,7 +205,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     uploadMessage.getContext().getHeaders().getDataspace(), false,
                     clientRx);
         } else {
-            s3Id = Single.just(uploadMessage.getMessageProcessingId());
+            s3Id = Single.just("");
         }
 
         return s3Id.map(id -> Pair.of(id, message));
@@ -255,10 +255,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             messageLogger.debug(() -> "Payload size: " + payloadSize);
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
-                        + "payload only in kafka. Object Id [" + s3ObjectId + "]");
+                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
                 outgoingMessage.setS3Details(null);
+                outgoingMessage.setS3MessageFile(null);
             } else if (payloadSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
@@ -361,7 +362,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<MessageAdapter> retrievePayload() {
         return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
                 || StringUtils.isBlank(incomingMessage.getS3MessageFile())
-                // TODO figure out how to distinguish dlq messages here
                 ? Single.just(this)
                 : retrievePayloadS3();
     }
@@ -396,7 +396,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public boolean shouldMessageBeSkipped() {
         boolean isMessageFromDLQ = StringUtils.isBlank(incomingMessage.getS3MessageFile());
-        // TODO distinguish dlq somehow
         if (isMessageFromDLQ) {
             setSkipMessage(true);
             messageLogger.warn("No s3 message file found for message with id {}, skipping message.",

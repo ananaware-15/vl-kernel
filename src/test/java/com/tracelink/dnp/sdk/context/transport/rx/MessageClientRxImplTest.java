@@ -624,8 +624,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         jsonStack.getJsonObject(0).put("additionalKey", "additionalValue");
         requestHolder.setStack(jsonStack.encode().get());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
-                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
+                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)

@@ -203,26 +203,26 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         messageCaptor = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(message.getS3MessageFile()));
+                .thenReturn(Single.just(message.getS3MessageKey()));
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getS3MessageFile()),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(message.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(message)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(message.getS3MessageFile()),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(message.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(message)));
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(grandParentMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(grandParentMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(grandParentMessage.getS3MessageFile()),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(grandParentMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(grandParentMessage)));
 
@@ -293,13 +293,13 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).getMPFMessageFromS3(
                 ArgumentMatchers.same(parentMessage.getMessageProcessingId()), anyString(), anyString(), anyLong(),
                 any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3Helper, times(1)).getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getS3MessageFile()),
+        verify(mpfs3Helper, times(1)).getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
-                ArgumentMatchers.eq(parentMessage.getS3MessageFile()), any(MPFS3Client.class));
+                ArgumentMatchers.eq(parentMessage.getS3MessageKey()), any(MPFS3Client.class));
         Message savedMessage = Json.decodeValue(messageCaptor.getValue(), Message.class);
         assertEquals(savedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
-        assertEquals(savedMessage.getS3MessageFile(), parentMessage.getS3MessageFile());
+        assertEquals(savedMessage.getS3MessageKey(), parentMessage.getS3MessageKey());
         assertEquals(savedMessage.getContextVariables().size(), 2);
         assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
         assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
@@ -342,9 +342,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(processedMessage.getContextVariables(), grandParentMessage.getContextVariables());
 
         verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
-                ArgumentMatchers.eq(grandParentMessage.getS3MessageFile()), any(MPFS3Client.class));
+                ArgumentMatchers.eq(grandParentMessage.getS3MessageKey()), any(MPFS3Client.class));
         Message savedMessage = Json.decodeValue(messageCaptor.getValue(), Message.class);
-        assertEquals(savedMessage.getS3MessageFile(), grandParentMessage.getS3MessageFile());
+        assertEquals(savedMessage.getS3MessageKey(), grandParentMessage.getS3MessageKey());
         assertEquals(savedMessage.getMessageProcessingId(), grandParentMessage.getMessageProcessingId());
         assertEquals(savedMessage.getContextVariables().size(), 2);
         assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
@@ -385,7 +385,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(processedMessage.getContextVariables(), grandParentMessage.getContextVariables());
 
         verify(mpfs3Helper, times(2)).saveMPFMessageToS3(anyString(),
-                ArgumentMatchers.eq(grandParentMessage.getS3MessageFile()), any(MPFS3Client.class));
+                ArgumentMatchers.eq(grandParentMessage.getS3MessageKey()), any(MPFS3Client.class));
     }
 
     @Test

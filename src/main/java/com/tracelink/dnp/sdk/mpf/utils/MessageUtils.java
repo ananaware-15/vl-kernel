@@ -689,6 +689,7 @@ public class MessageUtils {
             stack = new ArrayList<>();
         }
         return ((Message) MessageUtils.createNewMessage(stack, header)
+                .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -735,6 +736,7 @@ public class MessageUtils {
             stack = new ArrayList<>();
         }
         return ((Message) new Message()
+                .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
@@ -794,6 +796,7 @@ public class MessageUtils {
         Message newMessage = MessageUtils.createNewMessage(stack, header);
         return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
+                .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

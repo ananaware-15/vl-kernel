@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -116,17 +115,12 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static MPFS3Client mpfs3Client;
 
     private static Vertx vertx;
-    private static PrefixLookupManagerVertex prefixLookupManager;
-    private static TLAuthzTokenFactory tlAuthzTokenFactory;
-    private static TLAuthzTokenClient tlAuthzTokenClient;
 
     private Message outgoingMessage;
     private Message incomingMessage;
     private static MessageAdapterV2Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
     private static MPFContextReqsCarrier contextReqs;
-
-    private static ClassLoader classLoader;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -197,7 +191,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         init();
 
         vertx = Vertx.vertx();
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -222,17 +216,17 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
 
-        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
         when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
                 .thenReturn(Single.just(tlAuthzTokenClient));
 
         mockStatic(TLAuthzTokenFactory.class);
         when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
-        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
@@ -308,8 +302,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
                 .withStack(null).withS3Details(null).withRetrialConfiguration(null)
-                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .withS3MessageFile(null).withS3MessageKey("")).get();
+        spiedMessageAdapter.createKafkaMessage("", outgoingMessage, config)
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
@@ -324,9 +318,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null)
-                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null)
+                .withS3MessageKey("")).get();
+        spiedMessageAdapter.createKafkaMessage("", outgoingMessage, config)
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
@@ -424,6 +418,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
      *************************/
 
     private String getS3IdForMessage() {
-        return outgoingMessage.getS3MessageFile();
+        return outgoingMessage.getS3MessageKey();
     }
 }

@@ -170,7 +170,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
                 .thenReturn(Single.just(s3ClientRx));
 
-        mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         producer = mock(Producer.class);
@@ -538,7 +537,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
-        assertEquals(outgoingMessage.getS3MessageFile(),
+        assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));

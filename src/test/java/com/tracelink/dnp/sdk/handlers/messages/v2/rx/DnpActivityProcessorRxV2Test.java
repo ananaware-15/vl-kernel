@@ -240,8 +240,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(OWNER_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
                         .getOwnerId().equals(OWNER_ID))
-                .assertValue(messages -> ((Message) messages.get(0)).getS3MessageFile()
-                        .equals(message.getS3MessageFile()))
+                .assertValue(messages -> ((Message) messages.get(0)).getS3MessageKey()
+                        .equals(message.getS3MessageKey()))
                 .assertValue(messages -> ((Message) messages.get(0)).getS3Details().getRequestDetails()
                         .getRequestMessageContext().getHeaders().getContext().getOwnerId().equals(OWNER_ID_2));
     }

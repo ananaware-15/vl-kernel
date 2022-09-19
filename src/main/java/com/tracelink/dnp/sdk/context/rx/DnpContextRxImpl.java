@@ -64,6 +64,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
@@ -254,7 +255,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
                     if (isWvEnabled()) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
+                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter, this)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
                     } else {
@@ -292,7 +293,8 @@ public class DnpContextRxImpl implements DnpContextRx {
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,
                                         ModuleContext moduleContext,
                                         TLAuthzTokenClient tokenClient,
-                                        TLDBClientRxCacheAdapter cacheAdapter) {
+                                        TLDBClientRxCacheAdapter cacheAdapter,
+                                        DnpContextRx dnpContextRx) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -305,7 +307,11 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .build())
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter))
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
-                .map(dlgt -> new TLDBClientRxImpl(dlgt))
+                .map(dlgt -> {
+                    SchemaValidator schemaValidator = AwsHub.getInstance(
+                            vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB);
+                    return new TLDBClientRxImpl(dlgt, schemaValidator);
+                })
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setModuleContext(moduleContext))
                 .map(tldb -> tldb.setRedisClient(redisClient))

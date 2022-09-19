@@ -49,6 +49,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -141,7 +143,9 @@ public class TLDBWorkflowHelperTest {
         worldview = mock(WorldviewClientRx.class);
         when(context.worldview()).thenReturn(worldview);
         when(worldview.tldb()).thenReturn(tldb);
-        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()
+                , schemaValidator));
         javascript = mock(JavaScriptClientRx.class);
         when(context.javaScript()).thenReturn(javascript);
         solution = mock(SolutionClient.class);

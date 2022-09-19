@@ -73,6 +73,8 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -198,8 +200,8 @@ public class TLDBClientRxPositiveTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .build());
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
-
-        clientRx = new TLDBProcessorChainRxBase(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
@@ -980,12 +982,13 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void dnpContextTest() {
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         client1.setContext(new MockDnpContextRx());
         DnpContextRx context1 = Whitebox.getInternalState(client1, "dnpContext");
         assertNotNull(context1);
 
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(new MockDnpContextRx());
         DnpContextRx context2 = Whitebox.getInternalState(client2, "dnpContext");
         assertNotNull(context2);
@@ -996,14 +999,15 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void dnpContextUserIdTest() throws Exception {
         // client without dnp context
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         assertNull(Whitebox.invokeMethod(client1, "getUserId"));
 
         // mock owner id
         String userId = Guid.type1();
         DnpContextRx dnpContextRx = mockUserId(userId);
         // client with dnp context
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(dnpContextRx);
         assertEquals(userId, Whitebox.invokeMethod(client2, "getUserId"));
     }
@@ -1011,7 +1015,8 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void dnpContextOwnerIdTest() throws Exception {
         // client without dnp context
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         assertNull(Whitebox.invokeMethod(client1, "getOwnerId"));
 
         // mock owner id
@@ -1019,7 +1024,7 @@ public class TLDBClientRxPositiveTest {
         String appName = RandomStringUtils.randomAlphabetic(5);
         DnpContextRx dnpContextRx = mockOwnerId(ownerId, appName);
         // client with dnp context
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(dnpContextRx);
         assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
     }
@@ -1027,7 +1032,8 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void dnpContextContextualOwnerIdTest() throws Exception {
         // client without dnp context
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         assertNull(Whitebox.invokeMethod(client1, "getContextualOwnerId"));
 
         // mock owner id
@@ -1035,7 +1041,7 @@ public class TLDBClientRxPositiveTest {
         String appName = RandomStringUtils.randomAlphabetic(5);
         DnpContextRx dnpContextRx = mockContextualOwnerId(ownerId);
         // client with dnp context
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(dnpContextRx);
         assertEquals(ownerId, Whitebox.invokeMethod(client2, "getContextualOwnerId"));
     }
@@ -1043,7 +1049,8 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void dnpContextProcessNetworkIdTest() throws Exception {
         // client without dnp context
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         assertNull(Whitebox.invokeMethod(client1, "getProcessNetworkId"));
 
         // mock owner id
@@ -1051,7 +1058,7 @@ public class TLDBClientRxPositiveTest {
         String appName = RandomStringUtils.randomAlphabetic(5);
         DnpContextRx dnpContextRx = mockProcessNetworkId(processNetworkId, appName);
         // client with dnp context
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(dnpContextRx);
         assertEquals(processNetworkId, Whitebox.invokeMethod(client2, "getProcessNetworkId"));
     }
@@ -1059,7 +1066,8 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void contextMembershipTest() throws Exception {
         // client without dnp context
-        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator, schemaValidator);
         assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client1, "getRequesterMemberships"));
 
         // mock owner id
@@ -1068,7 +1076,7 @@ public class TLDBClientRxPositiveTest {
         DnpContextRx dnpContextRx = mockOwnerId(ownerId, appName);
         // request as owner
         TLAuthzTokenClient tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(ownerId));
-        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator, schemaValidator);
         client2.setContext(dnpContextRx);
         client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(ownerId), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
@@ -1088,7 +1096,8 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void contextLinkingTest() throws Exception {
-        TLDBClientRxImpl client = new TLDBClientRxImpl(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        TLDBClientRxImpl client = new TLDBClientRxImpl(delegator, schemaValidator);
         client.setAccessControlContext(null, true, Set.of("xde:screen"));
         assertTrue(Whitebox.invokeMethod(client, "isLinking"));
         assertEquals(Set.of("xde:screen"), Whitebox.invokeMethod(client, "getLinkingOff"));

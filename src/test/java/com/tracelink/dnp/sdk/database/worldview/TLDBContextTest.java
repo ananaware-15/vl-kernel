@@ -28,6 +28,8 @@ import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -110,8 +112,8 @@ public class TLDBContextTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
-
-        clientRx = new TLDBProcessorChainRxBase(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(delegator, "internalDatabase", tlDatabaseRx);
 

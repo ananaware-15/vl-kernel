@@ -133,10 +133,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return this;
     }
 
-    public Vertx getVertx() {
-        return this.vertx;
-    }
-
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
         if (appName != null) {
             logger.info("loading schemas of app {} to db {}", appName, dbName);

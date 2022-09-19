@@ -69,9 +69,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private Set<String> linkingOff;
     private RedisClient redisClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
+    private SchemaValidator schemaValidator;
 
-    public TLDBClientRxImpl(TLDBDelegator dbRx) {
+    public TLDBClientRxImpl(TLDBDelegator dbRx, SchemaValidator schemaValidator) {
         this.dbRx = dbRx;
+        this.schemaValidator = schemaValidator;
     }
 
     public TLDBClientRxImpl setContext(DnpContextRx dnpContext) {
@@ -99,9 +101,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache(
-                AwsHub.getInstance(this.dbRx.getVertx(), moduleContext,
-                        this.dnpContext.log()).getSchemaValidator(SchemaType.TLDB));
+        tlCustomizationCache = new TLCustomizationCache(this.schemaValidator);
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;

@@ -97,7 +97,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
-@Ignore
 public class TLDBProcessChainRxTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -143,8 +142,8 @@ public class TLDBProcessChainRxTest {
                 .withContextLogger(contextLogger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
-
-        clientRx = new TLDBProcessorChainRxBase(delegator);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);

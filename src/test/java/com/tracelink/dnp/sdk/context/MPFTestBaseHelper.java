@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
@@ -94,7 +95,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
-        DnpContextBuilder.class, MPFKafkaProducer.class
+        DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class
 })
 public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
@@ -381,6 +382,11 @@ public class MPFTestBaseHelper {
         Whitebox.setInternalState(mpfConfigRetriever, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
         Whitebox.setInternalState(messagePipelineManager, "started", true);
+
+        mockStatic(FeatureToggleClient.class);
+        // Must be overridden to use MPF V1
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(true);
     }
 
     public static void initMetricsMocks() {

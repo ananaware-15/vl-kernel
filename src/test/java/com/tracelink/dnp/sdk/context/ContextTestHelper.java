@@ -53,6 +53,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -61,6 +63,7 @@ import io.vertx.core.file.FileSystem;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.After;
@@ -79,6 +82,7 @@ import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -120,6 +124,9 @@ public class ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
+    @Mock
+    protected MessageConsumer<String> messageConsumer;
+
     @Spy
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap =
             Maps.newConcurrentMap();
@@ -135,6 +142,8 @@ public class ContextTestHelper {
 
     @Mock
     protected TLRedisClient tlRedisClient;
+
+    private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @Before
     public void beforeEach() throws Exception {
@@ -173,13 +182,27 @@ public class ContextTestHelper {
         when(contextLogger.createChildLogger()).thenReturn(contextLogger);
         when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
 
+        //noinspection unchecked
+        messageConsumer = mock(MessageConsumer.class);
+        when(messageConsumer.toFlowable()).thenReturn(Flowable.empty());
+        when(messageConsumer.isRegistered()).thenAnswer(inv -> messageConsumerRegistered.get());
+        when(messageConsumer.rxUnregister()).thenAnswer(inv -> {
+            messageConsumerRegistered.set(false);
+            return Completable.complete();
+        });
+
         eventBus = mock(EventBus.class);
         when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
         when(eventBus.registerCodec(any())).thenReturn(eventBus);
+        when(eventBus.consumer(anyString())).thenAnswer(inv -> {
+            messageConsumerRegistered.set(true);
+            return messageConsumer;
+        });
+
+        when(vertx.eventBus()).thenReturn(eventBus);
 
         vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         memcachedClientDelegateMap = Maps.newConcurrentMap();
-        when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
         redisClient = PowerMockito.mock(RedisClient.class);

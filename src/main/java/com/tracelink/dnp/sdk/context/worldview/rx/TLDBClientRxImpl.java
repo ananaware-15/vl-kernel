@@ -99,7 +99,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache(AwsHub.getInstance(this.dbRx.getVertx(), moduleContext, this.dnpContext.log()).getSchemaValidator(SchemaType.TLDB));
+        tlCustomizationCache = new TLCustomizationCache(
+                AwsHub.getInstance(this.dbRx.getVertx(), moduleContext,
+                        this.dnpContext.log()).getSchemaValidator(SchemaType.TLDB));
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;

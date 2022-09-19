@@ -84,11 +84,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
-    private DnpContextRx context = mock(DnpContextRx.class);
-    private Headers headers;
     private EventHeaders eventHeaders;
-    private MessageHeaders messageHeaders;
-    private static ClassLoader classLoader;
     private static ModuleContext moduleContext;
 
     @BeforeClass
@@ -109,7 +105,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -121,12 +117,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     public void init() {
         super.init();
         notificationMessageHandlerRx = mock(Notification.class);
-        context = mock(DnpContextRx.class);
+        DnpContextRx context = mock(DnpContextRx.class);
         ContextLogger logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
-        headers = mock(Headers.class);
+        Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
-        messageHeaders = mock(MessageHeaders.class);
+        MessageHeaders messageHeaders = mock(MessageHeaders.class);
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
@@ -184,6 +180,25 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void notificationPositiveTest_legacyMessage() {
+        Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(legacyIntermediateMessage)
                 .test()
                 .assertNoErrors();
     }

@@ -310,6 +310,41 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderResponseTest_legacyMessage() {
+        Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(legacyIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service-one:v1"))
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
+                .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId()
+                        .equals(legacyMessage.getMessageProcessingId()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime()
+                        == legacyMessage.getMessageProcessingStartedTime())
+                .assertValue(value -> ((Message) value.get(0)).getS3MessageKey().equals(legacyMessage.determineS3MessageKey()))
+                .assertValue(value -> ((Message) value.get(0)).getS3MessageFile().equals(legacyMessage.getMessageProcessingId()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
+                        .equals(legacyMessage.getContext()));
+    }
+
+    @Test
     public void deciderResponseUpdateContextTest() {
         Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID_2);
         Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID_2);
@@ -561,6 +596,48 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE));
+    }
+
+    @Test
+    public void deciderResponseSendRequestTest_legacyMessage() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+
+        Message legacyResponseMessage = MPFBaseUtil.createMockLegacyMessage(responseMessage);
+        MPFIntermediateMessageV2 legacyResponseIntermediateMessage = new MPFIntermediateMessageV2(legacyResponseMessage,
+                contextReqs);
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyResponseMessage.determineS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(legacyResponseMessage)));
+
+        Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
+                .createMockParentDeciderMessage(context.log(), legacyResponseMessage));
+
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.getMessageProcessingId()),
+                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.determineS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(legacyResponseIntermediateMessage)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

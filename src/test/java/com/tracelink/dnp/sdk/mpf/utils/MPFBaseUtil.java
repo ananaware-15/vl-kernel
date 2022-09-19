@@ -658,6 +658,25 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    /**
+     * Creates a clone of the given message without any recently added fields
+     *
+     * @param message Message to base the legacy message on.
+     * @return Clone of the given message with null values for any recently added fields.
+     */
+    public static Message createMockLegacyMessage(Message message) {
+        Message legacyMessage = message.clone().withS3MessageKey(null);
+        legacyMessage.getStack().forEach(messageStackEntry -> {
+            messageStackEntry.setOwnerId(null);
+            messageStackEntry.setDataspace(null);
+        });
+        if (Objects.nonNull(legacyMessage.getS3Details())
+                && Objects.nonNull(legacyMessage.getS3Details().getRequestDetails())) {
+            legacyMessage.getS3Details().getRequestDetails().setRequestMessageContext(null);
+        }
+        return legacyMessage;
+    }
+
     public static TLDeciderReturnV2 createMockReturnWithDeciderResponse() {
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);

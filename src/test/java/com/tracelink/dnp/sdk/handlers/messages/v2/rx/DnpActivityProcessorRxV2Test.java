@@ -215,6 +215,40 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityPositiveTest_legacyMessage() {
+        Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
+
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(legacyIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
+                        legacyMessage.getMessageProcessingId()))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getS3MessageKey(),
+                        legacyMessage.determineS3MessageKey()))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getS3MessageFile(),
+                        legacyMessage.getMessageProcessingId()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime() ==
+                        legacyMessage.getMessageProcessingStartedTime())
+                .assertValue(value -> ((Message) value.get(0)).getStack()
+                        .equals(legacyMessage.getStack()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
+                        .equals(legacyMessage.getContext()));
+    }
+
+    @Test
     public void activityPositiveUpdateContextTest() {
         Mockito.when(eventHeaders.ownerId()).thenReturn(OWNER_ID);
         Mockito.when(eventHeaders.contextualOwner()).thenReturn(OWNER_ID);

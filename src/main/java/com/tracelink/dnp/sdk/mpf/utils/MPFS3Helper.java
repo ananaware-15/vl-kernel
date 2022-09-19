@@ -148,16 +148,16 @@ public class MPFS3Helper {
     /**
      * Retrieves the MPF V2 Message from s3.
      *
-     * @param s3MessageFile full s3 key of object to get
+     * @param s3MessageKey  full s3 key of object to get
      * @param mpfs3Client   the mpf s3 client
      * @param messageLogger logger from the message being processed
      * @return json string of object retrieved from s3
      */
-    public Single<String> getMPFMessageFromS3(String s3MessageFile,
+    public Single<String> getMPFMessageFromS3(String s3MessageKey,
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Client.readFromS3(s3MessageFile)
+        return mpfs3Client.readFromS3(s3MessageKey)
                 .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
@@ -219,18 +219,18 @@ public class MPFS3Helper {
     /**
      * Retrieves the MPF V2 Message from s3.
      *
-     * @param s3MessageFile full s3 key of message to get from s3
+     * @param s3MessageKey  full s3 key of message to get from s3
      * @param mpfS3Client   the mpf s3 client
      * @param messageLogger the logger from message being processed
      * @return json string of object retrieved from s3
      */
-    public Single<Message> getAndDecodeS3File(String s3MessageFile, MPFS3Client mpfS3Client,
+    public Single<Message> getAndDecodeS3File(String s3MessageKey, MPFS3Client mpfS3Client,
                                               ContextLogger messageLogger) {
-        return getMPFMessageFromS3(s3MessageFile, mpfS3Client, messageLogger)
+        return getMPFMessageFromS3(s3MessageKey, mpfS3Client, messageLogger)
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + s3MessageFile)));
+                                        + " key: " + s3MessageKey)));
     }
 
     /**
@@ -342,17 +342,17 @@ public class MPFS3Helper {
      * Saves the given MPF V2 Message to s3 using mpf s3 client.
      *
      * @param messagePayloadJson message payload json to store in s3
-     * @param s3MessageFile      file key where message will be stored in s3
+     * @param s3MessageKey       file key where message will be stored in s3
      * @param mpfs3Client        the mpf s3 client
      * @return full s3 key of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(String messagePayloadJson,
-                                             String s3MessageFile,
+                                             String s3MessageKey,
                                              MPFS3Client mpfs3Client) {
         Timer.Sample sample = Timer.start();
-        return mpfs3Client.putObjectAsBytes(s3MessageFile, messagePayloadJson.getBytes())
+        return mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes())
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                .map(ign -> s3MessageFile);
+                .map(ign -> s3MessageKey);
     }
 
     /**

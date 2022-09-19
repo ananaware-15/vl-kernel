@@ -200,7 +200,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
                         mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
 
-        String finalS3MessageFile = s3MessageKey;
+        String finalS3MessageKey = s3MessageKey;
         return Single.zip(factList, requestMessage, timersInternal,
                 (facts, requests, timers) -> {
                     List<MPFPayloadBase> messageList = new ArrayList<>(facts);
@@ -209,7 +209,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     return messageList;
                 }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
-                ? updateS3FileForOutgoingRequests(finalS3MessageFile, mpfIntermediateMessage, messages, deciderReturn)
+                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn)
                 .toSingleDefault(messages) : Single.just(messages));
     }
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.SQSSubscriberClient;
@@ -24,6 +25,15 @@ public class TransportClientImpl implements TransportClient {
                 builder.getModuleContext(), builder.getVertx(), eventClient,
                 MPFContextReqsCarrier.createContextReqsCarrier(builder));
         this.sqsSubscriberClient = null;    // TODO
+    }
+
+    /**
+     * Init the transport client.
+     *
+     * @param context DnpContext
+     */
+    public void initialize(DnpContext context) {
+        ((MessageClientBase) messageClient).initialize(context);
     }
 
     @Override

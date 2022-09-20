@@ -213,9 +213,10 @@ public class MPFS3Helper {
                                               ContextLogger messageLogger) {
         return getMPFMessageFromS3(s3ObjectId, dnpHeaders,
                 messageProcessingStartedTime, mpfS3Client, messageLogger)
-                .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
-                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
-                                + s3ObjectId + " and time: " + messageProcessingStartedTime)));
+                .map(responseString ->
+                        com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
+                                .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
+                                        + " id: " + s3ObjectId + " and time: " + messageProcessingStartedTime)));
     }
 
     /**
@@ -232,9 +233,10 @@ public class MPFS3Helper {
                                               DNPMessageHeaderInternal dnpHeaders, S3ClientRx s3Client,
                                               ContextLogger logger) {
         return getMPFMessageFromS3(s3ObjectId, dnpHeaders, messageProcessingStartedTime, s3Client, logger)
-                .map(responseString -> com.tracelink.dnp.utils.parser.Json.decodeValue(responseString, Message.class)
-                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with id: "
-                                + s3ObjectId + " and time: " + messageProcessingStartedTime)));
+                .map(responseString ->
+                        com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
+                                .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
+                                        + " id: " + s3ObjectId + " and time: " + messageProcessingStartedTime)));
     }
 
     /**

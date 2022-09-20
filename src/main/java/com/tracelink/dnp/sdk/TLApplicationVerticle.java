@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sm.VaultClientBase;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -277,7 +278,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable initFeatureToggleClient() {
-        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
+        DnpContextRx context = (DnpContextRx) rxDelegate.startupContext;
+        VaultClientBase vaultClient = (VaultClientBase) context.secret();
+        return vaultClient.initialize()
+                .andThen(Completable.defer(() -> FeatureToggleClient.initialize(context)));
     }
 
     private Completable loadSdkSchemasToCacheRepo() {

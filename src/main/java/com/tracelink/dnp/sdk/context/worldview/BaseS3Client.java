@@ -123,7 +123,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
-    public static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -1809,7 +1808,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
                                                   Supplier<T> errorExec, Class<T> resType) {
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
-                || ex.getMessage().contains("NoSuchKeyException")
                 || ex.getCause() instanceof NoSuchKeyException)
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
         if (isS3FileToBeCheckedOnOldPath) {

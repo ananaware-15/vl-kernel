@@ -39,7 +39,6 @@ public class SMClientRxFactory {
     public static Maybe<SecretClientRx> getInstance(DnpContextBuilder builder,
                                                     TransportClientRx transportClientRx,
                                                     ConfigurationClient configurationClient) {
-        String appName = builder.getHeader().getContext().getAppName();
         ContextLogger logger = builder.getLogger();
 
         if (secretClientRx == null) {
@@ -48,7 +47,7 @@ public class SMClientRxFactory {
                     VaultClient vaultClientRx = new VaultClient(builder.getVertx(),
                             transportClientRx.events(), configurationClient, builder.getLogger(),
                             DefaultMetricRegistry.instance(builder.getModuleContext()));
-                    if (PropertiesUtils.enableSecretClient() && !isAdminApp(appName)) {
+                    if (PropertiesUtils.enableSecretClient()) {
                         return vaultClientRx.initialize()
                                 .doOnComplete(() -> secretClientRx = vaultClientRx)
                                 .andThen(Maybe.defer(() -> Maybe.just(secretClientRx)));

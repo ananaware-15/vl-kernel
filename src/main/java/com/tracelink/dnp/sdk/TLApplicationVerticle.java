@@ -278,10 +278,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable initFeatureToggleClient() {
-        DnpContextRx context = (DnpContextRx) rxDelegate.startupContext;
-        VaultClientBase vaultClient = (VaultClientBase) context.secret();
-        return vaultClient.initialize()
-                .andThen(Completable.defer(() -> FeatureToggleClient.initialize(context)));
+        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
     }
 
     private Completable loadSdkSchemasToCacheRepo() {

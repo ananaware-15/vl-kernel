@@ -108,8 +108,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -120,6 +122,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  * Class to hold common functionalities between rx and non-rx client
  */
 public abstract class BaseS3Client extends BaseWorldviewClient {
+
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -143,6 +146,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected WvFactGenerationConfig wvFactGenerationConfig;
     protected TLAuthzTokenClient tokenClient;
     protected RedisClient redisClient;
+
+    // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
+    // while processing the request.
+    protected Map<String, Boolean> s3FileToBeCheckedOnOldPath = new ConcurrentHashMap<>();
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -728,14 +735,26 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative, Boolean isCacheKey) {
+        ArrayList<String> s3PathComponents = new ArrayList<>(
+                List.of(s3TypeEnum.toString().toLowerCase(),
+                        dataspace,
+                        application));
+        //In case of cache key - OwnerId must be part of key.
+        //In case of s3 key, OwnerId should be added conditionally.
+        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+            s3PathComponents.add(ownerId);
+        }
+        s3PathComponents.add(keyRelative);
+
         String delimiter = "/";
-        return String.join(delimiter,
-                s3TypeEnum.toString().toLowerCase(),
-                dataspace,
-                application,
-                keyRelative
-        );
+        String s3Path = String.join(delimiter, s3PathComponents);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        return s3Path;
+    }
+
+    protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return this.generateKey(s3TypeEnum, keyRelative, false);
     }
 
     protected Single<String> getPresignedUrlInternal(
@@ -808,17 +827,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return ScheduledRxUtils
                 .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                 .flatMap(response -> Single.just(true))
-                .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                            && (ex.getMessage().contains("NoSuchKeyException")
-                            || ex.getMessage().contains("The specified version does not exist")
-                            || ex.getMessage().contains("Invalid version id specified")))
-                    ) {
-                        return Single.just(false);
-                    } else {
-                        return Single.error(ex);
-                    }
-                });
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> doesObjectExistInternal(s3TypeEnum, keyRelative, versionId),
+                        () -> {
+                            if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                                    && (ex.getMessage().contains("NoSuchKeyException")
+                                    || ex.getMessage().contains("The specified version does not exist")
+                                    || ex.getMessage().contains("Invalid version id specified")))
+                            ) {
+                                return Single.just(false);
+                            } else {
+                                return Single.error(ex);
+                            }
+                        },
+                        Single.class));
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -865,12 +887,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected String getCacheKey(S3TypeEnum s3TypeEnum, String keyRelative, String version) {
-        return generateKey(s3TypeEnum, keyRelative) + VERSION_DELIMITER + version;
+        return generateKey(s3TypeEnum, keyRelative, true) + VERSION_DELIMITER + version;
     }
 
     protected Triple<S3TypeEnum, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
         var keyRelative = fullKeyWithVersion.substring(
-                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 3) + 1,
+                StringUtils.ordinalIndexOf(fullKeyWithVersion, "/", 4) + 1,
                 fullKeyWithVersion.lastIndexOf(VERSION_DELIMITER));
         var s3TypeEnum = S3TypeEnum.valueOf(
                 fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/")).toUpperCase());
@@ -1770,6 +1792,29 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Maybe.error(ex);
+    }
+
+    /**
+     * To retry on old path in case of request fails to retrieve a s3 file from new path (ownerId based)
+     *
+     * @param ex : Execption to be checked if reported one is NoSuchKeyException or not
+     * @param keyRelative : key relative acts as primary key
+     * @param fallbackExec : Function to be executed as fallback mechanism
+     * @param errorExec : Function to be executed to handle the error
+     * @param resType : Response type of fallbackExec & errorExec
+     * @param <T> : Generic type based on resType
+     * @return T
+     */
+    protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
+                                                  Supplier<T> errorExec, Class<T> resType) {
+        Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
+                || ex.getCause() instanceof NoSuchKeyException)
+                && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
+        if (isS3FileToBeCheckedOnOldPath) {
+            s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
+            return resType.cast(fallbackExec.get());
+        }
+        return resType.cast(errorExec.get());
     }
 
     /**

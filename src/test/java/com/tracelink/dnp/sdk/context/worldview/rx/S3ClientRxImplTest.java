@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -74,6 +76,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 
@@ -82,8 +85,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -146,6 +149,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
         Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
         Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
+
+        //To mock the ConfigurationClient of DnpContextRx
+        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
+        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(false);
+        Mockito.when(dnpContextRxMock.configuration()).thenReturn(mockedConfigurationClient);
 
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
@@ -219,7 +227,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
-            return Single.just(customization);
+            return Single.just(Optional.of(customization));
         }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         // add a test modeled json object
@@ -455,7 +463,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 }).test().assertNoErrors().awaitCount(1);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 5, 0);
+        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 6, 0);
     }
 
     @Test
@@ -1345,6 +1353,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 S3TypeEnum.DYNAMIC.toString().toLowerCase(),
                 dataspace,
                 appName,
+                ownerId,
                 testKey
         );
 
@@ -1430,6 +1439,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        //To turn off the cache
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -2073,7 +2087,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(err1[0]);      // expecting to fail
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 2);
     }
 
     @Test

@@ -8,9 +8,21 @@ import io.reactivex.Single;
 @AutoService(MessageClientProvider.class)
 public class MessageClientProviderImpl implements MessageClientProvider {
 
+    private static ExternalMessageClient externalMessageClient = null;
+    private static final Object LOCK = new Object();
+
     @Override
     public Single<ExternalMessageClient> getClient() {
-        return Single.just(new ExternalMessageClientImpl())
-                .flatMap(ExternalMessageClientImpl::initialize);
+        if (externalMessageClient == null) {
+            synchronized (LOCK) {
+                if (externalMessageClient == null) {
+                    return Single.just(new ExternalMessageClientImpl())
+                            .flatMap(ExternalMessageClientImpl::initialize)
+                            .doOnSuccess(client -> externalMessageClient = client);
+                }
+            }
+        }
+
+        return Single.just(externalMessageClient);
     }
 }

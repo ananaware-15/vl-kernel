@@ -2,28 +2,19 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.buffer.Buffer;
-import io.vertx.reactivex.ext.web.client.HttpRequest;
-import io.vertx.reactivex.ext.web.client.HttpResponse;
-import io.vertx.reactivex.ext.web.client.WebClient;
-import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class PolicyVerifier {
@@ -33,7 +24,6 @@ public class PolicyVerifier {
     private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
     private static final String NULL_SOLUTION_ID_ALLOW =
             "The app doesn't have a Solution ID yet, but permitting request.";
-    private static final String SUFFIX = ".handler.ep";
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -41,7 +31,8 @@ public class PolicyVerifier {
      * @param vertx vertx Instance
      */
     public PolicyVerifier(Vertx vertx) {
-        opaClient = new TLOpaClient(vertx);
+        var client = new TLOpaClientImpl(vertx);
+        this.opaClient = CircuitBreakerProxy.newProxyInstance(client, TLOpaClient.class);
         this.internalVerifier = new StartupVerifier(this);
     }
 
@@ -53,10 +44,6 @@ public class PolicyVerifier {
      */
     public Single<Boolean> verify(DnpOpaInput opaInput, String solutionId, String... policyNames) {
         var policyNamesList = Lists.newArrayList(policyNames);
-        //TODO removed this for loop in 2022.3 or any 2022.2 patch release
-        for (String policyName : policyNames) {
-            policyNamesList.add(policyName + SUFFIX);
-        }
         opaInput.getLogger().addContextParam(SOLUTION_ID_OPA_VERIFY, solutionId);
         return internalVerifier.verify(opaInput, solutionId, policyNamesList)
                 .doOnEvent((res, ex) -> opaInput.getLogger().removeContextParam(SOLUTION_ID_OPA_VERIFY));
@@ -82,7 +69,7 @@ public class PolicyVerifier {
     private abstract static class InternalVerifier {
         static final String ALLOW_KEY = "allow";
         static final String TOKEN_VERSION = "token_version";
-        protected final List<JsonObject> bootstrapAllowResult = List.of(
+        protected final List<JsonObject> defaultAllowResult = List.of(
                 new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
         protected final PolicyVerifier parent;
 
@@ -150,7 +137,7 @@ public class PolicyVerifier {
                     || opaInput.userHasSpecialPermission()) {
                 if (StringUtils.isEmpty(solutionId)) {
                     logger.warn(NULL_SOLUTION_ID_ALLOW);
-                    return Single.just(bootstrapAllowResult);
+                    return Single.just(defaultAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
@@ -163,7 +150,7 @@ public class PolicyVerifier {
                                 return parent.internalVerifier.evaluate(opaInput, solutionId, policyNames);
                             } else {
                                 logger.warn("There are still no policies in OPA for solution id : {}", solutionId);
-                                return Single.just(bootstrapAllowResult);
+                                return Single.just(defaultAllowResult);
                             }
                         })
                         .doOnError(error -> logger.error("Startup verifier failed ", error));
@@ -185,12 +172,23 @@ public class PolicyVerifier {
         @Override
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInput,
                                                  String solutionId, List<String> policyNames) {
+            if (CollectionUtils.isEmpty(policyNames)) {
+                return Single.error(new IllegalArgumentException("No policies specified for evaluation"));
+            }
+
             if (Objects.nonNull(opaInput)) {
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
                     opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);
-                    return Single.just(bootstrapAllowResult);
+                    return Single.just(defaultAllowResult);
                 }
+
+                if (policyNames.size() == 1 && opaInput.isWorkflowCommonInvokedByThisApp(policyNames.get(0))) {
+                    opaInput.getLogger().debug(() ->
+                            String.format("Allowing %s workflow request", policyNames.get(0)));
+                    return Single.just(defaultAllowResult);
+                }
+
                 return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))
@@ -205,8 +203,6 @@ public class PolicyVerifier {
             if (StringUtils.isEmpty(solutionId)) {
                 logger.error("Detected attempt to evaluate a policy for an app that does not have a solution id");
                 return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
-            } else if (CollectionUtils.isEmpty(policyNames)) {
-                return Single.error(new IllegalArgumentException("No policies specified for verification"));
             } else {
                 String solutionIdStart = solutionId + ".";
                 var res = policyNames.stream()
@@ -252,155 +248,13 @@ public class PolicyVerifier {
                     if (!result.containsKey(TOKEN_VERSION)) {
                         opaInput.getLogger().info("Policy {} expects the principal with token v2 format",
                                 policyPackageName);
-                        opaInput.translatePrincipalToTokenV2Structure();
-                        return evaluatePolicy(policyPackageName, opaInput, true);
+                        return opaInput.copyAndTranslatePrincipalToTokenV2Structure()
+                                .toSingle()
+                                .flatMap(opaInputCopy -> evaluatePolicy(policyPackageName, opaInputCopy, true));
                     }
                 }
             }
             return Single.just(opaResponse);
-        }
-    }
-
-    public static class TLOpaClient {
-        private static final int OPA_CLIENT_PORT = 8181;
-        private static final String OPA_CLIENT_HOST = "localhost";
-        private static final String VERSION_PREFIX = "/v1";
-        private static final String DATA_OPERATION = "/data";
-        private static final String POLICY_OPERATION = "/policies";
-        private static final List<String> RESERVED_REGO_KEYWORDS = List.of("as", "default", "else", "false", "import",
-                "package", "not", "null", "true", "with", "some");
-        private static final String UNSUPPORTED_REGO_SYMBOLS_REGEX =
-                "([*@$&#~!?,\\\\%+^`';/=<>\\\"\\[\\]\\{\\}\\(\\)]+)";
-        private final WebClient httpClient;
-
-        private TLOpaClient(Vertx vertx) {
-            httpClient = WebClient.create(vertx);
-        }
-
-        /**
-         * Get a document that requires input.
-         *
-         * @param dataPath path of requested document
-         * @param input    input (must be in json format)
-         * @return calculated document
-         */
-        public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
-            return Single.fromCallable(() -> httpClient
-                            .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                            .as(BodyCodec.string()))
-                    .flatMap(request -> this.send(request, input));
-        }
-
-        /**
-         * @param dataPath the data path.
-         * @return a json object contained at the specified data path.
-         */
-        public Single<JsonObject> getDataForPath(String dataPath) {
-            return Single.fromCallable(() -> httpClient
-                            .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                            .as(BodyCodec.string()))
-                    .flatMap(request -> this.send(request, StringUtils.EMPTY));
-        }
-
-        Single<JsonObject> send(HttpRequest<String> request, String opaInput) {
-            return request.rxSendBuffer(Buffer.buffer(opaInput))
-                    .map(HttpResponse::body)
-                    .map(JsonObject::fromJson)
-                    .flatMap(Try::toSingle);
-        }
-
-        private String buildFullOpaDataPath(String partialDataPath) {
-            return VERSION_PREFIX + DATA_OPERATION + "/" + normalizeDataPath(partialDataPath);
-        }
-
-        static String normalizeDataPath(String dataPath) {
-            return normalizePolicyPackageNameForRego(dataPath).replaceAll("\\.", "/");
-        }
-
-        /**
-         * @param policiesFullName the policy full name.
-         * @return a json object containing the specified policy.
-         */
-        public Single<List<String>> getPoliciesRawContent(List<String> policiesFullName) {
-            return Observable.fromIterable(policiesFullName)
-                    .flatMapSingle(this::getPolicyRawContent)
-                    .toList();
-        }
-
-        /**
-         * @param policyFullName the policy full name.
-         * @return a json object containing the specified policy.
-         */
-        public Single<String> getPolicyRawContent(String policyFullName) {
-            return getPolicy(policyFullName)
-                    .filter(jsonPolicy -> jsonPolicy.containsKey("result"))
-                    .map(jsonPolicy -> jsonPolicy.getJsonObject("result"))
-                    .filter(jsonResult -> jsonResult.containsKey("raw"))
-                    .map(jsonResult -> jsonResult.getString("raw", StringUtils.EMPTY))
-                    .onErrorReturn(Throwable::getMessage)
-                    .toSingle(StringUtils.EMPTY);
-        }
-
-        /**
-         * @param policyFullName the policy full name.
-         * @return a json object containing the specified policy.
-         */
-        public Single<JsonObject> getPolicy(String policyFullName) {
-            return Single.fromCallable(() -> httpClient
-                            .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))
-                            .as(BodyCodec.string()))
-                    .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
-                    .flatMap(response -> {
-                        if (response.statusCode() > 300) {
-                            if (response.statusCode() == 404) {
-                                return Single.error(new NoSuchElementException("Policy "
-                                        + buildFullOpaPolicyPath(policyFullName) + " does not exist in OPA"));
-                            }
-                            return Single.error(new RuntimeException("Policy "
-                                    + buildFullOpaPolicyPath(policyFullName) + " could not be retrieved from OPA."
-                                    + "OpaResponseStatusCode: " + response.statusCode()
-                                    + ", body:" + response.body()));
-                        }
-                        return Single.just(response);
-                    })
-                    .map(HttpResponse::body)
-                    .map(JsonObject::fromJson)
-                    .flatMap(Try::toSingle);
-        }
-
-        private String buildFullOpaPolicyPath(String partialDataPath) {
-            return VERSION_PREFIX + POLICY_OPERATION + "/"
-                    + normalizePolicyPackageNameForRego(partialDataPath) + ".rego";
-        }
-
-        //this method implementation has to match exactly as the one in Authz when it builds the policies packages
-        static String normalizePolicyPackageNameForRego(String policyName) {
-            AtomicReference<String> resultRef = new AtomicReference<>(
-                    policyName.replace(':', '.')
-                            .replace('-', '.'));
-
-            //this will append "_" at the end of each reserved rego keyword found in the policyName
-            RESERVED_REGO_KEYWORDS.forEach(keyWord -> resultRef.set(resultRef.get()
-                    .replaceAll("(\\.*" + keyWord + ")", "$1_")
-                    .replaceAll("(\\.*" + keyWord + ")\\.{1}", "$1_.")));
-
-            //this will prefix any non supported rego symbols group with "_" + the hashCode of the group.
-            //example "play:***.hand.$$.ler.ep" will be "play._41706.hand._1152.ler.ep"
-            Pattern pattern = Pattern.compile(UNSUPPORTED_REGO_SYMBOLS_REGEX);
-            resultRef.set(pattern.matcher(resultRef.get())
-                    .replaceAll(matchResult -> "_" + matchResult.group().hashCode()));
-
-            //this will prefix any substring that starts with "." + digit with an "_" to be "._digit"
-            //example "a73b640b.9278.11eb.bb74" will be "a73b640b._9278._11eb.bb74"
-            resultRef.set(resultRef.get()
-                    .replaceAll("(\\.\\d)", "null$1")
-                    .replace("null.", "._"));
-
-            //this will prefix a string that starts with a digit with an "_" to be "_digit"
-            //example "873b640b._9278._11eb._bb74" will be "_873b640b._9278._11eb.bb74"
-            resultRef.set(RegExUtils.replaceFirst(resultRef.get(), "(^\\d)", "_$1"));
-
-            return resultRef.get();
         }
     }
 }

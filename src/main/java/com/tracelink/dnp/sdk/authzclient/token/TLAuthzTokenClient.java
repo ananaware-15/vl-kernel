@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
@@ -27,6 +29,7 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -37,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -59,11 +63,16 @@ public class TLAuthzTokenClient {
     static final String APP_OWNER_NETWORK_NODE_ID = "applicationOwnerNetworkNodeId";
     static final String PROCESS_NETWORK_MEMBERSHIPS = "ProcessNetworkMemberships";
     static final String PROCESS_NETWORK_ID = "processNetworkId";
+    private static final Cache<String, Claims> TOKEN_CLAIMS_CACHE = CacheBuilder.newBuilder()
+            .maximumSize(200)
+            .expireAfterWrite(18, TimeUnit.MINUTES)
+            .build();
 
     private final ContextLogger defaultLogger;
     private String userId = StringUtils.EMPTY;
     private String locale = "en-US";
     private String language = "en-US";
+    private String timeZone = "UTC";
     private String userEmail = StringUtils.EMPTY;
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
@@ -100,6 +109,16 @@ public class TLAuthzTokenClient {
                 .map(x -> this);
     }
 
+
+    /**
+     * This method is intended for testing purposes.
+     *
+     * @return a view of the cache.
+     */
+    static Map<String, Claims> getCacheView() {
+        return TOKEN_CLAIMS_CACHE.asMap();
+    }
+
     /**
      * Returns the Network Node Id from the AuthZ token claims.
      *
@@ -125,6 +144,33 @@ public class TLAuthzTokenClient {
      */
     public String getUserEmail() {
         return userEmail;
+    }
+
+    /**
+     * Return the current user's locale.
+     *
+     * @return User locale
+     */
+    public String getLocale() {
+        return locale;
+    }
+
+    /**
+     * Return the current user's language.
+     *
+     * @return User language
+     */
+    public String getLanguage() {
+        return language;
+    }
+
+    /**
+     * Return the current user's time zone.
+     *
+     * @return User time zone
+     */
+    public String getTimeZone() {
+        return timeZone;
     }
 
     /**
@@ -191,7 +237,7 @@ public class TLAuthzTokenClient {
             return Single.just(new DefaultClaims());
         }
 
-        return parseToken(jwtAuthzToken)
+        return getTokenClaimsFromCacheOrParseTokenAndUpdateCache(jwtAuthzToken)
                 .onErrorResumeNext(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
                     if (ex instanceof InternalKeyMismatchException
@@ -202,6 +248,27 @@ public class TLAuthzTokenClient {
                         return Single.error(ex);
                     }
                 });
+    }
+
+    private Single<Claims> getTokenClaimsFromCacheOrParseTokenAndUpdateCache(String jwtAuthzToken) {
+        return Single.just(jwtAuthzToken)
+                .map(tok -> Pair.of(StringUtils.substringAfterLast(tok, "."), tok))
+                .flatMap(hashAndToken -> {
+                    if (StringUtils.isNotEmpty(hashAndToken.getLeft())) {
+                        var claimsFromCache = TOKEN_CLAIMS_CACHE.getIfPresent(hashAndToken.getLeft());
+                        return MapUtils.isNotEmpty(claimsFromCache)
+                               ? Single.just(claimsFromCache)
+                               : parseToken(hashAndToken.getRight())
+                                       .doOnSuccess(claims -> updateTokenClaimsCache(hashAndToken.getLeft(), claims));
+                    } else {
+                        return parseToken(jwtAuthzToken);
+                    }
+                });
+    }
+
+    private void updateTokenClaimsCache(String hash, Claims claims) {
+        TOKEN_CLAIMS_CACHE.put(hash, claims);
+        defaultLogger.debug(() -> "Added token cache entry. Cache size " + TOKEN_CLAIMS_CACHE.size());
     }
 
     private Single<Claims> parseToken(String jwtAuthzToken) {
@@ -271,6 +338,9 @@ public class TLAuthzTokenClient {
 
                         // NOTE: Language claim is optional
                         language = StringUtils.defaultString(user.getLanguage());
+
+                        // NOTE: TimeZone claim is optional
+                        timeZone = StringUtils.defaultString(user.getTimezone());
 
                         // NOTE: USER_EMAIL claim is optional
                         userEmail = StringUtils.defaultString(user.getEmail());
@@ -371,21 +441,5 @@ public class TLAuthzTokenClient {
         } else {
             return throwable;
         }
-    }
-
-    public String getLocale() {
-        return locale;
-    }
-
-    public void setLocale(String locale) {
-        this.locale = locale;
-    }
-
-    public String getLanguage() {
-        return language;
-    }
-
-    public void setLanguage(String language) {
-        this.language = language;
     }
 }

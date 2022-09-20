@@ -1,7 +1,11 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -66,6 +70,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -134,6 +139,7 @@ public class MessageClientJsTest extends JsTestBase {
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
         asyncExecuteV1(type, hello)
                 .doOnSuccess(resp -> {
@@ -144,6 +150,76 @@ public class MessageClientJsTest extends JsTestBase {
                     assertThat(map.get("type"), is(type));
                     assertThat(map.get("success"), is(true));
                     assertThat(map.get("error"), is(nullValue()));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void getMpfVersionV1Test() {
+        String type = "getMpfVersion";
+        Hello hello = new Hello();
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+
+        asyncExecuteV1(type, hello)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("error"), is(nullValue()));
+                    assertThat(map.get("version"), is("V1"));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void getMpfVersionV2Test() {
+        String type = "getMpfVersion";
+        Hello hello = new Hello();
+
+        asyncExecuteV1(type, hello)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("error"), is(nullValue()));
+                    assertThat(map.get("version"), is("V2"));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testPublishFactV1MessageOptionsFailure() {
+        String type = "publishFact";
+        Hello hello = new Hello();
+
+        asyncExecuteV1(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
+                .withProcessNetworkId("pnwId")))
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(false));
+                    assertThat(map.get("error"), is(not(nullValue())));
+
+                    Map<String, Object> error = (Map<String, Object>) map.get("error");
+                    assertThat(error.get("message"), is("Message options is only compatible with V2 messages"));
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -173,6 +249,28 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
+    public void testPublishFactV2MessageOptionsSuccess() {
+        String type = "publishFact";
+        Hello hello = new Hello();
+
+        asyncExecuteV2(type, hello, new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
+                .withProcessNetworkId("pnwId")))
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("error"), is(nullValue()));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
     public void testPublishFactV1Failure() {
         String type = "publishFact";
         Hello hello = new Hello();
@@ -184,6 +282,7 @@ public class MessageClientJsTest extends JsTestBase {
                 .thenReturn(Single.just(kafkaMessageInternal));
 
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
         asyncExecuteV1(type, hello)
                 .doOnSuccess(resp -> {
@@ -235,6 +334,7 @@ public class MessageClientJsTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testStartMessageProcessingSuccess() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
         String type = "startMessageProcessing";
         Map<String, Object> hello = Map.of("data",
@@ -287,12 +387,36 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
+    public void testSendRequestWithMessageOptionsSuccess() {
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
+        String type = "sendRequest";
+        Map<String, Object> hello = Map.of("data",
+                ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
+
+        asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE, new MessageOptions()
+                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+
+                    Map<String, Object> map =
+                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    assertThat(map.get("type"), is(type));
+                    assertThat(map.get("success"), is(true));
+                    assertThat(map.get("error"), is(nullValue()));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test(timeout = TIMEOUT)
     public void testStartMessageProcessingFailure() {
         String type = "startMessageProcessing";
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFS3Client.class)))
@@ -350,8 +474,16 @@ public class MessageClientJsTest extends JsTestBase {
         return asyncExecute(type, FACT_V1_MESSAGE_TYPE, hello, "");
     }
 
+    private Single<String> asyncExecuteV1(String type, Hello hello, MessageOptions messageOptions) {
+        return asyncExecute(type, FACT_V1_MESSAGE_TYPE, hello, "", messageOptions);
+    }
+
     private Single<String> asyncExecuteV2(String type, Hello hello) {
         return asyncExecute(type, FACT_MESSAGE_TYPE, hello, "");
+    }
+
+    private Single<String> asyncExecuteV2(String type, Hello hello, MessageOptions messageOptions) {
+        return asyncExecute(type, FACT_MESSAGE_TYPE, hello, "", messageOptions);
     }
 
     private Single<String> asyncExecute(String type, String messageType, Object hello, String messageService) {
@@ -360,6 +492,18 @@ public class MessageClientJsTest extends JsTestBase {
                 "messageType", messageType,
                 "payload", hello,
                 "messageService", messageService);
+        String event = Json.encode(eventMap).orElse("");
+        return jsEntity.asyncExecute(event);
+    }
+
+    private Single<String> asyncExecute(String type, String messageType, Object hello, String messageService,
+                                        MessageOptions messageOptions) {
+        Map<String, Object> eventMap = Map.of(
+                "type", type,
+                "messageType", messageType,
+                "payload", hello,
+                "messageService", messageService,
+                "messageOptions", messageOptions);
         String event = Json.encode(eventMap).orElse("");
         return jsEntity.asyncExecute(event);
     }

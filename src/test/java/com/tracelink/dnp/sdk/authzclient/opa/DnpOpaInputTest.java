@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
 import com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership;
@@ -23,7 +25,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class DnpOpaInputTest {
     private final String authzToken =
@@ -130,11 +131,12 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
-    ContextLogger logger = mock(ContextLogger.class);
+    ContextLogger logger = UnitTestUtils.createUnitTestLogger(this.getClass());
 
     @Test
     public void appOwnedByPrometheus() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers, Map.of(), logger);
@@ -149,9 +151,10 @@ public class DnpOpaInputTest {
     @Test
     public void userBelongsToPrometheusCompany() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        var authzTokenJson1 = new DefaultClaims();
+        Claims authzTokenJson1 = new DefaultClaims();
         var company1 = new com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership()
                 .withName("PROMETHEUS_APPLICATION")
                 .withNetworkNodeId("00000000-0000-0000-0000-000000000000");
@@ -194,6 +197,7 @@ public class DnpOpaInputTest {
         String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
         JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
                 "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
@@ -246,6 +250,7 @@ public class DnpOpaInputTest {
         String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
         JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
                 "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
@@ -257,8 +262,8 @@ public class DnpOpaInputTest {
                 .withProcessNetworkId(processNetworkId);
         Map<String, Object> configMap = Map.of("appName", "application-manager");
         DnpOpaInput inputWithoutData = DnpOpaInput.generate(createDefaultTokenClaims(), headers, configMap, logger);
-        DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
-        input.translatePrincipalToTokenV2Structure();
+        DnpOpaInput originalInput = DnpOpaInput.generate(inputWithoutData, extraData);
+        DnpOpaInput input = originalInput.copyAndTranslatePrincipalToTokenV2Structure().get();
         //verify the principle section using the claims
         var principal = input.toJson().getJsonObject("input").getJsonObject("authorization").getJsonObject("principal");
         var applicationMemberships = principal.at("ApplicationMemberships", com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership[].class);
@@ -300,6 +305,13 @@ public class DnpOpaInputTest {
         assertEquals("jdoe@tracelink.com", inputJson.at("input.authorization.principal.User.email", String.class));
         assertEquals("prod|eventgateway|eventgateway|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.0", String.class));
         assertEquals("prod|solution-builder|solution-builder|authorization-manager:create-policy:v1", inputJson.at("input.authorization.stack.1", String.class));
+
+        //ensure that calling the translation again does not fail
+        originalInput.copyAndTranslatePrincipalToTokenV2Structure().get();
+        //ensure that the original input has not changed
+        var originalPrincipal = originalInput.toJson().getJsonObject("input")
+                .getJsonObject("authorization").getJsonObject("principal");
+        assertTrue(originalPrincipal.containsKey("Roles"));
     }
 
     @Test
@@ -373,6 +385,52 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertFalse(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testIsWorkflowCommonInvokedByThisApp_Success() {
+        //Note: the current app for this test is solution-builder
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1"));
+
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|common:transition:v1");
+        DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input1.isWorkflowCommonInvokedByThisApp("common:transition:v1"));
+
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|common:condition:v1");
+        DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input2.isWorkflowCommonInvokedByThisApp("common:condition:v1"));
+    }
+
+    @Test
+    public void testIsWorkflowCommonInvokedByThisApp_Failure() {
+        //Note: the current app for this test is solution-builder
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1",
+                "2", "prod|solution-builder|solution-builder:import-solutionPackage:v2"));
+
+        //Fail for non workflow handler
+        DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertFalse(input1.isWorkflowCommonInvokedByThisApp("solution-builder:import-solutionPackage:v2"));
+
+        //Fail for other app calling the workflow handler
+        Map<String, Object> stackInfo2 = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:common:transition:v1",
+                "1", "prod|solution-builder|module-solution-builder|common:transition:v1"));
+        DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo2);
+        assertFalse(input2.isWorkflowCommonInvokedByThisApp("common:transition:v1"));
+    }
+
+    private DnpOpaInput createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(Map<String, Object> stackInfo) {
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        return DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
     }
 
     private Claims createDefaultTokenClaims() {

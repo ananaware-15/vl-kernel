@@ -7,19 +7,19 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.Utils;
-import io.reactivex.Single;
+import com.tracelink.dnp.utils.parser.Json;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -36,15 +36,14 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
 /**
  * Test class for message utils.
@@ -55,12 +54,10 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MessageUtils.class})
+@PrepareForTest({Utils.class, MessageUtils.class, NotificationMessageUtils.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
 
-    private ContextLogger contextLogger;
-    private DnpContextRx context = Mockito.mock(DnpContextRx.class);
-    private Message message;
+    private final DnpContextRx context = Mockito.mock(DnpContextRx.class);
     private MPFIntermediateMessageV2 intermediateMessageV2;
 
     @BeforeClass
@@ -81,20 +78,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @Before
     public void before() throws Exception {
         init();
-        PowerMockito.mockStatic(MessageUtils.class);
-        PowerMockito.when(MessageUtils.getMessageType(anyString()))
-                .thenReturn(Single.just(new MessageType().withMessageClass(MessageType.MessageClass.DECIDER_REQUEST)
-                        .withPayloadSchemaName("environment-manager:mpfErrorPayload:v1")));
-        PowerMockito.when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(),
-                any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
-                anyLong(), any(Optional.class), anyList())).thenCallRealMethod();
-        PowerMockito.when(MessageUtils.createNewMessage(anyList(), any(HeadersInternalRequestHeaderV2.class)))
-                .thenCallRealMethod();
-        PowerMockito.when(MessageUtils.createMessage(any(ContextLogger.class), anyString(), anyString(),
-                any(TLObject.class), any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(),
-                any(Optional.class), anyList()))
-                .thenCallRealMethod();
-        contextLogger = mock(ContextLogger.class);
+        ContextLogger contextLogger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(contextLogger);
         PowerMockito.mockStatic(Utils.class);
         when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
@@ -102,7 +86,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
 
-        message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
         initTLBuilderMock(context, intermediateMessageV2);
     }
@@ -128,7 +112,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"));
+                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
+                        .equals(intermediateMessageV2.getMessage().getMessageType()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
+                        .equals(intermediateMessageV2.getMessage().getMessageClass()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
+                        .equals(intermediateMessageV2.getMessage().getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
+                        .equals(intermediateMessageV2.getMessage().getPayloadSchemaName()))
+                .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestPayload()
+                        .equals(intermediateMessageV2.getMessage().getPayload()));
     }
 
     @Test
@@ -149,5 +143,46 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
                         new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertFailure(MPFRetryableException.class);
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQFact() {
+        Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                new MPFRetryableException(Maps.newHashMap(), 500))
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
+                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQRequestWithNoCaller() {
+        Message failedMessage = MPFBaseUtil.createMockDeciderResponseMessage(context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                        new MPFException(Maps.newHashMap(), 500))
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQErrorResponse() {
+        Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                        new MPFException(Maps.newHashMap(), 500))
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> Json.decodeValue(message.getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()
+                        .equals(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()));
     }
 }

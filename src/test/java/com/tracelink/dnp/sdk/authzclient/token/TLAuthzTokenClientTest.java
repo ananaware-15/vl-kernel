@@ -12,6 +12,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.pojos.authorization.tokenv3.User;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -443,6 +445,25 @@ public class TLAuthzTokenClientTest {
                         && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
+        assertEquals(5, TLAuthzTokenClient.getCacheView().size());
+        var cachedUser = TLAuthzTokenClient.getCacheView().values().stream()
+                .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
+        assertEquals(user.get("id"), cachedUser.getId());
+        assertEquals(user.get("email"), cachedUser.getEmail());
+
+        //trying the same token again to verify that is in the cache and no new entry is added to the cache
+        createTokenClient().initialize(jwt5)
+                .test()
+                .assertNoErrors()
+                .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(networkNodeId1))
+                        && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId2))
+                )
+                .awaitDone(10, TimeUnit.SECONDS);
+        assertEquals(5, TLAuthzTokenClient.getCacheView().size());
+        var cachedUser1 = TLAuthzTokenClient.getCacheView().values().stream()
+                .findFirst().map(claims -> claims.get(TLAuthzTokenClient.USER, User.class)).orElse(new User());
+        assertEquals(user.get("id"), cachedUser1.getId());
+        assertEquals(user.get("email"), cachedUser1.getEmail());
 
         // user 6 - no membership for app 1, inactive owner for app 2, partner for app 2
         String jwt6 = Jwts.builder()
@@ -460,6 +481,7 @@ public class TLAuthzTokenClientTest {
                         && verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1, app2))
                 )
                 .awaitDone(10, TimeUnit.SECONDS);
+        assertEquals(6, TLAuthzTokenClient.getCacheView().size());
     }
 
     @Test
@@ -643,10 +665,12 @@ public class TLAuthzTokenClientTest {
                 .assertValue(client -> verifyProcessNetworkMembershipIds(client, processNetworkId2, Sets.newHashSet(networkNodeId2)))
                 .awaitDone(10, TimeUnit.SECONDS);
 
+        var headerInterrnalRequestHeader = new HeadersInternalRequestHeaderV2()
+                .withContext(new HeaderContextV2());
         //verify if the opa input can be generated
         createTokenClient()
                 .initialize(jwt1)
-                .map(cl -> DnpOpaInput.generate(cl.getAuthzClaims(), new HeadersInternalRequestHeaderV2(), Map.of(), logger))
+                .map(cl -> DnpOpaInput.generate(cl.getAuthzClaims(), headerInterrnalRequestHeader, Map.of(), logger))
                 .test()
                 .assertValue(dnpOpaInput -> !dnpOpaInput.userBelongsToPrometheusCompany())
                 .assertNoErrors();

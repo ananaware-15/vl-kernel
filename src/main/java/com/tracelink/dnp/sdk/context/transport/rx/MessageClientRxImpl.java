@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
@@ -69,6 +68,20 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     public Completable publishFact(String messageType, TLObject payload) {
         return super.publishFactBase(messageType, payload)
                 .doOnError(err -> logger.error("Fail to publish fact", err));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a fact message to the current environment with message options.
+     *
+     * @param messageType       Message Type of payload
+     * @param payload           Payload to publish
+     * @param messageOptions    Message config options
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @Override
+    public Completable publishFact(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return super.publishFactBase(messageType, payload, messageOptions);
     }
 
     /**

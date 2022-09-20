@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -55,6 +57,36 @@ public class MessageClientJs {
     }
 
     /**
+     * Publish a fact message to the current environment with MessageOptions.
+     * Cannot be called from message handlers.
+     *
+     * @param messageType       - Message Type of payload
+     * @param payload           - Payload to publish
+     * @param messageOptions    - MessageOptions for publishing
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @JsFunction(description = "Publish a fact message to the current environment with MessageOptions. "
+            + "Cannot be called from message handlers.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "messageType",
+                            description = "Message Type of payload"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "payload",
+                            description = "Payload to publish"),
+                    @JsParameter(type = JsonObject.class,
+                            name = "messageOptions",
+                            description = "MessageOptions for publishing")
+            },
+            returnType = @JsReturnType(type = JsPromise.class))
+    @HostAccess.Export
+    public Value publishFact(String messageType, JsonObject payload, JsonObject messageOptions) {
+        MessageOptions options = messageOptions.mapTo(MessageOptions.class);
+        var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()), options);
+        return jsJava.toCompletable(result);
+    }
+
+    /**
      * Publish a message to start a message processing in the current environment.
      * Cannot be called from message handlers.
      *
@@ -82,6 +114,40 @@ public class MessageClientJs {
         var result = delegate.startMessageProcessing(messageType,
                 new GenericTLObject(payload.getMap()), messageService);
         return jsJava.toCompletable(result);
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Publish a V2 message to a Decider, Activity, or Message Flow handler with MessageOptions.
+     *
+     * @param messageType       Message Type of payload
+     * @param messageService    Target message service
+     * @param payload           Payload to publish
+     * @param messageOptions    MessageOptions for request
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @JsFunction(description = "Cannot be called from message handlers. "
+            + "Publish a V2 message to a Decider, Activity, or Message Flow handler with MessageOptions.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "messageType",
+                            description = "Message Type of payload"),
+                    @JsParameter(type = String.class,
+                            name = "messageService",
+                            description = "Target message service"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "payload",
+                            description = "Payload to publish"),
+                    @JsParameter(type = JsonObject.class,
+                            name = "messageOptions",
+                            description = "MessageOptions to include with request")
+            },
+            returnType = @JsReturnType(type = JsPromise.class))
+    @HostAccess.Export
+    public Value sendRequest(String messageType, String messageService, JsonObject payload, JsonObject messageOptions) {
+        MessageOptions options = messageOptions.mapTo(MessageOptions.class);
+        return jsJava.toCompletable(
+                delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap()), options));
     }
 
     /**
@@ -208,5 +274,15 @@ public class MessageClientJs {
     public Value cancelMessageTimer(String timerName) {
         var result = delegate.cancelMessageTimer(timerName);
         return jsJava.toCompletable(result);
+    }
+
+    @JsFunction(description = "Returns the Configured MPF version.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = MPFVersion.class,
+                    description = "The configured MPF version."))
+    @HostAccess.Export
+    public MPFVersion getMpfVersion() {
+        return delegate.getMpfVersion();
     }
 }

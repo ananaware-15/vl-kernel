@@ -156,6 +156,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
+        ((TransportClientRxImpl) transportClient).initialize(this);
         return createTokenClient(builder).map(tc -> {
             this.tokenClient = tc;
             return this;
@@ -403,6 +404,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             DnpContextRx dnpContextRx) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
                 .withModuleContext(moduleContext)
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
                 .withContextLogger(dnpContextRx.log())

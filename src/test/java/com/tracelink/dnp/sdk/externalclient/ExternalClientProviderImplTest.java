@@ -41,6 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -49,6 +50,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,16 +92,16 @@ public class ExternalClientProviderImplTest {
     }
 
     private HeadersInternalRequestHeaderV2 buildStartupHeader(ModuleContext moduleContext, ContextLogger startupLogger) {
-        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
                 .withLicensePlate(startupLogger.getLicensePlate())
                 .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withStack(CallStackUtils.buildCallStackStartup(moduleContext, startupLogger))
                 .withDataspace(GlobalConstants.STARTUP_DATASPACE);
-        headers.getContext()
-                .withAppName(moduleContext.getAppName())
-                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                .withAuthzToken("");
-        return headers;
     }
 
     private HeaderContextV2 createHeaderContext() {
@@ -116,7 +118,26 @@ public class ExternalClientProviderImplTest {
                 .withDataspace("default")
                 .withEventName(eventName)
                 .withLicensePlate("XXYY")
-                .withStack(Map.of("0", "test:foo:module-foo:" + eventName));
+                .withStack(Map.of("0", String.join("|", "env", "foo", "module-foo", eventName)));
+    }
+    private HeadersInternalRequestHeaderV2 createRequestHeaderTwoStackEntries(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY")
+                .withStack(Map.of(
+                        "0", String.join("|", "env", "foo", "module-foo", "startup"),
+                        "1", String.join("|", "env", "foo", "module-foo", eventName)));
+    }
+    private HeadersInternalRequestHeaderV2 createRequestHeaderNoContext(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY")
+                .withStack(Map.of("0", String.join("|", "env", "foo", "module-foo", eventName)));
     }
 
     private HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
@@ -177,8 +198,17 @@ public class ExternalClientProviderImplTest {
     }
 
     @Test
+    public void testGetClient() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeaderNoContext(eventName);
+        ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
+        assertThat(client, is(notNullValue()));
+    }
+
+    @Test
     public void testProviderStartupHeader() {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+        header.withContext(new HeaderContextV2());
         ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
 
         ContextLogger logger = Whitebox.getInternalState(client, ContextLogger.class);
@@ -189,6 +219,11 @@ public class ExternalClientProviderImplTest {
         Assert.assertTrue(requestHeader.getStack().get("0").toString().contains("onStart:v1"));
         Assert.assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, requestHeader.getContextualOwner());
         Assert.assertEquals("test", requestHeader.getContext().getAppName());
+
+        Assert.assertEquals("", CallStackUtils.getCallingAppName(requestHeader));
+        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        // On Startup uses moduleContext.getAppName() to populate callingAppName. This is an edge case
+        Assert.assertEquals("test", contextParams.get("callingAppName"));
     }
 
     @Test
@@ -202,9 +237,34 @@ public class ExternalClientProviderImplTest {
 
         HeadersInternalRequestHeaderV2 requestHeader = Whitebox.getInternalState(client, HeadersInternalRequestHeaderV2.class);
         Assert.assertEquals("XXYY", requestHeader.getLicensePlate());
-        Assert.assertEquals("test:foo:module-foo:" + eventName, requestHeader.getStack().get("0"));
+        Assert.assertEquals(String.join("|", "env", "foo", "module-foo", eventName)
+                ,requestHeader.getStack().get("0"));
         Assert.assertEquals("contextOwner", requestHeader.getContextualOwner());
         Assert.assertEquals("foo", requestHeader.getContext().getAppName());
+
+        Assert.assertEquals("", CallStackUtils.getCallingAppName(requestHeader));
+        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Assert.assertEquals("", contextParams.get("callingAppName"));
+    }
+    @Test
+    public void testProviderCustomHeaderTwoStackEntries() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeaderTwoStackEntries(eventName);
+        ExternalClient client = new ExternalClientProviderImpl().getClient(startupContext, header).blockingGet();
+
+        ContextLogger logger = Whitebox.getInternalState(client, ContextLogger.class);
+        Assert.assertEquals("XXYY", logger.getLicensePlate());
+
+        HeadersInternalRequestHeaderV2 requestHeader = Whitebox.getInternalState(client, HeadersInternalRequestHeaderV2.class);
+        Assert.assertEquals("XXYY", requestHeader.getLicensePlate());
+        Assert.assertEquals(String.join("|", "env", "foo", "module-foo", eventName)
+                ,requestHeader.getStack().get("1"));
+        Assert.assertEquals("contextOwner", requestHeader.getContextualOwner());
+        Assert.assertEquals("foo", requestHeader.getContext().getAppName());
+
+        Assert.assertEquals("foo", CallStackUtils.getCallingAppName(requestHeader));
+        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Assert.assertEquals("foo", contextParams.get("callingAppName"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -48,6 +49,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
@@ -58,11 +60,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class})
+@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class, VertxUtils.class})
 public class HandlerCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitBreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
+    private static final List<String> GAUGES = Arrays.asList(
+            "state", "totalNumberCalls", "numberSuccessfulCalls", "numberSlowSuccessfulCalls", "numberFailedCalls",
+            "numberSlowFailedCalls", "numberNotPermittedCalls", "failureRate", "slowCallRate");
 
     private static MeterRegistry resourceMeterRegistry;
     private MeterRegistry meterRegistry;
@@ -103,7 +108,7 @@ public class HandlerCircuitBreakerRegistryTest {
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
 
-        TestUtils.setupThreading();
+        TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
         Map<String, Object> configMap = Maps.newHashMap();
@@ -223,52 +228,32 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 1 gauge for each topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(2)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        expected = String.format("%s.%s.circuitBreaker.%s.state",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic1.replaceAll(":", "_"));
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-
-        expected = String.format("%s.%s.circuitBreaker.%s.state",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic2.replaceAll(":", "_"));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        // Should be 8 gauges for each topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(18)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        List<String> allValues = nameCaptor.getAllValues();
+        assertAllGaugesForTopic(allValues, topic1);
+        assertAllGaugesForTopic(allValues, topic2);
 
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry, Mockito.times(3)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.open",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic1.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic1, "open");
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(2), is(expected));
 
-        expected = String.format("%s.%s.circuitBreaker.%s.open",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic2.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic2, "open");
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic1.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic1, "totalOpen");
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(2), is(expected));
 
-        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic2.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic2, "totalOpen");
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
     }
 
@@ -354,29 +339,21 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 1 gauge for the topic breaker
-        Mockito.verify(meterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        expected = String.format("%s.%s.circuitBreaker.%s.state",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic.replaceAll(":", "_"));
-        assertThat(nameCaptor.getValue(), is(expected));
+        // Should be 9 gauges for the topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        assertAllGaugesForTopic(nameCaptor.getAllValues(), topic);
 
-        // Should be 1 gauge for the resource breaker
+        // Should be 9 gauges for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        expected = "opus.runtime.circuitBreaker.TLDB.state";
-        assertThat(nameCaptor.getValue(), is(expected));
+        Mockito.verify(resourceMeterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        assertAllGaugesForResource(nameCaptor.getAllValues(), "TLDB");
 
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.open",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic, "open");
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
@@ -392,10 +369,7 @@ public class HandlerCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(meterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = String.format("%s.%s.circuitBreaker.%s.totalOpen",
-                moduleContext.getAppName(),
-                moduleContext.getModuleName(),
-                topic.replaceAll(":", "_"));
+        expected = getMetricNameForTopic(topic, "totalOpen");
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
@@ -429,5 +403,25 @@ public class HandlerCircuitBreakerRegistryTest {
 
         JsonObject configChangeData = JsonObject.of(configMap);
         verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE, configChangeData);
+    }
+
+    private String getMetricNameForTopic(String topic, String gauge) {
+        return String.format("%s.%s.circuitBreaker.%s.%s",
+                moduleContext.getAppName(),
+                moduleContext.getModuleName(),
+                topic.replaceAll(":", "_"),
+                gauge);
+    }
+
+    private String getMetricNameForResource(String resource, String gauge) {
+        return String.format("opus.runtime.circuitBreaker.%s.%s", resource, gauge);
+    }
+
+    private void assertAllGaugesForTopic(List<String> allValues, String topic) {
+        GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForTopic(topic, gauge))));
+    }
+
+    private void assertAllGaugesForResource(List<String> allValues, String resource) {
+        GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForResource(resource, gauge))));
     }
 }

@@ -12,6 +12,7 @@ import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * class for transforming java objects to Javascript objects.
@@ -65,19 +66,6 @@ public class JsJava {
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
         JsPromiseByteBuffer executor = new JsPromiseByteBuffer(result, context, logger);
-        return this.createPromise(executor);
-    }
-
-    /**
-     * Converts {@code Single<List<T>>} result to Value.
-     *
-     * @param result - Rx API result
-     * @param <T>    - Object type
-     * @return Encoded javascript promise
-     */
-    public <T> Value toPromiseList(Single<List<T>> result) {
-        Single<Value> encodedResult = result.map(Value::asValue);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, context, logger);
         return this.createPromise(executor);
     }
 

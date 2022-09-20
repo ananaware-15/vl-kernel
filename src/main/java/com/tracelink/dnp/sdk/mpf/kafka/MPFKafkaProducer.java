@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -41,14 +42,13 @@ import org.apache.kafka.common.errors.InvalidPidMappingException;
  * after calling init().
  * Created by alyman on 27Oct2021
  */
-public class MPFKafkaProducer {
+public class MPFKafkaProducer implements TLKafkaProducer {
     private KafkaProducer<Object, String> kafkaProducer;
     private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
-    private static MPFKafkaProducer kafkaProducerInstance;
+    private static TLKafkaProducer kafkaProducerInstance;
     private static volatile boolean initialized = false;
-    private final MPFKafkaConfig config;
 
     private final DistributionSummary kafkaMetricRecordSize;
     private final Timer kafkaMetricTimer;
@@ -58,11 +58,11 @@ public class MPFKafkaProducer {
      *
      * @param vertx         vertx instance
      * @param moduleContext module context
-     * @param config        kafka configuration
      */
-    public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
+    public static synchronized void init(Vertx vertx, ModuleContext moduleContext) {
         if (!initialized) {
-            kafkaProducerInstance = new MPFKafkaProducer(vertx, moduleContext, config);
+            var producer = new MPFKafkaProducer(vertx, moduleContext);
+            kafkaProducerInstance = CircuitBreakerProxy.newProxyInstance(producer, TLKafkaProducer.class);
             initialized = true;
         }
     }
@@ -73,7 +73,7 @@ public class MPFKafkaProducer {
      *
      * @return instance of MPF Kafka Producer
      */
-    public static MPFKafkaProducer getInstance() {
+    public static TLKafkaProducer getInstance() {
         if (!initialized) {
             throw new IllegalStateException("MPFKafkaProducer not initialized");
         }
@@ -86,12 +86,10 @@ public class MPFKafkaProducer {
      *
      * @param vertx         vertx instance
      * @param moduleContext module context
-     * @param config        kafka configuration
      */
-    private MPFKafkaProducer(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config) {
+    private MPFKafkaProducer(Vertx vertx, ModuleContext moduleContext) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-        this.config = config;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");
@@ -104,6 +102,7 @@ public class MPFKafkaProducer {
      * @param bootstrapServerAddress bootstrap server address
      * @return completable
      */
+    @Override
     public Completable createKafkaProducer(String bootstrapServerAddress) {
         if (null != kafkaProducer) {
             return Completable.complete();
@@ -132,6 +131,7 @@ public class MPFKafkaProducer {
      * @param bootstrapServerAddress bootstrap server address
      * @return a Completable
      */
+    @Override
     public Completable recreateKafkaProducer(String bootstrapServerAddress) {
         dispose();
         return createKafkaProducer(bootstrapServerAddress);
@@ -146,6 +146,7 @@ public class MPFKafkaProducer {
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
+    @Override
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
@@ -166,6 +167,7 @@ public class MPFKafkaProducer {
      * @param outboundKafkaMessage message to send
      * @return Result of publishing the Kafka message
      */
+    @Override
     public Single<RecordMetadata> publishKafkaMessageTransactional(KafkaOutboundMessageWrapper outboundKafkaMessage) {
         return publishKafkaMessage(outboundKafkaMessage, kafkaProducer);
     }
@@ -176,10 +178,10 @@ public class MPFKafkaProducer {
      * @param outboundKafkaMessage message to send
      * @return Result of publishing the Kafka message
      */
+    @Override
     public Single<RecordMetadata> publishKafkaMessageNonTransactional(
             KafkaOutboundMessageWrapper outboundKafkaMessage) {
-        return ProducerRegistry.getInstance().getKafkaProducer()
-                .flatMap(producer -> publishKafkaMessage(outboundKafkaMessage, producer));
+        return publishRecord(outboundKafkaMessage.toProducerRecord(), kafkaMetricRecordSize, kafkaMetricTimer);
     }
 
     /**
@@ -190,15 +192,36 @@ public class MPFKafkaProducer {
      * @return Result of publishing the Kafka message
      */
     private Single<RecordMetadata> publishKafkaMessage(KafkaOutboundMessageWrapper outboundKafkaMessage,
-                                                      KafkaProducer<Object, String> producer) {
-        KafkaProducerRecord<Object, String> producerRecord = KafkaProducerRecord.create(
-                outboundKafkaMessage.getTopicName(),
-                outboundKafkaMessage.getKafkaMessageJson());
+                                                       KafkaProducer<Object, String> producer) {
+        return publishRecord(producer, outboundKafkaMessage.toProducerRecord(),
+                kafkaMetricRecordSize, kafkaMetricTimer);
+    }
 
-        kafkaMetricRecordSize.record(producerRecord.value().getBytes(StandardCharsets.UTF_8).length);
+    /**
+     * Publish a producer record.
+     *
+     * @param record     record to send
+     * @param recordSize metric to record size
+     * @param sendTimer  metric to record send time
+     * @return Record metadata
+     */
+    @Override
+    public Single<RecordMetadata> publishRecord(KafkaProducerRecord<Object, String> record,
+                                                DistributionSummary recordSize,
+                                                Timer sendTimer) {
+        return ProducerRegistry.getInstance().getKafkaProducer()
+                .flatMap(producer -> publishRecord(producer, record, recordSize, sendTimer));
+    }
+
+    private Single<RecordMetadata> publishRecord(KafkaProducer<Object, String> producer,
+                                                 KafkaProducerRecord<Object, String> record,
+                                                 DistributionSummary recordSize,
+                                                 Timer sendTimer) {
+
+        recordSize.record(record.value().getBytes(StandardCharsets.UTF_8).length);
         Timer.Sample sample = Timer.start();
-        return producer.rxSend(producerRecord)
-                .doOnEvent((ign, ex) -> sample.stop(kafkaMetricTimer));
+        return producer.rxSend(record)
+                .doOnEvent((ign, ex) -> sample.stop(sendTimer));
     }
 
     /**
@@ -233,6 +256,7 @@ public class MPFKafkaProducer {
     /**
      * Dispose method that sets the kafkaProducer to null. Used by the teardown method
      */
+    @Override
     public synchronized void dispose() {
         kafkaProducer = null;
     }

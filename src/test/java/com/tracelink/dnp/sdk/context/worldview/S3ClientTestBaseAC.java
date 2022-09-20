@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
@@ -79,9 +80,11 @@ public class S3ClientTestBaseAC {
 //    private static String secretKey = "test";
 
     //these are used by each s3 client
+    public static DnpContextRx dnpContextRxMock;
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
+
 
     public static WorldviewMetricRegistry worldviewMetricRegistry;
     public static SchemaValidator schemaValidator;
@@ -165,6 +168,7 @@ public class S3ClientTestBaseAC {
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        dnpContextRxMock = Mockito.mock(DnpContextRx.class);
 
         TestUtils.setupThreading();
     }

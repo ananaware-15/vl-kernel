@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -24,6 +26,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private static final ResourceCircuitBreakerRegistry INSTANCE = new ResourceCircuitBreakerRegistry();
     private final List<VerticleMessenger> messengers = Lists.newArrayList();
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
+    private final Map<String, CircuitBreakerTransitionMessage> lastMessages = Maps.newConcurrentMap();
 
     private ResourceCircuitBreakerRegistry() {
         super(new MetricRegistry());
@@ -58,6 +61,16 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     }
 
     /**
+     * Replay the last transition message of each circuit breaker.
+     *
+     * @param messenger - VerticleMessenger to publish messages on
+     */
+    public void replayTransitionMessages(VerticleMessenger messenger) {
+        lastMessages.values()
+                .forEach(message -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
+    }
+
+    /**
      * Get the circuit breaker for the target interface.  Will create a new circuit breaker if one does not exist.
      *
      * @param targetInterface - Interface of the proxy class which will use the breaker
@@ -88,6 +101,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
 
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
+        lastMessages.put(message.getCircuitBreakerName(), message);
         messengers.forEach(messenger -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
     }
 

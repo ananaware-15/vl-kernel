@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -91,7 +92,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
-        DefaultMetricRegistry.class, DnpContextBuilder.class})
+        DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class})
 public class MPFKafkaProducerTest {
 
     private static ModuleContext moduleContext;
@@ -103,8 +104,7 @@ public class MPFKafkaProducerTest {
     private static KafkaProducer kafkaProducer;
     private static io.vertx.kafka.client.producer.KafkaProducer kafkaProducerDelegate;
     private static Producer producer;
-    private static MPFKafkaProducer mpfKafkaProducer;
-    private static MPFKafkaProducer spiedMpfKafkaProducer;
+    private static TLKafkaProducer mpfKafkaProducer;
 
     private static ClassLoader classLoader;
 
@@ -165,18 +165,10 @@ public class MPFKafkaProducerTest {
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
-        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
-                .withConsumerGroupName(CONSUMER_GROUP_NAME)
-                .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
-                .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
-                .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
-                .withTopicsToPoll(topicsToPoll);
 
-        MPFKafkaProducer.init(vertx, moduleContext, consumerConfig);
+        MPFKafkaProducer.init(vertx, moduleContext);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
         mpfKafkaProducer.createKafkaProducer("127.0.0.1:9092").subscribe();
-
-        spiedMpfKafkaProducer = spy(mpfKafkaProducer);
     }
 
     @After
@@ -186,7 +178,7 @@ public class MPFKafkaProducerTest {
 
     @Test
     public void handleKafkaTransaction() {
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
@@ -204,7 +196,7 @@ public class MPFKafkaProducerTest {
                 .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Single.just(getMockRecordMetadata()));
 
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)
@@ -218,12 +210,12 @@ public class MPFKafkaProducerTest {
     }
 
     @Test
-    public void kafkaPidMappingFailureTest_rxBeginTransaction() throws InterruptedException {
+    public void kafkaPidMappingFailureTest_rxBeginTransaction() {
         when(kafkaProducer.rxBeginTransaction())
                 .thenReturn(Completable.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Completable.complete());
 
-        spiedMpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
+        mpfKafkaProducer.handleKafkaTransaction(getOutgoingMessages(), getMockKafkaConsumerRecord(),
                         contextLogger)
                 .test()
                 .awaitCount(1)

@@ -55,7 +55,7 @@ public class DnpActivityProcessorNonRxV1 extends DnpBaseActivityProcessorV1 impl
         MPFContext mpfContext = mpfIntermediateMessage.getMpfContext();
 
 
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> Try.ofNullable(mpfIntermediateMessage.getContext())
                         .mapException(Throwable::getCause)

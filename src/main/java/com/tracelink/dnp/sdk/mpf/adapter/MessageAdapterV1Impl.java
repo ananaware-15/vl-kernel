@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
+import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -120,8 +121,8 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                 contextLogger, contextReqs, mpfs3Client);
 
         messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.STARTUP_EVENTNAME,
                 GlobalConstants.LOGGER_OWNER_ID,
                 MessageAdapterV1Impl.class,
                 inputKafkaMessage.getDnpMessageHeaderInternal().getLicensePlate(),
@@ -393,8 +394,10 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     }
 
     @Override
-    public void setMessageTypeForError(String inputMessageType) {
-        inputMessageInternal.getMpfHeaderInternal().setInputMessageType(inputMessageType);
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
+        inputMessageInternal.getMpfHeaderInternal()
+                .setInputMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        return Single.just(inputMessageInternal);
     }
 
     @Override
@@ -416,7 +419,9 @@ public class MessageAdapterV1Impl implements MessageAdapter {
         if (MPFErrorHandlingUtil.isErrorMessageType(inputMessageType, moduleContext.getAppName())) {
             messageLogger.info(String.format("Getting dead letter queue name '%s' for failed message",
                     deadLetterQueueName));
-            return Single.just(config.getDeadletterQueueTopicName());
+            return StringUtils.isEmpty(deadLetterQueueName)
+                    ? Single.just(deadLetterQueueName)
+                    : Single.just(TLMPFKafkaUtils.convertMPFTopicFQNToKafkaTopic(deadLetterQueueName));
         } else {
             return getKafkaTopicName(mpfKafkaMessageInternal);
         }

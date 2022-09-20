@@ -149,10 +149,11 @@ public class MPFConfigRetriever implements TLCache {
     /**
      * Fetches the app message info configuration based on the app name.
      *
-     * @param appName app name
+     * @param appName             app name
+     * @param restartPodOnFailure True if the liveness status should be set to false on error to restart the pod.
      * @return app message info config
      */
-    public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
+    public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName, boolean restartPodOnFailure) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -170,15 +171,19 @@ public class MPFConfigRetriever implements TLCache {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
                         errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
-                        // If app config is not found after retrying then restart the pod in kubernetes
-                        LivenessManager.getInstance()
-                                .setAliveStatusFalse("Missing MPF config for App");
+                        if (restartPodOnFailure) {
+                            // If app config is not found after retrying then restart the pod in kubernetes
+                            LivenessManager.getInstance()
+                                    .setAliveStatusFalse("Missing MPF config for App");
+                        }
                         return Single.error(new MPFBadRequestException(errMsg));
                     } else {
                         errMsg = String.format("Fail to get Message config for App: %s", appName);
-                        // If app config is not found after retrying then restart the pod in kubernetes
-                        LivenessManager.getInstance()
-                                .setAliveStatusFalse(errMsg);
+                        if (restartPodOnFailure) {
+                            // If app config is not found after retrying then restart the pod in kubernetes
+                            LivenessManager.getInstance()
+                                    .setAliveStatusFalse(errMsg);
+                        }
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })

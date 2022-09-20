@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -142,7 +141,6 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
         PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
             String handler = (String) inv.getArguments()[0];
             return ContextPoolHelper.getGraalContextPoolForHandler(handler);

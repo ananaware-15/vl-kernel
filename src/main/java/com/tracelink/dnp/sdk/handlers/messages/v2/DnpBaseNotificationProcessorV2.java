@@ -87,7 +87,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
+                        ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn),
                         postProcessingTimer));
     }
@@ -117,7 +118,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
-                mpfIntermediateMessage, disableTranslate, this.defaultLogger);
+                mpfIntermediateMessage, disableTranslate,
+                mpfIntermediateMessage.getContextLogger());
 
         return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {
             List<MPFPayloadBase> messageInternals = new ArrayList<>();
@@ -139,13 +141,14 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlRequestMessage.getMessageService(),
                                         tlRequestMessage.getPayload())
                                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(
-                                        this.defaultLogger,
+                                        mpfIntermediateMessage.getContextLogger(),
                                         tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(),
                                         tlRequestMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        new ArrayList<>()
+                                        new ArrayList<>(),
+                                        tlRequestMessage.getMessageOptions()
                                 )))).toList());
     }
 
@@ -159,11 +162,12 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload())
                                 .flatMap(ign -> NotificationMessageUtils.createFactMessage(
-                                        this.defaultLogger,
+                                        mpfIntermediateMessage.getContextLogger(),
                                         tlFactMessage.getMessageType(),
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
-                                        disableTranslate ? Optional.empty() : Optional.of(translateClient)
+                                        disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                        tlFactMessage.getMessageOptions()
                                 ))).toList());
     }
 

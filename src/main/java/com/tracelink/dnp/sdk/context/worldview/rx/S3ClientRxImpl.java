@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -14,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlPar
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -90,6 +92,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Date;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -110,6 +113,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final PolicyClientRx policyClientRx;
     private final SolutionClient solutionClient;
     private final EventClientRx eventClientRx;
+    private final DnpContextRx dnpContextRx;
     private final S3ClientRxCacheAdapter cacheAdapter;
 
     /**
@@ -147,7 +151,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext,
-            S3ClientRxCacheAdapter cacheAdapter) {
+            S3ClientRxCacheAdapter cacheAdapter,
+            DnpContextRx dnpContextRx) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
@@ -155,6 +160,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
         this.cacheAdapter = cacheAdapter;
+        this.dnpContextRx = dnpContextRx;
     }
 
     /**
@@ -194,7 +200,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext(),
-                builder.getCacheAdapter());
+                builder.getCacheAdapter(),
+                builder.getDnpContextRx());
     }
 
     /**
@@ -1252,198 +1259,254 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @param jsonObject  jsonObject
      * @param update      update
      * @return PutObjectResponse
      */
     private Single<PutObjectResponse> putModeledObjectInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
-            JsonObject jsonObject,
+            JsonObject originalJsonObject,
             boolean update,
             JsonObject objectFromStore) throws WvClientException, BadRequestException {
 
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        String schemaId = getSchemaIdFromJsonObject(jsonObject);
-        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-        AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
-        AtomicReference<String> solutionId = new AtomicReference<>(null);
-        AtomicReference<TLCustomizationCache.Customization> customization =
-                new AtomicReference<>(null);
 
-        // fetch schemas, models and business rules from Redis
-        Timer.Sample customizationSample = Timer.start();
-        Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(), schemaId)
-                .map(customizationFromRedis -> {
-                    customization.set(customizationFromRedis);
-                    return customization;
-                })
-                .doOnSuccess(c -> {
-                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, null);
-                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
-                })
-                .onErrorResumeNext(e -> {
-                    contextLogger.error("Failed to retrieve customizations from Redis", e);
-                    recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample, e);
-                    recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
-                    return Single.error(e);
-                })
-                .map(c -> {
-                    // check if schema has the processNetworkId
-                    Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                    contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId, schemaVersion);
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().get(PROPERTIES_NODE) != null
-                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
-                        contextLogger.info("ProcessNetworkId is found in schema");
-                        processNetworkIdExistsInSchema.set(true);
-                    }
-                    return validateJsonObject(jsonObject).get();
-                }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                .map(metadata -> {
-                    // put ownerId
-                    metadata.put(OWNER_ID, ownerId);
-                    // put contextualOwnerId
-                    if (StringUtils.isNotEmpty(contextualOwner)) {
-                        metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
-                    }
-                    // put processNetworkId in metadata and also overwrite it in jsonObject
-                    if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-                        metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-                        JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
-                        dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-                        jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-                    }
-
-                    // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-                    if (update) {
-                        metadata.put(CREATED_BY_USER_ID, objectFromStore.getString(CREATED_BY_USER_ID, ""));
-                        metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
-                        if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                            metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME).toString());
-                        }
-                        metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                    } else {
-                        metadata.put(CREATED_BY_USER_ID, getUserId());
-                        metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                    }
-
-                    if (!hasAccess(keyRelative, metadata, update)) {
-                        throw accessDeniedException();
-                    }
-                    return convertMetadataKeysToSnakeCase(metadata);
-                })
-                // get byte array of the object to store on S3
-                .flatMap(metadataToS3 -> {
-                    byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
-                            ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
-                            : new JsonObject().toBytes().get();
-                    boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
-                    contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
-                    FactGenerator.Action action = FactGenerator.Action.CREATE;
-                    // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
-                    if (update) {
-                        action = FactGenerator.Action.UPDATE;
-                        // throw an exception if the request has a different PARTNER_NODE_ID
-                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
-                                .getString(PARTNER_NETWORK_NODE_ID);
-                        String partnerNodeIdInObject = objectFromStore
-                                .getString(PARTNER_NETWORK_NODE_ID);
-                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
-                                && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
-                            return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
-                                    + " is immutable field and the value of this field has been set"
-                                    + " and cannot be updated"));
-                        }
-                        // throw an exception if the request has a different PROCESS_NETWORK_ID
-                        String processNetworkIdInRequest = jsonObject
-                                .getString(PROCESS_NETWORK_ID);
-                        String processNetworkIdInObject = objectFromStore
-                                .getString(PROCESS_NETWORK_ID);
-                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
-                                && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
-                            return Single.error(new BadRequestException(PROCESS_NETWORK_ID
-                                    + " is immutable field and the value of this field has been set"
-                                    + " and cannot be updated"));
-                        }
-                    }
-                    // check if delta calculation is needed
-                    if (isDeltaCalculationNeeded) {
-                        // process the pipeline request -> perform business rule validation and fact generation
-                        return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
-                                customization.get())
-                                .flatMap(contextPack -> {
-                                    var factMessage = contextPack.getPipelineRequestContextList().stream().findFirst()
-                                            .map(PipelineRequestContext::getDataMeshFactMessage).orElse(null);
-                                    if (isFactGenerationDisabled() || factMessage == null) {
-                                        contextLogger.info("Fact generation is disabled or fact message is null");
-                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                "application/octet-stream", metadataToS3, update);
-                                    } else {
-                                        return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                            contextLogger.error("Failed to publish fact message"
-                                                    + ", error = " + e.getMessage(), e);
-                                            if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                return Completable.fromSingle(putObjectInternal(
-                                                        s3TypeEnum, keyRelative, bytes,
-                                                        "application/octet-stream", metadataToS3, update));
-                                            } else {
-                                                return Completable.fromSingle(Single.error(
-                                                        failedToSendFactMessageException("Failed to publish fact "
-                                                                + "message and hence failing the transaction", e)));
-                                            }
-                                        })
-                                                .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                        "application/octet-stream", metadataToS3, update));
-                                    }
-                                });
-                    } else {
-                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                "application/octet-stream", metadataToS3, update);
-                    }
-                });
-
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
-            //To handle the race condition
-            //1. Acquire a lock in cache
-            //2. Perform put operation in s3
-            //3. Invalidate (delete) the cache locked entry (release lock)
-            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-            return lockCacheKey(cacheKey)
-                    .flatMap(result -> {
-                        Throwable throwable = result.getThrowable();
-                        if (Objects.nonNull(throwable)) {
-                            contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
-                                    cacheKey);
-                            return Single.error(cacheLockException(cacheKey, throwable));
-                        }
+        WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
+        CommonConditionV1 condition = new CommonConditionV1();
+        AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
+        var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject,
+                this.redisClient, bypassWorkflow)
+                .flatMap(typeAndVersion -> {
+                    isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
+                    if (isWorkflowObject.get()) {
                         if (update) {
-                            //This check is to ensure that only perform update operation if object is exist in s3
-                            return doesObjectExistInternal(s3TypeEnum, keyRelative)
-                                    .flatMap(isObjectExist -> {
-                                        if (!isObjectExist) {
-                                            contextLogger.info("Additional Check for doesObjectExistInternal false");
-                                            invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io()).subscribe();
-                                            return Single.error(new Exception("NoSuchKeyException"));
-                                        }
+                            return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
+                                    this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
+                                    this.redisClient, keyRelative, typeAndVersion)
+                                    .toSingleDefault(originalJsonObject);
+
+                        } else {
+                            return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
+                                    this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion)
+                                    .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
+                        }
+                    } else {
+                        return Single.just(originalJsonObject);
+                    }
+                }).flatMap(jsonObject -> {
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
+                    AtomicReference<String> solutionId = new AtomicReference<>(null);
+                    AtomicReference<TLCustomizationCache.Customization> customization =
+                            new AtomicReference<>(null);
+
+                    // fetch schemas, models and business rules from Redis
+                    Timer.Sample customizationSample = Timer.start();
+                    Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(),
+                            schemaId)
+                            .map(customizationFromRedis -> {
+                                customizationFromRedis.ifPresent(customization::set);
+                                return customization;
+                            })
+                            .doOnSuccess(c -> {
+                                recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
+                                        null);
+                                recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, null);
+                            })
+                            .onErrorResumeNext(e -> {
+                                contextLogger.error("Failed to retrieve customizations from Redis", e);
+                                recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
+                                        e);
+                                recordCounterMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, e);
+                                return Single.error(e);
+                            })
+                            .map(c -> {
+                                // check if schema has the processNetworkId
+                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                                contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId,
+                                        schemaVersion);
+                                if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                                        && schema.getDataNode().get(PROPERTIES_NODE) != null
+                                        && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
+                                    contextLogger.info("ProcessNetworkId is found in schema");
+                                    processNetworkIdExistsInSchema.set(true);
+                                }
+                                return validateJsonObject(jsonObject).get();
+                            }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
+                            .map(metadata -> {
+                                // put ownerId
+                                metadata.put(OWNER_ID, ownerId);
+                                // put contextualOwnerId
+                                if (StringUtils.isNotEmpty(contextualOwner)) {
+                                    metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                                }
+                                // put processNetworkId in metadata and also overwrite it in jsonObject
+                                if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
+                                    metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                                    JsonObject dataNodeWithProcessNetworkId = jsonObject
+                                            .getJsonObject(JsonAttributes.DATA);
+                                    dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
+                                    jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+                                }
+
+                                // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
+                                if (update) {
+                                    metadata.put(CREATED_BY_USER_ID, objectFromStore
+                                            .getString(CREATED_BY_USER_ID, ""));
+                                    metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
+                                    if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
+                                        metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME)
+                                                .toString());
+                                    }
+                                    metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                                } else {
+                                    metadata.put(CREATED_BY_USER_ID, getUserId());
+                                    metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                                }
+
+                                if (!hasAccess(keyRelative, metadata, update)) {
+                                    throw accessDeniedException();
+                                }
+                                return convertMetadataKeysToSnakeCase(metadata);
+                            })
+                            // get byte array of the object to store on S3
+                            .flatMap(metadataToS3 -> {
+                                byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
+                                        ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
+                                        : new JsonObject().toBytes().get();
+                                boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
+                                contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
+                                FactGenerator.Action action = FactGenerator.Action.CREATE;
+                                // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
+                                if (update) {
+                                    action = FactGenerator.Action.UPDATE;
+                                    // throw an exception if the request has a different PARTNER_NODE_ID
+                                    String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                                            .getString(PARTNER_NETWORK_NODE_ID);
+                                    String partnerNodeIdInObject = objectFromStore
+                                            .getString(PARTNER_NETWORK_NODE_ID);
+                                    if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                                            && StringUtils.isNotEmpty(partnerNodeIdInObject)
+                                            && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                        return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
+                                                + " is immutable field and the value of this field has been set"
+                                                + " and cannot be updated"));
+                                    }
+                                    // throw an exception if the request has a different PROCESS_NETWORK_ID
+                                    String processNetworkIdInRequest = jsonObject
+                                            .getString(PROCESS_NETWORK_ID);
+                                    String processNetworkIdInObject = objectFromStore
+                                            .getString(PROCESS_NETWORK_ID);
+                                    if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                                            && StringUtils.isNotEmpty(processNetworkIdInObject)
+                                            && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                        return Single.error(new BadRequestException(PROCESS_NETWORK_ID
+                                                + " is immutable field and the value of this field has been set"
+                                                + " and cannot be updated"));
+                                    }
+                                }
+                                // check if delta calculation is needed
+                                if (isDeltaCalculationNeeded) {
+                                    // process the pipeline request -> perform business rule validation
+                                    // and fact generation
+                                    return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
+                                            customization.get())
+                                            .flatMap(contextPack -> {
+                                                var factMessage = contextPack
+                                                        .getPipelineRequestContextList().stream().findFirst()
+                                                        .map(PipelineRequestContext::getDataMeshFactMessage)
+                                                        .orElse(null);
+                                                if (isFactGenerationDisabled() || factMessage == null) {
+                                                    contextLogger.info("Fact generation is disabled or fact"
+                                                            + " message is null");
+                                                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                            "application/octet-stream", metadataToS3,
+                                                            update);
+                                                } else {
+                                                    return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
+                                                        contextLogger.error("Failed to publish fact message"
+                                                                + ", error = " + e.getMessage(), e);
+                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                            return Completable.fromSingle(putObjectInternal(
+                                                                    s3TypeEnum, keyRelative, bytes,
+                                                                    "application/octet-stream",
+                                                                    metadataToS3, update));
+                                                        } else {
+                                                            return Completable.fromSingle(Single.error(
+                                                                    failedToSendFactMessageException("Failed to "
+                                                                            + "publish fact message and hence failing "
+                                                                            + "the transaction", e)));
+                                                        }
+                                                    })
+                                                            .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                                    "application/octet-stream",
+                                                                    metadataToS3, update));
+                                                }
+                                            });
+                                } else {
+                                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                            "application/octet-stream", metadataToS3, update);
+                                }
+                            });
+
+                    if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
+                        //To handle the race condition
+                        //1. Acquire a lock in cache
+                        //2. Perform put operation in s3
+                        //3. Invalidate (delete) the cache locked entry (release lock)
+                        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+                        return lockCacheKey(cacheKey)
+                                .flatMap(result -> {
+                                    Throwable throwable = result.getThrowable();
+                                    if (Objects.nonNull(throwable)) {
+                                        contextLogger.error("Failed to lockCacheKey. cacheKey : {}. Failing the API.",
+                                                cacheKey);
+                                        return Single.error(cacheLockException(cacheKey, throwable));
+                                    }
+                                    if (update) {
+                                        //This check is to ensure that only perform update operation
+                                        // if object exists in s3
+                                        return doesObjectExistInternal(s3TypeEnum, keyRelative)
+                                                .flatMap(isObjectExist -> {
+                                                    if (!isObjectExist) {
+                                                        contextLogger.info("Additional Check for "
+                                                                + "doesObjectExistInternal false");
+                                                        invalidateCacheKey(cacheKey).subscribeOn(Schedulers.io())
+                                                                .subscribe();
+                                                        return Single.error(new Exception("NoSuchKeyException"));
+                                                    }
+                                                    return putObjectResponseSingle
+                                                            .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
+                                                                    .subscribeOn(Schedulers.io())
+                                                                    .subscribe());
+                                                });
+                                    } else {
                                         return putObjectResponseSingle
                                                 .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
                                                         .subscribeOn(Schedulers.io())
                                                         .subscribe());
-                                    });
-                        } else {
-                            return putObjectResponseSingle
-                                    .doOnEvent((out, err) -> invalidateCacheKey(cacheKey)
-                                            .subscribeOn(Schedulers.io())
-                                            .subscribe());
-                        }
-                    });
-        } else {
-            contextLogger.debug("Cache is disabled");
-            return putObjectResponseSingle;
-        }
+                                    }
+                                });
+                    } else {
+                        contextLogger.debug("Cache is disabled");
+                        return putObjectResponseSingle;
+                    }
+                })
+                .flatMap(result -> {
+                    if (isWorkflowObject.get()) {
+                        return getModeledObjectInternal(s3TypeEnum, keyRelative)
+                                .flatMap(writtenJsonObject -> {
+                                    workflowS3Adapter.setData(writtenJsonObject);
+                                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
+                                            dnpContextRx, workflowS3Adapter, redisClient)
+                                            .map(bool -> result);
+                                });
+                    } else {
+                        return Single.just(result);
+                    }
+                });
 
     }
 
@@ -1538,7 +1601,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
-                        customization.set(customizationFromRedis);
+                        customizationFromRedis.ifPresent(customization::set);
                         return customization;
                     })
                     .doOnSuccess(c -> {
@@ -1698,7 +1761,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
-                        customization.set(customizationFromRedis);
+                        customizationFromRedis.ifPresent(customization::set);
                         return customization;
                     })
                     .doOnSuccess(c -> {
@@ -1951,4 +2014,30 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             }
         };
     }
+
+    /*
+     * Creates a worldview client to read an existing object
+     */
+    protected WorkflowS3Adapter createWorkflowWorldviewAdapter(S3TypeEnum s3TypeEnum) {
+        return new WorkflowS3Adapter(s3TypeEnum) {
+            @Override
+            public Single<String> readWorkflowObject(String objectIdentifier) {
+                return getModeledObject(s3TypeEnum, objectIdentifier)
+                        .toSingle(JsonObject.fromJson(WorldviewWorkflowHelper.getBeginStateJson()).get())
+                        .map(JsonObject::toString);
+            }
+
+            @Override
+            public String getWrittenPayload(CommonConditionV1 condition) {
+                var jsonObjectString = jsonObject.toString();
+                if (jsonObjectString.contains(condition.getId())) {
+                    return jsonObjectString;
+                } else {
+                    throw new NoSuchElementException("No value in record present for workflow condition:"
+                            + condition.getId());
+                }
+            }
+        };
+    }
+
 }

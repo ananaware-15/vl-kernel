@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -44,6 +45,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -259,13 +261,11 @@ public class MessageUtils {
                 .withPublisher(uuid())
                 .withTimestamp(utcNow());
 
-        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
-
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
                 .withEventName(messageServiceAndType)
                 .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
+                .withLicensePlate(dnpMessageHeaderInternal.getLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
                 .withDataspace(dnpMessageHeaderInternal.getDataSpace())
                 .withFromMethod(StringUtils.EMPTY)
@@ -380,29 +380,40 @@ public class MessageUtils {
     }
 
     /**
-     * The method to preserve the timer specific
-     * information to Internal request header based 
+     * Creates a clone of the given internal request header, replacing some fields with the header values provided
+     * in the given TimerFactHolder.
      *
      * @param headerV2   HeadersInternalRequestHeaderV2
      * @param factHolder timerFactHolder with header values
-     * @return DNP Message header
+     * @return Internal request header based on the given header and header values for a timer-published message.
      */
     public static HeadersInternalRequestHeaderV2 createTimerMessageInternalRequestHeader(
             HeadersInternalRequestHeaderV2 headerV2,
             TimerFactHolder factHolder) {
-        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
-        headerV2.setLicensePlate(factHolder.getLicensePlate());
-        headerV2.setLocalizationCode(factHolder.getLocalizationCode());
-        headerV2.setProcessNetworkId(factHolder.getProcessNetworkId());
-        headerV2.setContextualOwner(factHolder.getContextualOwner());
-        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
-        headerV2.getContext().setAuthzToken(factHolder.getAuthzToken());
-        headerV2.getContext().setOwnerId(factHolder.getOwnerId());
+        HeadersInternalRequestHeaderV2 timerPublishedMessageHeader = cloneInternalRequestHeaders(headerV2);
+        timerPublishedMessageHeader.getContext().setAuthzToken(factHolder.getAuthzToken());
+        timerPublishedMessageHeader.setLicensePlate(factHolder.getLicensePlate());
+        timerPublishedMessageHeader.setLocalizationCode(factHolder.getLocalizationCode());
+        timerPublishedMessageHeader.setProcessNetworkId(factHolder.getProcessNetworkId());
+        timerPublishedMessageHeader.setContextualOwner(factHolder.getContextualOwner());
+        timerPublishedMessageHeader.getContext().setOwnerId(factHolder.getOwnerId());
         Map<String, Object> stackMap = Json.decodeValue(
                 factHolder.getHeaderStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
-        headerV2.setStack(stackMap);
+        timerPublishedMessageHeader.setStack(stackMap);
 
-        return headerV2;
+        return timerPublishedMessageHeader;
+    }
+
+    /**
+     * Create a new instance of HeadersInternalRequestHeaderV2 that has the same content as the headers given.
+     *
+     * @param headerV2 Headers to clone.
+     * @return A new instance of HeadersInternalRequestHeaderV2 that has the same content as the given headers.
+     */
+    private static HeadersInternalRequestHeaderV2 cloneInternalRequestHeaders(HeadersInternalRequestHeaderV2 headerV2) {
+        return Json.encode(headerV2)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, HeadersInternalRequestHeaderV2.class))
+                .orElseThrow(err -> new IllegalStateException("Failed to clone HeadersInternalRequestHeaderV2", err));
     }
 
     /**
@@ -762,18 +773,22 @@ public class MessageUtils {
      * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
      * @param translateClient               - translateClient
      * @param stack                         - message stack to persist
+     * @param messageRequestDetail          - message request details to preserve
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
-                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                         MessageType redisMessageType, String messageProcessingId,
-                                         long messageProcessingStartedTime, Optional<TranslateClient> translateClient,
-                                         List<MessageStackEntry> stack) {
+                                                TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                MessageType redisMessageType, String messageProcessingId,
+                                                long messageProcessingStartedTime,
+                                                Optional<TranslateClient> translateClient,
+                                                List<MessageStackEntry> stack,
+                                                MessageRequestDetail messageRequestDetail) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return (Message) MessageUtils.createNewMessage(stack, header)
+        Message newMessage = MessageUtils.createNewMessage(stack, header);
+        return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -800,5 +815,30 @@ public class MessageUtils {
     public static String getMessageServiceFromStack(Message message) {
         List<MessageStackEntry> stack = message.getStack();
         return stack.get(stack.size() - 1).getMessageService();
+    }
+
+    /**
+     * Update the processNetworkId if it has been changed via messageOptions.
+     *
+     * @param header Request Headers Internal
+     * @param messageOptions Message Options object
+     */
+    public static void updateProcessNetworkIdIfNeeded(HeadersInternalRequestHeaderV2 header,
+                                                      MessageOptions messageOptions) {
+        if (null != messageOptions.getHeadersOverride()
+                && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
+            header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
+        }
+    }
+
+    /**
+     * Validate the messageOptions object is not null.
+     *
+     * @param messageOptions MessageOptions to validate.
+     */
+    public static void validateMessageOptions(MessageOptions messageOptions) {
+        if (null == messageOptions) {
+            throw new IllegalArgumentException("messageOptions cannot be null");
+        }
     }
 }

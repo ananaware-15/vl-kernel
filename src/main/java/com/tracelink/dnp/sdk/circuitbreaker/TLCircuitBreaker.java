@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -18,6 +19,7 @@ import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -38,7 +40,9 @@ public class TLCircuitBreaker implements Closeable {
     private final ContextLogger logger;
     private final Set<String> dependsOn;
     private final Consumer<TLCircuitBreaker> closeCallback;
+    private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
+    private TLCircuitBreakerMetrics circuitBreakerMetrics;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -51,6 +55,17 @@ public class TLCircuitBreaker implements Closeable {
         this.logger = builder.getLogger();
         this.dependsOn = builder.getDependsOn();
         this.closeCallback = builder.getCloseCallback();
+        this.displayName = getDisplayNameInternal(circuitBreaker.getName());
+    }
+
+    /**
+     * Initialize circuit breaker metrics.
+     *
+     * @param metricRegistry    - Metric registry
+     * @param metricDisplayName - Name to be used when creating the metrics
+     */
+    public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetrics(circuitBreaker, metricRegistry, metricDisplayName);
     }
 
     /**
@@ -76,7 +91,7 @@ public class TLCircuitBreaker implements Closeable {
      * @return CircuitBreaker display name
      */
     public String getDisplayName() {
-        return getDisplayNameInternal(circuitBreaker.getName());
+        return displayName;
     }
 
     /**
@@ -284,10 +299,13 @@ public class TLCircuitBreaker implements Closeable {
 
     private void onExecuteEvent(long start, Object result, Throwable error) {
         long duration = circuitBreaker.getCurrentTimestamp() - start;
+        TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
-            circuitBreaker.onResult(duration, circuitBreaker.getTimestampUnit(), result);
+            circuitBreaker.onResult(duration, durationUnit, result);
+            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onSuccess(duration, durationUnit));
         } else {
-            circuitBreaker.onError(duration, circuitBreaker.getTimestampUnit(), error);
+            circuitBreaker.onError(duration, durationUnit, error);
+            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onError(duration, durationUnit));
         }
     }
 
@@ -297,8 +315,15 @@ public class TLCircuitBreaker implements Closeable {
 
     private static String getDisplayNameInternal(String name) {
         if (name.contains(".")) {
+            String[] parts = name.split("\\.");
+            name = parts[parts.length - 1];
+
             Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-            return matcher.find() ? matcher.group(1) : name;
+            String displayName = matcher.find() ? matcher.group(1) : name;
+            if (displayName.startsWith("TL") && !displayName.equals("TLDB")) {
+                displayName = displayName.replaceFirst("TL", "");
+            }
+            return displayName;
         } else {
             return name;
         }

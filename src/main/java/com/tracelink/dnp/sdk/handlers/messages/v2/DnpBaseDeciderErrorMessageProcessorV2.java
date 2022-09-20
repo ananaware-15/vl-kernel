@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -68,7 +67,8 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
                 .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
-                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(defaultLogger))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
+                        ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn), postProcessingTimer))
                 .onErrorResumeNext(err -> handleError(messageV2, err));
@@ -85,10 +85,12 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
     private Single<List<MPFPayloadBase>> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
         EnvironmentManagerMpfErrorPayloadV1 payload =
                 (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
-        defaultLogger.debug(() -> "Found messageInError with messageProcessingId "
+        messageV2.getContextLogger()
+                .debug(() -> "Found messageInError with messageProcessingId "
                 + payload.getData().getMessageProcessingId());
         if (messageV2.getMessage().getStack().size() < 1) {
-            defaultLogger.warn("Message with messageProcessingID {} does not have a "
+            messageV2.getContextLogger()
+                    .warn("Message with messageProcessingID {} does not have a "
                             + "stack. Something must have gone wrong",
                     payload.getData().getMessageProcessingId());
             return Single.error(err);
@@ -112,43 +114,41 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
         MessageStackEntry parentMessageEntry =
                 messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1);
         return mpfS3Helper.getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
-                        parentMessageEntry.getMessageProcessingStartedTime(), header, mpfS3Client)
+                        parentMessageEntry.getMessageProcessingStartedTime(), header, mpfS3Client,
+                        messageV2.getContextLogger())
                 .flatMap(parentMessage -> {
                     if (!parentMessage.getStack().isEmpty()) {
-                        MessageStackEntry stackEntry = parentMessage.getStack()
-                                .get(parentMessage.getStack().size() - 1);
-                        defaultLogger.info("Message with messageProcessingId: {} encountered errors with downstream "
+                        String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)
+                                .getMessageService();
+                        messageV2.getContextLogger()
+                                .info("Message with messageProcessingId: {} encountered errors with downstream "
                                         + "requests. Notifying parent messageService: {}",
-                                parentMessage.getMessageProcessingId(), stackEntry.getMessageService());
+                                parentMessage.getMessageProcessingId(), messageService);
 
                         Single<Optional<TranslateClient>> translateClientSingle = disableTranslate
                                 ? Single.just(Optional.empty())
                                 : getTranslateClient(messageV2).flatMap(client -> Single.just(Optional.of(client)));
                         return translateClientSingle
                                 .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
-                                        parentMessage.getStack().get(parentMessage.getStack().size() - 1)
-                                                .getMessageService(),
+                                        messageService,
                                         parentMessage,
-                                        parentMessage.getMessageProcessingId(),
-                                        parentMessage.getMessageProcessingStartedTime(),
-                                        parentMessage.getContext().getHeaders(),
                                         translateClient,
-                                        parentMessage.getStack(),
-                                        parentMessage.getRetrialConfiguration(),
                                         0,
-                                        parentMessage.getStepName(),
-                                        err,
-                                        parentMessage.getS3Details())
+                                        err)
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
-                        defaultLogger.info("Message with messageProcessingId: {} has no stack. No parent to notify",
+                        messageV2.getContextLogger()
+                                .info("Message with messageProcessingId: {} has no stack. No parent to notify",
                                 parentMessage.getMessageProcessingId());
-                        return Single.just(new ArrayList<MPFPayloadBase>());
+                        return Single.error(err);
                     }
                 }).onErrorResumeNext(s3Err -> {
-                    defaultLogger.error("Error encountered Getting and updating the message that triggered the "
-                            + "initial error with messageProcessingId: "
-                            + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    if (!s3Err.equals(err)) {
+                        messageV2.getContextLogger()
+                                .error("Error encountered getting and updating the message that triggered the "
+                                        + "initial error with messageProcessingId: "
+                                        + parentMessageEntry.getMessageProcessingId(), s3Err);
+                    }
                     return Single.error(err);
                 });
     }

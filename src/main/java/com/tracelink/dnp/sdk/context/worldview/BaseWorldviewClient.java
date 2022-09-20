@@ -20,6 +20,7 @@ import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -199,7 +200,7 @@ public abstract class BaseWorldviewClient {
      * @return Customization
      * @throws WvClientException in case of redis client is null
      */
-    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
+    protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedis(
             String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
@@ -210,11 +211,11 @@ public abstract class BaseWorldviewClient {
                 tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
                         .map(resPair -> {
                             if (resPair.getLeft().size() == 0) {
-                                throw new InternalServerErrorException(
+                                contextLogger.debug(
                                         String.format("Redis did not return any customization for solutionId: %s "
                                                 + "and schemaIds: %s", solutionId, schemaIds));
                             }
-                            return resPair.getLeft().get(Pair.of(solutionId, schemaId));
+                            return Optional.ofNullable(resPair.getLeft().get(Pair.of(solutionId, schemaId)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId

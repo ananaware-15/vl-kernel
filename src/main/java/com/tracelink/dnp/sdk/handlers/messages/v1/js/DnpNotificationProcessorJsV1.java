@@ -56,7 +56,7 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(
             MPFIntermediateMessageV1 mpfIntermediateMessage) {
-        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+        return verifyPolicy(moduleConfig, getName(), mpfIntermediateMessage.getContextLogger(),
                 mpfIntermediateMessage, mpfIntermediateMessage.getPayload())
                 .flatMap(x -> getHandlerArguments(mpfIntermediateMessage))
                 .flatMap(handlerArgs -> {

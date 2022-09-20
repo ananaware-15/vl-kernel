@@ -25,10 +25,7 @@ public class ApplicationHealthCheck {
     private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
     private final HealthCheck<Boolean> appHealthChecksManager;
     private static final InitializationHealthCheck NOT_INITIALIZED_HEALTH_CHECK = new InitializationHealthCheck();
-    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(
-            TldbHealthCheck.NAME.hashCode(),
-            OpaHealthCheck.NAME.hashCode(),
-            KafkaHealthCheck.NAME.hashCode());
+    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList();
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,
@@ -205,13 +202,6 @@ public class ApplicationHealthCheck {
             } else if (!customHealthCheck.isHealthy()) {
                 unhealthy.add(customHealthCheck);
             }
-
-            // Include the system health checks if they are not healthy
-            APP_HEALTH_CHECKS_IDS.stream()
-                    .map(INSTANCE.healthChecksMap::get)
-                    .filter(Objects::nonNull)
-                    .filter(hc -> !hc.isHealthy())
-                    .forEach(unhealthy::add);
         } else {
             unhealthy.add(NOT_INITIALIZED_HEALTH_CHECK);
         }

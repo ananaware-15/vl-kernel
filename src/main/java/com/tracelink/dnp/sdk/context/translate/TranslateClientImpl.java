@@ -57,11 +57,12 @@ public class TranslateClientImpl implements TranslateClient {
 
     /**
      * TranslateClientImpl
+     *
      * @param dnpContextBuilder dnpContextBuilder
-     * @param solutionId solutionId
-     * @param events rxEventClient
-     * @param locale locale decoded from the auth token
-     * @param language language decoded from the auth token
+     * @param solutionId        solutionId
+     * @param events            rxEventClient
+     * @param locale            locale decoded from the auth token
+     * @param language          language decoded from the auth token
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
                                EventClientRx events, String locale, String language) {
@@ -139,6 +140,10 @@ public class TranslateClientImpl implements TranslateClient {
                 : Maps.newConcurrentMap();
     }
 
+    private static String sanitizedIETFCode(String code) {
+        return StringUtils.replace(code, "-", "_");
+    }
+
     @Override
     @JsFunction(description = "perform translate operation on the passed in keys",
             parameters = {
@@ -163,11 +168,11 @@ public class TranslateClientImpl implements TranslateClient {
                             description = "payload with substitution values"
                     ),
                     @JsParameter(
-                    type = String.class,
-                    isArray = true,
-                    name = "keys",
-                    description = "resource Keys"
-            )},
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "resource Keys"
+                    )},
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
@@ -295,6 +300,7 @@ public class TranslateClientImpl implements TranslateClient {
                 .map(rootSolnKey -> StringUtils.substringBetween(rootSolnKey, APP_KEY_FORMAT_START, "."))
                 .distinct()
                 .collect(Collectors.toList());
+
         Map<String, String> rootSolutionId = Objects.isNull(eventClient)
                 ? appNames.stream().filter(StringUtils::isNotEmpty)
                 .map(this::getRootSolutionsRx)
@@ -302,9 +308,16 @@ public class TranslateClientImpl implements TranslateClient {
                 : appNames.stream().filter(StringUtils::isNotEmpty)
                 .map(this::getRootSolutionsNonRx)
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
-        // validate language string and if null, empty or invalid IETF, use default language
-        language = isValidLanguage(language) ? language : DEFAULT_LANG;
-        logger.debug("Translate Client: Language-" + language + " locale-" + locale + " appName- "
+        //  With TLNK-48776, TLNK-58895:validate language/locale string
+        //  --- if null OR empty, use user token's language/locale
+        //  --- if invalid IETF, use default language/locale
+        var internalLanguage = StringUtils.isNotEmpty(language) ? language : this.language;
+        internalLanguage = validIETFOrDefaultLanguage(internalLanguage);
+
+        var internalLocale = StringUtils.isNotEmpty(locale) ? locale : this.locale;
+        internalLocale = validIETFOrDefaultLocale(internalLocale);
+
+        logger.debug("Translate Client: Language-" + internalLanguage + " locale-" + internalLocale + " appName- "
                 + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
                 + Arrays.toString(keys));
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys),
@@ -317,19 +330,28 @@ public class TranslateClientImpl implements TranslateClient {
         }
         if (MapUtils.isNotEmpty(payload)) {
             payload = Maps.newHashMap(payload);
-            payload.put("locale", locale);
+            payload.put("locale", internalLocale);
         }
         return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, rootSolnResourceKeyValueMap,
-                language, payload))
+                        internalLanguage, payload))
                 .getOrElseGet(ign -> new HashMap<>());
     }
 
     // private function to validate IETF code
-    private boolean isValidLanguage(String language) {
-        String lang = StringUtils.replace(language,"-", "_");
+    private boolean isValidIETF(String code) {
+        String sanitizedCode = StringUtils.replace(code, "-", "_");
         return Try.of(() -> LocaleUtils
-                .isAvailableLocale(LocaleUtils.toLocale(lang))).orElse(false)
-                && StringUtils.isNotEmpty(lang);
+                .isAvailableLocale(LocaleUtils.toLocale(sanitizedCode))).orElse(false);
+    }
+
+    // function to validate locale and return to global default('en_US') if invalid and sanitized locale if valid
+    private String validIETFOrDefaultLocale(String code) {
+        return isValidIETF(code) ? sanitizedIETFCode(code) : DEFAULT_LOCALE;
+    }
+
+    // function to validate language and return to global default('en-US') if invalid and the language if valid
+    private String validIETFOrDefaultLanguage(String code) {
+        return isValidIETF(code) ? code : DEFAULT_LANG;
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {
@@ -339,8 +361,8 @@ public class TranslateClientImpl implements TranslateClient {
 
     private Pair<String, String> getRootSolutionsRx(String applicationName) {
         return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
-                GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
-                eventClientRx, logger))
+                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID,
+                        eventClientRx, logger))
                 .onFailure(error -> logger.error("No Root solution found using default value", error))
                 .orElse("rootDefault"));
     }
@@ -411,7 +433,7 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private String handleDefaultLangV2(String language, String defaultLanguage,
-                                     String key, List<LocalizedValueTypeDefinition> valueList) {
+                                       String key, List<LocalizedValueTypeDefinition> valueList) {
         logger.debug("language {} not present in the redis table, skipping translation for key {},"
                 + " using default language {}", language, key, defaultLanguage);
         return valueList.stream()
@@ -447,7 +469,7 @@ public class TranslateClientImpl implements TranslateClient {
         handleBars.registerHelpers(ConditionalHelpers.class);
         Map<String,Object> defaultPayload = Maps.newHashMap();
         defaultPayload.putAll(payload);
-        defaultPayload.put("locale", Locale.getDefault().toString());
+        defaultPayload.put("locale", DEFAULT_LOCALE);
         return applyTemplate(handleBars,value,payload)
                 .recoverWith(throwable -> applyTemplate(handleBars,value,defaultPayload))
                 .orElse(value);

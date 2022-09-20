@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -43,6 +45,8 @@ import io.reactivex.Single;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 
 /**
  * Util class for decider message
@@ -107,23 +111,51 @@ public class RequestMessageUtils {
     }
 
     /**
+     * Validate fields and set messageService on outgoing response message.
+     *
+     * @param contextLogger                 -ContextLogger
+     * @param requestMessageV2              -Request message to serve as response
+     * @param stackEntryMessageService      -Message service of caller
+     * @return Completable
+     */
+    public static Completable validateAndSetDeciderResponseFields(ContextLogger contextLogger,
+                                                                  TLRequestMessageV2 requestMessageV2,
+                                                                  String stackEntryMessageService) {
+        return Completable.fromCallable(() -> {
+            if (StringUtils.isBlank(requestMessageV2.getMessageType())) {
+                throw new IllegalArgumentException("messageType on outgoing response is empty");
+            } else if (requestMessageV2.getPayload() == null) {
+                throw new IllegalArgumentException("payload on outgoing response is empty");
+            } else if (StringUtils.isNotBlank(requestMessageV2.getMessageService())
+                    && !requestMessageV2.getMessageService().equals(stackEntryMessageService)) {
+                contextLogger.warn("Message service {} was specified on the response payload. This value will "
+                                + "be ignored and the message service of the caller, {}, will be used",
+                        requestMessageV2.getMessageService(),
+                        stackEntryMessageService);
+            }
+            requestMessageV2.setMessageService(stackEntryMessageService);
+            contextLogger.debug(() -> "Setting messageService, " + stackEntryMessageService
+                    + ", from stack on outgoing response message");
+            return Completable.complete();
+        }).andThen(Completable.defer(() -> RequestMessageUtils
+                .validateDeciderResponseMessage(requestMessageV2.getMessageType(), stackEntryMessageService)));
+    }
+
+    /**
      * Validate a Request message being sent as a response from a message handler
      *
      * @param messageType    - message type
      * @param messageService - destination message service
-     * @param payload        - payload
      * @return Completable
      */
-    public static Completable validateDeciderResponseMessage(String messageType, String messageService,
-                                                             TLObject payload) {
+    public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return validateEmptyRequestFields(messageType, messageService, payload)
-                .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
+        return mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
                                 && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))))
+                                : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));
@@ -307,8 +339,9 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>());
+                translateClient, new ArrayList<>(), new MessageOptions());
     }
+
 
     /**
      * The method to create a Message instance for send request message
@@ -340,28 +373,6 @@ public class RequestMessageUtils {
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
-     * @return Message object for sending an MPF request
-     */
-    public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
-                                                       TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                       Optional<TranslateClient> translateClient,
-                                                       List<MessageStackEntry> stack) {
-        return createRequestMessage(logger, messageType, messageService, payload, header, translateClient, stack,
-                new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
-                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                        .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())));
-    }
-
-    /**
-     * The method to create a Message instance for send request message
-     *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
      * @return Message object for sending an MPF request
      */
@@ -370,12 +381,12 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions) {
-        if (null == messageOptions) {
-            throw new IllegalArgumentException("messageOptions cannot be null");
-        }
-        populateRetrialDefaultsIfNeeded(messageOptions);
-
-        return MessageUtils.getMessageType(messageType)
+        return Completable.fromCallable(() -> {
+            validateMessageOptions(messageOptions);
+            populateRetrialDefaultsIfNeeded(messageOptions);
+            updateProcessNetworkIdIfNeeded(header, messageOptions);
+            return Completable.complete();
+        }).andThen(Single.defer(() -> MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
@@ -384,7 +395,7 @@ public class RequestMessageUtils {
                                     .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
-                );
+                )));
     }
 
     /**
@@ -418,6 +429,7 @@ public class RequestMessageUtils {
      * @param header                       - Headers for the message being created
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
+     * @param messageRequestDetail         - message request details to preserve
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -425,11 +437,12 @@ public class RequestMessageUtils {
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
-                                                        List<MessageStackEntry> stack) {
+                                                        List<MessageStackEntry> stack,
+                                                        MessageRequestDetail messageRequestDetail) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                translateClient, stack)
+                                translateClient, stack, messageRequestDetail)
                         .withS3MessageFile("s3-file-url"));
     }
 

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
@@ -23,21 +24,31 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.kafka.common.KafkaException;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -57,11 +68,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
@@ -70,14 +83,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("deprecation")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({VertxUtils.class, Schedulers.class})
 public class TLCircuitBreakerTest {
 
     private static final int runCount = 20;
     private static final int minimumNumberOfCalls = 10;
+    private static final long waitDurationInOpenStateMs = 250L;
+    private static final long maxWaitDurationInHalfOpenStateMs = 1000L;
     private static ResourceCircuitBreakerRegistry registry;
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
 
@@ -101,6 +117,12 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + TLCircuitBreakerTest.class.getSimpleName());
         System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        Vertx vertx = TestUtils.setupVertxMock();
+        TestUtils.setupVertxHttpClientSuccess(vertx);
     }
 
     @After
@@ -129,7 +151,10 @@ public class TLCircuitBreakerTest {
 
         TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(getCircuitBreaker(client));
+
+        TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
+        breakersToRemove.add(tlCircuitBreaker);
+        assertThat(tlCircuitBreaker.getDisplayName(), is("TLDB"));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -190,8 +215,66 @@ public class TLCircuitBreakerTest {
 
         String key = uuid();
         ReadContext readContext = ReadContext.builder().build();
-        rxClientTestSingle(clientImpl, TLDBClientRx.class, readCount, InternalServerErrorException.class,
+        rxClientTestSingle(clientImpl, TLDBClientRx.class, "TLDB", readCount, InternalServerErrorException.class,
                 client -> client.getOne(key, readContext));
+    }
+
+    @Test
+    public void tldbRxNoResponseTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        ReadResult readResult = PowerMockito.mock(ReadResult.class);
+        PowerMockito.when(readResult.documents()).thenReturn(Lists.newArrayList());
+        PowerMockito.when(readResult.pagingInfo()).thenAnswer(inv -> String.valueOf(readCount.get()));
+
+        TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
+        PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(new InternalServerErrorException("Expected"));
+            } else {
+                return Single.just(readResult);
+            }
+        });
+
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "TLDB", circuitBreakerState);
+
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
+        String key = uuid();
+        ReadContext readContext = ReadContext.builder().build();
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            client.getOne(key, readContext)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return InternalServerErrorException.class.isAssignableFrom(ex.getClass());
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+
+        // CB should now be open
+        logger.debug(">>> Expecting state to be OPEN");
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_OPEN state
+        logger.debug(">>> Waiting for state to transition to HALF_OPEN");
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
+        logger.debug(">>> Expecting state to be HALF_OPEN");
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.HALF_OPEN));
+
+        // Wait a bit more, CB should return to OPEN state
+        logger.debug(">>> Waiting for state to return to OPEN");
+        TestUtils.sleep(maxWaitDurationInHalfOpenStateMs - 100);
+        logger.debug(">>> Expecting state to be OPEN");
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
     }
 
     @Test
@@ -211,7 +294,7 @@ public class TLCircuitBreakerTest {
         });
 
         String key = uuid();
-        rxClientTestMaybe(clientImpl, S3ClientRx.class, readCount, S3Exception.class,
+        rxClientTestMaybe(clientImpl, S3ClientRx.class, "S3", readCount, S3Exception.class,
                 client -> client.getModeledObject(S3TypeEnum.DYNAMIC, key));
     }
 
@@ -233,7 +316,7 @@ public class TLCircuitBreakerTest {
         });
 
         List<String> keys = Collections.singletonList(uuid());
-        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, readCount, ElasticsearchException.class,
+        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "Elasticsearch", readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
@@ -253,18 +336,58 @@ public class TLCircuitBreakerTest {
         });
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        rxClientTestSingle(clientImpl, TLRedisClient.class, readCount, RedisTimeoutException.class,
+        rxClientTestSingle(clientImpl, TLRedisClient.class, "Redis", readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
+    }
+
+    @Test
+    public void tlKafkaProducerIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        KafkaException kafkaException = new KafkaException("Expected");
+
+        MPFKafkaProducer clientImpl = PowerMockito.mock(MPFKafkaProducer.class);
+        PowerMockito.when(clientImpl.publishKafkaMessageTransactional(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Single.error(kafkaException);
+            } else {
+                return Single.just(new RecordMetadata());
+            }
+        });
+
+        KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
+        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "KafkaProducer", readCount, KafkaException.class,
+                client -> client.publishKafkaMessageTransactional(messageWrapper));
+    }
+
+    @Test
+    public void tlKafkaConsumerIntegrationTest() {
+        AtomicInteger readCount = new AtomicInteger();
+
+        KafkaException kafkaException = new KafkaException("Expected");
+
+        MPFKafkaConsumer clientImpl = PowerMockito.mock(MPFKafkaConsumer.class);
+        PowerMockito.when(clientImpl.pauseMessageConsumption()).thenAnswer(inv -> {
+            if (readCount.getAndIncrement() < minimumNumberOfCalls) {
+                return Completable.error(kafkaException);
+            } else {
+                return Completable.complete();
+            }
+        });
+
+        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "KafkaConsumer", readCount, KafkaException.class,
+                TLKafkaConsumer::pauseMessageConsumption);
     }
 
     private <T> void rxClientTestSingle(T clientImpl,
                                         Class<T> targetInterface,
+                                        String displayName,
                                         AtomicInteger readCount,
                                         Class<? extends Throwable> initialFailureClass,
                                         Function<T, Single<?>> clientCallback) {
 
-        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -281,13 +404,13 @@ public class TLCircuitBreakerTest {
         }
 
         // CB should now be open
-        assertTrue(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
-        TestUtils.sleep(500);
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
 
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
@@ -296,18 +419,19 @@ public class TLCircuitBreakerTest {
                     .assertNoErrors();
         }
 
-        assertFalse(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
     }
 
     @SuppressWarnings("SameParameterValue")
     private <T> void rxClientTestMaybe(T clientImpl,
                                        Class<T> targetInterface,
+                                       String displayName,
                                        AtomicInteger readCount,
                                        Class<? extends Throwable> initialFailureClass,
                                        Function<T, Maybe<?>> clientCallback) {
 
-        AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
-        T client = setupRxClientTest(clientImpl, targetInterface, circuitBreakerOpen);
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -324,13 +448,13 @@ public class TLCircuitBreakerTest {
         }
 
         // CB should now be open
-        assertTrue(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
         // Wait a bit for CB to go to HALF_CLOSED state
-        TestUtils.sleep(500);
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
 
         // Next results should succeed
         for (int i = 0; i < runCount; i++) {
@@ -339,19 +463,69 @@ public class TLCircuitBreakerTest {
                     .assertNoErrors();
         }
 
-        assertFalse(circuitBreakerOpen.get());
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
     }
 
-    private <T> T setupRxClientTest(T clientImpl, Class<T> targetInterface, AtomicBoolean circuitBreakerOpen) {
+    @SuppressWarnings("SameParameterValue")
+    private <T> void rxClientTestCompletable(T clientImpl,
+                                             Class<T> targetInterface,
+                                             String displayName,
+                                             AtomicInteger readCount,
+                                             Class<? extends Throwable> initialFailureClass,
+                                             Function<T, Completable> clientCallback) {
+
+        AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
+        T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
+
+        // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
+        for (int i = 0; i < runCount; i++) {
+            int idx = i;
+            clientCallback.apply(client)
+                    .test()
+                    .assertError(ex -> {
+                        if (idx < minimumNumberOfCalls) {
+                            return initialFailureClass.isAssignableFrom(ex.getClass());
+                        } else {
+                            return ex instanceof ServiceTemporaryUnavailableException;
+                        }
+                    });
+        }
+
+        // CB should now be open
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+
+        // The actual client method should have only been called minimumNumberOfCalls times
+        assertThat(readCount.get(), is(minimumNumberOfCalls));
+
+        // Wait a bit for CB to go to HALF_CLOSED state
+        TestUtils.sleep(waitDurationInOpenStateMs * 2);
+
+        // Next results should succeed
+        for (int i = 0; i < runCount; i++) {
+            clientCallback.apply(client)
+                    .test()
+                    .assertNoErrors();
+        }
+
+        assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
+    }
+
+    private <T> T setupRxClientTest(T clientImpl,
+                                    Class<T> targetInterface,
+                                    String displayName,
+                                    AtomicReference<CircuitBreaker.State> circuitBreakerState) {
         T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
         assertThat(client, is(notNullValue()));
-        breakersToRemove.add(getCircuitBreaker(client));
+
+        TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
+        breakersToRemove.add(tlCircuitBreaker);
+        assertThat(tlCircuitBreaker.getDisplayName(), is(displayName));
 
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
         assertThat(breaker, is(notNullValue()));
         breaker.getEventPublisher().onStateTransition(event -> {
             if (event.getEventType() == CircuitBreakerEvent.Type.STATE_TRANSITION) {
-                circuitBreakerOpen.set(event.getStateTransition().getToState() == CircuitBreaker.State.OPEN);
+                circuitBreakerState.set(event.getStateTransition().getToState());
             }
         });
 
@@ -380,6 +554,7 @@ public class TLCircuitBreakerTest {
                 .withFailureRateThreshold(10.0F)
                 .withMinimumNumberOfCalls(minimumNumberOfCalls)
                 .withSlidingWindowSize(minimumNumberOfCalls)
-                .withWaitDurationInOpenStateMs(250L);
+                .withWaitDurationInOpenStateMs(waitDurationInOpenStateMs)
+                .withAdditionalProperty("maxWaitDurationInHalfOpenStateMs", maxWaitDurationInHalfOpenStateMs);
     }
 }

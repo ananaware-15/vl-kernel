@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import io.vertx.core.http.RequestOptions;
 
-public class TLDBCircuitBreaker extends TLCircuitBreaker {
+public class TLDBCircuitBreaker extends HttpCircuitBreaker {
 
     /**
      * Construct a TLCircuitBreaker.
@@ -12,14 +14,14 @@ public class TLDBCircuitBreaker extends TLCircuitBreaker {
     private TLDBCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
         super(builder);
 
-        /*
-         TODO: TLNK-51627 - Initialization of TLDB Circuit Breaker
-
-         When created the TLDB circuit breaker should be initialized in the OPEN state
-         and a poll task should be started.  The poll task will periodically call the
-         TLDB health check endpoint, and once it returns healthy transition the circuit
-         breaker to CLOSED and stop polling.
-         */
+        /* Uncomment for TLNK-60841
+        if (EnvironmentUtils.isWvEnabled()) {
+            // Initialize breaker
+            RequestOptions requestOptions = new RequestOptions()
+                    .setHost("localhost").setPort(8888).setURI("/health-check").setTimeout(2000L);
+            initCircuitBreaker("TLDB", requestOptions);
+        }
+        */
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

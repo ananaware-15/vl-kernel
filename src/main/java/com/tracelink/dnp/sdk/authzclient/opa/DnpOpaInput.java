@@ -2,11 +2,15 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole;
 import com.tracelink.dnp.pojos.authorization.tokenv2.Permission;
+import com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership;
 import com.tracelink.dnp.pojos.authorization.tokenv3.CompanyMembership;
+import com.tracelink.dnp.pojos.authorization.tokenv3.ProcessNetworkMembership;
 import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
+import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -15,6 +19,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.impl.DefaultClaims;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
@@ -24,6 +30,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -35,6 +44,9 @@ public class DnpOpaInput {
     private static final String DATA_KEY = "data";
     private static final String INITIATE_SOLUTION_TOPIC = "solution-builder:initiate-solution";
     private static final Set<String> SPECIAL_PERMISSIONS = Set.of(INITIATE_SOLUTION_TOPIC);
+    private static final Set<String> WORKFLOW_COMMON_HANDLERS = Set.of(
+            CONDITION_HANDLER_EVENT,
+            TRANSITION_HANDLER_EVENT);
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -76,13 +88,36 @@ public class DnpOpaInput {
      */
     public boolean userBelongsToPrometheusCompany() {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getValue("CompanyMemberships"))
-                .map(CompanyMembership[].class::cast)
+                .map(principal -> principal.at("CompanyMemberships", CompanyMembership[].class))
                 .filter(companies -> companies.length == 1)
                 .map(companies -> companies[0])
                 .map(CompanyMembership::getNetworkNodeId)
                 .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
+    }
+
+    /**
+     * Determines if the passed in handler name is a workflow common handler and if this app called it.
+     *
+     * @param handlerName the name of the handler.
+     * @return true if the handlerName is a workflow common handler and it was called by this app.
+     */
+    public boolean isWorkflowCommonInvokedByThisApp(String handlerName) {
+        return WORKFLOW_COMMON_HANDLERS.contains(handlerName)
+                && isCurrentAppLastCallingApp();
+    }
+
+    private boolean isCurrentAppLastCallingApp() {
+        return isLastCallingApp(internalHeader.getContext().getAppName());
+    }
+
+    private boolean isLastCallingApp(String expectedAppName) {
+        Map<String, Object> stack = internalHeader.getStack();
+        if (MapUtils.isNotEmpty(stack) && stack.size() >= 2) {
+            var lastEntry = (String) stack.get(String.valueOf(stack.size() - 2));
+            return StringUtils.equals(expectedAppName, CallStackUtils.getAppName(lastEntry));
+        }
+        return false;
     }
 
     /**
@@ -123,8 +158,7 @@ public class DnpOpaInput {
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(
             String appName, String appOwnerId) {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
-                .map(principal -> principal.getValue("ApplicationMemberships"))
-                .map(com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership[].class::cast)
+                .map(principal -> principal.at("ApplicationMemberships", ApplicationMembership[].class))
                 .flatMap(appMemberships -> Arrays.stream(appMemberships)
                         .filter(membership -> appName.equals(membership.getApplicationName())
                                 && appOwnerId.equals(membership.getApplicationOwnerNetworkNodeId()))
@@ -267,16 +301,40 @@ public class DnpOpaInput {
     }
 
     /**
-     * translates the principal section of the opa input to token v2 structure.
+     * Does a deep copy and translates the principal section of the opa input to token v2 structure.
+     *
+     * @return A new copy of the DnpOpaInput with a deep copy of the authorization.principal section.
      */
     //TODO remove when all policies have been fixed to accommodate the new authz token v3 structure
-    public void translatePrincipalToTokenV2Structure() {
+    public Try<DnpOpaInput> copyAndTranslatePrincipalToTokenV2Structure() {
         logger.debug("Converting the principal section of the opa input to tokenv2 structure");
         var startTime = System.currentTimeMillis();
-        Try.ofNullable(this.authorizationSection.getJsonObject("principal"))
-                .map(JsonObject::getMap)
-                .map(Claims.class::cast)
-                .peek(this::toTokenV2Claims)
+        Try.CheckedSupplier<DnpOpaInput> action = () -> {
+            Map<String, Object> copyMap = Maps.newHashMap();
+            this.authorizationSection.getMap().forEach((key, value) -> {
+                if (key.equals("principal")) {
+                    var json = (JsonObject) value;
+                    //deep coping the claims
+                    Claims claims = new DefaultClaims();
+                    claims.put("ApplicationMemberships",
+                            json.at("ApplicationMemberships", ApplicationMembership[].class));
+                    claims.put("CompanyMemberships",
+                            json.at("CompanyMemberships", CompanyMembership[].class));
+                    claims.put("ProcessNetworkMemberships",
+                            json.at("ProcessNetworkMemberships", ProcessNetworkMembership[].class));
+                    claims.put("User", json.at("User", User.class));
+                    claims.put("Roles", json.at("Roles", Roles.class));
+                    //translating the claims to v2
+                    toTokenV2Claims(claims, logger);
+                    copyMap.put("principal", claims);
+                } else {
+                    copyMap.put(key, value);
+                }
+            });
+            return new DnpOpaInput(new JsonObject(copyMap), this.dataSection, this.ownerId, this.logger,
+                    this.internalHeader);
+        };
+        return Try.of(action)
                 .onSuccess(ign ->
                         logger.info("Successfully transformed opa input principal section structure from "
                                         + "tokenv3 to tokenv2 in {} ms",
@@ -285,7 +343,7 @@ public class DnpOpaInput {
                         + "from tokenv3 to tokenv2", throwable));
     }
 
-    private void toTokenV2Claims(Claims tokenV3Claims) {
+    private static void toTokenV2Claims(Claims tokenV3Claims, ContextLogger log) {
         var roles3 = tokenV3Claims.get("Roles", Roles.class);
 
         if (tokenV3Claims.containsKey("ApplicationMemberships")) {
@@ -296,8 +354,8 @@ public class DnpOpaInput {
                                 .map(roleId -> {
                                     var role3 = roles3.get(roleId);
                                     if (Objects.isNull(role3)) {
-                                        logger.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv3 to tokenv2");
+                                        log.error("Failed to find role with id {} when translating "
+                                                + "opa input from tokenv3 to tokenv2", roleId);
                                         return null;
                                     } else {
                                         var actPerm = Lists.newArrayList(role3.getApplicationActions())
@@ -353,8 +411,8 @@ public class DnpOpaInput {
                                 .map(roleId -> {
                                     var role3 = roles3.get(roleId);
                                     if (Objects.isNull(role3)) {
-                                        logger.error("Failed to find role with id {} when translating "
-                                                + "opa input from tokenv3 to tokenv2");
+                                        log.error("Failed to find role with id {} when translating "
+                                                + "opa input from tokenv3 to tokenv2", roleId);
                                         return null;
                                     } else {
                                         var actPerm = Lists.newArrayList(role3.getApplicationActions())

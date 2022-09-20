@@ -17,6 +17,9 @@ async function handleEvent(context, event) {
         case 'sendRequest':
             return await sendRequest(client, event);
 
+        case 'getMpfVersion':
+            return await getMpfVersion(client);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -27,7 +30,10 @@ async function publishFact(client, event) {
     var error;
 
     try {
-        await client.publishFact(event.messageType, event.payload);
+        if (event.messageOptions)
+            await client.publishFact(event.messageType, event.payload, event.messageOptions);
+        else
+            await client.publishFact(event.messageType, event.payload);
         success = true;
     } catch (ex) {
         success = false;
@@ -73,7 +79,10 @@ async function sendRequest(client, event) {
     var error;
 
     try {
-        await client.sendRequest(event.messageType, event.messageService, event.payload);
+        if (event.messageOptions)
+            await client.sendRequest(event.messageType, event.messageService, event.payload, event.messageOptions);
+        else
+            await client.sendRequest(event.messageType, event.messageService, event.payload);
         success = true;
     } catch (ex) {
         success = false;
@@ -89,4 +98,28 @@ async function sendRequest(client, event) {
         success: success,
         error: error
     };
+}
+
+async function getMpfVersion(client) {
+    let success;
+    let error;
+    let version;
+    try {
+        version = await client.getMpfVersion();
+        success = true;
+    } catch (ex) {
+        success = false;
+        error = {
+            name: ex.name,
+            message: ex.message,
+            stack: ex.stack
+        };
+    }
+
+    return {
+        type: 'getMpfVersion',
+        success: success,
+        error: error,
+        version: version
+    }
 }

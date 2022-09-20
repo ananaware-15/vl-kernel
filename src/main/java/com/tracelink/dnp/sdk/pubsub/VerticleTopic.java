@@ -18,9 +18,14 @@ public enum VerticleTopic {
     HOT_RELOAD_TOGGLE,
 
     /**
-     * Remote JavaScript debugging feature has been toggled on or off
+     * Remote JavaScript debugging configuration has changed
      */
-    REMOTE_DEBUG_TOGGLE,
+    REMOTE_DEBUG_CONFIG_CHANGE,
+
+    /**
+     * Context pool configuration has changed
+     */
+    CONTEXT_POOL_CREATED,
 
     /**
      * Circuit breaker transition event

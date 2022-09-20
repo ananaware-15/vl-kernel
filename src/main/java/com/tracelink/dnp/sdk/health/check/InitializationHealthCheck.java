@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
+import io.vertx.reactivex.core.Vertx;
 
 /**
  * Only used if health check fails because ApplicationHealthCheck is not initialized.
@@ -14,7 +15,7 @@ class InitializationHealthCheck extends HealthCheck<Boolean> {
     InitializationHealthCheck() {
         super(new HealthCheckConfigs<>()
                 .withName(NAME)
-                .withVertx(VertxUtils.getInstance().getVertx().get().getDelegate())
+                .withVertx(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx).getDelegate())
                 .withLogger(Utils.createStartUpLogger(InitializationHealthCheck.class, null))
                 .withFailsLoggingPeriod(Integer.MAX_VALUE));
     }

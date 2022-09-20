@@ -69,7 +69,6 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
 public class JsVertxTestBase extends JsTestBase {
 
-    protected ContextLogger contextLogger;
     private final String appName;
     private final String moduleName;
     protected DnpApplicationVerticleDelegateJs jsVerticleDelegate;
@@ -105,7 +104,7 @@ public class JsVertxTestBase extends JsTestBase {
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
@@ -169,7 +168,6 @@ public class JsVertxTestBase extends JsTestBase {
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
-        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)

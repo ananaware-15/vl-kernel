@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -316,6 +317,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .map(DnpContextRx.class::cast)
                 .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
                         .doOnSuccess(loader -> vaultKeyLoader = loader))
+                .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                .doOnError(ex -> LivenessManager.getInstance()
+                        .setAliveStatusFalse("Initializing Secret Client failed"))
                 .ignoreElement();
     }
 

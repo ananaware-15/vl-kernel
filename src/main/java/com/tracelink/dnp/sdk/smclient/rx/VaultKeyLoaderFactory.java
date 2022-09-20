@@ -65,18 +65,12 @@ public class VaultKeyLoaderFactory {
                             .doOnSuccess(loader -> logger.info("Vault Key Loader created"))
                             .flatMap(loader -> loader.initialize().map(ign -> loader)))
                     .map(VaultKeyLoader.class::cast)
-                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"))
-                    .doOnError(ex -> logger.error("Failed to initialize Vault Key Loader", ex))
-                    .doOnError(ex -> LivenessManager.getInstance()
-                            .setAliveStatusFalse("Initializing Secret Client failed"));
+                    .doOnSuccess(ign -> logger.info("Vault Key Loader initialized"));
         } else {
             return Single.just(context)
                     .map(ctx -> new VaultKeyLoaderImpl(vertx, ctx))
                     .map(VaultKeyLoader.class::cast)
-                    .doOnSuccess(ign -> logger.info("Vault Key Loader created"))
-                    .doOnError(ex -> logger.error("Failed to initialize Vault Key Loader", ex))
-                    .doOnError(ex -> LivenessManager.getInstance()
-                            .setAliveStatusFalse("Initializing Secret Client failed"));
+                    .doOnSuccess(ign -> logger.info("Vault Key Loader created"));
         }
     }
 }

@@ -46,7 +46,7 @@
         <docker.helm.version>v3.8.2</docker.helm.version>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>4.10.0-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>4.10.0-integration-TLNK-62011-msg-client-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

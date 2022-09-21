@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -36,6 +37,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private final Vertx vertx;
     private final ModuleContext moduleContext;
     private final ContextLogger defaultLogger;
+    private MPFContextReqsCarrier mpfContextReqsCarrier;
     private DnpContextRx context;
 
     ExternalMessageClientImpl() {
@@ -56,6 +58,12 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     Single<ExternalMessageClient> initialize() {
+        mpfContextReqsCarrier = new MPFContextReqsCarrier(
+                VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
+                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
+                new PolicyVerifier(vertx),
+                name -> null);
+
         return createContext()
                 .doOnSuccess(ctx -> context = ctx)
                 .doOnError(ex -> defaultLogger.error("Failed to create DNP context", ex))
@@ -67,7 +75,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          String messageType,
                                          String payload) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, null);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
         return client.publishFactBaseUnsafe(messageType, payload);
     }
 
@@ -87,7 +95,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     private Maybe<DnpContextRx> createContext() {
-        var lookupManager = PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
         JsonObject configMapAsJsonObject = JsonObject.of(moduleContext.getConfigMap());
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
@@ -95,11 +102,11 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withLogger(defaultLogger)
                 .withHeader(createStartupHeaders(configMapAsJsonObject))
                 .withModuleContext(moduleContext)
-                .withPrefixLookupManager(lookupManager)
-                .withPolicyVerifier(new PolicyVerifier(vertx))
-                .withVaultKeyLoader(VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null))
+                .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
+                .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier())
+                .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(Maps.newConcurrentMap())
-                .withJsContextPoolSupplier(name -> null)
+                .withJsContextPoolSupplier(mpfContextReqsCarrier.getPoolSupplier())
                 .buildRx()
                 .map(DnpContextRx.class::cast);
     }

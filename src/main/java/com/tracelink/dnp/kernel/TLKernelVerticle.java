@@ -3,7 +3,7 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
-import com.tracelink.dnp.adminutils.MessageClient;
+import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -319,14 +319,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     .flatMap(delegates -> WVCacheManager.resetCompartmentPrefix(kernelLogger, compartment, delegates));
 
             numNotified.subscribe(c -> {
-                kernelLogger.info("flagged {} memcacheDelegates for compartment reset", c);
-                String msg = String.format("reset processed for %s \n%d memcache clients notified\n", compartment, c);
-                routingContext.response().end(msg);
-            },
+                        kernelLogger.info("flagged {} memcacheDelegates for compartment reset", c);
+                        String msg = String.format("reset processed for %s \n%d memcache clients notified\n",
+                                compartment, c);
+                        routingContext.response().end(msg);
+                    },
                     t -> {
                         kernelLogger.error("error during reset", t);
                         routingContext.response().end("ERROR during reset " + t + "\n");
-                }
+                    }
             );
         }
     }
@@ -599,7 +600,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private void sendRuntimeDeploymentMessage(String payload) {
         String messageType = "environment-manager:msg-runtime-startup-complete:v1";
-        int maxPublishAttempts = 2000;
+        int maxPublishAttempts = 100;
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
             String msg = String.format("Failed to publish startup message [%s], retry %d/%d",
@@ -611,26 +612,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return Pair.of(ex, retryCount);
         };
 
-        Single.just(payload)
-                .flatMapCompletable(pl -> {
-                    HeaderContextV2 headerContext = new HeaderContextV2()
-                            .withTimestamp(utcNow())
-                            .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                            .withAuthzToken("");
+        MessageClientRegistry.getProvider().getClient()
+                .flatMapCompletable(client -> Completable.defer(() -> {
+                            HeaderContextV2 headerContext = new HeaderContextV2()
+                                    .withTimestamp(utcNow())
+                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    .withAuthzToken("");
 
-                    HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                            .withEventName(StringUtils.EMPTY)
-                            .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
-                            .withDataspace("default")
-                            .withContext(headerContext);
+                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                                    .withEventName(StringUtils.EMPTY)
+                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                                    .withDataspace("default")
+                                    .withContext(headerContext);
 
-                    kernelLogger.info("Runtime startup message [{}] : {}", messageType, payload);
-                    return MessageClient.publishFactUnsafe(header, messageType, payload);
-                })
-                .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))
-                .retryWhen(e -> e.zipWith(Flowable.range(1, maxPublishAttempts), onRetry)
-                        .delay(10, TimeUnit.SECONDS)
-                        .flatMap(pair -> Flowable.just(pair.getRight())))
+                            kernelLogger.info("Runtime startup message [{}] ({}) : {}",
+                                    messageType,
+                                    client.getMpfVersion(),
+                                    payload);
+                            return client.publishFactUnsafe(header, messageType, payload);
+                        })
+                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))
+                        .retryWhen(e -> e.zipWith(Flowable.range(1, maxPublishAttempts), onRetry)
+                                .delay(10, TimeUnit.SECONDS)
+                                .flatMap(pair -> Flowable.just(pair.getRight()))))
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }

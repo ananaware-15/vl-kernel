@@ -613,7 +613,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         };
 
         MessageClientRegistry.getProvider().getClient()
-                .flatMapCompletable(client -> Completable.defer(() -> {
+                .flatMapCompletable(client ->
+                        Completable.defer(() -> {
                             HeaderContextV2 headerContext = new HeaderContextV2()
                                     .withTimestamp(utcNow())
                                     .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)

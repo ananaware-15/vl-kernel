@@ -286,6 +286,54 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderUpdateChildListForActivityTest_upstreamLegacyMessage() throws Exception {
+        Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
+        MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                .withContextVariable("CVKey1", "CVValue1")
+                .withContextVariable("CVKey2", "CVValue2");
+
+        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()),
+                any(MPFS3Client.class))).thenReturn(Single.just(legacyMessage.determineS3MessageKey()));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(legacyMessage)));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(legacyIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(messages -> ((Message) messages.get(0)).getContextVariables().isEmpty());
+
+        verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                singleMessage.capture());
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                ArgumentMatchers.eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any());
+        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
+        assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getChildList().size());
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(),
+                ACTIVITY_MESSAGE_SERVICE);
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
+                ACTIVITY_MESSAGE_TYPE);
+        assertEquals(capturedSingleMessage.getContextVariables(), legacyIntermediateMessage.getMessage().getContextVariables());
+        assertEquals(capturedSingleMessage.getContextVariables().size(), 2);
+        assertEquals(capturedMessage.getContextVariables().size(), 2);
+        assertEquals(capturedMessage.getContextVariables().get("CVKey1"), "CVValue1");
+        assertEquals(capturedMessage.getContextVariables().get("CVKey2"), "CVValue2");
+    }
+
+    @Test
     public void deciderUpdateChildListForActivityAndFactTest() throws Exception {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withFact(new TLFactMessageV2()
@@ -569,6 +617,49 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 activityResponseMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
         assertTrue(ownerIds.getAllValues().stream().allMatch(ownerId -> ownerId.equals(OWNER_ID)));
+    }
+
+    @Test
+    public void deciderActivityResponseTest_downstreamLegacyMessage() throws Exception {
+        TLDeciderReturnV2 returnSuccess = MPFBaseUtil.createMockReturnWithDeciderResponse();
+        Message activityRequestMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
+                .createMockActivityMessage(logger));
+        Message activityResponseMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
+                .createMockActivityResponseMessage(logger, activityRequestMessage.getMessageProcessingId()));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(activityResponseMessage, contextReqs);
+        Message parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, activityRequestMessage);
+
+        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), any(MPFS3Client.class)))
+                .thenReturn(Single.just(parentDeciderMessage.getS3MessageKey()));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.getMessageProcessingId()),
+                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentDeciderMessage.getS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
+                .invoke("moveActivityFromChildListToHistory", any(), any());
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(0, capturedMessage.getS3Details().getChildList().size());
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.ACTIVITY_REQUEST);
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageClass(), MPFMessageClass.ACTIVITY_RESPONSE);
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
+                activityRequestMessage.getMessageProcessingId());
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getResponse().getMessageProcessingId(),
+                activityResponseMessage.getMessageProcessingId());
+        assertEquals(capturedMessage.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
     }
 
     @Test

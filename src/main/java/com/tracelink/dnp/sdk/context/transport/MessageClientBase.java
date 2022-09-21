@@ -256,7 +256,7 @@ public class MessageClientBase {
      * @param payload     - payload
      * @return - Completable
      */
-    protected Completable publishFactBaseUnsafe(String messageType, String payload) {
+    public Completable publishFactBaseUnsafe(String messageType, String payload) {
         return Completable.fromCallable(() -> {
             if (StringUtils.isEmpty(messageType) || payload == null) {
                 throw new IllegalArgumentException("messageType or payload is empty");

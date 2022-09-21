@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -52,6 +54,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -125,6 +128,19 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 any(DnpContextBuilder.class),
                 any(TransportClientRx.class),
                 any(ConfigurationClient.class));
+        PowerMockito.doCallRealMethod().when(SMClientRxFactory.class,
+                "createVaultClient",
+                any(DnpContextBuilder.class),
+                any(TransportClientRx.class),
+                any(ConfigurationClient.class));
+        PowerMockito.doCallRealMethod().when(SMClientRxFactory.class,
+                "createVaultClient",
+                any(Vertx.class),
+                any(EventClientRx.class),
+                any(ConfigurationClient.class),
+                any(ContextLogger.class),
+                any(MetricClient.class),
+                anyString());
 
         PowerMockito.whenNew(VaultClient.class).withAnyArguments().thenReturn(vaultClient);
         Exception initEx = new BadRequestException("Test exception");

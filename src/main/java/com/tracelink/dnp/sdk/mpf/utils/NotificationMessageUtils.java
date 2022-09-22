@@ -213,7 +213,7 @@ public class NotificationMessageUtils {
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
-                            return MessageUtils.createMessageUnsafe(logger, messageType, null, payload, header,
+                            return MessageUtils.createMessagePayloadString(messageType, null, payload, header,
                                     redisMessageType, messageProcessingId, new ArrayList<>());
                         }
                 );

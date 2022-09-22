@@ -684,7 +684,7 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
-        return createMessageUnsafe(logger, messageType, messageService,
+        return createMessagePayloadString(messageType, messageService,
                 MessageUtils.getPayload(logger, payload, "sendRequest", translateClient),
                 header, redisMessageType, messageProcessingId, stack);
     }
@@ -693,7 +693,6 @@ public class MessageUtils {
      * The method to create a Message instance for sending a v2 message using payload string.
      *
      *
-     * @param logger              - contextLogger to log errors
      * @param messageType         - message type
      * @param messageService      - message service
      * @param payload             - payload
@@ -703,10 +702,10 @@ public class MessageUtils {
      * @param stack               - message stack to persist
      * @return Message object for sending an MPF request
      */
-    public static Message createMessageUnsafe(ContextLogger logger, String messageType, String messageService,
-                                              String payload, HeadersInternalRequestHeaderV2 header,
-                                              MessageType redisMessageType, String messageProcessingId,
-                                              List<MessageStackEntry> stack) {
+    public static Message createMessagePayloadString(String messageType, String messageService,
+                                                     String payload, HeadersInternalRequestHeaderV2 header,
+                                                     MessageType redisMessageType, String messageProcessingId,
+                                                     List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();

@@ -58,6 +58,6 @@ public class TLCircuitBreakerConfigTest {
         assertThat(tlConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
         assertThat(tlConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
         assertThat(tlConfig.getWaitDurationInOpenState(), is(defaultConfig.getWaitDurationInOpenState()));
-        assertThat(tlConfig.getMaxWaitDurationInHalfOpenState(), is(Duration.of(2, ChronoUnit.MINUTES)));
+        assertThat(tlConfig.getMaxWaitDurationInHalfOpenState(), is(Duration.of(0, ChronoUnit.SECONDS)));
     }
 }

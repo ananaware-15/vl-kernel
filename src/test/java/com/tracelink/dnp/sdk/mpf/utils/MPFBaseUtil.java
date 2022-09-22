@@ -449,6 +449,7 @@ public class MPFBaseUtil {
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
         message.withMessageProcessingId(messageProcessingId);
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
+        message.withPublishingOwnerId(OWNER_ID);
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName(
                         MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
@@ -489,6 +490,7 @@ public class MPFBaseUtil {
         message.withMessageProcessingId(messageProcessingId);
         message.withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
+        message.withPublishingOwnerId(OWNER_ID);
         message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
@@ -665,7 +667,9 @@ public class MPFBaseUtil {
      * @return Clone of the given message with null values for any recently added fields.
      */
     public static Message createMockLegacyMessage(Message message) {
-        Message legacyMessage = message.clone().withS3MessageKey(null);
+        Message legacyMessage = message.clone()
+                .withS3MessageKey(null)
+                .withPublishingOwnerId(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
             messageStackEntry.setOwnerId(null);
             messageStackEntry.setDataspace(null);

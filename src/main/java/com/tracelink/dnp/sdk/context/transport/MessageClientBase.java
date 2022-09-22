@@ -256,7 +256,7 @@ public class MessageClientBase {
      * @param payload     - payload
      * @return - Completable
      */
-    protected Completable publishFactBaseUnsafe(String messageType, String payload) {
+    public Completable publishFactBaseUnsafe(String messageType, String payload) {
         return NotificationMessageUtils.validateFactUnsafe(messageType, payload)
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? NotificationMessageUtils.createFactMessageInternalUnsafe(

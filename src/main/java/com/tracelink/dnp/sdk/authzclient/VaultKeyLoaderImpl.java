@@ -6,8 +6,6 @@ import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sm.VaultAdminClient;
-import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
@@ -47,19 +45,7 @@ public class VaultKeyLoaderImpl implements VaultKeyLoader {
         this.logger = context.log();
         String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
-        if (SMClientRxFactory.isAdminApp(app)) {
-            secretClient = new VaultAdminClient(vertx,
-                    context.transport().events(),
-                    context.configuration(),
-                    logger,
-                    context.metric());
-        } else {
-            secretClient = new VaultClient(vertx,
-                    context.transport().events(),
-                    context.configuration(),
-                    logger,
-                    context.metric());
-        }
+        this.secretClient = SMClientRxFactory.createVaultClient(vertx, context);
 
         if (PropertiesUtils.isLocal()) {
             this.saveKeyAndCreateTokenParser(LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE.getLeft().getPublic());

@@ -686,6 +686,28 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+        return createMessagePayloadString(messageType, messageService,
+                MessageUtils.getPayload(logger, payload, "sendRequest", translateClient),
+                header, redisMessageType, messageProcessingId, stack);
+    }
+
+    /**
+     * The method to create a Message instance for sending a v2 message using payload string.
+     *
+     *
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Header for the message being sent
+     * @param redisMessageType    - Message type from Redis
+     * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param stack               - message stack to persist
+     * @return Message object for sending an MPF request
+     */
+    public static Message createMessagePayloadString(String messageType, String messageService,
+                                                     String payload, HeadersInternalRequestHeaderV2 header,
+                                                     MessageType redisMessageType, String messageProcessingId,
+                                                     List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -706,7 +728,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
+                .withPayload(payload))
                 .populateS3MessageKeyForSelf();
     }
 

@@ -82,6 +82,7 @@ public class HotReloadControllerImplTest {
                 .withPoolSupplier((str) -> null)
                 .build()
                 .get();
+        controller.enable(true);
     }
 
     @After
@@ -167,6 +168,26 @@ public class HotReloadControllerImplTest {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().equals("Library name, file name, and contents required"));
+    }
+
+    @Test
+    public void testDisable() throws Exception {
+        controller.enable(false);
+
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
+
+        // Write library file
+        controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
     }
 
     private JsEntity createEntity(String name) {

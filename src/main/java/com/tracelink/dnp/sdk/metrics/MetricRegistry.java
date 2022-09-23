@@ -20,6 +20,9 @@ import java.util.Objects;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SYSTEM_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SYSTEM_MODULE_NAME;
+
 public class MetricRegistry {
 
     private final Map<String, String> defaultTags = Maps.newHashMap();
@@ -31,7 +34,7 @@ public class MetricRegistry {
      */
     public MetricRegistry() {
         this.registry = BackendRegistries.getDefaultNow();
-        this.namePrefix = "opus.runtime.";
+        this.namePrefix = String.join(".", SYSTEM_APP_NAME, SYSTEM_MODULE_NAME) + ".";
 
         String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
         addDefaultTag("sdkVersion", sdkVersion);

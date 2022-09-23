@@ -701,7 +701,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withMessageService(parentMessage.getMessageService())
                 .withMessagePublishedTime(parentMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(parentMessage.getMessageProcessingStartedTime())
-                .withOwnerId(parentMessage.getPublishingOwnerId())
+                .withOwnerId(parentMessage.getContext().getPublishingOwnerId())
                 .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());

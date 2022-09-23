@@ -448,8 +448,9 @@ public class MPFBaseUtil {
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
         message.withMessageProcessingId(messageProcessingId);
-        message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
-        message.withPublishingOwnerId(OWNER_ID);
+        message.withContext(new MessageContext()
+                .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                .withPublishingOwnerId(OWNER_ID));
         message.withOwnerId(OWNER_ID);
         message.withPayloadSchemaName(
                         MessageUtils.getPayloadSchemaNameForMessageType(DECIDER_MESSAGE_TYPE).blockingGet())
@@ -489,8 +490,9 @@ public class MPFBaseUtil {
         message.withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
         message.withMessageProcessingId(messageProcessingId);
         message.withMessageProcessingStartedTime(MessageUtils.getTimeNow());
-        message.withContext(new MessageContext().withHeaders(createMockHeadersInternalRequestHeaderV2()));
-        message.withPublishingOwnerId(OWNER_ID);
+        message.withContext(new MessageContext()
+                .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                .withPublishingOwnerId(OWNER_ID));
         message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
@@ -668,12 +670,12 @@ public class MPFBaseUtil {
      */
     public static Message createMockLegacyMessage(Message message) {
         Message legacyMessage = message.clone()
-                .withS3MessageKey(null)
-                .withPublishingOwnerId(null);
+                .withS3MessageKey(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
             messageStackEntry.setOwnerId(null);
             messageStackEntry.setDataspace(null);
         });
+        legacyMessage.getContext().setPublishingOwnerId(null);
         if (Objects.nonNull(legacyMessage.getS3Details())
                 && Objects.nonNull(legacyMessage.getS3Details().getRequestDetails())) {
             legacyMessage.getS3Details().getRequestDetails().setRequestMessageContext(null);

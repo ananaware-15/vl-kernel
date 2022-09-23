@@ -318,8 +318,8 @@ public class RequestMessageUtils {
                 .withMessageService(processedMessage.getMessageService())
                 .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
-                .withOwnerId(processedMessage.getPublishingOwnerId(processedMessage.getContext().getHeaders()
-                        .getContext().getOwnerId()))
+                .withOwnerId(processedMessage.getContext().getPublishingOwnerId(processedMessage.getContext()
+                        .getHeaders().getContext().getOwnerId()))
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName()));

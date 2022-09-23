@@ -658,8 +658,9 @@ public class MessageUtils {
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
-                .withContext(new MessageContext().withHeaders(header))
-                .withPublishingOwnerId(header.getContext().getOwnerId())
+                .withContext(new MessageContext()
+                        .withHeaders(header)
+                        .withPublishingOwnerId(header.getContext().getOwnerId()))
                 .withS3Details(new MessageS3Detail()
                         .withSubscribingApps(new ArrayList<>())
                         .withChildList(new ArrayList<>())
@@ -741,8 +742,9 @@ public class MessageUtils {
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
-                .withContext(new MessageContext().withHeaders(header))
-                .withPublishingOwnerId(header.getContext().getOwnerId())
+                .withContext(new MessageContext()
+                        .withHeaders(header)
+                        .withPublishingOwnerId(header.getContext().getOwnerId()))
                 .withS3Details(new MessageS3Detail()
                         .withSubscribingApps(new ArrayList<>())
                         .withChildList(new ArrayList<>())

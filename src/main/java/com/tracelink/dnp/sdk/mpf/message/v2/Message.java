@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.StringUtils;
 
-import javax.print.DocFlavor;
 import java.util.List;
 
 /**
@@ -25,7 +24,6 @@ import java.util.List;
 public class Message extends BaseMessageDetail implements MPFPayloadBase {
     private String s3MessageFile;
     private String s3MessageKey;
-    private String publishingOwnerId;
     private MessageRetrialConfiguration retrialConfiguration;
     private MessageError messageError;
     private int currentRetryCount;
@@ -100,45 +98,6 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
      */
     public Message withS3MessageKey(String s3MessageKey) {
         this.s3MessageKey = s3MessageKey;
-        return this;
-    }
-
-    /**
-     * Gets publishing owner id
-     *
-     * @return the publishing owner id
-     */
-    public String getPublishingOwnerId() {
-        return publishingOwnerId;
-    }
-
-    /**
-     * Gets publishing owner id, defaults to given value if blank
-     *
-     * @param defaultOwnerId Owner id to use if publishingOwnerId is blank
-     * @return the publishing owner id
-     */
-    public String getPublishingOwnerId(String defaultOwnerId) {
-        return StringUtils.isBlank(publishingOwnerId) ? defaultOwnerId : publishingOwnerId;
-    }
-
-    /**
-     * Sets publishing owner id
-     *
-     * @param publishingOwnerId the publishing owner id
-     */
-    public void setPublishingOwnerId(String publishingOwnerId) {
-        this.publishingOwnerId = publishingOwnerId;
-    }
-
-    /**
-     * With publishing owner id.
-     *
-     * @param publishingOwnerId the publishing owner id
-     * @return the message
-     */
-    public Message withPublishingOwnerId(String publishingOwnerId) {
-        this.publishingOwnerId = publishingOwnerId;
         return this;
     }
 

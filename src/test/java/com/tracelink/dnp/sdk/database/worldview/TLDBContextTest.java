@@ -106,8 +106,7 @@ public class TLDBContextTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(delegator, "internalDatabase", tlDatabaseRx);
 

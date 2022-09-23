@@ -140,8 +140,7 @@ public class TLDBProcessChainRxTest {
                 .withContextLogger(contextLogger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);

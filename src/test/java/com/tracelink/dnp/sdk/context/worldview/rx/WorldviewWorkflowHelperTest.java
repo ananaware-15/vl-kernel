@@ -142,9 +142,7 @@ public class WorldviewWorkflowHelperTest {
         worldview = mock(WorldviewClientRx.class);
         when(context.worldview()).thenReturn(worldview);
         when(worldview.tldb()).thenReturn(tldb);
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()
-                , schemaValidator));
+        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
         javascript = mock(JavaScriptClientRx.class);
         when(context.javaScript()).thenReturn(javascript);
         solution = mock(SolutionClient.class);

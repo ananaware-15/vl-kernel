@@ -18,8 +18,8 @@ import java.util.Map;
 
 public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
 
-    public TLDBProcessorChainRxBase(TLDBDelegator dbRx, SchemaValidator schemaValidator) {
-        super(dbRx, schemaValidator);
+    public TLDBProcessorChainRxBase(TLDBDelegator dbRx) {
+        super(dbRx);
     }
 
     @Override

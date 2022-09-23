@@ -256,7 +256,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
                     if (isWvEnabled()) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter, this.logger)
+                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
                     } else {
@@ -294,8 +294,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,
                                         ModuleContext moduleContext,
                                         TLAuthzTokenClient tokenClient,
-                                        TLDBClientRxCacheAdapter cacheAdapter,
-                                        ContextLogger logger) {
+                                        TLDBClientRxCacheAdapter cacheAdapter) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -308,11 +307,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .build())
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter))
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
-                .map(dlgt -> {
-                    SchemaValidator schemaValidator = AwsHub.getInstance(
-                            vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB);
-                    return new TLDBClientRxImpl(dlgt, schemaValidator);
-                })
+                .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setModuleContext(moduleContext))
                 .map(tldb -> tldb.setRedisClient(redisClient))

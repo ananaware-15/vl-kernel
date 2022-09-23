@@ -180,8 +180,7 @@ public class TLDBClientRxNegativeTest {
         BackendRegistries.setupBackend(options);
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
 
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
-        clientRx = new TLDBProcessorChainRxBase(delegator, schemaValidator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "tldbMetricRegistry", tldbMetricRegistry);

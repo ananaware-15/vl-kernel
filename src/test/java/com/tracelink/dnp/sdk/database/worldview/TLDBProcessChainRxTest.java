@@ -139,7 +139,6 @@ public class TLDBProcessChainRxTest {
                 .withContextLogger(contextLogger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
-
         clientRx = new TLDBProcessorChainRxBase(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());

@@ -264,7 +264,7 @@ public class RequestMessageUtils {
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(),
                         parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                .getContext().getOwnerId()),
+                                .getContextualOwner()),
                         s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
@@ -272,7 +272,7 @@ public class RequestMessageUtils {
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
                     return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
                             parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                    .getContext().getOwnerId()), parentMessage.getMessageProcessingId(),
+                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
                             parentMessage.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
                                     .getDataspace()),
@@ -319,7 +319,7 @@ public class RequestMessageUtils {
                 .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
                 .withOwnerId(processedMessage.getContext().getPublishingOwnerId(processedMessage.getContext()
-                        .getHeaders().getContext().getOwnerId()))
+                        .getHeaders().getContextualOwner()))
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName()));

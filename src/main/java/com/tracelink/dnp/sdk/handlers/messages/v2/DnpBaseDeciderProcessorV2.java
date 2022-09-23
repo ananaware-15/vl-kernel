@@ -176,7 +176,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
             s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                    requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContext().getOwnerId()),
+                    requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
                     messageProcessingStartedTime,
                     requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()));
             // Only remove the stack entry if also sending a response message at this time.
@@ -460,7 +460,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(),
                         parentMessageStackEntry.getOwnerId(mpfIntermediateMessage.getUpdatedHeader()
-                                .getContext().getOwnerId()),
+                                .getContextualOwner()),
                         parentMessageStackEntry.getDataspace(mpfIntermediateMessage.getUpdatedHeader()
                                 .getDataspace()), mpfS3Client, mpfIntermediateMessage.getContextLogger());
         return parentS3Message.flatMap(parentS3 -> {

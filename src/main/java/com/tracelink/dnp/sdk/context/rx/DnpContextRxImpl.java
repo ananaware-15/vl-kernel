@@ -256,7 +256,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
                     if (isWvEnabled()) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter, this)
+                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter, this.logger)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
                     } else {
@@ -295,7 +295,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                         ModuleContext moduleContext,
                                         TLAuthzTokenClient tokenClient,
                                         TLDBClientRxCacheAdapter cacheAdapter,
-                                        DnpContextRx dnpContextRx) {
+                                        ContextLogger logger) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
@@ -310,7 +310,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
                 .map(dlgt -> {
                     SchemaValidator schemaValidator = AwsHub.getInstance(
-                            vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB);
+                            vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB);
                     return new TLDBClientRxImpl(dlgt, schemaValidator);
                 })
                 .map(tldb -> tldb.setContext(this))

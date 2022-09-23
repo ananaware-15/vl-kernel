@@ -428,21 +428,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                                               mpfIntermediateMessage) {
         var context = mpfIntermediateMessage.getContext();
         var coreHeaders = (CoreHeadersImpl) context.headers().event();
-        HeadersInternalRequestHeaderV2 headerInternal = mpfIntermediateMessage.getMessage().getContext().getHeaders();
+        HeadersInternalRequestHeaderV2 updatedHeader = mpfIntermediateMessage.getUpdatedHeader();
 
-        if (!StringUtils.equals(headerInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
-            headerInternal.setContextualOwner(coreHeaders.contextualOwner());
+        if (!StringUtils.equals(updatedHeader.getContextualOwner(), coreHeaders.contextualOwner())) {
+            updatedHeader.setContextualOwner(coreHeaders.contextualOwner());
         }
-        if (!StringUtils.equals(headerInternal.getContext().getOwnerId(), coreHeaders.ownerId())) {
-            headerInternal.getContext().setOwnerId(context.headers().event().ownerId());
+        if (!StringUtils.equals(updatedHeader.getContext().getOwnerId(), coreHeaders.ownerId())) {
+            updatedHeader.getContext().setOwnerId(context.headers().event().ownerId());
         }
-        if (!StringUtils.equals(headerInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
-            headerInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        if (!StringUtils.equals(updatedHeader.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            updatedHeader.setProcessNetworkId(context.headers().event().processNetworkId());
         }
-        if (!StringUtils.equals(headerInternal.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
-            headerInternal.getContext().setAuthzToken(coreHeaders.getAuthZToken());
+        if (!StringUtils.equals(updatedHeader.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
+            updatedHeader.getContext().setAuthzToken(coreHeaders.getAuthZToken());
         }
-        mpfIntermediateMessage.setUpdatedHeader(headerInternal);
         return Single.just(mpfIntermediateMessage);
     }
 

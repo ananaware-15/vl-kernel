@@ -1,10 +1,12 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
+
+import org.apache.commons.lang.StringUtils;
 
 /**
  * Message stack entry for S3/kafka.
@@ -16,6 +18,8 @@ public class MessageStackEntry {
     private String messageService;
     private long messagePublishedTime;
     private long messageProcessingStartedTime;
+    private String ownerId;
+    private String dataspace;
     private String originatingTLRegion;
     private String originatingApplication;
 
@@ -166,6 +170,86 @@ public class MessageStackEntry {
     }
 
     /**
+     * Gets owner id.
+     *
+     * @return the owner id
+     */
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    /**
+     * Gets owner id if not blank. If it is blank, uses the given default
+     *
+     * @param defaultOwnerId Owner id to use if the ownerId on the stack entry is blank.
+     * @return the owner id
+     */
+    public String getOwnerId(String defaultOwnerId) {
+        return StringUtils.isBlank(ownerId) ? defaultOwnerId : ownerId;
+    }
+
+    /**
+     * Sets owner id.
+     *
+     * @param ownerId the owner id
+     */
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
+    }
+
+
+    /**
+     * With owner id
+     *
+     * @param ownerId the owner id
+     * @return the message stack entry
+     */
+    public MessageStackEntry withOwnerId(String ownerId) {
+        this.ownerId = ownerId;
+        return this;
+    }
+
+    /**
+     * Gets dataspace.
+     *
+     * @return the dataspace
+     */
+    public String getDataspace() {
+        return dataspace;
+    }
+
+    /**
+     * Gets dataspace if not blank. If it is blank, uses the given default.
+     *
+     * @param defaultDataspace Default value to use for dataspace if dataspace is blank on stack entry.
+     * @return the dataspace
+     */
+    public String getDataspace(String defaultDataspace) {
+        return StringUtils.isBlank(dataspace) ? defaultDataspace : dataspace;
+    }
+
+    /**
+     * Sets dataspace.
+     *
+     * @param dataspace the dataspace
+     */
+    public void setDataspace(String dataspace) {
+        this.dataspace = dataspace;
+    }
+
+
+    /**
+     * With dataspace
+     *
+     * @param dataspace the dataspace
+     * @return the message stack entry
+     */
+    public MessageStackEntry withDataspace(String dataspace) {
+        this.dataspace = dataspace;
+        return this;
+    }
+
+    /**
      * Gets originating tl region.
      *
      * @return the originating tl region
@@ -235,6 +319,8 @@ public class MessageStackEntry {
                 .withMessageService(messageService)
                 .withMessagePublishedTime(messagePublishedTime)
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
+                .withOwnerId(ownerId)
+                .withDataspace(dataspace)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withOriginatingApplication(originatingApplication);
     }

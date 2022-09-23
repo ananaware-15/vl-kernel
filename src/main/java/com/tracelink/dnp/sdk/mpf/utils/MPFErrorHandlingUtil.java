@@ -526,7 +526,7 @@ public class MPFErrorHandlingUtil {
                                     errorPayload, messageInError.getContext().getHeaders(),
                                     redisMessageType, messageInError.getMessageProcessingId(),
                                     messageInError.getMessageProcessingStartedTime(),
-                                    translateClient, messageInError.getStack(),
+                                    messageInError.determineS3MessageKey(), translateClient, messageInError.getStack(),
                                     messageInError.createMessageRequestDetailForSelf())
                             .withRetrialConfiguration(messageInError.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)

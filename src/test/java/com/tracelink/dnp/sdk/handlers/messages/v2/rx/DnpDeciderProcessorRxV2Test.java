@@ -270,6 +270,33 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void deciderPositiveRoutingFallbackTest() {
+        Message messageWithUpdatedOwner = message.clone();
+        messageWithUpdatedOwner.getContext().withPublishingOwnerId(OWNER_ID_2);
+        MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(messageWithUpdatedOwner,
+                contextReqs);
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(intermediateMessageV2)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(0).getMessageService(), "app-name:decider-service-one:v1"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), "app-name:decider-service:v1"))
+                .assertValue(value -> ((Message) value.get(0)).getStack().get(1).getOwnerId().equals(OWNER_ID_2))
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
+    }
+
+    @Test
     public void deciderResponseTest() {
         when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.eq(message.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class))).thenReturn(Single.just(message));

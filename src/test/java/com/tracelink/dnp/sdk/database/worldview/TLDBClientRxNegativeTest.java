@@ -55,8 +55,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;

@@ -48,8 +48,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;

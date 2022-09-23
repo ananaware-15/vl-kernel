@@ -123,6 +123,17 @@ public class OpaCircuitBreakerTest {
         assertThat(ex.getMessage(), is(expected.getMessage()));
     }
 
+    @Test
+    public void testDisabled() {
+        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyBoolean())).thenReturn(false);
+
+        createCircuitBreaker();
+
+        ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(logger, Mockito.times(0)).info(logMsg.capture(), logArg.capture());
+    }
+
     private void createCircuitBreaker() {
         CircuitBreakerConfig.Builder configBuilder = CircuitBreakerConfig.custom();
 

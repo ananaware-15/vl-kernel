@@ -62,15 +62,4 @@ public class MessageClientRegistryTest {
         MessageClientProvider provider = MessageClientRegistry.getProvider();
         assertThat(provider, is(notNullValue()));
     }
-
-    @Test
-    public void testGetClient() {
-        MessageClientProvider provider = MessageClientRegistry.getProvider();
-        assertThat(provider, is(notNullValue()));
-
-        provider.getClient()
-                .doOnSuccess(client -> assertThat(client, is(notNullValue())))
-                .test()
-                .assertNoErrors();
-    }
 }

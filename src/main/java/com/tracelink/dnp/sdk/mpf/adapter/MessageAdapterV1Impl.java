@@ -405,6 +405,11 @@ public class MessageAdapterV1Impl implements MessageAdapter {
         return inputMessageInternal.getDnpMessageHeaderInternal().getContextualOwner();
     }
 
+    @Override
+    public String getDefaultErrorMessageHandlerOwner() {
+        return getContextualOwner();
+    }
+
     /**
      * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
      * Otherwise, fetch it from the config retriever.

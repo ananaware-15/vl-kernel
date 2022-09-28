@@ -467,6 +467,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return incomingMessage.getContext().getHeaders().getContextualOwner();
     }
 
+    @Override
+    public String getDefaultErrorMessageHandlerOwner() {
+        String applicationOwner = getContextualOwner();
+        if (!incomingMessage.getStack().isEmpty()) {
+            applicationOwner = incomingMessage.getStack().get(incomingMessage.getStack().size() - 1)
+                    .getApplicationOwnerId();
+        }
+        return applicationOwner;
+    }
+
     /**
      * Process the message. Calls processMessage on the message processor after creating the
      * MPFIntermediateMessage object.

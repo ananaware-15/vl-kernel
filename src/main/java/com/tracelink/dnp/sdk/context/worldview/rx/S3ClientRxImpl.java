@@ -252,23 +252,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return builder.metadata(metadata).build();
                 })
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, keyRelative,
-                            () -> headObject(s3TypeEnum, keyRelative, s3Options),
-                            () -> {
-                                contextLogger.debug(String.format("Error when calling headObject for key relative %s",
-                                        keyRelative), ex);
-                                if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                                        && (ex.getMessage().contains("NoSuchKeyException")
-                                        || ex.getMessage().contains("The specified version does not exist")
-                                        || ex.getMessage().contains("Invalid version id specified")
-                                        || ex.getMessage().contains("null")))
-                                ) {
-                                    return Maybe.empty();
-                                } else {
-                                    return Maybe.error(ex);
-                                }
-                            },
-                            Maybe.class);
+                    contextLogger.debug(String.format("Error when calling headObject for key relative %s",
+                            keyRelative), ex);
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")
+                            || ex.getMessage().contains("null")))
+                    ) {
+                        return Maybe.empty();
+                    } else {
+                        return Maybe.error(ex);
+                    }
                 });
         return wrapInMetricsMaybe(action, S3MetricsEnum.HEAD_OBJECT);
     }
@@ -423,16 +418,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         var keyRelative = s3PathComponents.getMiddle();
         var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
 
-        return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+        return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(
                         s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, keyRelative,
-                            () -> getModeledObject(fullKeyWithVersion),
-                            () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
-                            Maybe.class);
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
     }
 
@@ -490,7 +482,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ? s3Options.getVersionId()
                 : null;
         Maybe<Map<String, String>> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
+                getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
@@ -506,10 +498,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Maybe.just(metadata);
                         })
                         .onErrorResumeNext(ex -> {
-                            return fallbackWithExceptionHandling(ex, keyRelative,
-                                    () -> getMetadata(s3TypeEnum, keyRelative, s3Options),
-                                    () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
-                                    Maybe.class);
+                            return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                         });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_METADATA);
@@ -567,6 +556,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
                     }
+                    // since object should be put into new path, removing the key if present
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
@@ -601,6 +591,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
                             }
+                            // since object should be put into new path, removing the key if present
                             s3FileToBeCheckedOnOldPath.remove(keyRelative);
                             // prepare metadata to store in s3
                             Map<String, String> metadata = new HashMap<>();
@@ -689,7 +680,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // check if object exists
         Single<PutObjectResponse> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                getObjectMetadataInternal(s3TypeEnum, keyRelative)
                         .flatMap(metadataFromS3 -> {
                             if (metadataFromS3 == null) {
                                 throw keyRelativeNotFoundException(keyRelative);
@@ -723,10 +714,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadataToS3, true);
-                        }).onErrorResumeNext(e -> fallbackWithExceptionHandling(e, keyRelative,
-                                () -> updateUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, bytes, s3Options),
-                                () -> Single.error(e),
-                                Single.class));
+                        });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
     }
@@ -745,7 +733,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // check if object exists
-        Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
+        Single<Boolean> action = getObjectMetadataInternal(s3TypeEnum, keyRelative)
                 .flatMap(metadata -> {
                     if (Objects.isNull(metadata)) {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -755,10 +743,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(accessDeniedException());
                     }
                     return deleteObjectInternal(s3TypeEnum, keyRelative, metadata);
-                }).onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
-                        () -> deleteObject(s3TypeEnum, keyRelative),
-                        () -> Single.error(ex),
-                        Single.class));
+                });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
     }
@@ -828,7 +813,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getObjectMetadata(s3TypeEnum, keyRelative, versionId);
                     }
                 })
-                : getObjectMetadata(s3TypeEnum, keyRelative);
+                : getObjectMetadataInternal(s3TypeEnum, keyRelative);
 
         // check if object exists
         Single<DeleteObjectResponse> action = getObjectMetadataMaybe
@@ -1977,7 +1962,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     @Override
-    public Single<PutObjectResponse> updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
+    public Single<PutObjectResponse>  updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
                                                                           String keyRelative,
                                                                           String base64EncodedString,
                                                                           S3Options s3Options) {

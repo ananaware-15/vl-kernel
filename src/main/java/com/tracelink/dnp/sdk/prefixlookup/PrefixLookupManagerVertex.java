@@ -465,7 +465,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                         prefix = moduleContextPrefix;
                         ownerId = owner;
                     }
-                    return Pair.of(prefix, owner);
+                    return Pair.of(prefix, ownerId);
                 });
     }
 

@@ -7,14 +7,13 @@ import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
-import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
-import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
@@ -22,6 +21,8 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleVersionTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
+import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.TLLauncher;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
-import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -51,7 +52,6 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Scheduler;
 import io.reactivex.Single;
-import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
@@ -86,6 +86,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -599,22 +600,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void sendRuntimeDeploymentMessage(String payload) {
-        String messageType = "environment-manager:msg-runtime-startup-complete:v1";
+        AtomicReference<String> messageType = new AtomicReference<>("");
         int maxPublishAttempts = 100;
 
-        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
-            String msg = String.format("Failed to publish startup message [%s], retry %d/%d",
-                    messageType, retryCount, maxPublishAttempts);
-            kernelLogger.error(msg, ex);
-            if (retryCount >= maxPublishAttempts || PropertiesUtils.isLocal()) {
-                throw new TooManyRetriesException(ex);
-            }
-            return Pair.of(ex, retryCount);
-        };
+        ExponentialRetryRx retry = ExponentialRetryRx.builder()
+                .withFixedDelay(10000L)
+                .withMaximumRetryCount(maxPublishAttempts)
+                .withDoOnError((ex, retryCount) ->
+                        kernelLogger.error(String.format("Failed to publish startup message [%s], retry %d/%d",
+                                messageType.get(), retryCount, maxPublishAttempts), ex))
+                .build();
 
         MessageClientRegistry.getProvider().getClient()
                 .flatMapCompletable(client ->
                         Completable.defer(() -> {
+                            messageType.set(client.getMpfVersion() == MPFVersion.V2
+                                    ? "environment-manager:msg-runtime-startup-complete:v2"
+                                    : "environment-manager:msg-runtime-startup-complete:v1");
+
                             HeaderContextV2 headerContext = new HeaderContextV2()
                                     .withTimestamp(utcNow())
                                     .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
@@ -627,15 +630,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                     .withContext(headerContext);
 
                             kernelLogger.info("Runtime startup message [{}] ({}) : {}",
-                                    messageType,
+                                    messageType.get(),
                                     client.getMpfVersion(),
                                     payload);
-                            return client.publishFactUnsafe(header, messageType, payload);
+                            return client.publishFactUnsafe(header, messageType.get(), payload);
                         })
-                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))
-                        .retryWhen(e -> e.zipWith(Flowable.range(1, maxPublishAttempts), onRetry)
-                                .delay(10, TimeUnit.SECONDS)
-                                .flatMap(pair -> Flowable.just(pair.getRight()))))
+                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
+                        .retryWhen(retry))
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }

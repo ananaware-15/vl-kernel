@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -69,13 +70,19 @@ public class WorldviewWorkflowHelper {
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
+    private static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowVersionCacheMessage:v1";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v1";
     private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE =
             "workflow-manager:rebuildWorkflowDataCacheMessage:v1";
-    private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
+    private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2 =
+            "environment-manager:rebuildWorkflowVersionCacheMessage:v2";
+    private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE_V2 =
+            "environment-manager:rebuildWorkflowRoutesCacheMessage:v2";
+    private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2 =
+            "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
     private static final String BEGIN_STATE = "Begin";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
@@ -89,7 +96,6 @@ public class WorldviewWorkflowHelper {
     public static final String REDIS_WORKFLOW_DIRECTORY_HASH = "GLOBAL_WORKFLOW_DIRECTORY";
     public static final String REDIS_BASE_WORKFLOW_DATA_HASH = "GLOBAL_BASE_WORKFLOW_DATA";
     public static final String REDIS_SUB_WORKFLOW_DATA_HASH = "GLOBAL_SUB_WORKFLOW_DATA";
-    public static final String REBUID_TYPE_WORKFLOW_VERSION = "WORKFLOW_VERSION";
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
     public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
@@ -626,7 +632,9 @@ public class WorldviewWorkflowHelper {
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition message notification"
                 + "for transition from " + condition.getData().getFromState().getBaseState()
                 + " to " + condition.getData().getToState().getBaseState());
-        return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
+        String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
+                ? TRANSITION_MESSAGE : TRANSITION_MESSAGE_V2;
+        return context.transport().messages().publishFact(messageType, transitionMessage);
     }
 
     /**
@@ -815,7 +823,9 @@ public class WorldviewWorkflowHelper {
             default:
                 context.log().error("Failed to get workflow version for: " + workflowVersionKey
                         + " Suspending workflow processing while version cache is rebuilt");
-                return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE);
+                String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
+                        ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
+                return sendCacheRebuildMessage(context, messageType);
         }
     }
 
@@ -836,7 +846,7 @@ public class WorldviewWorkflowHelper {
                     default:
                         context.log().error("Failed to access workflow processing cache, "
                                 + "Suspending workflow processing while route cache is rebuilt");
-                        return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
+                        return sendCacheRebuildMessage(context, getEventRouteCacheRebuildMessageType(context));
                 }
             }).onErrorResumeNext(e -> {
                 if (e instanceof WorkflowProcessingException) {
@@ -844,9 +854,20 @@ public class WorldviewWorkflowHelper {
                 } else {
                     context.log().error("Failed to access workflow processing cache, "
                             + "Suspending workflow processing while route cache is rebuilt");
-                    return sendCacheRebuildMessage(context, WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE);
+                    return sendCacheRebuildMessage(context, getEventRouteCacheRebuildMessageType(context));
                 }
             });
+    }
+
+    /**
+     * Gets the message type needed to be sent for event routes redis rebuild.
+     *
+     * @param context DNP Context
+     * @return V1 or V2 message type
+     */
+    private static String getEventRouteCacheRebuildMessageType(DnpContextRx context) {
+        return context.transport().messages().getMpfVersion() == MPFVersion.V1
+                ? WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE : WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE_V2;
     }
 
     /**
@@ -1051,8 +1072,9 @@ public class WorldviewWorkflowHelper {
                 .flatMap(workflowDirectoryRedisMap -> {
                     context.log().debug("Checking rebuild flag for subkey {} in redis table {}", subKey,
                             REDIS_WORKFLOW_DIRECTORY_HASH);
-                    return checkRebuildFlagForMap(context, workflowDirectoryRedisMap,
-                            WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, subKey);
+                    return checkRebuildFlagForMap(
+                            context, workflowDirectoryRedisMap, getWorkflowDataCacheRebuildMessageType(context),
+                            subKey);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
@@ -1063,6 +1085,17 @@ public class WorldviewWorkflowHelper {
                         return Single.error(e);
                     }
                 });
+    }
+
+    /**
+     * Gets the message type for sening a redis rebuild data message to WM.
+     *
+     * @param context DNP Context
+     * @return V1 or V2 message type
+     */
+    private static String getWorkflowDataCacheRebuildMessageType(DnpContextRx context) {
+        return context.transport().messages().getMpfVersion() == MPFVersion.V1
+                ? WORKFLOW_DATA_CACHE_REBUILD_MESSAGE : WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2;
     }
 
     /**
@@ -1162,8 +1195,9 @@ public class WorldviewWorkflowHelper {
                 .flatMap(workflowDirectoryRedisMap -> {
                     context.log().debug("Checking rebuild flag for workflow version {} in redis table {}",
                             workflowVersionId, REDIS_BASE_WORKFLOW_DATA_HASH);
-                    return checkRebuildFlagForMap(context,
-                            workflowDirectoryRedisMap, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowVersionId);
+                    return checkRebuildFlagForMap(
+                            context, workflowDirectoryRedisMap, getWorkflowDataCacheRebuildMessageType(context),
+                            workflowVersionId);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof WorkflowProcessingException) {
@@ -1171,7 +1205,7 @@ public class WorldviewWorkflowHelper {
                     } else {
                         context.log().error("Error Accessing Base Workflow Data for workflow version: {}",
                                 workflowVersionId, e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                        return sendCacheRebuildMessage(context, getWorkflowDataCacheRebuildMessageType(context));
                     }
                 });
     }
@@ -1191,8 +1225,9 @@ public class WorldviewWorkflowHelper {
                 .flatMap(subWorkflowDataMap -> {
                     context.log().debug("Checking rebuild flag for sub-workflow id {} in redis table {}",
                             workflowType.split(":")[1], REDIS_SUB_WORKFLOW_DATA_HASH);
-                    return checkRebuildFlagForMap(context, subWorkflowDataMap,
-                            WORKFLOW_DATA_CACHE_REBUILD_MESSAGE, workflowType.split(":")[1]);
+                    return checkRebuildFlagForMap(
+                            context, subWorkflowDataMap, getWorkflowDataCacheRebuildMessageType(context),
+                            workflowType.split(":")[1]);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof WorkflowProcessingException) {
@@ -1200,7 +1235,7 @@ public class WorldviewWorkflowHelper {
                     } else {
                         context.log().error("Error Accessing Sub Workflow Data for id: {}",
                                 workflowType.split(":")[1], e);
-                        return sendCacheRebuildMessage(context, WORKFLOW_DATA_CACHE_REBUILD_MESSAGE);
+                        return sendCacheRebuildMessage(context, getWorkflowDataCacheRebuildMessageType(context));
                     }
                 });
     }

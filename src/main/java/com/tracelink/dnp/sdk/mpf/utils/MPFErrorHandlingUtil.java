@@ -357,14 +357,12 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err) {
         messageV2.getContext().log().info("Handling error response from request with messageId: {}",
                 messageV2.getMessage().getMessageProcessingId());
-
-        if (messageV2.getMessage().getMessageClass().isRequest
-                && !messageV2.getMessage().getStack().isEmpty()) {
-            Message messageInError = messageV2.getMessage();
-            int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
+        Message messageInError = messageV2.getMessage();
+        int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
+        if (messageInError.getMessageClass().isRequest && !messageInError.getStack().isEmpty()) {
             String messageService = messageInError.getStack().get(messageInError.getStack().size() - 1)
                     .getMessageService();
-            messageV2.getContext().log().error("In pod error retries exceeded for message with "
+            messageV2.getContext().log().error("In pod error retries exceeded for request message with "
                             + "messageProcessingId: {} exception class: {}, and exception message: {}. Error "
                             + "Message will be sent to message service: {} for retry number: {}",
                     messageInError.getMessageProcessingId(),
@@ -379,6 +377,26 @@ public class MPFErrorHandlingUtil {
                     getTranslateClient(messageV2, disableTranslate),
                     currentRetryCount,
                     err)
+                    .map(message -> (MPFPayloadBase) message)
+                    .map(List::of);
+        } else if (messageInError.getMessageClass().isResponse && messageInError.getStack().size() >= 2) {
+            String messageService = messageInError.getStack().get(messageInError.getStack().size() - 2)
+                    .getMessageService();
+            messageV2.getContext().log().error("In pod error retries exceeded for response message with "
+                            + "messageProcessingId: {}, exception class: {}, and exception message: {}. Error will be"
+                            + "wrapped with non-retryable exception and error message will be sent to message service:"
+                            + " {}.",
+                    messageInError.getMessageProcessingId(),
+                    err.getClass(),
+                    err.getMessage(),
+                    messageService,
+                    err);
+            return createMpfErrorMessage(messageV2.getContext().log(),
+                    messageService,
+                    messageInError,
+                    getTranslateClient(messageV2, disableTranslate),
+                    currentRetryCount,
+                    wrapErrorWithMPFException(err))
                     .map(message -> (MPFPayloadBase) message)
                     .map(List::of);
         } else {
@@ -443,6 +461,20 @@ public class MPFErrorHandlingUtil {
                     : ((DnpContextJs) messageV2.getContext()).translate());
         }
         return translateClient;
+    }
+
+    /**
+     * Return given exception wrapped as non-retryable exception with MPFException.
+     *
+     * @param err Exception to wrap as a non-retryable exception.
+     * @return Non-retryable MPFException
+     */
+    private static MPFException wrapErrorWithMPFException(Throwable err) {
+        int errorCode = 500;
+        if (err instanceof MPFException) {
+            errorCode = ((MPFException) err).getErrorCode();
+        }
+        return new MPFException(err.getMessage(), err, errorCode);
     }
 
     /**

@@ -40,11 +40,11 @@ public class EmMpfMetadataInitializer {
     private final ContextLogger contextLogger;
     private static TLKafkaClient kafkaClient;
 
-    private static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
+    static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
 
     // EM startup MPF data to initialize in Redis
-    private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
-    private static final String STARTUP_MESSAGE_TYPE_VALUE = new JsonObject()
+    static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
+    static final String STARTUP_MESSAGE_TYPE_VALUE = new JsonObject()
             .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v1")
             .put("applicationName", "environment-manager")
             .put("messageTypeVersion", 1)
@@ -55,9 +55,21 @@ public class EmMpfMetadataInitializer {
             .put("writeAccess", "public")
             .put("isDeleted", false).toString();
 
-    private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
-    private static final String EM_APP_MESSAGE_INFO_KEY = "environment-manager";
-    private static final String EM_APP_MESSAGE_INFO_VALUE = new JsonObject()
+    static final String STARTUP_MESSAGE_2_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v2";
+    static final String STARTUP_MESSAGE_2_TYPE_VALUE = new JsonObject()
+            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v2")
+            .put("applicationName", "environment-manager")
+            .put("messageTypeVersion", 2)
+            .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
+            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
+            .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
+            .put("readAccess", "public")
+            .put("writeAccess", "public")
+            .put("isDeleted", false).toString();
+
+    static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    static final String EM_APP_MESSAGE_INFO_KEY = "environment-manager";
+    static final String EM_APP_MESSAGE_INFO_VALUE = new JsonObject()
             .put("applicationName", "environment-manager")
             .put("messagePipelineList", new JsonArray(List.of(
                     new JsonObject()
@@ -79,7 +91,7 @@ public class EmMpfMetadataInitializer {
             .put("applicationType", "System").toString();
 
     // EM startup MPF data to initialize in Kafka
-    private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
+    static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
     private static final int STARTUP_TOPIC_PARTITIONS = 2;
     private static final short STARTUP_TOPIC_REPLICATION_FACTOR = 2;
 
@@ -170,7 +182,11 @@ public class EmMpfMetadataInitializer {
      * @return Completable
      */
     private Completable createEMStartupRedisMetadata() {
-        return createRedisMetadata(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+        return createRedisMetadata(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE)
+                .andThen(Completable.defer(() -> createRedisMetadata(
+                        MESSAGE_TYPE_CONFIG_TABLE,
+                        STARTUP_MESSAGE_2_TYPE_KEY,
+                        STARTUP_MESSAGE_2_TYPE_VALUE)));
     }
 
     /**

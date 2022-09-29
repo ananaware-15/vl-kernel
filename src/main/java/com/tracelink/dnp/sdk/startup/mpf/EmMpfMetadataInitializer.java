@@ -63,6 +63,7 @@ public class EmMpfMetadataInitializer {
             .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
             .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
             .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
+            .put("messageClass", "FACT")
             .put("readAccess", "public")
             .put("writeAccess", "public")
             .put("isDeleted", false).toString();

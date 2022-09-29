@@ -473,8 +473,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         String applicationOwner = getContextualOwner();
         if (CollectionUtils.isNotEmpty(incomingMessage.getStack())) {
             applicationOwner = incomingMessage.getStack().get(incomingMessage.getStack().size() - 1)
-                    .getApplicationOwnerId();
-            applicationOwner = StringUtils.isNotBlank(applicationOwner) ? applicationOwner : getContextualOwner();
+                    .getApplicationOwnerId(applicationOwner);
         }
         return applicationOwner;
     }

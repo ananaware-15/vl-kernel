@@ -69,7 +69,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()
-                                        .withTimerName(PAUSE_TIMER_NAME + timerName)
+                                        .withTimerName(timerName)
                                         .withMessageType(messageType)
                                         .withPayload(Json.encode(payload).get())
                                         .withRunAtTime(System.currentTimeMillis()

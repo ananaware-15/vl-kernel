@@ -430,4 +430,60 @@ public class PrefixLookupManagerVertexTest {
                 .await()
                 .assertNoErrors();
     }
+
+    @Test
+    public void lookupDeciderErrorMessageHandlerTest() throws Exception {
+        String app = "app1";
+        String owner = "tl";
+        String defaultOwner = "owner";
+        String messageService = "app1:service";
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        //test getPrefix with no entries in the table
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, owner, messageService, moduleContext.getPrefix(), defaultOwner)
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(defaultOwner));
+
+        //test getMsgHandlerPrefix() with owner prometheus
+        redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH,
+                        "app1:00000000-0000-0000-0000-000000000000:app1:service:app1:type:v1", "prefixForPrometheus")
+                .flatMap(ign -> prefixLookupManager
+                        .getErrorMsgHandlerPrefix(app, owner, messageService, moduleContext.getPrefix(), defaultOwner))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PROMETHEUS_OWNER_ID));
+
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, owner, messageService, moduleContext.getPrefix(), defaultOwner)
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
+                .test()
+                .await()
+                .assertNoErrors();
+
+        //test getMsgHandlerPrefix() with owner tl
+        redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH, "app1:tl:app1:service:app1:type:v1", "prefix")
+                .flatMap(ign -> prefixLookupManager
+                        .getErrorMsgHandlerPrefix(app, owner, messageService, moduleContext.getPrefix(), defaultOwner))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefix", prefix.getRight()))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(owner));
+
+
+        //test getMsgHandlerPrefix() with another owner Pfizer
+        prefixLookupManager
+                .getErrorMsgHandlerPrefix(app, owner, messageService, moduleContext.getPrefix(), defaultOwner)
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(defaultOwner));
+    }
 }

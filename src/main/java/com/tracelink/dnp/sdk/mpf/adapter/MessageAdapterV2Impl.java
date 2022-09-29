@@ -35,6 +35,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -470,7 +471,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public String getDefaultErrorMessageHandlerOwner() {
         String applicationOwner = getContextualOwner();
-        if (!incomingMessage.getStack().isEmpty()) {
+        if (CollectionUtils.isNotEmpty(incomingMessage.getStack())) {
             applicationOwner = incomingMessage.getStack().get(incomingMessage.getStack().size() - 1)
                     .getApplicationOwnerId();
             applicationOwner = StringUtils.isNotBlank(applicationOwner) ? applicationOwner : getContextualOwner();

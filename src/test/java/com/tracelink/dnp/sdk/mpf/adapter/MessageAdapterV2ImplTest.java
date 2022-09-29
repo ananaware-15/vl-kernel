@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -61,21 +62,26 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -440,6 +446,46 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
+    }
+
+    @Test
+    public void testGetDefaultErrorMessageHandlerOwner() {
+        assertEquals(spiedMessageAdapter.getDefaultErrorMessageHandlerOwner(), OWNER_ID);
+
+        List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
+        newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(OWNER_ID_2));
+
+        newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(new ArrayList<>()), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(null), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
     }
 
     /*************************

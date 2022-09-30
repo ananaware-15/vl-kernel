@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 
@@ -53,7 +54,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the context variables for the message",
             parameters = {},
-            returnType = @JsReturnType(type = Map.class, description = "Context variable map"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Context variable map"))
     @HostAccess.Export
     public Map<String, String> getContextVariables() {
         return contextVariables;
@@ -69,7 +70,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Copies a payload from one location in S3 to another",
             parameters = {
-                    @JsParameter(type = S3TypeEnum.class,
+                    @JsParameter(type = JsS3Type.class,
                             name = "bucketType",
                             description = "Type of S3 bucket to copy to"),
                     @JsParameter(type = String.class,
@@ -80,7 +81,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
                     type = JsPromise.class,
                     description = "Promise for copying payload"))
     @HostAccess.Export
-    public Value copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
+    public Value copyPayload(String bucketType, String relativeS3FileLocation) {
         return payloadWrapper.copyPayload(bucketType, relativeS3FileLocation);
     }
 

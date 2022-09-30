@@ -7,14 +7,16 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 
@@ -72,7 +74,7 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Copies a payload from one location in S3 to another",
             parameters = {
-                    @JsParameter(type = S3TypeEnum.class,
+                    @JsParameter(type = JsS3Type.class,
                             name = "bucketType",
                             description = "Type of S3 bucket to copy to"),
                     @JsParameter(type = String.class,
@@ -83,7 +85,7 @@ public class PayloadWrapperImplJs {
                     type = JsPromise.class,
                     description = "Promise for copying payload"))
     @HostAccess.Export
-    public Value copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
+    public Value copyPayload(String bucketType, String relativeS3FileLocation) {
         throw new NotImplementedException("Payload copying not yet implemented");
     }
 
@@ -121,10 +123,10 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",
             parameters = {},
-            returnType = @JsReturnType(type = PayloadWrapper.ResponseType.class, description = "Response type enum"))
+            returnType = @JsReturnType(type = ResponseTypeJs.class, description = "Response type enum"))
     @HostAccess.Export
-    public PayloadWrapper.ResponseType getResponseType() {
-        return responseType;
+    public String getResponseType() {
+        return responseType.name();
     }
 
     @JsFunction(description = "Get the error details for the message, if the message is an error",
@@ -150,5 +152,14 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getRequestMessageType() {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
+    }
+
+    @JsEnum(displayName = "ResponseType",
+            values = {
+                    @JsEnumValue(name = "SUCCESS", value = "SUCCESS"),
+                    @JsEnumValue(name = "TIMEOUT", value = "TIMEOUT"),
+                    @JsEnumValue(name = "ERROR", value = "ERROR")
+            })
+    private static class ResponseTypeJs {
     }
 }

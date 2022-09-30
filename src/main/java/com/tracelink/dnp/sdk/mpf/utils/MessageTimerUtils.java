@@ -73,6 +73,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withRunAtTime(System.currentTimeMillis()
                                                 + msUntilExecute)
                                         .withIsRecurring(timerRecurInterval > 0)
+                                        .withTimerRecurringInterval(timerRecurInterval)
                                         .withAuthZToken(header.getContext().getAuthzToken())
                                         .withLicensePlate(header.getLicensePlate())
                                         .withLocalizationCode(header.getLocalizationCode())

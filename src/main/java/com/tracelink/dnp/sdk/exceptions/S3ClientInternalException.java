@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk.exceptions;
 
 /**
- * This is an exception class, needs to be thrown in cases when fall-back needs to be performed
- * while processing the s3 request.
+ * This is an exception class, needs to be thrown in cases when s3 fallback needs to be triggered
  */
 public class S3ClientInternalException extends RuntimeException {
 

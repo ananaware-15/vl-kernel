@@ -498,7 +498,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                       InputStream inputStream, long contentLength,
                                                                       Map<String, String> metadata) {
-        // since object should be put into new path, removing the key if present
+        //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
         s3FileToBeCheckedOnOldPath.remove(keyRelative);
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
@@ -758,7 +758,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -950,6 +950,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         Single.class));
     }
 
+    /**
+     * To get the object-metadata with fallback to old path in case of object is stored before 22.7 release
+     *
+     * @param s3TypeEnum : S3 bucket type
+     * @param keyRelative : S3 key relative
+     * @param versionId : S3 object version
+     * @return map of key vs its metadata
+     */
     protected Single<Map<String, String>> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                     String versionId) {
         String bucket = getBucketByType(s3TypeEnum);

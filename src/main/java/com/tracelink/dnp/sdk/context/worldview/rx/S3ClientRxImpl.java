@@ -556,7 +556,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
                     }
-                    // since object should be put into new path, removing the key if present
+                    //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
@@ -591,7 +591,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
                             }
-                            // since object should be put into new path, removing the key if present
+                            //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                             s3FileToBeCheckedOnOldPath.remove(keyRelative);
                             // prepare metadata to store in s3
                             Map<String, String> metadata = new HashMap<>();
@@ -1962,7 +1962,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     @Override
-    public Single<PutObjectResponse>  updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
+    public Single<PutObjectResponse> updateUnmodeledObjectAsBase64Encoded(S3TypeEnum s3TypeEnum,
                                                                           String keyRelative,
                                                                           String base64EncodedString,
                                                                           S3Options s3Options) {

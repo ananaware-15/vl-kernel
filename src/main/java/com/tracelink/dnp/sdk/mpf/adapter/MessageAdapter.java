@@ -122,6 +122,13 @@ public interface MessageAdapter {
     String getContextualOwner();
 
     /**
+     * Getter for application owner for default error message handler.
+     *
+     * @return owner id for default error message handler.
+     */
+    String getDefaultErrorMessageHandlerOwner();
+
+    /**
      * Getter for message logger.
      *
      * @return message logger

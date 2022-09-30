@@ -19,6 +19,7 @@ public class MessageStackEntry {
     private long messagePublishedTime;
     private long messageProcessingStartedTime;
     private String ownerId;
+    private String applicationOwnerId;
     private String dataspace;
     private String originatingTLRegion;
     private String originatingApplication;
@@ -170,7 +171,7 @@ public class MessageStackEntry {
     }
 
     /**
-     * Gets owner id.
+     * Gets owner id partition in s3 that message is saved at.
      *
      * @return the owner id
      */
@@ -189,7 +190,7 @@ public class MessageStackEntry {
     }
 
     /**
-     * Sets owner id.
+     * Sets owner id partition in s3 that message is saved at.
      *
      * @param ownerId the owner id
      */
@@ -199,13 +200,53 @@ public class MessageStackEntry {
 
 
     /**
-     * With owner id
+     * With owner id partition in s3 that message is saved at
      *
      * @param ownerId the owner id
      * @return the message stack entry
      */
     public MessageStackEntry withOwnerId(String ownerId) {
         this.ownerId = ownerId;
+        return this;
+    }
+
+    /**
+     * Gets application owner id for the message.
+     *
+     * @return the application owner id
+     */
+    public String getApplicationOwnerId() {
+        return applicationOwnerId;
+    }
+
+    /**
+     * Gets owner id if not blank. If it is blank, uses the given default
+     *
+     * @param defaultOwnerId Owner id to use if the ownerId on the stack entry is blank.
+     * @return the owner id
+     */
+    public String getApplicationOwnerId(String defaultOwnerId) {
+        return StringUtils.isBlank(applicationOwnerId) ? defaultOwnerId : applicationOwnerId;
+    }
+
+    /**
+     * Sets application owner id of the corresponding message.
+     *
+     * @param applicationOwnerId the owner id
+     */
+    public void setApplicationOwnerId(String applicationOwnerId) {
+        this.applicationOwnerId = applicationOwnerId;
+    }
+
+
+    /**
+     * With application owner id of the corresponding message
+     *
+     * @param applicationOwnerId the owner id
+     * @return the message stack entry
+     */
+    public MessageStackEntry withApplicationOwnerId(String applicationOwnerId) {
+        this.applicationOwnerId = applicationOwnerId;
         return this;
     }
 
@@ -320,6 +361,7 @@ public class MessageStackEntry {
                 .withMessagePublishedTime(messagePublishedTime)
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withOwnerId(ownerId)
+                .withApplicationOwnerId(applicationOwnerId)
                 .withDataspace(dataspace)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withOriginatingApplication(originatingApplication);

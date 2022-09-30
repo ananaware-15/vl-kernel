@@ -441,10 +441,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param owner Owner ID
      * @param messageService Message service defined on incoming message
      * @param moduleContextPrefix prefix associated with the module context
+     * @param defaultErrorMessageHandlerOwner Owner id that would be used for default error message handler.
      * @return Single with a pair of prefix and owner
      */
     public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService,
-                                                                 String moduleContextPrefix) {
+                                                                 String moduleContextPrefix,
+                                                                 String defaultErrorMessageHandlerOwner) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
@@ -463,9 +465,9 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                         ownerId = PROMETHEUS_OWNER_ID;
                     } else {
                         prefix = moduleContextPrefix;
-                        ownerId = owner;
+                        ownerId = defaultErrorMessageHandlerOwner;
                     }
-                    return Pair.of(prefix, owner);
+                    return Pair.of(prefix, ownerId);
                 });
     }
 

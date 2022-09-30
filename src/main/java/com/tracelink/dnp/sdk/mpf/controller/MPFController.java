@@ -506,7 +506,8 @@ public class MPFController {
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
-                        messageAdapter.getMessageService(), moduleContext.getPrefix())
+                        messageAdapter.getMessageService(), moduleContext.getPrefix(),
+                        messageAdapter.getDefaultErrorMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

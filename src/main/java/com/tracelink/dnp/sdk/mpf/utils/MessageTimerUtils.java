@@ -63,9 +63,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      ContextLogger logger) {
         return MPFErrorHandlingUtil
                 .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute)
-                .andThen(MessageTimerUtils
-                        .generateMPFHeaderForFact(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(logger,
+                .andThen(NotificationMessageUtils.createFactMessage(logger,
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
                                 .withData(new Data()

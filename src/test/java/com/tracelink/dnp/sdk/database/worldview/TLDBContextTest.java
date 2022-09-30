@@ -104,7 +104,6 @@ public class TLDBContextTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
-
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
         Whitebox.setInternalState(delegator, "internalDatabase", tlDatabaseRx);

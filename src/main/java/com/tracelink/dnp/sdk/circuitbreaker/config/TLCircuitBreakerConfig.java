@@ -77,7 +77,8 @@ public class TLCircuitBreakerConfig {
                             .map(ResourceCircuitBreakerType::name)
                             .collect(Collectors.toSet());
 
-                    return cfg.withDependsOn(dependsOn);
+                    return cfg.withDependsOn(dependsOn)
+                            .withMaxWaitDurationInHalfOpenStateMs(0L);
                 })
                 .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }
@@ -281,18 +282,22 @@ public class TLCircuitBreakerConfig {
      */
     @JsonIgnore
     public CircuitBreakerConfig.Builder toResilience4jConfigBuilder() {
-        return CircuitBreakerConfig.custom()
+        var builder = CircuitBreakerConfig.custom()
                 .failureRateThreshold(this.getFailureRateThreshold())
                 .slowCallRateThreshold(this.getSlowCallRateThreshold())
                 .minimumNumberOfCalls(this.getMinimumNumberOfCalls())
                 .slowCallDurationThreshold(this.getSlowCallDurationThreshold())
                 .permittedNumberOfCallsInHalfOpenState(this.getPermittedNumberOfCallsInHalfOpenState())
-                .maxWaitDurationInHalfOpenState(this.getMaxWaitDurationInHalfOpenState())
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(this.getSlidingWindowSize())
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
                 .automaticTransitionFromOpenToHalfOpenEnabled(true)
                 .recordExceptions(this.getErrorClasses());
+
+        if (maxWaitDurationInHalfOpenStateMs > 0) {
+            builder.maxWaitDurationInHalfOpenState(this.getMaxWaitDurationInHalfOpenState());
+        }
+        return builder;
     }
 
     static List<String> getDefaultRecordExceptions() {

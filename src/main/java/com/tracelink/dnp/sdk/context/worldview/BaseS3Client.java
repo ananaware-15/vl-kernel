@@ -1197,6 +1197,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> {
+                    //To trigger the fallback to old s3 path
                     if (items.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
                         throw new S3ClientInternalException(String.format("No keys found for given prefix {}",
                                 keyRelative));
@@ -1275,7 +1276,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return objectVersion.key().equals(fullKey);
                             })
                             .collect(Collectors.toList());
-                    //In case of fallback flow, It shouldn't throw error
+                    //To trigger the fallback to old s3 path
                     if (versions.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
                         throw new S3ClientInternalException("S3 Object Version is not found");
                     }

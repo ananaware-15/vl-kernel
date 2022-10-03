@@ -117,6 +117,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
+    public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+
     @Mock
     private S3Options s3OptionsMock = Mockito.mock(S3Options.class);
 
@@ -463,7 +465,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 }).test().assertNoErrors().awaitCount(1);
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 6, 0);
+        verifyMetrics(S3MetricsEnum.HEAD_OBJECT, previousCounterValues, previousTimerValues, 5, 0);
     }
 
     @Test
@@ -1353,7 +1355,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 S3TypeEnum.DYNAMIC.toString().toLowerCase(),
                 dataspace,
                 appName,
-                ownerId,
+                PARTITION_BY_OWNER_ID + ownerId,
                 testKey
         );
 

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -123,6 +124,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
+    public static final String PARTITION_BY_OWNER_ID = "ownerid=";
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -435,7 +437,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 Try.of(() -> s3Client.headObject(builder.build()))
                         .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
                         .onFailure(promise::fail))
-                .map(o -> (HeadObjectResponse) o);
+                .map(o -> (HeadObjectResponse) o)
+                .onErrorResumeNext(ex -> {
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> headObjectInternal(s3TypeEnum, keyRelative, versionId),
+                            () -> Maybe.error(ex),
+                            Maybe.class);
+                });
     }
 
     /**
@@ -490,6 +498,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
                                                                       InputStream inputStream, long contentLength,
                                                                       Map<String, String> metadata) {
+        //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
@@ -532,7 +542,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         S3PresignedUrlParams urlParams = request.getUrlParams();
 
         final String bucket = this.getBucketByType(s3TypeEnum);
-        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
         return doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .flatMap(existed -> {
@@ -541,7 +550,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             GetObjectRequest.Builder getObjectRequestBuilder =
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
-                                            .key(fullKey);
+                                            .key(this.generateKey(s3TypeEnum, keyRelative));
 
                             if (StringUtils.isNotEmpty(versionId)) {
                                 getObjectRequestBuilder.versionId(versionId);
@@ -646,7 +655,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         return Single.error(new NotFoundException(
                                 String.format("Cannot generate a presigned URL to put the object since the bucket %s, "
-                                        + "key %s already exists", bucket, fullKey)));
+                                        + "key %s already exists", bucket, keyRelative)));
                     }
                 });
     }
@@ -743,7 +752,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         //In case of cache key - OwnerId must be part of key.
         //In case of s3 key, OwnerId should be added conditionally.
         if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-            s3PathComponents.add(ownerId);
+            s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
         }
         s3PathComponents.add(keyRelative);
 
@@ -763,7 +772,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             int signatureDurationInMinutes,
             S3Options s3Options) {
         final String bucket = this.getBucketByType(s3TypeEnum);
-        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
         return doesObjectExistInternal(s3TypeEnum, keyRelative, null)
                 .flatMap(existed -> {
@@ -772,7 +780,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             GetObjectRequest.Builder getObjectRequestBuilder =
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
-                                            .key(fullKey);
+                                            .key(this.generateKey(s3TypeEnum, keyRelative));
 
                             // if a custom filename is set in the S3Options, add it to the request builder
                             if (!isNull(s3Options) && !isEmpty(s3Options.getCustomFilenameForDownload())) {
@@ -915,24 +923,50 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<List<S3ObjectMetadataInternal>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives) {
+        return Observable.fromIterable(keyRelatives).flatMap(keyRelative ->
+                getObjectMetadataInternal(s3TypeEnum, keyRelative)
+                .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, null, metadataMap, null))
+                .onErrorResumeNext(e -> {
+                    contextLogger.debug("Error in getting metadata for s3Type: {} ,keyRelative: {}, error: {}",
+                            s3TypeEnum, keyRelative, e.getMessage(), e);
+                    DnpException dnpEx;
+                    if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                        dnpEx = keyRelativeNotFoundException(keyRelative);
+                    } else {
+                        dnpEx = new BadRequestException(e.getMessage(), e);
+                    }
+                    return Single.just(new S3ObjectMetadataInternal(keyRelative, null, null, dnpEx));
+                })
+                .toObservable()).toList();
+    }
+
+    protected Single<Map<String, String>> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
-        return Observable.fromIterable(keyRelatives).flatMap(keyRelative -> {
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            return getObjectMetadata(bucket, fullKey)
-                    .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, null, metadataMap, null))
-                    .onErrorResumeNext(e -> {
-                        contextLogger.debug("Error in getting metadata for s3Type: {} ,keyRelative: {}, error: {}",
-                                s3TypeEnum, keyRelative, e.getMessage(), e);
-                        DnpException dnpEx;
-                        if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
-                            dnpEx = keyRelativeNotFoundException(keyRelative);
-                        } else {
-                            dnpEx = new BadRequestException(e.getMessage(), e);
-                        }
-                        return Single.just(new S3ObjectMetadataInternal(keyRelative, null, null, dnpEx));
-                    })
-                    .toObservable();
-        }).toList();
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        return getObjectMetadata(bucket, fullKey)
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> getObjectMetadataInternal(s3TypeEnum, keyRelative),
+                        () -> Single.error(ex),
+                        Single.class));
+    }
+
+    /**
+     * To get the object-metadata with fallback to old path in case of object is stored before 22.7 release
+     *
+     * @param s3TypeEnum : S3 bucket type
+     * @param keyRelative : S3 key relative
+     * @param versionId : S3 object version
+     * @return map of key vs its metadata
+     */
+    protected Single<Map<String, String>> getObjectMetadataInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                    String versionId) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        return getObjectMetadata(bucket, fullKey, versionId)
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId),
+                        () -> Single.error(ex),
+                        Single.class));
     }
 
     /**
@@ -953,8 +987,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + ", no of versionIds: {}, no of keyRelatives: {}", versionIds.size(), keyRelatives.size());
         }
 
-        String bucket = getBucketByType(s3TypeEnum);
-
         List<Pair<String, String>> keyAndVersionPair = new ArrayList<>();
         IntStream.range(0, keyRelatives.size())
                 .forEach(idx -> keyAndVersionPair.add(
@@ -964,8 +996,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Observable.fromIterable(keyAndVersionPair).flatMap(pair -> {
             String keyRelative = pair.getLeft();
             String versionId = pair.getRight();
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            return getObjectMetadata(bucket, fullKey, versionId)
+            return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                     .map(metadataMap -> new S3ObjectMetadataInternal(keyRelative, versionId, metadataMap, null))
                     .onErrorResumeNext(e -> {
                         contextLogger.debug("Error in getting metadata for s3Type: {} ,"
@@ -1165,7 +1196,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 ScheduledRxUtils.singleFromFuture(responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
-                .flattenAsObservable(items -> items)
+                .flattenAsObservable(items -> {
+                    //To trigger the fallback to old s3 path
+                    if (items.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+                        throw new S3ClientInternalException(String.format("No keys found for given prefix {}",
+                                keyRelative));
+                    }
+                    return items;
+                })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
@@ -1186,7 +1224,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .prefix(resp.prefix())
                             .startAfter(resp.startAfter())
                             .build();
-                }));
+                }))
+                .onErrorResumeNext(ex -> {
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> listObjectsInternal(s3TypeEnum, keyRelative, maxKeys, continuationToken),
+                            () -> Single.error(ex),
+                            Single.class);
+                });
 
     }
 
@@ -1232,6 +1276,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return objectVersion.key().equals(fullKey);
                             })
                             .collect(Collectors.toList());
+                    //To trigger the fallback to old s3 path
+                    if (versions.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+                        throw new S3ClientInternalException("S3 Object Version is not found");
+                    }
                     List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
                             .filter(deleteMarker -> {
                                 contextLogger.info("deleteMarker: {}, equals: {}",
@@ -1243,6 +1291,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         responseBuilder.isTruncated(false);
                     }
                     return responseBuilder.versions(versions).deleteMarkers(deleteMarkers).build();
+                })
+                .onErrorResumeNext(ex -> {
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> listObjectVersionsInternal(s3TypeEnum, keyRelative,  keyMarker, versionIdMarker,
+                                    maxKeys),
+                            () -> Maybe.error(ex),
+                            Maybe.class);
                 });
     }
 
@@ -1808,7 +1863,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
                                                   Supplier<T> errorExec, Class<T> resType) {
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
-                || ex.getCause() instanceof NoSuchKeyException)
+                || ex.getCause() instanceof NoSuchKeyException
+                || ex instanceof S3ClientInternalException
+                || ex.getMessage().contains("The specified version does not exist"))
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
         if (isS3FileToBeCheckedOnOldPath) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);

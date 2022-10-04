@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -348,16 +349,18 @@ public class MPFErrorHandlingUtil {
      * Handle error caused when a decider or activity is processing a request. Creates an error message to be published
      * back to the calling message service, if one exists, else propagates the error.
      *
-     * @param messageV2        Message that caused the error
-     * @param disableTranslate Disable translate for handler
-     * @param err              encountered Throwable
+     * @param messageV2                  Message that caused the error
+     * @param messageInErrorMessageStack Message stack of the message that failed
+     * @param disableTranslate           Disable translate for handler
+     * @param err                        encountered Throwable
      * @return Error message to be published or Single error of the passed in Throwable.
      */
     public static Single<List<MPFPayloadBase>> handleRequestError(MPFIntermediateMessageV2 messageV2,
+                                                                  List<MessageStackEntry> messageInErrorMessageStack,
                                                                   boolean disableTranslate, Throwable err) {
         messageV2.getContext().log().info("Handling error response from request with messageId: {}",
                 messageV2.getMessage().getMessageProcessingId());
-        Message messageInError = messageV2.getMessage();
+        Message messageInError = messageV2.getMessage().withStack(messageInErrorMessageStack);
         int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
         if (messageInError.getMessageClass().isRequest && !messageInError.getStack().isEmpty()) {
             String messageService = messageInError.getStack().get(messageInError.getStack().size() - 1)
@@ -383,9 +386,9 @@ public class MPFErrorHandlingUtil {
             String messageService = messageInError.getStack().get(messageInError.getStack().size() - 2)
                     .getMessageService();
             messageV2.getContext().log().error("In pod error retries exceeded for response message with "
-                            + "messageProcessingId: {}, exception class: {}, and exception message: {}. Error will be"
-                            + "wrapped with non-retryable exception and error message will be sent to message service:"
-                            + " {}.",
+                            + "messageProcessingId: {}, exception class: {}, and exception message: {}. Error message "
+                            + "will be sent to message service: {}. If the error is retryable, it will be wrapped in "
+                            + "a non-retryable MPFException.",
                     messageInError.getMessageProcessingId(),
                     err.getClass(),
                     err.getMessage(),
@@ -464,17 +467,21 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Return given exception wrapped as non-retryable exception with MPFException.
+     * Return given exception wrapped as non-retryable exception with MPFException if the error would be retryable.
      *
-     * @param err Exception to wrap as a non-retryable exception.
-     * @return Non-retryable MPFException
+     * @param err Exception to wrap as a non-retryable exception if needed.
+     * @return Non-retryable exception. Either the original error or wrapped with MPFException
      */
-    private static MPFException wrapErrorWithMPFException(Throwable err) {
-        int errorCode = 500;
-        if (err instanceof MPFException) {
-            errorCode = ((MPFException) err).getErrorCode();
+    public static Throwable wrapErrorWithMPFException(Throwable err) {
+        Throwable error = err;
+        if (!shouldFailImmediately(err)) {
+            int errorCode = 500;
+            if (err instanceof MPFException) {
+                errorCode = ((MPFException) err).getErrorCode();
+            }
+            error = new MPFException(err.getMessage(), err, errorCode);
         }
-        return new MPFException(err.getMessage(), err, errorCode);
+        return error;
     }
 
     /**

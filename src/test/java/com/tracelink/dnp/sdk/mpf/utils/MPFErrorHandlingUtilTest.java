@@ -97,8 +97,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
         args.put("key2", "val2");
-        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                new MPFRetryableException(args, 500))
+        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        true, new MPFRetryableException(args, 500))
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -128,8 +128,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
     @Test
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
-        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500))
+        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        true, new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -139,8 +139,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper{
         Message message = new Message();
         message.setMessageClass(MPFMessageClass.DECIDER_RESPONSE);
         intermediateMessageV2.setMessage(message);
-        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, true,
-                        new MPFRetryableException(Maps.newHashMap(), 500))
+        MPFErrorHandlingUtil.handleRequestError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        true, new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }

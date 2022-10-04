@@ -103,6 +103,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
@@ -114,7 +115,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, disableTranslate, err));
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, originalMessageStack,
+                        disableTranslate, err));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -671,7 +673,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             mpfIntermediateMessage.getContextLogger()
                     .warn("No matching child found in child list with messageProcessingId: {}",
                             mpfIntermediateMessage.getMessage().getMessageProcessingId());
-            mpfIntermediateMessage.setMessage(parentS3);
             return Single.just(mpfIntermediateMessage);
         } else if (childList.size() > 1) {
             mpfIntermediateMessage.getContextLogger()

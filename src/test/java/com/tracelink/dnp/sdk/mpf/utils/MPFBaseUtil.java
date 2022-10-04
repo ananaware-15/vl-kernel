@@ -39,6 +39,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -486,14 +487,15 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
-        message.withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
-        message.withMessageProcessingId(messageProcessingId);
-        message.withMessageProcessingStartedTime(MessageUtils.getTimeNow());
+        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)
+                .withMessageProcessingId(messageProcessingId)
+                .withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         message.withContext(new MessageContext()
-                .withHeaders(createMockHeadersInternalRequestHeaderV2())
-                .withPublishingOwnerId(OWNER_ID));
-        message.withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
+                        .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                        .withPublishingOwnerId(OWNER_ID))
+                .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
@@ -501,10 +503,12 @@ public class MPFBaseUtil {
         message.populateS3MessageKeyForSelf()
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
-        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
+        stack.add(new MessageStackEntry().withMessageProcessingId("grand-parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
-                .withDataspace(DATASPACE).withOwnerId(OWNER_ID);
-        stack.add(entry);
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID));
+        stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID));
         message.setStack(stack);
         return message;
     }
@@ -541,15 +545,36 @@ public class MPFBaseUtil {
     //********************************
 
     public static Message createMockParentDeciderMessage(ContextLogger logger, Message childMessage) {
-        MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
-        Message parentMessage = (Message) createMockDeciderMessage(logger, new MessagePayload()).withS3Details(
-                new MessageS3Detail().withChildList(new ArrayList(List.of(MessageChildListEntry
-                        .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>())))))
+        int endStackIndex = childMessage.getStack().size() - ((childMessage.getMessageClass().isResponse
+                || childMessage.getMessageClass() == MPFMessageClass.ERROR_RESPONSE) ? 2 : 1);
+        MessageStackEntry parentStackEntry = childMessage.getStack().get(endStackIndex);
+        Message parentMessage = (Message) createMockDeciderMessage(logger, new MessagePayload())
+                .withS3MessageFile(parentStackEntry.getMessageProcessingId())
+                .withStack(new ArrayList<>(childMessage.getStack().subList(0, endStackIndex)))
                 .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
                 .withMessageProcessingStartedTime(parentStackEntry.getMessageProcessingStartedTime())
                 .withMessageType(parentStackEntry.getMessageType())
                 .withMessageService(parentStackEntry.getMessageService())
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime());
+        parentMessage.getS3Details().getChildList().add((MessageChildListEntry) MessageChildListEntry
+                .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
+        parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
+                .getContext().setOwnerId(parentStackEntry.getOwnerId());
+        return parentMessage.populateS3MessageKeyForSelf();
+    }
+
+    public static Message createMockParentDeciderResponseMessage(ContextLogger logger, Message childMessage) {
+        MessageStackEntry parentStackEntry = childMessage.getStack().get(childMessage.getStack().size() - 1);
+        Message parentMessage = (Message) createMockDeciderResponseMessage(logger, new MessagePayload())
+                .withS3MessageFile(parentStackEntry.getMessageProcessingId())
+                .withStack(new ArrayList<>(childMessage.getStack()))
+                .withMessageProcessingId(parentStackEntry.getMessageProcessingId())
+                .withMessageProcessingStartedTime(parentStackEntry.getMessageProcessingStartedTime())
+                .withMessageService(parentStackEntry.getMessageService())
+                .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime());
+        parentMessage.getStack().get(childMessage.getStack().size() - 1).setMessageType(parentMessage.getMessageType());
+        parentMessage.getS3Details().getChildList().add((MessageChildListEntry) MessageChildListEntry
+                .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
                 .getContext().setOwnerId(parentStackEntry.getOwnerId());
         return parentMessage.populateS3MessageKeyForSelf();
@@ -646,7 +671,7 @@ public class MPFBaseUtil {
         headers.setContextualOwner(OWNER_ID_2);
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
-                DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions())
+                        DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions())
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
@@ -658,7 +683,7 @@ public class MPFBaseUtil {
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
         return (Message) RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
+                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 

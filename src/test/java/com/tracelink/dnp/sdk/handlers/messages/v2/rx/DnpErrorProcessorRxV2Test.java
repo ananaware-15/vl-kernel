@@ -190,12 +190,14 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageProcessingId(parentMessage.getMessageProcessingId())
                 .withMessageProcessingStartedTime(parentMessage.getMessageProcessingStartedTime())
                 .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
-                .withOwnerId(parentMessage.getContext().getPublishingOwnerId());
+                .withOwnerId(parentMessage.getContext().getPublishingOwnerId())
+                .withApplicationOwnerId(parentMessage.getContext().getHeaders().getContext().getOwnerId());
         parentMessage.getStack().get(parentMessage.getStack().size() - 1)
                 .withMessageProcessingId(grandParentMessage.getMessageProcessingId())
                 .withMessageProcessingStartedTime(grandParentMessage.getMessageProcessingStartedTime())
                 .withDataspace(grandParentMessage.getContext().getHeaders().getDataspace())
-                .withOwnerId(grandParentMessage.getContext().getPublishingOwnerId());
+                .withOwnerId(grandParentMessage.getContext().getPublishingOwnerId())
+                .withApplicationOwnerId(grandParentMessage.getContext().getHeaders().getContext().getOwnerId());
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

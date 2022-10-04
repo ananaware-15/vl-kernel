@@ -74,7 +74,7 @@ public class MessageClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "payload",
                             description = "Payload to publish"),
-                    @JsParameter(type = JsonObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "messageOptions",
                             description = "MessageOptions for publishing")
             },
@@ -138,7 +138,7 @@ public class MessageClientJs {
                     @JsParameter(type = GenericTLObject.class,
                             name = "payload",
                             description = "Payload to publish"),
-                    @JsParameter(type = JsonObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "messageOptions",
                             description = "MessageOptions to include with request")
             },

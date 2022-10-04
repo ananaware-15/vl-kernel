@@ -320,6 +320,7 @@ public class RequestMessageUtils {
                 .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
                 .withOwnerId(processedMessage.getContext().getPublishingOwnerId(processedMessage.getContext()
                         .getHeaders().getContextualOwner()))
+                .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName()));

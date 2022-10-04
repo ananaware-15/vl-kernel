@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static org.apache.commons.lang3.StringUtils.defaultString;
@@ -27,6 +28,9 @@ public class JsPutObjectResponse {
     }
 
     @JsonProperty("eTag")
+    @JsProperty(name = "eTag",
+            description = "Object eTag",
+            type = String.class)
     public String getEtag() {
         return etag;
     }
@@ -41,6 +45,9 @@ public class JsPutObjectResponse {
     }
 
     @JsonProperty("expiration")
+    @JsProperty(name = "expiration",
+            description = "Object expiration",
+            type = String.class)
     public String getExpiration() {
         return expiration;
     }
@@ -55,6 +62,9 @@ public class JsPutObjectResponse {
     }
 
     @JsonProperty("versionId")
+    @JsProperty(name = "versionId",
+            description = "Object version ID",
+            type = String.class)
     public String getVersionId() {
         return versionId;
     }

@@ -11,8 +11,6 @@ import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
-import io.vertx.core.json.JsonArray;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -30,10 +28,18 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_NAME;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_TYPE_KEY;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_TYPE_VALUE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_KEY;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_VALUE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.APP_MESSAGE_INFO_TABLE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_KEY;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_VALUE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static org.junit.Assert.assertEquals;
@@ -67,42 +73,6 @@ public class EmMpfMetadataInitializerTest {
     private static final int MAX_POLL_RETRIES = 20;
     private static final long POLL_DELAY_MS = 500;
     private static final long TIMEOUT_MS = POLL_DELAY_MS * (MAX_POLL_RETRIES + 2);
-    private static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
-    private static final String STARTUP_TOPIC_NAME = "environment-manager.runtime-startup-complete";
-    private static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
-    private static final String STARTUP_MESSAGE_TYPE_VALUE = new JsonObject()
-            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v1")
-            .put("applicationName", "environment-manager")
-            .put("messageTypeVersion", 1)
-            .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
-            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
-            .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
-            .put("readAccess", "public")
-            .put("writeAccess", "public")
-            .put("isDeleted", false).toString();
-
-    private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
-    private static final String EM_APP_MESSAGE_INFO_KEY = "environment-manager";
-    private static final String EM_APP_MESSAGE_INFO_VALUE = new JsonObject()
-            .put("applicationName", "environment-manager")
-            .put("messagePipelineList", new JsonArray(List.of(
-                    new JsonObject()
-                            .put("messagePipelineName", "environment-manager:environment-manager-messagePipeline")
-                            .put("topicsToPoll", new JsonArray(List.of(
-                                    "environment-manager:runtime-startup-complete",
-                                    "environment-manager:rebuildTopic",
-                                    "environment-manager:ccm-default-messageTopic",
-                                    "environment-manager:updated-deploymentInformation"
-                            )))
-                            .put("numberOfConsumers", 1)
-                            .put("consumerPollIntervalMs", 5000)
-                            .put("consumerMaxPollRecords", 10)
-                            .put("maxMessageProcessingTimeInMins", 2)
-                            .put("isDeleted", false)
-            )))
-            .put("deadLetterQueue", "environment-manager:dead-letter-topic")
-            .put("provider", "tracelink")
-            .put("applicationType", "System").toString();
 
     private static Vertx vertx;
 
@@ -162,6 +132,8 @@ public class EmMpfMetadataInitializerTest {
 
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
                 STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE);
+        verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(MESSAGE_TYPE_CONFIG_TABLE,
+                STARTUP_MESSAGE_2_TYPE_KEY, STARTUP_MESSAGE_2_TYPE_VALUE);
         verify(redisClient, times(1)).rxSetHashWithKeyValueIfNotExist(APP_MESSAGE_INFO_TABLE,
                 EM_APP_MESSAGE_INFO_KEY, EM_APP_MESSAGE_INFO_VALUE);
         verify(kafkaClient, times(2)).listAllTopicNames();

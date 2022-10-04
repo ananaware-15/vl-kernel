@@ -69,8 +69,8 @@ public class WorldviewWorkflowHelper {
     private static final String KEY = "id";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
-    private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
-    private static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
+    public static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
+    public static final String TRANSITION_MESSAGE_V2 = "workflow-manager:workflow-transition:v2";
     private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE =
             "environment-manager:rebuildWorkflowVersionCacheMessage:v1";
     private static final String WORKFLOW_ROUTE_CACHE_REBUILD_MESSAGE =
@@ -937,20 +937,6 @@ public class WorldviewWorkflowHelper {
                             List.of(workflowPrometheusKey, REDIS_REBUILD_FLAG))
                             .map(redisMapPrometheus -> Pair.of(workflowPrometheusKey, redisMapPrometheus))
                         : Single.just(Pair.of(workflowVersionKey, redisMap)));
-    }
-
-    /**
-     * Build the cache rebuild message with the initiation time and type of rebuild.
-     *
-     * @param rebuildType The table to be rebuilt.
-     * @return Rebuild Cache Message
-     */
-    private static WorkflowManagerRebuildCacheMessageV1 buildCacheRebuildMessage(
-            com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data.RebuildType rebuildType) {
-        return new WorkflowManagerRebuildCacheMessageV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data()
-                    .withRebuildInitiationTime(Instant.now().toEpochMilli())
-                    .withRebuildType(rebuildType));
     }
 
     /**

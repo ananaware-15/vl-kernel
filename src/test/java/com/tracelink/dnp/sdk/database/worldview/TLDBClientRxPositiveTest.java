@@ -34,10 +34,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
@@ -106,6 +108,8 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_WORKFLOW_ROUTE_HASH;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE_V2;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
@@ -217,6 +221,7 @@ public class TLDBClientRxPositiveTest {
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(dnpContext.transport().messages().getMpfVersion()).thenReturn(MPFVersion.V1);
         when(dnpContext.headers().event()).thenReturn(eventHeadersMock);
         when(dnpContext.headers().event().contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
@@ -318,6 +323,8 @@ public class TLDBClientRxPositiveTest {
 
         verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
         verify(dnpContext.transport().events(), times(1)).sendTransition(any());
+        verify(dnpContext.transport().messages(), times(1))
+                .publishFact(eq(TRANSITION_MESSAGE), any(WorkflowManagerActionTransitionMessageV1.class));
         String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"))
                 .get().toString();
         verify(delegator, times(1)).insertOne(eq(writeJson), any());
@@ -333,6 +340,40 @@ public class TLDBClientRxPositiveTest {
         ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
         verify(redisClient, times(3)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
         assertTrue(companyArg.getAllValues().get(1).get(0).contains(CONTEXTUAL_OWNER));
+    }
+
+    @Test
+    public void insertOnePositiveTestMpfV2() {
+        when(dnpContext.transport().messages().getMpfVersion()).thenReturn(MPFVersion.V2);
+        doReturn(Single.just(TLDBTestUtils.getSingleWriteResult())).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getSingleWriteResult(), true);
+
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
+                anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("TestSecondState", "newSub",
+                        "baseDisplayName", "subDisplayName"))));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        WriteResult actualResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("", ""), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+        verify(dnpContext.transport().messages(), times(1))
+                .publishFact(eq(TRANSITION_MESSAGE_V2), any(WorkflowManagerActionTransitionMessageV1.class));
     }
 
     @Test

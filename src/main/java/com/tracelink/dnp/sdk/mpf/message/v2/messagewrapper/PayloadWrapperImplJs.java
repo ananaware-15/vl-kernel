@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,10 +19,11 @@ import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.Objects;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -32,7 +33,7 @@ import org.graalvm.polyglot.Value;
 public class PayloadWrapperImplJs {
     Message message;
     PayloadWrapper.ResponseType responseType;
-    MessageError messageError;
+    MessageErrorJs messageError;
     GenericTLObject jsPayload;
 
     /**
@@ -45,7 +46,9 @@ public class PayloadWrapperImplJs {
         this.message = message;
         jsPayload = (GenericTLObject) payload;
         responseType = PayloadWrapper.ResponseType.SUCCESS;
-        messageError = null;
+        messageError = Objects.nonNull(message.getMessageError())
+                ? new MessageErrorJs(message.getMessageError())
+                : new MessageErrorJs();
     }
 
     /**
@@ -61,7 +64,9 @@ public class PayloadWrapperImplJs {
         this.message = message;
         jsPayload = (GenericTLObject) payload;
         this.responseType = responseType;
-        this.messageError = messageError;
+        this.messageError = Objects.nonNull(messageError)
+                ? new MessageErrorJs(messageError)
+                : new MessageErrorJs();
     }
 
     @JsFunction(description = "Get the payload",
@@ -131,9 +136,9 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the error details for the message, if the message is an error",
             parameters = {},
-            returnType = @JsReturnType(type = MessageError.class, description = "Error details"))
+            returnType = @JsReturnType(type = MessageErrorJs.class, description = "Error details"))
     @HostAccess.Export
-    public MessageError getMessageError() {
+    public MessageErrorJs getMessageError() {
         return messageError;
     }
 

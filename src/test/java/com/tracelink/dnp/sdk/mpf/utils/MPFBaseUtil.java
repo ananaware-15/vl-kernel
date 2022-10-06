@@ -544,9 +544,9 @@ public class MPFBaseUtil {
     //* V2 MESSAGE HELPERS DOWN HERE
     //********************************
 
-    public static Message createMockParentDeciderMessage(ContextLogger logger, Message childMessage) {
-        int endStackIndex = childMessage.getStack().size() - ((childMessage.getMessageClass().isResponse
-                || childMessage.getMessageClass() == MPFMessageClass.ERROR_RESPONSE) ? 2 : 1);
+    public static Message createMockParentDeciderMessage(ContextLogger logger, Message childMessage,
+                                                         boolean shouldRemoveLastStackEntry) {
+        int endStackIndex = childMessage.getStack().size() - (shouldRemoveLastStackEntry ? 2 : 1);
         MessageStackEntry parentStackEntry = childMessage.getStack().get(endStackIndex);
         Message parentMessage = (Message) createMockDeciderMessage(logger, new MessagePayload())
                 .withS3MessageFile(parentStackEntry.getMessageProcessingId())

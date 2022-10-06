@@ -178,7 +178,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         mockContextVariables.put("storedKey2", "storedValue2");
         parentMessage.setContextVariables(mockContextVariables);
 
-        grandParentMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, parentMessage);
+        grandParentMessage = MPFBaseUtil.createMockParentDeciderMessage(logger, parentMessage, true);
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -704,14 +704,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
                         .getMessageType()))
                 .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
-                .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorMessage()
-                        .equals("TRANSIENT_ERROR_MESSAGE"))
                 .assertValue(val -> {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
-                    return "TRANSIENT_ERROR_MESSAGE".equals(payload.getData().getErrorMessage())
-                            && MPFException.class.getCanonicalName().equals(payload.getData()
-                            .getExceptionClass());
+                    return MPFException.class.getCanonicalName().equals(payload.getData().getExceptionClass());
                 });
 
         Mockito.verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))

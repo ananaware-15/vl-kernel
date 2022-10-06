@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -24,10 +25,14 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -44,6 +49,8 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -54,6 +61,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -61,9 +69,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -76,7 +82,6 @@ import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
@@ -108,6 +113,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -116,6 +122,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
@@ -125,10 +132,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -152,22 +159,19 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PrepareForTest({WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1Impl.class,
-        MessageAdapterV2Impl.class, PrefixLookupManagerVertex.class, VaultKeyLoader.class,
-        TLDeciderHandlersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class,
-        MPFErrorHandlingUtil.class})
+        MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
+        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
 
     private static ContextLogger contextLogger;
 
-    private static MPFContextReqsCarrier contextReqs;
     private static MPFController spiedController;
     private static MPFKafkaProducer kafkaProducer;
     private static MessageAdapterV1Impl adapterV1;
     private static MessageAdapterV2Impl adapterV2;
     private static MessageAdapterV2Impl adapterErrorV2;
-    private static MPFKafkaConfig consumerConfig;
     private static MPFS3Client mpfs3Client;
 
     @TLMessageHandler(
@@ -179,6 +183,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
                                                              TLObject payload) {
+            return null;
+        }
+    }
+
+    @TLMPFDeciderErrorHandler(
+            messageService = "app1:decider-message-service:v1"
+    )
+    public static class TLErrorDeciderTest implements TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> {
+
+        @Override
+        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage mpfMessage) {
             return null;
         }
     }
@@ -217,6 +232,50 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         @Override
         public String getFQN() {
             return name;
+        }
+    }
+
+    public static class ErrorDeciderTestProcessorV2 extends DnpBaseDeciderErrorMessageProcessorV2 {
+
+        String name;
+        String fqn;
+
+        public ErrorDeciderTestProcessorV2(DnpMessageProcessorV2Builder messageProcessorBuilder, String name, String fqn) {
+            super(messageProcessorBuilder);
+            this.name = name;
+            this.fqn = fqn;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public DnpContextBuilder.BuilderType getBuilderType() {
+            return null;
+        }
+
+        @Override
+        protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(MPFIntermediateMessageV2 intermediateMessage, T payload) {
+            return Single.just(new TLDeciderReturnV2()
+                    .withFact(new TLFactMessageV2()
+                            .withMessageType(FACT_MESSAGE_TYPE)
+                            .withPayload(new HelloResponse()))
+                    .withRequest(new TLRequestMessageV2()
+                            .withMessageType(DECIDER_MESSAGE_TYPE)
+                            .withPayload(new HelloResponse()))
+                    .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE));
+        }
+
+        @Override
+        public String getFQN() {
+            return fqn;
+        }
+
+        @Override
+        public boolean disableRouting() {
+            return super.disableRouting();
         }
     }
 
@@ -271,10 +330,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
+        TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
+        DnpMessageProcessorV2Builder messageProcessorV2Builder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(errorDeciderHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(LICENSE_PLATE)
+                        .withScanRecord(createScanRecord(errorDeciderHandler));
+        DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
+                new ErrorDeciderTestProcessorV2(messageProcessorV2Builder,
+                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DECIDER_ERROR_MESSAGE_TYPE,
+                        PREFIX + DECIDER_MESSAGE_SERVICE);
+
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
+        handlerRegistry.getErrorHandlers().addErrorHandler(dnpBaseDeciderErrorMessageProcessorV2);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -323,24 +397,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockStatic(TLDBDelegatorsCache.class);
         when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
-        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
-        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(
-                Single.just(Pair.of(PREFIX, "ownerId")));
-
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
         MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
-
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
-        consumerConfig = spy(new MPFKafkaConfig()
+        MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
                 .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
-                .withTopicsToPoll(topicsToPoll));
+                .withTopicsToPoll(topicsToPoll)
+                .withDeadletterQueueTopicName(DEAD_LETTER_QUEUE);
 
         mockStatic(MPFKafkaProducer.class);
         kafkaProducer = mock(MPFKafkaProducer.class);
@@ -482,12 +549,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void processErrorMessageSuccess_v2() throws Exception {
-        mockErrorAdapterV2(Vertx.vertx());
+    public void processErrorMessageSuccess_v2() {
+        try {
+            mockErrorAdapterV2(Vertx.vertx());
+        } catch (Exception e) {
+            Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
+        }
         when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(false));
         when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2())
+        when(adapterErrorV2.getDefaultErrorMessageHandlerOwner()).thenReturn(OWNER_ID_2);
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordErrorMessageV2())
                 .test()
                 .awaitCount(1)
                 .assertResult(false);
@@ -496,6 +568,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(adapterErrorV2, atLeastOnce()).getDefaultErrorMessageHandlerOwner();
         verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterErrorV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
@@ -626,10 +699,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         return getMockKafkaConsumerRecords().recordAt(0);
     }
 
-    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordsV2() {
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordsV2(String messageString) {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(createMockV2Message(contextLogger)));
+                messageString);
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
@@ -638,27 +711,21 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
                 new KafkaConsumerRecordsImpl<>(consumerRecords);
         return new KafkaConsumerRecords<>(records);
+    }
+
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2(String encodedMessage) {
+        return getMockKafkaConsumerRecordsV2(encodedMessage).recordAt(0);
     }
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2() {
-        return getMockKafkaConsumerRecordsV2().recordAt(0);
+        return getMockKafkaConsumerRecordV2(Json.encode(createMockV2Message(contextLogger)));
     }
 
-    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordsAdditionalFieldsV2() {
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                createMockV2MessageJsonStringWithAdditionalFields(createMockErrorMessage(contextLogger)));
-        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
-        consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        return new KafkaConsumerRecords<>(records);
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordErrorMessageV2() {
+        return getMockKafkaConsumerRecordV2(Json.encode(createMockErrorMessage(contextLogger)));
     }
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordAdditionalFieldsV2() {
-        return getMockKafkaConsumerRecordsAdditionalFieldsV2().recordAt(0);
+        return getMockKafkaConsumerRecordV2(createMockV2MessageJsonStringWithAdditionalFields(createMockErrorMessage(contextLogger)));
     }
 }

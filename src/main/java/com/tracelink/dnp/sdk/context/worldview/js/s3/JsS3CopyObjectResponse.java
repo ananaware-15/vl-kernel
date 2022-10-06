@@ -9,10 +9,12 @@ import software.amazon.awssdk.services.s3.model.CopyObjectResult;
 import java.time.Instant;
 import java.util.Optional;
 
-@JsClass(displayName = "JsS3CopyObjectResponse",
-        description = " The S3 equivalent of JsS3CopyObjectResponse")
+@JsClass(displayName = "S3CopyObjectResponse",
+        description = " S3 copy object response")
 public class JsS3CopyObjectResponse {
 
+    @JsClass(displayName = "S3CopyObjectResult",
+            description = "S3 copy object result")
     public static class JsS3CopyObjectResult {
         private static final long serialVersionUID = 1L;
         private String etag;

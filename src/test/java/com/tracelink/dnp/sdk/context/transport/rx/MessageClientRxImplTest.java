@@ -69,7 +69,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.Map;
@@ -143,7 +142,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MessageClientRxImplTest.class));
+        System.out.printf("**** Begin Test %s%n", MessageClientRxImplTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -151,7 +150,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MessageClientRxImplTest.class));
+        System.out.printf("**** End Test %s%n", MessageClientRxImplTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -177,7 +176,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
                 .thenReturn(Single.just(s3ClientRx));
 
-        mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         producer = mock(Producer.class);
@@ -471,50 +469,50 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
     }
 
     @Test
     public void submitRecurringMessageTimerSuccessTest_days() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.DAYS)
+                        3, TimeUnit.DAYS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
     }
 
     @Test
     public void submitRecurringMessageTimerSuccessTest_Hours() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.HOURS)
+                        3, TimeUnit.HOURS)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
     }
 
     @Test
     public void submitRecurringMessageTimerSuccessTest_Minutes() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                3, TimeUnit.MINUTES)
+                        3, TimeUnit.MINUTES)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
     }
 
     @Test
@@ -527,7 +525,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}");
+                "ownerId", "", "{\"id\":\"value\"}");
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
@@ -556,7 +554,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId,"", "{\"id\":\"value\"}");
+                ownerId, "", "{\"id\":\"value\"}");
         TimerFactHolder factHolder2 = new TimerFactHolder(
                 messageClientRx, FACT_MESSAGE_TYPE,
                 tlObject, "AuthTokenOVERWRITE2",
@@ -564,7 +562,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId,"", "{\"id\":\"value\"}");
+                ownerId, "", "{\"id\":\"value\"}");
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -590,8 +588,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
-                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+        ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
+                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -607,7 +606,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+                outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = outgoingMessageCaptor.getValue();
+        assertEquals(outgoingMessage.getS3MessageKey(),
+                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        outgoingMessage.getContext().getHeaders().getDataspace()));
     }
 
     @Test
@@ -619,8 +623,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         jsonStack.getJsonObject(0).put("additionalKey", "additionalValue");
         requestHolder.setStack(jsonStack.encode().get());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
-                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
+                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -666,12 +670,11 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest_getParentFailure() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyString(), anyLong(), ArgumentMatchers.same(true),
-                any(S3ClientRx.class));
+                anyString(), anyString(), anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class));
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -698,16 +701,19 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withMessageService(parentMessage.getMessageService())
                 .withMessagePublishedTime(parentMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(parentMessage.getMessageProcessingStartedTime())
+                .withOwnerId(parentMessage.getContext().getPublishingOwnerId())
+                .withApplicationOwnerId(parentMessage.getContext().getHeaders().getContext().getOwnerId())
+                .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(),
-                any(DNPMessageHeaderInternal.class), anyLong(), any(S3ClientRx.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), anyString(),
+                anyLong(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), any(DNPMessageHeaderInternal.class),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), any(DNPMessageHeaderInternal.class), anyString(),
-                anyLong(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
+                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
@@ -753,7 +759,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                0, TimeUnit.DAYS)
+                        0, TimeUnit.DAYS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
@@ -766,7 +772,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
 
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                5, TimeUnit.SECONDS)
+                        5, TimeUnit.SECONDS)
                 .test()
                 .assertFailure(error -> error.getMessage()
                         .equals("Message Timer recur interval type only supports days, hours and minutes."));

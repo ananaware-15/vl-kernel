@@ -31,11 +31,11 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -62,21 +62,26 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -117,17 +122,12 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static MPFS3Client mpfs3Client;
 
     private static Vertx vertx;
-    private static PrefixLookupManagerVertex prefixLookupManager;
-    private static TLAuthzTokenFactory tlAuthzTokenFactory;
-    private static TLAuthzTokenClient tlAuthzTokenClient;
 
     private Message outgoingMessage;
     private Message incomingMessage;
     private static MessageAdapterV2Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
     private static MPFContextReqsCarrier contextReqs;
-
-    private static ClassLoader classLoader;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -198,7 +198,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         init();
 
         vertx = Vertx.vertx();
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -223,17 +223,17 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
 
-        tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
         when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
                 .thenReturn(Single.just(tlAuthzTokenClient));
 
         mockStatic(TLAuthzTokenFactory.class);
         when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
-        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
@@ -242,11 +242,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         mpfs3Client = mock(MPFS3Client.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
 
-        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyLong(), any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
 
         mockStatic(MPFS3Helper.class);
@@ -268,10 +266,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyString(), anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -282,9 +279,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of("", outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), any(DNPMessageHeaderInternal.class),
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
+                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), anyString(), anyString(),
                 anyString(), anyLong(), any(MPFS3Client.class));
     }
 
@@ -312,8 +309,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
                 .withStack(null).withS3Details(null).withRetrialConfiguration(null)
-                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .withS3MessageFile(null).withS3MessageKey("")).get();
+        spiedMessageAdapter.createKafkaMessage("", outgoingMessage, config)
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
@@ -328,9 +325,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null)
-                .withS3MessageFile(outgoingMessage.getMessageProcessingId())).get();
-        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getMessageProcessingId(), outgoingMessage, config)
+                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null)
+                .withS3MessageKey("")).get();
+        spiedMessageAdapter.createKafkaMessage("", outgoingMessage, config)
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
@@ -383,8 +380,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
+                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
     }
 
     @Test
@@ -397,8 +394,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
+                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
     }
 
     @Test
@@ -419,8 +416,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -429,8 +426,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setS3Details(null);
         String messageStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage);
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), anyLong(),
-                any(MPFS3Client.class))).thenReturn(Single.just(messageStringWithAdditionalFields));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageStringWithAdditionalFields));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                 moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
         try {
@@ -447,8 +444,48 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(spiedMessageAdapter)
                 .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void testGetDefaultErrorMessageHandlerOwner() {
+        assertEquals(spiedMessageAdapter.getDefaultErrorMessageHandlerOwner(), OWNER_ID);
+
+        List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
+        newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(OWNER_ID_2));
+
+        newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(new ArrayList<>()), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
+
+        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(null), moduleContext, contextLogger,
+                        contextReqs, mpfs3Client)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                        .equals(CONTEXTUAL_OWNER_ID));
     }
 
     /*************************
@@ -456,6 +493,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
      *************************/
 
     private String getS3IdForMessage() {
-        return outgoingMessage.getMessageProcessingId();
+        return outgoingMessage.getS3MessageKey();
     }
 }

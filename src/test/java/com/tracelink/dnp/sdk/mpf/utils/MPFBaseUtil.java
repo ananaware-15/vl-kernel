@@ -487,10 +487,10 @@ public class MPFBaseUtil {
                 Optional.empty()));
         s3Detail.withChildListEntry(childListEntry)
                 .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
-        message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+        message.withS3MessageFile(messageProcessingId)
+                .withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)
-                .withS3MessageFile(messageProcessingId)
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         message.withContext(new MessageContext()

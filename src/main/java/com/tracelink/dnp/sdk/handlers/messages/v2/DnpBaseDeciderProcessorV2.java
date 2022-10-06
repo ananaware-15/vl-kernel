@@ -115,8 +115,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))
-                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleRequestError(messageV2, originalMessageStack,
-                        disableTranslate, err));
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
+                        disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {

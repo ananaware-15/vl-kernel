@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
@@ -361,6 +360,8 @@ public class MPFTestBaseHelper {
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("prefix", "ownerId")));
+        Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);

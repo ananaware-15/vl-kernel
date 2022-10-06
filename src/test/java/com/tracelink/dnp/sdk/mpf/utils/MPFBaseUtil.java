@@ -490,6 +490,7 @@ public class MPFBaseUtil {
         message.withMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)
+                .withS3MessageFile(messageProcessingId)
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         message.withContext(new MessageContext()
@@ -505,10 +506,10 @@ public class MPFBaseUtil {
         List<MessageStackEntry> stack = new ArrayList<>();
         stack.add(new MessageStackEntry().withMessageProcessingId("grand-parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
-                .withDataspace(DATASPACE).withOwnerId(OWNER_ID));
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2));
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withDataspace(DATASPACE).withOwnerId(OWNER_ID));
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2));
         message.setStack(stack);
         return message;
     }
@@ -591,7 +592,7 @@ public class MPFBaseUtil {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
-                .withDataspace(DATASPACE).withOwnerId(OWNER_ID);
+                .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID);
         stack.add(entry);
         return (Message) RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
@@ -607,11 +608,11 @@ public class MPFBaseUtil {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
-                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
+                .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withOwnerId(OWNER_ID).withDataspace(DATASPACE));
+                .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
@@ -644,7 +645,7 @@ public class MPFBaseUtil {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
+                .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         HeadersInternalRequestHeaderV2 headers = createMockHeadersInternalRequestHeader();
         headers.getContext().setOwnerId(OWNER_ID_2);
@@ -664,7 +665,7 @@ public class MPFBaseUtil {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withOwnerId(OWNER_ID).withDataspace(DATASPACE);
+                .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE);
         stack.add(entry);
         HeadersInternalRequestHeaderV2 headers = createMockHeadersInternalRequestHeader();
         headers.getContext().setOwnerId(OWNER_ID_2);
@@ -698,6 +699,7 @@ public class MPFBaseUtil {
                 .withS3MessageKey(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
             messageStackEntry.setOwnerId(null);
+            messageStackEntry.setApplicationOwnerId(null);
             messageStackEntry.setDataspace(null);
         });
         legacyMessage.getContext().setPublishingOwnerId(null);

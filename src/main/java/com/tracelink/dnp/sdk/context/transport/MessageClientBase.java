@@ -392,7 +392,7 @@ public class MessageClientBase {
     protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
                                                  long msUntilExecute, long timerRecurInterval) {
         return MessageTimerUtils
-                .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
+                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval, logger)
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 

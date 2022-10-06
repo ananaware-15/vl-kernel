@@ -224,8 +224,8 @@ public class MPFS3HelperTest {
 
         spiedMpfs3Helper
                 .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()),
-                        mpfs3Client, contextLogger)
+                        message.getContext().getHeaders().getContext().getOwnerId(),
+                        message.getContext().getHeaders().getDataspace(), mpfs3Client, contextLogger)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -243,8 +243,27 @@ public class MPFS3HelperTest {
                         messageAsStringWithAdditionalFields.getBytes())));
         spiedMpfs3Helper
                 .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()), mpfs3Client,
-                        contextLogger)
+                        message.getContext().getHeaders().getContext().getOwnerId(),
+                        message.getContext().getHeaders().getDataspace(), mpfs3Client, contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(msg -> message.getMessageProcessingId().equals(msg.getMessageProcessingId()))
+                .assertValue(msg -> message.getMessageProcessingStartedTime() == msg.getMessageProcessingStartedTime())
+                .assertValue(msg -> Json.encode(msg).get().equals(Json.encode(message).get()));
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageWithAdditionalFieldsFromS3_messageKey() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        when(mpfs3Client.readFromS3(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        spiedMpfs3Helper
+                .getAndDecodeS3File(message.determineS3MessageKey(), mpfs3Client, contextLogger)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -263,8 +282,7 @@ public class MPFS3HelperTest {
                 .thenReturn(Maybe.just(messageAsStringWithAdditionalFields.getBytes()));
         spiedMpfs3Helper
                 .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        MessageUtils.createDNPMessageHeader(message.getContext().getHeaders()), s3ClientRx,
-                        contextLogger)
+                        message.getContext().getHeaders().getContext().getOwnerId(), s3ClientRx, contextLogger)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -457,10 +475,6 @@ public class MPFS3HelperTest {
         return Maybe.just(messageInternalAsString.getBytes());
     }
 
-    private static Single<PutObjectResponse> getMockEmptyMaybePutObjectResponse() {
-        return Single.just(null);
-    }
-
     private static Maybe<byte[]> getMockEmptyMaybeBytes() {
         return Maybe.empty();
     }
@@ -517,9 +531,9 @@ public class MPFS3HelperTest {
             MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
             mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
             mpfHistoryEntryInternal.setSequenceNumber(i + 1);
-            mpfHistoryEntryInternal.setConsumedTime(1l);
-            mpfHistoryEntryInternal.setProcessTime(1l);
-            mpfHistoryEntryInternal.setPublishTime(1l);
+            mpfHistoryEntryInternal.setConsumedTime(1L);
+            mpfHistoryEntryInternal.setProcessTime(1L);
+            mpfHistoryEntryInternal.setPublishTime(1L);
             historyList.add(mpfHistoryEntryInternal);
         }
         return historyList;
@@ -559,7 +573,7 @@ public class MPFS3HelperTest {
         mpfHeaderInternal.setMessageKeyId("1");
         mpfHeaderInternal.setDestinationMessageService(MESSAGE_SERVICE);
         mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1l);
+        mpfHeaderInternal.setPublishTime(1L);
         mpfHeaderInternal.setNeedSkip(false);
         return mpfHeaderInternal;
     }

@@ -132,7 +132,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
+                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -164,7 +164,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2));
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
+                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -191,7 +191,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         message.withPayload(Json.encode(payloadV2));
         when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
                 any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
+                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 

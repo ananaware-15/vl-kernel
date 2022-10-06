@@ -18,6 +18,7 @@ public class MessageRequestDetail {
     private String requestPayloadSchemaName;
     private String requestPayload;
     private MPFMessageClass requestMessageClass;
+    private MessageContext requestMessageContext;
 
     /**
      * Gets request message type.
@@ -161,6 +162,35 @@ public class MessageRequestDetail {
      */
     public MessageRequestDetail withRequestMessageClass(MPFMessageClass requestMessageClass) {
         this.requestMessageClass = requestMessageClass;
+        return this;
+    }
+
+    /**
+     * Gets request message context.
+     *
+     * @return the request message context
+     */
+    public MessageContext getRequestMessageContext() {
+        return requestMessageContext;
+    }
+
+    /**
+     * Sets request message context.
+     *
+     * @param requestMessageContext the request message context
+     */
+    public void setRequestMessageContext(MessageContext requestMessageContext) {
+        this.requestMessageContext = requestMessageContext;
+    }
+
+    /**
+     * With request message context.
+     *
+     * @param requestMessageContext the request message context
+     * @return this message request detail for chaining
+     */
+    public MessageRequestDetail withRequestMessageContext(MessageContext requestMessageContext) {
+        this.requestMessageContext = requestMessageContext;
         return this;
     }
 }

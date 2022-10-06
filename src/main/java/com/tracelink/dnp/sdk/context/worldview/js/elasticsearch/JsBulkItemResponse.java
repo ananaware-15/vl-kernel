@@ -1,11 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.rest.RestStatus;
 
+@JsClass(displayName = "ElasticsearchBulkItemResponse")
 public class JsBulkItemResponse {
 
     private String index;
@@ -37,6 +40,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("index")
+    @JsProperty(name = "index", type = String.class)
     public String getIndex() {
         return index;
     }
@@ -51,6 +55,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("type")
+    @JsProperty(name = "type", type = String.class)
     public String getType() {
         return type;
     }
@@ -65,6 +70,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("opType")
+    @JsProperty(name = "opType", type = String.class)
     public DocWriteRequest.OpType getOpType() {
         return opType;
     }
@@ -79,6 +85,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("id")
+    @JsProperty(name = "id", type = String.class)
     public String getId() {
         return id;
     }
@@ -93,6 +100,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("failureRestStatus")
+    @JsProperty(name = "failureRestStatus", type = String.class)
     public RestStatus getFailureRestStatus() {
         return failureRestStatus;
     }
@@ -107,6 +115,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("failureMessage")
+    @JsProperty(name = "failureMessage", type = String.class)
     public String getFailureMessage() {
         return failureMessage;
     }
@@ -121,6 +130,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("responseResult")
+    @JsProperty(name = "responseResult", type = String.class)
     public DocWriteResponse.Result getResponseResult() {
         return responseResult;
     }

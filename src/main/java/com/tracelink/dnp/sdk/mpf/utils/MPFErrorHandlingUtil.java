@@ -384,9 +384,9 @@ public class MPFErrorHandlingUtil {
             return createMpfErrorMessage(messageV2.getContext().log(),
                     messageService,
                     messageInError,
+                    messageInError,
                     getTranslateClient(messageV2, disableTranslate),
                     currentRetryCount,
-                    messageInError.createMessageRequestDetailForSelf(),
                     err)
                     .map(message -> (MPFPayloadBase) message)
                     .map(List::of);
@@ -462,10 +462,10 @@ public class MPFErrorHandlingUtil {
                         return translateClientSingle
                                 .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
                                         messageService,
+                                        messageV2.getMessage(),
                                         parentMessage,
                                         translateClient,
                                         parentMessage.getCurrentRetryCount() + 1,
-                                        parentMessage.createMessageRequestDetailForSelf(),
                                         wrapErrorWithMPFException(err))
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
@@ -567,22 +567,21 @@ public class MPFErrorHandlingUtil {
     /**
      * Creates the error message to be published back to the calling message service.
      *
-     * @param logger               ContextLogger
-     * @param messageService       Message Service
-     * @param messageInError       Message that errored
-     * @param translateClient      Translate Client
-     * @param currentRetryCount    Current retry iteration to publish error message for
-     * @param messageRequestDetail Details of request message corresponding to response message being created.
-     * @param error                Throwable error encountered
+     * @param logger            ContextLogger
+     * @param messageService    Message Service
+     * @param messageInError    Message that errored
+     * @param requestMessage    Request message corresponding to the response message that is being created.
+     * @param translateClient   Translate Client
+     * @param currentRetryCount Current retry iteration to publish error message for
+     * @param error             Throwable error encountered
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
-                                                        Message messageInError,
+                                                        Message messageInError, Message requestMessage,
                                                         Optional<TranslateClient> translateClient,
-                                                        int currentRetryCount,
-                                                        MessageRequestDetail messageRequestDetail, Throwable error) {
+                                                        int currentRetryCount, Throwable error) {
         return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
-                translateClient, currentRetryCount, messageRequestDetail, error);
+                requestMessage, translateClient, currentRetryCount, error);
     }
 
     /**
@@ -617,7 +616,7 @@ public class MPFErrorHandlingUtil {
             // DLQ message will only be saved to kafka and will null out the initating payload and s3 details to meet
             // kafka record limit
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
-                    messageInError, Optional.empty(), 0, null, error);
+                    messageInError, messageInError, Optional.empty(), 0, error);
         }
         return errorMessage;
     }
@@ -625,22 +624,21 @@ public class MPFErrorHandlingUtil {
     /**
      * Creates the error message to be published to the given message service.
      *
-     * @param logger               ContextLogger
-     * @param messageService       Message Service to send error message to.
-     * @param initiatingPayload    Value to populate the initiatingPayload field of the error payload.
-     * @param messageInError       Message that errored
-     * @param translateClient      Translate Client
-     * @param currentRetryCount    Current retry iteration to publish error message for
-     * @param messageRequestDetail Details of request message corresponding to the response message being created.
-     * @param error                Throwable error encountered
+     * @param logger            ContextLogger
+     * @param messageService    Message Service to send error message to.
+     * @param initiatingPayload Value to populate the initiatingPayload field of the error payload.
+     * @param messageInError    Message that errored
+     * @param requestMessage    Request message corresponding to the response message that is being created.
+     * @param translateClient   Translate Client
+     * @param currentRetryCount Current retry iteration to publish error message for
+     * @param error             Throwable error encountered
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
                                                                  String initiatingPayload, Message messageInError,
+                                                                 Message requestMessage,
                                                                  Optional<TranslateClient> translateClient,
-                                                                 int currentRetryCount,
-                                                                 MessageRequestDetail messageRequestDetail,
-                                                                 Throwable error) {
+                                                                 int currentRetryCount, Throwable error) {
         MessageError messageError = getMessageError(error);
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
@@ -650,16 +648,16 @@ public class MPFErrorHandlingUtil {
                     Message message = MessageUtils.createResponseMessage(logger,
                                     MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
                                     errorPayload, messageInError.getContext().getHeaders(),
-                                    redisMessageType, messageInError.getMessageProcessingId(),
-                                    messageInError.getMessageProcessingStartedTime(),
-                                    messageInError.determineS3MessageKey(), translateClient, messageInError.getStack(),
-                                    messageRequestDetail)
-                            .withRetrialConfiguration(messageInError.getRetrialConfiguration())
+                                    redisMessageType, requestMessage.getMessageProcessingId(),
+                                    requestMessage.getMessageProcessingStartedTime(),
+                                    requestMessage.determineS3MessageKey(), translateClient, requestMessage.getStack(),
+                                    requestMessage.createMessageRequestDetailForSelf())
+                            .withRetrialConfiguration(requestMessage.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(messageError);
-                    return (Message) message.withS3Details(messageInError.getS3Details()
+                    return (Message) message.withS3Details(requestMessage.getS3Details()
                                     .withRequestDetails(message.getS3Details().getRequestDetails()))
-                            .withStepName(messageInError.getStepName());
+                            .withStepName(requestMessage.getStepName());
                 });
     }
 

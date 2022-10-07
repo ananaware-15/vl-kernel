@@ -29,12 +29,10 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
@@ -600,20 +598,8 @@ public class MPFErrorHandlingUtil {
         Single<Message> errorMessage;
         if (messageInError.getMessageClass() == MPFMessageClass.FACT) {
             errorMessage = createMpfErrorFactMessage(logger, messageInError, Optional.empty(), error);
-        } else if (messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE) {
-            errorMessage = Single.just(messageInError.clone())
-                    .map(errMessage -> {
-                        EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.decodeValue(messageInError.getPayload(),
-                                EnvironmentManagerMpfErrorPayloadV1.class).get();
-                        errorPayload.getData().setInitiatingPayload(null);
-                        return (Message) errMessage.withPayload(Json.encode(errorPayload).get());
-                    }).onErrorReturn(err -> {
-                        logger.warn("Failed to update the error message payload before sending it to the DLQ for "
-                                + "message with id " + messageInError.getMessageProcessingId());
-                        return messageInError;
-                    });
         } else {
-            // DLQ message will only be saved to kafka and will null out the initating payload and s3 details to meet
+            // DLQ message will only be saved to kafka and will null out the initiating payload and s3 details to meet
             // kafka record limit
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
                     messageInError, messageInError, Optional.empty(), 0, error);

@@ -314,13 +314,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQErrorResponse() {
         Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                        new MPFException(Maps.newHashMap(), 500))
+                        new MPFRetryableException(Maps.newHashMap(), 500))
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
-                .assertValue(message -> Json.decodeValue(message.getPayload(),
-                                EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()
-                        .equals(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                                    EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                            && errorPayloadData.getExceptionClass().equals(MPFRetryableException.class.getCanonicalName());
+                })
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()));
     }

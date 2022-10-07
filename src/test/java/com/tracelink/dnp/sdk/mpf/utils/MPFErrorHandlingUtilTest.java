@@ -98,7 +98,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .thenReturn(contextLogger);
 
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-        intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
+        intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs)
+                .withUpdatedHeader(message.getContext().getHeaders());
         Message responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(contextLogger);
         responseIntermediateMessageV2 = new MPFIntermediateMessageV2(responseMessage, contextReqs)
                 .withContextLogger(contextLogger)

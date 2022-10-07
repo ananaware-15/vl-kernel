@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -384,6 +385,7 @@ public class MPFErrorHandlingUtil {
             return createMpfErrorMessage(messageV2.getContext().log(),
                     messageService,
                     messageInError,
+                    messageV2.getUpdatedHeader(),
                     getTranslateClient(messageV2, disableTranslate),
                     currentRetryCount,
                     messageInError.createMessageRequestDetailForSelf(),
@@ -463,6 +465,7 @@ public class MPFErrorHandlingUtil {
                                 .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
                                         messageService,
                                         parentMessage,
+                                        messageV2.getUpdatedHeader(),
                                         translateClient,
                                         parentMessage.getCurrentRetryCount() + 1,
                                         parentMessage.createMessageRequestDetailForSelf(),
@@ -570,6 +573,7 @@ public class MPFErrorHandlingUtil {
      * @param logger               ContextLogger
      * @param messageService       Message Service
      * @param messageInError       Message that errored
+     * @param updatedHeader        Internal headers updated for response message
      * @param translateClient      Translate Client
      * @param currentRetryCount    Current retry iteration to publish error message for
      * @param messageRequestDetail Details of request message corresponding to response message being created.
@@ -578,11 +582,12 @@ public class MPFErrorHandlingUtil {
      */
     public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
                                                         Message messageInError,
+                                                        HeadersInternalRequestHeaderV2 updatedHeader,
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount,
                                                         MessageRequestDetail messageRequestDetail, Throwable error) {
         return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
-                translateClient, currentRetryCount, messageRequestDetail, error);
+                updatedHeader, translateClient, currentRetryCount, messageRequestDetail, error);
     }
 
     /**
@@ -617,7 +622,7 @@ public class MPFErrorHandlingUtil {
             // DLQ message will only be saved to kafka and will null out the initating payload and s3 details to meet
             // kafka record limit
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
-                    messageInError, Optional.empty(), 0, null, error);
+                    messageInError, messageInError.getContext().getHeaders(), Optional.empty(), 0, null, error);
         }
         return errorMessage;
     }
@@ -629,6 +634,7 @@ public class MPFErrorHandlingUtil {
      * @param messageService       Message Service to send error message to.
      * @param initiatingPayload    Value to populate the initiatingPayload field of the error payload.
      * @param messageInError       Message that errored
+     * @param updatedHeader        Internal headers updated for response message
      * @param translateClient      Translate Client
      * @param currentRetryCount    Current retry iteration to publish error message for
      * @param messageRequestDetail Details of request message corresponding to the response message being created.
@@ -637,6 +643,7 @@ public class MPFErrorHandlingUtil {
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
                                                                  String initiatingPayload, Message messageInError,
+                                                                 HeadersInternalRequestHeaderV2 updatedHeader,
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount,
                                                                  MessageRequestDetail messageRequestDetail,
@@ -649,7 +656,7 @@ public class MPFErrorHandlingUtil {
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger,
                                     MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                    errorPayload, messageInError.getContext().getHeaders(),
+                                    errorPayload, updatedHeader,
                                     redisMessageType, messageInError.getMessageProcessingId(),
                                     messageInError.getMessageProcessingStartedTime(),
                                     messageInError.determineS3MessageKey(), translateClient, messageInError.getStack(),

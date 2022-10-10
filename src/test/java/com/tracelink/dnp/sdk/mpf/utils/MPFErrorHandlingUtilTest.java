@@ -187,7 +187,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("503"))
                 .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("com.tracelink.dnp.api.exceptions.MPFException"))
+                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(parentDeciderMessage.getMessageType()))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageClass()
@@ -318,7 +318,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
-                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),
                                     EnvironmentManagerMpfErrorPayloadV1.class).get().getData();

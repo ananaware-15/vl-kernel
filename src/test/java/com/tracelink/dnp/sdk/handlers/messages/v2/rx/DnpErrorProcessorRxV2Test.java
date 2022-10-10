@@ -707,7 +707,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
-                    return MPFException.class.getCanonicalName().equals(payload.getData().getExceptionClass());
+                    EnvironmentManagerMpfErrorPayloadV1 initiatingPayload = Json.decodeValue(payload.getData().getInitiatingPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class);
+                    return MPFRetryableException.class.getCanonicalName().equals(payload.getData().getExceptionClass())
+                            && payload.getData().getErrorMessage().equals("TRANSIENT_ERROR_MESSAGE")
+                            && initiatingPayload.getData().getMessageProcessingId().equals(message.getMessageProcessingId());
                 });
 
         Mockito.verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))

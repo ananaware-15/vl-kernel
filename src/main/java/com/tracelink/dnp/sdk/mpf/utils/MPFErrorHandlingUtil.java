@@ -46,7 +46,6 @@ import org.reactivestreams.Publisher;
 
 import javax.annotation.Nonnull;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -464,7 +463,7 @@ public class MPFErrorHandlingUtil {
                                         parentMessage,
                                         translateClient,
                                         parentMessage.getCurrentRetryCount() + 1,
-                                        wrapErrorWithMPFException(err))
+                                        err)
                                         .map(message -> (MPFPayloadBase) message).map(List::of));
                     } else {
                         messageV2.getContextLogger()
@@ -543,26 +542,6 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Return given exception wrapped as non-retryable exception with MPFException if the error would be retryable.
-     *
-     * @param err Exception to wrap as a non-retryable exception if needed.
-     * @return Non-retryable exception. Either the original error or wrapped with MPFException
-     */
-    private static Throwable wrapErrorWithMPFException(Throwable err) {
-        Throwable error = err;
-        if (!shouldFailImmediately(err)) {
-            int errorCode = 500;
-            Map<String, String> errorArgs = new HashMap<>();
-            if (err instanceof MPFException) {
-                errorCode = ((MPFException) err).getErrorCode();
-                errorArgs = ((MPFException) err).getErrorArgs();
-            }
-            error = new MPFException(errorArgs, errorCode).initCause(err);
-        }
-        return error;
-    }
-
-    /**
      * Creates the error message to be published back to the calling message service.
      *
      * @param logger            ContextLogger
@@ -625,7 +604,9 @@ public class MPFErrorHandlingUtil {
                                                                  Message requestMessage,
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount, Throwable error) {
-        MessageError messageError = getMessageError(error);
+        boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
+                || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
+        MessageError messageError = getMessageError(error, isMessageInErrorResponse);
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
@@ -659,7 +640,7 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error) {
-        MessageError messageError = getMessageError(error);
+        MessageError messageError = getMessageError(error, false);
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
@@ -672,13 +653,14 @@ public class MPFErrorHandlingUtil {
     /**
      * Get MessageError object from Throwable.
      *
-     * @param err Throwable to build from
+     * @param err        Throwable to build from
+     * @param isResponse True if the throwable was thrown when processing a response message.
      * @return MessageError obj
      */
-    public static MessageError getMessageError(Throwable err) {
+    public static MessageError getMessageError(Throwable err, boolean isResponse) {
         MessageError messageError = new MessageError()
                 .withErrorMessage(err.getMessage())
-                .withIsRetryableError(!shouldFailImmediately(err))
+                .withIsRetryableError(!isResponse && !shouldFailImmediately(err))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")
                 .withErrorCode(Integer.toString(DEFAULT_ERROR_CODE));

@@ -805,7 +805,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         WvDbException.Code code = ex.getCode() != null ? ex.getCode() : WvDbException.Code.SERVER_OTHERS;
         switch (code) {
             case VALIDATION_ERROR:
-                dnpException = new ValidationException(code.name(), ex);
+                dnpException = new ValidationException(ex.getMessage(), ex);
                 break;
             case FORBIDDEN:
                 dnpException = new ForbiddenException(code.name(), ex);

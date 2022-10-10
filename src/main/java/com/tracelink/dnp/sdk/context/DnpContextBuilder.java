@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -59,6 +58,9 @@ public class DnpContextBuilder {
     private RedisClient redisClient;
     private PrefixLookupManagerVertex prefixLookupManager;
     private PolicyVerifier policyVerifier;
+    // Linking disablement at the handler is default to false (i.e. enabled)
+    // This default also applies to any context built outside handler execution
+    private boolean isHandlerDisableLinking;
 
     public enum BuilderType {
         RX,
@@ -241,6 +243,19 @@ public class DnpContextBuilder {
         return this;
     }
 
+    public boolean isHandlerDisableLinking() {
+        return isHandlerDisableLinking;
+    }
+
+    public void setHandlerDisableLinking(boolean isHandlerDisableLinking) {
+        this.isHandlerDisableLinking = isHandlerDisableLinking;
+    }
+
+    public DnpContextBuilder withHandlerDisableLinking(boolean isHandlerDisableLinking) {
+        this.isHandlerDisableLinking = isHandlerDisableLinking;
+        return this;
+    }
+
     /**
      * Builds the context based on the type of builder.
      *
@@ -335,6 +350,7 @@ public class DnpContextBuilder {
                 .append(vertx, builder.vertx)
                 .append(prefixLookupManager, builder.prefixLookupManager)
                 .append(policyVerifier, builder.policyVerifier)
+                .append(isHandlerDisableLinking, builder.isHandlerDisableLinking)
                 .isEquals();
     }
 
@@ -355,6 +371,7 @@ public class DnpContextBuilder {
                 .append(vertx)
                 .append(prefixLookupManager)
                 .append(policyVerifier)
+                .append(isHandlerDisableLinking)
                 .toHashCode();
     }
 

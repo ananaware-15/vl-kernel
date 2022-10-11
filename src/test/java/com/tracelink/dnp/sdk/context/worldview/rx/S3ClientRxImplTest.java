@@ -2496,7 +2496,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
-        Assert.assertEquals( 15, ((ListObjectsV2Response) out2[0]).contents().size());  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out2[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err2[0]);
 
         // list all objects when keyRelative is empty
@@ -2511,7 +2511,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting list objects result
-        Assert.assertEquals( 15, ((ListObjectsV2Response) out3[0]).contents().size());  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out3[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err3[0]);
 
         // when maxKeysToList is not set in S3Options
@@ -2527,7 +2527,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out4[0]);          // expecting list objects result
-        Assert.assertEquals( 15, ((ListObjectsV2Response) out4[0]).contents().size());  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out4[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err4[0]);
 
         long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
@@ -2566,7 +2566,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
 
         // Fetch all keys from new path and verify the return token should be transition token
-       S3Options s3Options7 = S3Options.builder().withMaxKeysToList(10).build();
+        S3Options s3Options7 = S3Options.builder().withMaxKeysToList(10).build();
         final Object[] out7 = {null};
         final Throwable[] err7 = {null};
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options7)
@@ -2595,7 +2595,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out8[0]);          // expecting list objects result
-        Assert.assertEquals( 8, ((ListObjectsV2Response) out8[0]).contents().size());  // no of objects should be 10
+        Assert.assertEquals( 8, ((ListObjectsV2Response) out8[0]).contents().size());  // no of objects should be 8
         Assert.assertNull(err8[0]);
 
         // verify metrics
@@ -2674,7 +2674,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting 5 more objects
-        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 3);
+        Assert.assertEquals( 3, ((ListObjectsV2Response) out2[0]).contents().size());
         Assert.assertNotNull(((ListObjectsV2Response) out2[0]).nextContinuationToken());
         Assert.assertNull(err2[0]);
 
@@ -2715,8 +2715,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     err4[0] = throwable;
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out4[0]);          // expecting last 5 objects from old path
-        Assert.assertEquals( 5, ((ListObjectsV2Response) out4[0]).contents().size());
+        Assert.assertNotNull(out4[0]);
+        Assert.assertEquals( 5, ((ListObjectsV2Response) out4[0]).contents().size()); // expecting last 5 objects from old path
         Assert.assertNull(((ListObjectsV2Response) out4[0]).nextContinuationToken());
         Assert.assertNull(err4[0]);
 

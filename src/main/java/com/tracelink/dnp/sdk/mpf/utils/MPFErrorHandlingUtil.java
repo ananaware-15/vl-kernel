@@ -451,8 +451,7 @@ public class MPFErrorHandlingUtil {
                         messageV2.getContextLogger().info("Message with messageProcessingId: "
                                 + parentMessage.getMessageProcessingId()
                                 + " encountered errors with downstream requests/responses. Notifying parent "
-                                + "messageService: " + messageService + ". If the error is retryable, it will "
-                                + "be wrapped with a non-retryable MPFException. Errors encountered were:", err);
+                                + "messageService: " + messageService + ". Errors encountered were:", err);
 
                         Single<Optional<TranslateClient>> translateClientSingle =
                                 Single.just(getTranslateClient(messageV2, disableTranslate));

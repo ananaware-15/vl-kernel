@@ -281,6 +281,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String finalKeyRelative = keyRelative;
+        s3FileToBeCheckedOnOldPath.remove(finalKeyRelative);
         Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
                 .flatMap(maxKeysToList -> listObjectsInternal(
                         s3TypeEnum,

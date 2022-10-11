@@ -1220,8 +1220,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         // 1. if requested number of keys is more than number of returned keys from new path,
                         // fetch further keys from old path
                         if (items.size() < maxKeys) {
+                            String finalContinuationToken = items.size() == 0 ? continuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
-                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, continuationToken)
+                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0)
                                     .map(latestResp -> {
                                         finalResp.set(latestResp);
@@ -1235,7 +1236,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             // 2. if requested number of keys is equal to total number of keys exist on new path,
                             // return transition token for listNextBatchOfObjects
                             int noOfKeysToBeFetched = 1;
-                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, continuationToken)
+                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, null)
                                     .filter(latestResp -> latestResp.contents().size() == 1)
                                     .map(latestResp -> {
                                         s3ContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);

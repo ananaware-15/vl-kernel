@@ -389,6 +389,10 @@ public class TLCircuitBreakerTest {
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
         T client = setupRxClientTest(clientImpl, targetInterface, displayName, circuitBreakerState);
 
+        TLCircuitBreaker breaker = breakersToRemove.get(0);
+        final TLCircuitBreakerMetrics metrics = breaker.getMetrics();
+        assertThat(metrics.getTotalNumberOfCalls(), is(0L));
+
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
             int idx = i;
@@ -406,6 +410,11 @@ public class TLCircuitBreakerTest {
         // CB should now be open
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
+        // Verify metrics - failure rate should be 100%
+        assertThat(metrics.getTotalNumberOfCalls(), is((long) minimumNumberOfCalls));
+        assertThat(metrics.getNumberOfNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
+        assertThat(metrics.getFailureRate(), is(100.0));
+
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
 
@@ -417,9 +426,18 @@ public class TLCircuitBreakerTest {
             clientCallback.apply(client)
                     .test()
                     .assertNoErrors();
+            assertThat(metrics.getNumberOfSuccessfulCalls(), is(i + 1L));
         }
 
         assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
+
+        // Verify final metrics
+        assertThat(metrics.getTotalNumberOfCalls(), is((long) readCount.get()));
+        assertThat(metrics.getNumberOfSuccessfulCalls(), is((long) runCount));
+        assertThat(metrics.getNumberOfFailedCalls(), is((long) minimumNumberOfCalls));
+        assertThat(metrics.getNumberOfNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
+        // Failures should have all cleared up
+        assertThat(metrics.getFailureRate(), is(0.0));
     }
 
     @SuppressWarnings("SameParameterValue")

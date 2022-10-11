@@ -53,8 +53,8 @@ public class TLSnapshotImpl implements TLSnapshot {
     @Override
     public double getSlowCallRate() {
         return totalNumberOfCalls == 0
-                ? 0f
-                : getTotalNumberOfSlowCalls() * 100.0f / totalNumberOfCalls;
+                ? 0.0
+                : getTotalNumberOfSlowCalls() * 100.0 / totalNumberOfCalls;
     }
 
     @Override
@@ -75,8 +75,8 @@ public class TLSnapshotImpl implements TLSnapshot {
     @Override
     public double getFailureRate() {
         return totalNumberOfCalls == 0
-                ? 0.0f
-                : failedCalls * 100f / totalNumberOfCalls;
+                ? 0.0
+                : failedCalls * 100.0 / totalNumberOfCalls;
     }
 
     @Override

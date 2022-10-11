@@ -139,15 +139,17 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     logMessage(logger, messageType, payload);
                 })
                 .flatMap(in -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    logger.addBusinessContext("messageProcessingId", messageProcessingId);
+
                     long startTime = System.currentTimeMillis();
                     return handleMessage(intermediateMessage, payload)
                             .doOnSuccess(ign -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime);
                             })
                             .doOnError(ex -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime, ex);
                             });

@@ -2486,7 +2486,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 10, ((ListObjectsV2Response) out2[0]).contents().size());  // no of objects should be 10
         Assert.assertNull(err2[0]);
 
         // list all objects when keyRelative is empty
@@ -2501,7 +2501,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 10, ((ListObjectsV2Response) out3[0]).contents().size());  // no of objects should be 10
         Assert.assertNull(err3[0]);
 
         // when maxKeysToList is not set in S3Options
@@ -2517,7 +2517,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out4[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out4[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 10, ((ListObjectsV2Response) out4[0]).contents().size());  // no of objects should be 10
         Assert.assertNull(err4[0]);
 
         long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");

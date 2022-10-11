@@ -102,14 +102,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -125,6 +128,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+    public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
+            + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -1178,6 +1183,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             int maxKeys,
             String continuationToken) {
 
+        // To fetch keys from old path if transition token
+        if (TRANSITION_TO_OLD_PATH_TOKEN.equals(continuationToken)) {
+            s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
+        }
+
         ListObjectsV2Request.Builder requestBuilder = ListObjectsV2Request.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .prefix(generateKey(s3TypeEnum, keyRelative))
@@ -1185,7 +1195,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .maxKeys(maxKeys);
 
         // handling listNextBatchOfObjects case
-        if (continuationToken != null) {
+        if (continuationToken != null && !TRANSITION_TO_OLD_PATH_TOKEN.equals(continuationToken)) {
             requestBuilder.continuationToken(continuationToken);
         }
 
@@ -1195,14 +1205,47 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Single<ListObjectsV2Response> responseFromS3 =
                 ScheduledRxUtils.singleFromFuture(responseFromS3Future);
 
+        AtomicReference<ListObjectsV2Response> finalResp = new AtomicReference<>();
+        AtomicReference<String> s3ContinuationToken = new AtomicReference<>();
+        AtomicReference<String> s3NextContinuationToken = new AtomicReference<>();
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> {
-                    //To trigger the fallback to old s3 path
-                    if (items.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-                        throw new S3ClientInternalException(String.format("No keys found for given prefix {}",
-                                keyRelative));
+                    TreeSet<S3Object> sortedKeySet = new TreeSet<>(Comparator.comparing(S3Object::key));
+                    sortedKeySet.addAll(items);
+                    finalResp.set(resp);
+                    s3ContinuationToken.set(resp.continuationToken());
+                    s3NextContinuationToken.set(resp.nextContinuationToken());
+                    if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative) && resp.nextContinuationToken() == null) {
+                        s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
+                        // 1. if requested number of keys is more than number of returned keys from new path,
+                        // fetch further keys from old path
+                        if (items.size() < maxKeys) {
+                            int noOfKeysToBeFetched = maxKeys - items.size();
+                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, continuationToken)
+                                    .filter(latestResp -> latestResp.contents().size() > 0)
+                                    .map(latestResp -> {
+                                        finalResp.set(latestResp);
+                                        s3ContinuationToken.set(latestResp.continuationToken());
+                                        s3NextContinuationToken.set(latestResp.nextContinuationToken());
+                                        return latestResp.contents();
+                                    })
+                                    .map(objects -> sortedKeySet.addAll(objects))
+                                    .blockingGet();
+                        } else if (items.size() == maxKeys) {
+                            // 2. if requested number of keys is equal to total number of keys exist on new path,
+                            // return transition token for listNextBatchOfObjects
+                            int noOfKeysToBeFetched = 1;
+                            listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, continuationToken)
+                                    .filter(latestResp -> latestResp.contents().size() == 1)
+                                    .map(latestResp -> {
+                                        s3ContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
+                                        s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
+                                        return latestResp.contents();
+                                    })
+                                    .blockingGet();
+                        }
                     }
-                    return items;
+                    return sortedKeySet;
                 })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
@@ -1211,26 +1254,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .toList()
                 .map(filteredS3Objects -> {
                     return ListObjectsV2Response.builder()
-                            .commonPrefixes(resp.commonPrefixes())
+                            .commonPrefixes(finalResp.get().commonPrefixes())
                             .contents(filteredS3Objects)            // adding only filtered objects
-                            .continuationToken(resp.continuationToken())
-                            .delimiter(resp.delimiter())
-                            .encodingType(resp.encodingType())
-                            .isTruncated(resp.isTruncated())
+                            .continuationToken(s3ContinuationToken.get())
+                            .delimiter(finalResp.get().delimiter())
+                            .encodingType(finalResp.get().encodingType())
+                            .isTruncated(finalResp.get().isTruncated())
                             .keyCount(filteredS3Objects.size())     // adding only filtered objects size
-                            .maxKeys(resp.maxKeys())
-                            .name(resp.name())
-                            .nextContinuationToken(resp.nextContinuationToken())
-                            .prefix(resp.prefix())
-                            .startAfter(resp.startAfter())
+                            .maxKeys(finalResp.get().maxKeys())
+                            .name(finalResp.get().name())
+                            .nextContinuationToken(s3NextContinuationToken.get())
+                            .prefix(finalResp.get().prefix())
+                            .startAfter(finalResp.get().startAfter())
                             .build();
-                }))
-                .onErrorResumeNext(ex -> {
-                    return fallbackWithExceptionHandling(ex, keyRelative,
-                            () -> listObjectsInternal(s3TypeEnum, keyRelative, maxKeys, continuationToken),
-                            () -> Single.error(ex),
-                            Single.class);
-                });
+                }));
 
     }
 

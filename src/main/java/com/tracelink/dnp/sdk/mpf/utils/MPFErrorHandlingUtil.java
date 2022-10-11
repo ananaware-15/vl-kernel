@@ -409,18 +409,22 @@ public class MPFErrorHandlingUtil {
     private static Single<List<MPFPayloadBase>> handleResponseError(MPFIntermediateMessageV2 messageV2,
                                                                     Throwable err, boolean disableTranslate,
                                                                     MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
-        messageV2.getContextLogger()
-                .debug(() -> "Found messageInError with messageProcessingId "
-                        + messageV2.getMessage().getMessageProcessingId());
-        if (CollectionUtils.isEmpty(messageV2.getMessage().getStack())) {
+        return Single.fromCallable(() -> {
             messageV2.getContextLogger()
-                    .warn("Message with messageProcessingID {} does not have a "
-                                    + "stack. Something must have gone wrong",
-                            messageV2.getMessage().getMessageProcessingId());
-            return Single.error(err);
-        } else {
-            return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
-        }
+                    .debug(() -> "Found messageInError with messageProcessingId "
+                            + messageV2.getMessage().getMessageProcessingId());
+            return CollectionUtils.isEmpty(messageV2.getMessage().getStack());
+        }).flatMap(stackIsEmpty -> {
+            if (stackIsEmpty) {
+                messageV2.getContextLogger()
+                        .warn("Message with messageProcessingID {} does not have a "
+                                        + "stack. Something must have gone wrong",
+                                messageV2.getMessage().getMessageProcessingId());
+                return Single.error(err);
+            } else {
+                return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
+            }
+        });
     }
 
     /**
@@ -437,48 +441,50 @@ public class MPFErrorHandlingUtil {
                                                                           Throwable err, boolean disableTranslate,
                                                                           MPFS3Helper mpfS3Helper,
                                                                           MPFS3Client mpfS3Client) {
-        MessageStackEntry parentMessageEntry = messageV2.getMessage().getStack()
-                .get(messageV2.getMessage().getStack().size() - 1);
-        return mpfS3Helper.getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
-                        parentMessageEntry.getMessageProcessingStartedTime(),
-                        parentMessageEntry.getOwnerId(messageV2.getUpdatedHeader().getContextualOwner()),
-                        parentMessageEntry.getDataspace(messageV2.getUpdatedHeader().getDataspace()),
-                        mpfS3Client, messageV2.getContextLogger())
-                .flatMap(parentMessage -> {
-                    if (!parentMessage.getStack().isEmpty()) {
-                        String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)
-                                .getMessageService();
-                        messageV2.getContextLogger().info("Message with messageProcessingId: "
-                                + parentMessage.getMessageProcessingId()
-                                + " encountered errors with downstream requests/responses. Notifying parent "
-                                + "messageService: " + messageService + ". Errors encountered were:", err);
+        return Single.fromCallable(() ->
+                        messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1))
+                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(
+                                parentMessageEntry.getMessageProcessingId(),
+                                parentMessageEntry.getMessageProcessingStartedTime(),
+                                parentMessageEntry.getOwnerId(messageV2.getUpdatedHeader().getContextualOwner()),
+                                parentMessageEntry.getDataspace(messageV2.getUpdatedHeader().getDataspace()),
+                                mpfS3Client, messageV2.getContextLogger())
+                        .flatMap(parentMessage -> {
+                            if (!parentMessage.getStack().isEmpty()) {
+                                String messageService =
+                                        parentMessage.getStack().get(parentMessage.getStack().size() - 1)
+                                                .getMessageService();
+                                messageV2.getContextLogger().info("Message with messageProcessingId: "
+                                        + parentMessage.getMessageProcessingId()
+                                        + " encountered errors with downstream requests/responses. Notifying parent "
+                                        + "messageService: " + messageService + ". Errors encountered were:", err);
 
-                        Single<Optional<TranslateClient>> translateClientSingle =
-                                Single.just(getTranslateClient(messageV2, disableTranslate));
-                        return translateClientSingle
-                                .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
-                                        messageService,
-                                        messageV2.getMessage(),
-                                        parentMessage,
-                                        translateClient,
-                                        parentMessage.getCurrentRetryCount() + 1,
-                                        err)
-                                        .map(message -> (MPFPayloadBase) message).map(List::of));
-                    } else {
-                        messageV2.getContextLogger()
-                                .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                                        parentMessage.getMessageProcessingId());
-                        return Single.error(err);
-                    }
-                }).onErrorResumeNext(s3Err -> {
-                    if (!s3Err.equals(err)) {
-                        messageV2.getContextLogger()
-                                .error("Error encountered getting and updating the message that triggered the "
-                                        + "initial error with messageProcessingId: "
-                                        + parentMessageEntry.getMessageProcessingId(), s3Err);
-                    }
-                    return Single.error(err);
-                });
+                                Single<Optional<TranslateClient>> translateClientSingle =
+                                        Single.just(getTranslateClient(messageV2, disableTranslate));
+                                return translateClientSingle
+                                        .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
+                                                messageService,
+                                                messageV2.getMessage(),
+                                                parentMessage,
+                                                translateClient,
+                                                parentMessage.getCurrentRetryCount() + 1,
+                                                err)
+                                                .map(message -> (MPFPayloadBase) message).map(List::of));
+                            } else {
+                                messageV2.getContextLogger()
+                                        .info("Message with messageProcessingId: {} has no stack. No parent to notify",
+                                                parentMessage.getMessageProcessingId());
+                                return Single.error(err);
+                            }
+                        }).onErrorResumeNext(s3Err -> {
+                            if (!s3Err.equals(err)) {
+                                messageV2.getContextLogger()
+                                        .error("Error encountered getting and updating the message that triggered the "
+                                                + "initial error with messageProcessingId: "
+                                                + parentMessageEntry.getMessageProcessingId(), s3Err);
+                            }
+                            return Single.error(err);
+                        }));
     }
 
     /**

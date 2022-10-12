@@ -1222,7 +1222,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             String finalContinuationToken = items.size() == 0 ? continuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
-                                    .filter(latestResp -> latestResp.contents().size() > 0)
+                                    .filter(latestResp -> latestResp.contents().size() > 0
+                                            || StringUtils.isNotEmpty(latestResp.nextContinuationToken()))
                                     .map(latestResp -> {
                                         finalResp.set(latestResp);
                                         s3ContinuationToken.set(latestResp.continuationToken());
@@ -1806,7 +1807,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
+        return Single.just(false);
+        /*return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     // if user does not have access, return false
@@ -1816,7 +1818,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         return true;
                     }
-                });
+                });*/
     }
 
     protected boolean isFactGenerationDisabled() {

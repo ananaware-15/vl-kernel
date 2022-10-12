@@ -279,10 +279,10 @@ public class MessageClientJs {
     @JsFunction(description = "Returns the Configured MPF version.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = MPFVersion.class,
+                    type = String.class,
                     description = "The configured MPF version."))
     @HostAccess.Export
-    public MPFVersion getMpfVersion() {
-        return delegate.getMpfVersion();
+    public String getMpfVersion() {
+        return delegate.getMpfVersion().name();
     }
 }

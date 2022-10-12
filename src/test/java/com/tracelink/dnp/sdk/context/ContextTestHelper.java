@@ -446,7 +446,8 @@ public class ContextTestHelper {
                 .withVertx(vertx)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withHandlerDisableLinking(anyBoolean());
     }
 
     protected JsonObject getDefaultConfig() {

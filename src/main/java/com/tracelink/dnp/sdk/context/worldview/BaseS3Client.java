@@ -1807,8 +1807,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
-        return Single.just(false);
-        /*return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
+        return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     // if user does not have access, return false
@@ -1818,7 +1817,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         return true;
                     }
-                });*/
+                });
     }
 
     protected boolean isFactGenerationDisabled() {

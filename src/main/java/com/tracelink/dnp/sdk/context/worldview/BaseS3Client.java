@@ -1210,8 +1210,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         AtomicReference<String> s3NextContinuationToken = new AtomicReference<>();
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> {
-                    TreeSet<S3Object> sortedKeySet = new TreeSet<>(Comparator.comparing(S3Object::key));
-                    sortedKeySet.addAll(items);
+                    ArrayList<S3Object> keyList = new ArrayList<>(items);
                     finalResp.set(resp);
                     s3ContinuationToken.set(resp.continuationToken());
                     s3NextContinuationToken.set(resp.nextContinuationToken());
@@ -1230,7 +1229,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                         s3NextContinuationToken.set(latestResp.nextContinuationToken());
                                         return latestResp.contents();
                                     })
-                                    .map(objects -> sortedKeySet.addAll(objects))
+                                    .map(objects -> keyList.addAll(objects))
                                     .blockingGet();
                         } else if (items.size() == maxKeys) {
                             // 2. if requested number of keys is equal to total number of keys exist on new path,
@@ -1246,13 +1245,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     .blockingGet();
                         }
                     }
-                    return sortedKeySet;
+                    return keyList;
                 })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
-                .toList()
+                .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
                     return ListObjectsV2Response.builder()
                             .commonPrefixes(finalResp.get().commonPrefixes())

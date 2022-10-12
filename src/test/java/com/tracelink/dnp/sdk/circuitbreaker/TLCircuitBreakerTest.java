@@ -18,6 +18,8 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLSnapshot;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
@@ -31,18 +33,24 @@ import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.micrometer.core.instrument.Measurement;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.common.KafkaException;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -66,10 +74,13 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -104,7 +115,14 @@ public class TLCircuitBreakerTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions()
+                .setPrometheusOptions(vertxPrometheusOptions)
+                .setJvmMetricsEnabled(true)
+                .setEnabled(true)
+                .setFactory(new VertxMetricsFactoryImpl());
+
         BackendRegistries.setupBackend(options);
 
         TestUtils.setupThreading();
@@ -142,6 +160,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClientImpl clientImpl = PowerMockito.mock(TLDBClientImpl.class);
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Try.failure(new InternalServerErrorException("Expected"));
             } else {
@@ -206,6 +225,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(new InternalServerErrorException("Expected"));
             } else {
@@ -229,6 +249,7 @@ public class TLCircuitBreakerTest {
 
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(new InternalServerErrorException("Expected"));
             } else {
@@ -307,6 +328,7 @@ public class TLCircuitBreakerTest {
 
         ElasticsearchClientRxImpl clientImpl = PowerMockito.mock(ElasticsearchClientRxImpl.class);
         PowerMockito.when(clientImpl.get(any(ESIndexTypeEnum.class), anyList())).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(esException);
             } else {
@@ -328,6 +350,7 @@ public class TLCircuitBreakerTest {
 
         TLRedisClientNoOpImpl clientImpl = PowerMockito.mock(TLRedisClientNoOpImpl.class);
         PowerMockito.when(clientImpl.rxPing(any(ContextLogger.class))).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(rtException);
             } else {
@@ -348,6 +371,7 @@ public class TLCircuitBreakerTest {
 
         MPFKafkaProducer clientImpl = PowerMockito.mock(MPFKafkaProducer.class);
         PowerMockito.when(clientImpl.publishKafkaMessageTransactional(any(KafkaOutboundMessageWrapper.class))).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Single.error(kafkaException);
             } else {
@@ -368,6 +392,7 @@ public class TLCircuitBreakerTest {
 
         MPFKafkaConsumer clientImpl = PowerMockito.mock(MPFKafkaConsumer.class);
         PowerMockito.when(clientImpl.pauseMessageConsumption()).thenAnswer(inv -> {
+            TestUtils.sleep(RandomUtils.nextInt(1, 5));
             if (readCount.getAndIncrement() < minimumNumberOfCalls) {
                 return Completable.error(kafkaException);
             } else {
@@ -391,7 +416,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = breakersToRemove.get(0);
         final TLCircuitBreakerMetrics metrics = breaker.getMetrics();
-        assertThat(metrics.getTotalNumberOfCalls(), is(0L));
+        assertThat(metrics.getTotalsSnapshot().getTotalNumberOfCalls(), is(0L));
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         for (int i = 0; i < runCount; i++) {
@@ -411,9 +436,9 @@ public class TLCircuitBreakerTest {
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
 
         // Verify metrics - failure rate should be 100%
-        assertThat(metrics.getTotalNumberOfCalls(), is((long) minimumNumberOfCalls));
-        assertThat(metrics.getNumberOfNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
-        assertThat(metrics.getFailureRate(), is(100.0));
+        assertThat(metrics.getTotalsSnapshot().getTotalNumberOfCalls(), is((long) minimumNumberOfCalls));
+        assertThat(metrics.getWindowSnapshot().getFailureRate(), is(100.0));
+        assertThat(metrics.getTotalNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
 
         // The actual client method should have only been called minimumNumberOfCalls times
         assertThat(readCount.get(), is(minimumNumberOfCalls));
@@ -426,18 +451,42 @@ public class TLCircuitBreakerTest {
             clientCallback.apply(client)
                     .test()
                     .assertNoErrors();
-            assertThat(metrics.getNumberOfSuccessfulCalls(), is(i + 1L));
+            assertThat(metrics.getTotalsSnapshot().getNumberOfSuccessfulCalls(), is(i + 1L));
         }
 
         assertThat(circuitBreakerState.get(), is(not(CircuitBreaker.State.OPEN)));
+        Map<String, Double> registryMetrics = getAllMetrics(displayName);
+        System.out.printf(">>>> Final metrics [%s] = %s\n",
+                breaker.getName(),
+                Json.encodePrettily(registryMetrics).orElse("??"));
 
         // Verify final metrics
-        assertThat(metrics.getTotalNumberOfCalls(), is((long) readCount.get()));
-        assertThat(metrics.getNumberOfSuccessfulCalls(), is((long) runCount));
-        assertThat(metrics.getNumberOfFailedCalls(), is((long) minimumNumberOfCalls));
-        assertThat(metrics.getNumberOfNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
+        TLSnapshot totalsSnapshot = metrics.getTotalsSnapshot();
+        assertThat(totalsSnapshot.getTotalNumberOfCalls(), is((long) readCount.get()));
+        assertThat(totalsSnapshot.getNumberOfSuccessfulCalls(), is((long) runCount));
+        assertThat(totalsSnapshot.getNumberOfFailedCalls(), is((long) minimumNumberOfCalls));
+        assertThat(metrics.getTotalNotPermittedCalls(), is((long) (runCount - minimumNumberOfCalls)));
         // Failures should have all cleared up
-        assertThat(metrics.getFailureRate(), is(0.0));
+        assertThat(metrics.getWindowSnapshot().getFailureRate(), is(0.0));
+
+        // Verify against actual Registry
+        String prefix = "opus.runtime.circuitBreaker." + displayName + ".";
+        assertThat(registryMetrics.get(prefix + "totalNumberCalls").longValue(), is(totalsSnapshot.getTotalNumberOfCalls()));
+        assertThat(registryMetrics.get(prefix + "totalSuccessfulCalls").longValue(), is(totalsSnapshot.getNumberOfSuccessfulCalls()));
+        assertThat(registryMetrics.get(prefix + "totalSlowSuccessfulCalls").longValue(), is(totalsSnapshot.getNumberOfSlowSuccessfulCalls()));
+        assertThat(registryMetrics.get(prefix + "totalFailedCalls").longValue(), is(totalsSnapshot.getNumberOfFailedCalls()));
+        assertThat(registryMetrics.get(prefix + "totalSlowFailedCalls").longValue(), is(totalsSnapshot.getNumberOfSlowFailedCalls()));
+        assertThat(registryMetrics.get(prefix + "totalDuration").longValue(), is(totalsSnapshot.getTotalDuration().toMillis()));
+        assertThat(registryMetrics.get(prefix + "totalAverageDuration").longValue(), is(totalsSnapshot.getAverageDuration().toMillis()));
+
+        TLSnapshot windowSnapshot = metrics.getWindowSnapshot();
+        assertThat(registryMetrics.get(prefix + "windowNumberCalls").longValue(), is(windowSnapshot.getTotalNumberOfCalls()));
+        assertThat(registryMetrics.get(prefix + "windowSuccessfulCalls").longValue(), is(windowSnapshot.getNumberOfSuccessfulCalls()));
+        assertThat(registryMetrics.get(prefix + "windowSlowSuccessfulCalls").longValue(), is(windowSnapshot.getNumberOfSlowSuccessfulCalls()));
+        assertThat(registryMetrics.get(prefix + "windowFailedCalls").longValue(), is(windowSnapshot.getNumberOfFailedCalls()));
+        assertThat(registryMetrics.get(prefix + "windowSlowFailedCalls").longValue(), is(windowSnapshot.getNumberOfSlowFailedCalls()));
+        assertThat(registryMetrics.get(prefix + "windowDuration").longValue(), is(windowSnapshot.getTotalDuration().toMillis()));
+        assertThat(registryMetrics.get(prefix + "windowAverageDuration").longValue(), is(windowSnapshot.getAverageDuration().toMillis()));
     }
 
     @SuppressWarnings("SameParameterValue")
@@ -574,5 +623,21 @@ public class TLCircuitBreakerTest {
                 .withSlidingWindowSize(minimumNumberOfCalls)
                 .withWaitDurationInOpenStateMs(waitDurationInOpenStateMs)
                 .withAdditionalProperty("maxWaitDurationInHalfOpenStateMs", maxWaitDurationInHalfOpenStateMs);
+    }
+
+    private static Map<String, Double> getAllMetrics(String resourceName) {
+        String meterNamePrefix = "opus.runtime.circuitBreaker." + resourceName;
+        return BackendRegistries.getDefaultNow().getMeters().stream()
+                .filter(meter -> meter.getId().getName().startsWith(meterNamePrefix))
+                .map(meter -> {
+                    double meterValue = StreamSupport.stream(meter.measure().spliterator(), false)
+                            .filter(m -> m.getStatistic().name().equalsIgnoreCase("value"))
+                            .map(Measurement::getValue)
+                            .findFirst()
+                            .orElse(-9999.0);
+
+                    return Pair.of(meter.getId().getName(), meterValue);
+                })
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
     }
 }

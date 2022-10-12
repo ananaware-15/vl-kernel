@@ -72,8 +72,12 @@ public class HandlerCircuitBreakerRegistryTest {
     private static final String CFG_KEY = "circuitBreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
     private static final List<String> GAUGES = Arrays.asList(
-            "state", "totalNumberCalls", "numberSuccessfulCalls", "numberSlowSuccessfulCalls", "numberFailedCalls",
-            "numberSlowFailedCalls", "numberNotPermittedCalls", "failureRate", "slowCallRate");
+            "state", "totalNumberCalls", "totalSuccessfulCalls", "totalSlowSuccessfulCalls",
+            "totalFailedCalls", "totalSlowFailedCalls", "totalFailureRate", "totalSlowCallRate",
+            "totalDuration", "totalAverageDuration", "totalNotPermittedCalls",
+            "windowNumberCalls", "windowSuccessfulCalls", "windowSlowSuccessfulCalls",
+            "windowFailedCalls", "windowSlowFailedCalls", "windowFailureRate", "windowSlowCallRate",
+            "windowDuration", "windowAverageDuration");
 
     private static MeterRegistry resourceMeterRegistry;
     private MeterRegistry meterRegistry;
@@ -235,8 +239,8 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 8 gauges for each topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(18)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        // Should be 20 gauges for each topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(40)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         List<String> allValues = nameCaptor.getAllValues();
         assertAllGaugesForTopic(allValues, topic1);
         assertAllGaugesForTopic(allValues, topic2);
@@ -346,14 +350,14 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 9 gauges for the topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        // Should be 20 gauges for the topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         assertAllGaugesForTopic(nameCaptor.getAllValues(), topic);
 
-        // Should be 9 gauges for the resource breaker
+        // Should be 20 gauges for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        Mockito.verify(resourceMeterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         assertAllGaugesForResource(nameCaptor.getAllValues(), "TLDB");
 
         // Should be 1 summary for the topic breaker

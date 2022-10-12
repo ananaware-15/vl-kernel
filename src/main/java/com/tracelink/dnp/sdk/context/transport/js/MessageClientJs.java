@@ -1,24 +1,20 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
-
 import io.vertx.core.json.JsonObject;
-
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
-
-import java.util.concurrent.TimeUnit;
 
 @JsClass(displayName = "MessageClient")
 public class MessageClientJs {
@@ -279,10 +275,18 @@ public class MessageClientJs {
     @JsFunction(description = "Returns the Configured MPF version.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = MPFVersion.class,
+                    type = MPFVersionJs.class,
                     description = "The configured MPF version."))
     @HostAccess.Export
-    public MPFVersion getMpfVersion() {
-        return delegate.getMpfVersion();
+    public String getMpfVersion() {
+        return delegate.getMpfVersion().name();
+    }
+
+    @JsEnum(displayName = "MPFVersion",
+            values = {
+                    @JsEnumValue(name = "V1", value = "V1"),
+                    @JsEnumValue(name = "V2", value = "V2")
+            })
+    private static class MPFVersionJs {
     }
 }

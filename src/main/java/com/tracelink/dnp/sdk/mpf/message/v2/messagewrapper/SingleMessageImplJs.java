@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -15,8 +14,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.js.JsAny;
+import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -26,7 +26,7 @@ import java.util.Map;
  * Single Message implementation for passing messages to JS v2 message handlers.
  * Created by itopping on 13Dec2021
  */
-@JsClass(displayName = "SingleMessage")
+@JsClass(displayName = "SingleMessage", isGeneric = true)
 public class SingleMessageImplJs implements MPFMessageJs {
     String messageProcessingId;
     Map<String, String> contextVariables;
@@ -62,7 +62,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the payload",
             parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
+            returnType = @JsReturnType(type = JsGeneric.class, description = "Payload"))
     @HostAccess.Export
     public GenericTLObject getPayload() {
         return payloadWrapper.getPayload();

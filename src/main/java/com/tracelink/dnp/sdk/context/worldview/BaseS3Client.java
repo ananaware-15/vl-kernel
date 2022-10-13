@@ -956,7 +956,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * To get the object-metadata with fallback to old path in case of object is stored before 22.7 release
+     * To get the object-metadata with fallback to old path in case of object is stored before 23.1.0 release
      *
      * @param s3TypeEnum : S3 bucket type
      * @param keyRelative : S3 key relative

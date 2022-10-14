@@ -109,7 +109,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -130,6 +129,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
             + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
+    public static final String OLD_PATH_ID = "6g8xa907";
+    public static final String NEW_PATH_ID = "eot4csj3";
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -759,11 +760,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
             s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
         }
-        s3PathComponents.add(keyRelative);
+
+        if (StringUtils.isNotEmpty(keyRelative)) {
+            s3PathComponents.add(keyRelative);
+        }
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -1183,8 +1187,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             int maxKeys,
             String continuationToken) {
 
+        String pathIdentifier = "";
+        if (continuationToken != null) {
+            pathIdentifier = continuationToken.substring(continuationToken.length() - 8);
+            continuationToken = continuationToken.substring(0, continuationToken.length() - 8);
+        }
+
         // To fetch keys from old path if transition token
-        if (TRANSITION_TO_OLD_PATH_TOKEN.equals(continuationToken)) {
+        if (pathIdentifier.equals(OLD_PATH_ID)) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
         }
 
@@ -1208,18 +1218,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         AtomicReference<ListObjectsV2Response> finalResp = new AtomicReference<>();
         AtomicReference<String> s3ContinuationToken = new AtomicReference<>();
         AtomicReference<String> s3NextContinuationToken = new AtomicReference<>();
+        String tempContinuationToken = continuationToken;
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> {
                     ArrayList<S3Object> keyList = new ArrayList<>(items);
                     finalResp.set(resp);
                     s3ContinuationToken.set(resp.continuationToken());
-                    s3NextContinuationToken.set(resp.nextContinuationToken());
+                    s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative) && resp.nextContinuationToken() == null) {
                         s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
                         // 1. if requested number of keys is more than number of returned keys from new path,
                         // fetch further keys from old path
                         if (items.size() < maxKeys) {
-                            String finalContinuationToken = items.size() == 0 ? continuationToken : null;
+                            String finalContinuationToken = items.size() == 0 ? tempContinuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0
@@ -1239,8 +1250,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, null)
                                     .filter(latestResp -> latestResp.contents().size() == 1)
                                     .map(latestResp -> {
-                                        s3ContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
-                                        s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
+                                        s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN
+                                                + getPathIdentifier(keyRelative));
                                         return latestResp.contents();
                                     })
                                     .blockingGet();
@@ -1270,6 +1281,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .build();
                 }));
 
+    }
+
+    private String getPathIdentifier(String keyRelative) {
+        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+            return OLD_PATH_ID;
+        }
+        return NEW_PATH_ID;
     }
 
     /**
@@ -1807,7 +1825,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
+        return Single.just(true);
+        /*return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     // if user does not have access, return false
@@ -1817,7 +1836,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         return true;
                     }
-                });
+                });*/
     }
 
     protected boolean isFactGenerationDisabled() {

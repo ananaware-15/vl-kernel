@@ -1224,7 +1224,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     ArrayList<S3Object> keyList = new ArrayList<>(items);
                     finalResp.set(resp);
                     s3ContinuationToken.set(resp.continuationToken());
-                    s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative) && resp.nextContinuationToken() == null) {
                         s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
                         // 1. if requested number of keys is more than number of returned keys from new path,
@@ -1248,7 +1247,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             // return transition token for listNextBatchOfObjects
                             int noOfKeysToBeFetched = 1;
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, null)
-                                    .filter(latestResp -> latestResp.contents().size() == 1)
+                                    .filter(latestResp -> latestResp.contents().size() == 1 || latestResp.isTruncated())
                                     .map(latestResp -> {
                                         s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN
                                                 + getPathIdentifier(keyRelative));
@@ -1256,6 +1255,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     })
                                     .blockingGet();
                         }
+                    } else {
+                        s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     }
                     return keyList;
                 })

@@ -1267,9 +1267,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
+                .filter(s3Object -> !isRepeatedKey(keyRelative, s3Object.key())) // If new path is subset of old path
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
-                    contextLogger.info("S3NewOldPath Total records After AC :  {}", filteredS3Objects.size());
+                    contextLogger.info("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",
+                            filteredS3Objects.size());
                     return ListObjectsV2Response.builder()
                             .commonPrefixes(finalResp.get().commonPrefixes())
                             .contents(filteredS3Objects)            // adding only filtered objects
@@ -1293,6 +1295,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return OLD_PATH_ID;
         }
         return NEW_PATH_ID;
+    }
+
+    /**
+     * To handle specific case when new path is sub-set of old path. It happens when keyRelative is blank.
+     * S3 Objects fetching steps
+     * 1. new path
+     * 2. old path
+     * Now, while executing the step 2, may encounter the new path and its sub folders again and those need to be
+     * skipped.
+     *
+     * @param keyRelative : Key Relative
+     * @param fullKey     : Full s3 path
+     * @return Boolean : Repeated or not
+     */
+    private Boolean isRepeatedKey(String keyRelative, String fullKey) {
+        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
+                && StringUtils.isEmpty(keyRelative)
+                && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)
+                .startsWith(PARTITION_BY_OWNER_ID + ownerId)) {
+            return true;
+        }
+        return false;
     }
 
     /**

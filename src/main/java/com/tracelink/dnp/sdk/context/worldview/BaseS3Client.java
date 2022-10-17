@@ -1231,6 +1231,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         if (items.size() < maxKeys) {
                             String finalContinuationToken = items.size() == 0 ? tempContinuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
+                            contextLogger.info("S3NewOldPath Record to be fetched from Old Path :  {}", noOfKeysToBeFetched);
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0
                                             || StringUtils.isNotEmpty(latestResp.nextContinuationToken()))
@@ -1258,6 +1259,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     }
+                    contextLogger.info("S3NewOldPath Total records :  {}", keyList.size());
                     return keyList;
                 })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
@@ -1266,6 +1268,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(Pair::getLeft)
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
+                    contextLogger.info("S3NewOldPath Total records After AC :  {}", filteredS3Objects.size());
                     return ListObjectsV2Response.builder()
                             .commonPrefixes(finalResp.get().commonPrefixes())
                             .contents(filteredS3Objects)            // adding only filtered objects

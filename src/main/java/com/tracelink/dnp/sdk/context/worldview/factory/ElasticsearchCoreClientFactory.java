@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -23,7 +24,7 @@ public interface ElasticsearchCoreClientFactory extends CoreClientFactory {
      * @return elasticsearch endpoint URL
      */
     static String getElasticsearchEndpoint(AwsClientConfiguration awsClientConfiguration) {
-        String esEndpoint = DEFAULT_ES_ENDPOINT;
+        String esEndpoint = PropertiesUtils.isLocal() ? "disabled" : DEFAULT_ES_ENDPOINT;
         if (awsClientConfiguration.getElasticsearchConfiguration() != null
                 && StringUtils.isNotEmpty(awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint())) {
             esEndpoint = awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint();

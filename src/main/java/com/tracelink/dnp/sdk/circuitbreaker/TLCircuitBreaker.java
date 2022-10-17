@@ -4,9 +4,12 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.impl.TLCircuitBreakerMetricsImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
@@ -65,7 +68,7 @@ public class TLCircuitBreaker implements Closeable {
      * @param metricDisplayName - Name to be used when creating the metrics
      */
     public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetrics(circuitBreaker, metricRegistry, metricDisplayName);
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
     }
 
     /**
@@ -122,6 +125,15 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
+     * Returns the metrics of this CircuitBreaker.
+     *
+     * @return CircuitBreaker metrics
+     */
+    public TLCircuitBreakerMetrics getMetrics() {
+        return circuitBreakerMetrics;
+    }
+
+    /**
      * Notify the CircuitBreaker of a transition event.
      *
      * @param message - Transition message
@@ -171,6 +183,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public Single<?> executeSingle(Supplier<Single<?>> supplier) {
         return Completable.fromAction(circuitBreaker::acquirePermission)
+                .doOnError(this::onAcquirePermissionFailure)
                 .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
                 .flatMap(start -> supplier.get()
                         .doOnEvent((res, ex) -> onExecuteEvent(start, res, ex)));
@@ -184,6 +197,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public Maybe<?> executeMaybe(Supplier<Maybe<?>> supplier) {
         return Completable.fromAction(circuitBreaker::acquirePermission)
+                .doOnError(this::onAcquirePermissionFailure)
                 .andThen(Maybe.fromCallable(circuitBreaker::getCurrentTimestamp))
                 .flatMap(start -> supplier.get()
                         .doOnEvent((res, ex) -> onExecuteEvent(start, res, ex)));
@@ -197,6 +211,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public Completable executeCompletable(Supplier<Completable> supplier) {
         return Completable.fromAction(circuitBreaker::acquirePermission)
+                .doOnError(this::onAcquirePermissionFailure)
                 .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
                 .flatMapCompletable(start -> supplier.get()
                         .doOnEvent(ex -> onExecuteEvent(start, null, ex)));
@@ -302,10 +317,18 @@ public class TLCircuitBreaker implements Closeable {
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
             circuitBreaker.onResult(duration, durationUnit, result);
-            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onSuccess(duration, durationUnit));
+            Optional.ofNullable(circuitBreakerMetrics)
+                    .ifPresent(metrics -> metrics.recordSuccess(duration, durationUnit));
         } else {
             circuitBreaker.onError(duration, durationUnit, error);
-            Optional.ofNullable(circuitBreakerMetrics).ifPresent(metrics -> metrics.onError(duration, durationUnit));
+            Optional.ofNullable(circuitBreakerMetrics)
+                    .ifPresent(metrics -> metrics.recordError(duration, durationUnit));
+        }
+    }
+
+    private void onAcquirePermissionFailure(Throwable ex) {
+        if (ex instanceof CallNotPermittedException) {
+            Optional.ofNullable(circuitBreakerMetrics).ifPresent(TLCircuitBreakerMetrics::recordCallNotPermitted);
         }
     }
 

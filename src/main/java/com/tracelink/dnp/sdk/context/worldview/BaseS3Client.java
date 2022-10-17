@@ -1257,6 +1257,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     })
                                     .blockingGet();
                         }
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative); //To filter out the repeated keys
                     } else {
                         s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     }

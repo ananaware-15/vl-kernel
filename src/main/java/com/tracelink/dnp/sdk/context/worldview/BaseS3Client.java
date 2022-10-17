@@ -770,7 +770,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -1234,7 +1234,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         if (items.size() < maxKeys) {
                             String finalContinuationToken = items.size() == 0 ? tempContinuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
-                            contextLogger.info("S3NewOldPath Record to be fetched from Old Path :  {}",
+                            contextLogger.debug("S3NewOldPath Record to be fetched from Old Path :  {}",
                                     noOfKeysToBeFetched);
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0
@@ -1268,7 +1268,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 : null;
                         s3NextContinuationToken.set(nextContinuationToken);
                     }
-                    contextLogger.info("S3NewOldPath Total records :  {}", keyList.size());
+                    contextLogger.debug("S3NewOldPath Total records :  {}", keyList.size());
                     return keyList;
                 })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
@@ -1278,7 +1278,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .filter(s3Object -> !isAlreadyVisitedKey(keyRelative, s3Object.key()))
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
-                    contextLogger.info("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",
+                    contextLogger.debug("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",
                             filteredS3Objects.size());
                     return ListObjectsV2Response.builder()
                             .commonPrefixes(finalResp.get().commonPrefixes())

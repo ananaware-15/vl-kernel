@@ -1231,7 +1231,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         if (items.size() < maxKeys) {
                             String finalContinuationToken = items.size() == 0 ? tempContinuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
-                            contextLogger.info("S3NewOldPath Record to be fetched from Old Path :  {}", noOfKeysToBeFetched);
+                            contextLogger.info("S3NewOldPath Record to be fetched from Old Path :  {}",
+                                    noOfKeysToBeFetched);
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0
                                             || StringUtils.isNotEmpty(latestResp.nextContinuationToken()))

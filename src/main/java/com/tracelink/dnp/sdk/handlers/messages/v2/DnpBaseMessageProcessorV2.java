@@ -139,15 +139,17 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     logMessage(logger, messageType, payload);
                 })
                 .flatMap(in -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    logger.addBusinessContext("messageProcessingId", messageProcessingId);
+
                     long startTime = System.currentTimeMillis();
                     return handleMessage(intermediateMessage, payload)
                             .doOnSuccess(ign -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime);
                             })
                             .doOnError(ex -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime, ex);
                             });
@@ -161,7 +163,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

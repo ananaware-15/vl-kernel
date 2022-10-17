@@ -93,7 +93,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
-                .withJsContextPoolSupplier(poolSupplier);
+                .withJsContextPoolSupplier(poolSupplier)
+                .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
         return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
     }
@@ -102,6 +103,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
+
         return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))

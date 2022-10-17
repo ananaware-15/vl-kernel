@@ -1259,8 +1259,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         }
                         s3FileToBeCheckedOnOldPath.remove(keyRelative); //To filter out the repeated keys
                     } else {
-                        //To append the path identifier to next continuation token
-                        s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
+                        //To append the path identifier to next continuation token if it's not null
+                        String nextContinuationToken = resp.nextContinuationToken() != null
+                                ? resp.nextContinuationToken() + getPathIdentifier(keyRelative)
+                                : null;
+                        s3NextContinuationToken.set(nextContinuationToken);
                     }
                     contextLogger.info("S3NewOldPath Total records :  {}", keyList.size());
                     return keyList;

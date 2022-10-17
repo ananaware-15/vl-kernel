@@ -21,6 +21,8 @@ import java.util.Map;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE_MPF_V2 =
+            "datamesh-pipeline-manager:datamesh-fact-messageType-mpf-v2:v2";
 
     /**
      * extract schemaId from TLDB request payload

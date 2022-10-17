@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -113,6 +115,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -1722,10 +1725,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Publish fact message using MessageClientRx
      *
      * @param factMessage factMessage
+     * @param context dnpContextRx
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage,
+                                            DnpContextRx context)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -1734,8 +1739,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         String factId = factMessage.getId();
-        Completable publishFactCompletable = this.messageClientRx.publishFact(
-                ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+        var messageType = FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
+                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
+                context)
+                ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
+                : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
+        Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)
                 .doOnComplete(() -> {
                     contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
                             + "factId: " + factId);

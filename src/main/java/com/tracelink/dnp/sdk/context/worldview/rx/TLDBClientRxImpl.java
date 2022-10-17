@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -49,6 +50,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 
 
 /**
@@ -515,9 +518,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                     .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
+                                    var messageType = FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
+                                            Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
+                                            (DnpContextRx) context)
+                                            ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
+                                            : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
                                     var result = dnpContext.transport().messages()
-                                            .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                    context.getDataMeshFactMessage())
+                                            .publishFact(messageType, context.getDataMeshFactMessage())
                                             .doOnError(e -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_FAILED_FACT_MESSAGE).get().increment();

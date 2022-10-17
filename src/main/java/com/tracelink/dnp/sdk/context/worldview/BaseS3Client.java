@@ -1272,7 +1272,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
-                .filter(s3Object -> !isAlreadyVisitedKey(keyRelative, s3Object.key())) // If new path is subset of old path
+                .filter(s3Object -> !isAlreadyVisitedKey(keyRelative, s3Object.key()))
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
                     contextLogger.info("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",

@@ -1269,7 +1269,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
-                .filter(s3Object -> !isRepeatedKey(keyRelative, s3Object.key())) // If new path is subset of old path
+                .filter(s3Object -> !isAlreadyVisitedKey(keyRelative, s3Object.key())) // If new path is subset of old path
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
                     contextLogger.info("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",
@@ -1317,7 +1317,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param fullKey     : Full s3 path
      * @return Boolean : Repeated or not
      */
-    private Boolean isRepeatedKey(String keyRelative, String fullKey) {
+    private Boolean isAlreadyVisitedKey(String keyRelative, String fullKey) {
         if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
                 && StringUtils.isEmpty(keyRelative)
                 && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)

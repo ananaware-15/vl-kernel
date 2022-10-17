@@ -27,6 +27,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
+
 
 /**
  * Default Message Error Handler Implementation.
@@ -114,11 +116,11 @@ public class TLDefaultMpfErrorHandler implements
      * @return MPF Exception
      */
     private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
-        int errorCode = 500;
+        int errorCode = DEFAULT_ERROR_CODE;
         try {
             errorCode = Integer.parseInt(errorPayload.getData().getErrorCode());
         } catch (NumberFormatException nfe) {
-            context.log().error("Error parsing the error code: " + errorPayload.getData().getErrorCode(), nfe);
+            context.log().warn("Error parsing the error code: " + errorPayload.getData().getErrorCode(), nfe);
         }
         return new MPFException(errorPayload.getData().getErrorArgs().stream()
                 .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), errorCode);

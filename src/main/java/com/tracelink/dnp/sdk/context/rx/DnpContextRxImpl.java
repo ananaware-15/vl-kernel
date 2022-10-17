@@ -103,6 +103,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
+    private final boolean isLinking;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -117,6 +118,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
         this.moduleContext = builder.getModuleContext();
+        this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
     }
 
     /**
@@ -142,7 +144,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.redisClient = context.redisClient;
         this.translateClient = context.translateClient;
         this.moduleContext = context.moduleContext;
-
+        this.isLinking = context.isLinking;
         validateFields(this);
     }
 
@@ -241,14 +243,15 @@ public class DnpContextRxImpl implements DnpContextRx {
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
-                                                getS3CacheAdapter(memcachedClientRx, moduleContext), this))
+                                                getS3CacheAdapter(memcachedClientRx, moduleContext), this, isLinking))
                                         .withElasticsearch(getElasticsearch(vertx,
                                                 headers.event(),
                                                 logger,
                                                 moduleContext,
                                                 tokenClient,
                                                 redisClient,
-                                                this)),
+                                                this,
+                                                isLinking)),
                                 memcachedClientRx))
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
@@ -279,7 +282,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 DefaultMetricRegistry.instance(moduleContext),
                 getCacheCfg(appName,dataspace,envName),
                 memcachedClientDelegateMap)
-                .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
+                .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this, isLinking));
     }
 
     private WVCacheConfigurationSettings getCacheCfg(String appName, String dataspace, String env) {
@@ -314,14 +317,15 @@ public class DnpContextRxImpl implements DnpContextRx {
                         WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap())))
                 .map(TLDBClientRxImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
-                        moduleContext.isLinking(), moduleContext.getLinkingOff()));
+                        isLinking, moduleContext.getLinkingOff()));
     }
 
     private static MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
                                                               Vertx vertx,
                                                               ModuleContext moduleContext,
                                                               TLAuthzTokenClient tokenClient,
-                                                              DnpContextRx dnpContextRx) {
+                                                              DnpContextRx dnpContextRx,
+                                                              boolean isLinking) {
         return MemcachedClientRxImpl.getMemcacheClientRx(
                 dnpContextRx.log(),
                 moduleContext,
@@ -329,7 +333,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 DnpHeaderDataAdapter.from(dnpContextRx.headers().event()),
                 AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log()));
     }
@@ -395,7 +399,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             TLAuthzTokenClient tokenClient,
             RedisClient redisClient,
             S3ClientRxCacheAdapter cacheAdapter,
-            DnpContextRx dnpContextRx) {
+            DnpContextRx dnpContextRx,
+            boolean isLinking) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -410,7 +415,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withCacheAdapter(cacheAdapter)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
                         false));
@@ -425,13 +430,14 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             RedisClient redisClient,
-            DnpContextRx dnpContextRx) {
+            DnpContextRx dnpContextRx,
+            boolean isLinking) {
         return new ElasticsearchClientRxFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext,
                 vertx,
                 WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log()),
                 redisClient,

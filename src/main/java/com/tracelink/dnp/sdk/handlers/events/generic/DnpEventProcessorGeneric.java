@@ -70,6 +70,11 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
             }
 
             @Override
+            public boolean disableLinking() {
+                return eventHandler.isDisableLinking();
+            }
+
+            @Override
             public String output() {
                 return eventHandler.getOutput();
             }

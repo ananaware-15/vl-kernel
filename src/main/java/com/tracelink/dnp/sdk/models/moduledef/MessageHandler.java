@@ -45,6 +45,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private String handlerType;
     private int handlerVersion = 1;
     private boolean disableTranslation = false;
+    private boolean disableLinking = false;
     private List<String> extendedTypeNames = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
@@ -103,6 +104,14 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
         this.disableTranslation = disableTranslation;
     }
 
+    public boolean isDisableLinking() {
+        return disableLinking;
+    }
+
+    public void setDisableLinking(boolean disableLinking) {
+        this.disableLinking = disableLinking;
+    }
+
     public List<String> getExtendedTypeNames() {
         return extendedTypeNames;
     }
@@ -137,6 +146,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
                 .append(handlerType, that.handlerType)
                 .append(handlerVersion, that.handlerVersion)
                 .append(disableTranslation, that.disableTranslation)
+                .append(disableLinking, that.disableLinking)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .append(transitions, that.transitions)
                 .isEquals();
@@ -151,6 +161,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
                 .append(handlerType)
                 .append(handlerVersion)
                 .append(disableTranslation)
+                .append(disableLinking)
                 .append(extendedTypeNames)
                 .append(transitions)
                 .toHashCode();

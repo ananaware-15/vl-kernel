@@ -118,6 +118,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -758,7 +759,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         //In case of cache key - OwnerId must be part of key.
         //In case of s3 key, OwnerId should be added conditionally.
         if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-            s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
+            if (!application.equals(MPF_SYSTEM_NAME)) {
+                s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
+            }
         }
 
         if (StringUtils.isNotEmpty(keyRelative)) {

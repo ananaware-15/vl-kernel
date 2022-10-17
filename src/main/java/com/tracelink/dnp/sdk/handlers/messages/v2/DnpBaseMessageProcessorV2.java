@@ -139,15 +139,17 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     logMessage(logger, messageType, payload);
                 })
                 .flatMap(in -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    logger.addBusinessContext("messageProcessingId", messageProcessingId);
+
                     long startTime = System.currentTimeMillis();
                     return handleMessage(intermediateMessage, payload)
                             .doOnSuccess(ign -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime);
                             })
                             .doOnError(ex -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime, ex);
                             });
@@ -161,7 +163,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 
@@ -193,6 +195,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     "Message Service and Type: " + mpfIntermediateMessage.getUpdatedHeader().getEventName());
         }
 
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(mpfIntermediateMessage.getUpdatedHeader())
@@ -206,6 +209,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                 .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())
+                .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
                 // Throw an error if context is not built
@@ -389,6 +393,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             @Override
             public boolean disableTranslation() {
                 return messageHandler.isDisableTranslation();
+            }
+
+            @Override
+            public boolean disableLinking() {
+                return messageHandler.isDisableLinking();
             }
 
             @Override

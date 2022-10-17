@@ -89,6 +89,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
@@ -245,7 +246,8 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContext.class));
+                    any(DnpContext.class),
+                    anyBoolean());
             PowerMockito.doReturn(elasticsearchClient).when(DnpContextImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),
@@ -254,14 +256,16 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContextImpl.class));
+                    any(DnpContextImpl.class),
+                    anyBoolean());
             PowerMockito.doReturn(memcachedClientImpl).when(DnpContextImpl.class,
                     "buildMemcachedClient",
                     any(MemcachedClientDelegate.class),
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
-                    any(DnpContextImpl.class));
+                    any(DnpContextImpl.class),
+                    anyBoolean());
         });
 
 
@@ -285,7 +289,8 @@ public class ContextTestHelper {
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
                     any(S3ClientRxCacheAdapter.class),
-                    any(DnpContextRx.class));
+                    any(DnpContextRx.class),
+                    anyBoolean());
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),
@@ -294,14 +299,16 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContextRxImpl.class));
+                    any(DnpContextRxImpl.class),
+                    anyBoolean());
             PowerMockito.doReturn(memcachedClientRxImpl).when(DnpContextRxImpl.class,
                     "buildMemcachedClient",
                     any(MemcachedClientDelegate.class),
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
-                    any(DnpContextRxImpl.class));
+                    any(DnpContextRxImpl.class),
+                    anyBoolean());
         });
     }
 
@@ -439,7 +446,8 @@ public class ContextTestHelper {
                 .withVertx(vertx)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withHandlerDisableLinking(false);
     }
 
     protected JsonObject getDefaultConfig() {

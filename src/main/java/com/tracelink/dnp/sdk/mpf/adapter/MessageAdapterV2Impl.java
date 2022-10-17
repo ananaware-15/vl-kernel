@@ -166,7 +166,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Uploads a single message to S3.
      *
      * @param message Message to upload
-     * @return Pair of the S3 ID and the message that was uploaded
+     * @return Pair of the S3 key and the message that was uploaded
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
@@ -177,7 +177,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), uploadMessage.determineS3MessageKey(),
                     mpfs3Client);
         } else {
-            s3Id = Single.just("");
+            s3Id = Single.just(uploadMessage.determineS3MessageKey());
         }
 
         return s3Id.map(id -> Pair.of(id, message));

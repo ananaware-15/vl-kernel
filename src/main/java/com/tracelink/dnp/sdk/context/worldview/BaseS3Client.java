@@ -1193,7 +1193,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             continuationToken = continuationToken.substring(0, continuationToken.length() - 8);
         }
 
-        // To fetch keys from old path if transition token
+        // Check for old path identifier to fetch record directly from old path
         if (pathIdentifier.equals(OLD_PATH_ID)) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
         }
@@ -1259,6 +1259,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         }
                         s3FileToBeCheckedOnOldPath.remove(keyRelative); //To filter out the repeated keys
                     } else {
+                        //To append the path identifier to next continuation token
                         s3NextContinuationToken.set(resp.nextContinuationToken() + getPathIdentifier(keyRelative));
                     }
                     contextLogger.info("S3NewOldPath Total records :  {}", keyList.size());
@@ -1291,6 +1292,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     }
 
+    /**
+     * To determine the path identifier
+     *
+     * @param keyRelative : Key Relative
+     * @return String : path identifier
+     */
     private String getPathIdentifier(String keyRelative) {
         if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
             return OLD_PATH_ID;

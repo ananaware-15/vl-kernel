@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.models.moduledef;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.annotation.TLHandler;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
-import java.lang.annotation.Annotation;
 import java.util.List;
 
 @SuppressWarnings("unused")
@@ -13,6 +11,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
     private String input;
     private String output;
     private boolean disableTranslation = false;
+    private boolean disableLinking = false;
     private List<String> extendedTypeNames = Lists.newArrayList();
 
     public EventHandler() {
@@ -57,6 +56,19 @@ public class EventHandler extends HandlerInfo<EventHandler> {
         return this;
     }
 
+    public boolean isDisableLinking() {
+        return disableLinking;
+    }
+
+    public void setDisableLinking(boolean disableLinking) {
+        this.disableLinking = disableLinking;
+    }
+
+    public EventHandler withDisableLinking(boolean disableLinking) {
+        this.disableLinking = disableLinking;
+        return this;
+    }
+
     public List<String> getExtendedTypeNames() {
         return extendedTypeNames;
     }
@@ -86,6 +98,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
                 .append(input, that.input)
                 .append(output, that.output)
                 .append(disableTranslation, that.disableTranslation)
+                .append(disableLinking, that.disableLinking)
                 .append(extendedTypeNames, that.extendedTypeNames)
                 .isEquals();
     }
@@ -97,6 +110,7 @@ public class EventHandler extends HandlerInfo<EventHandler> {
                 .append(input)
                 .append(output)
                 .append(disableTranslation)
+                .append(disableLinking)
                 .append(extendedTypeNames)
                 .toHashCode();
     }

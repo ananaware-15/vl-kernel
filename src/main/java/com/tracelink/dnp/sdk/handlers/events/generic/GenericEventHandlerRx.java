@@ -47,4 +47,8 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     public boolean isDisableTranslation() {
         return true;
     }
+
+    public boolean isDisableLinking() {
+        return false;
+    }
 }

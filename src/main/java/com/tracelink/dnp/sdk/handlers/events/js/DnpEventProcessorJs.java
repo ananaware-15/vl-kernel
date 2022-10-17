@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.js;
 
-import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -104,7 +103,8 @@ public class DnpEventProcessorJs
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
-                .withJsContextPoolSupplier(poolSupplier);
+                .withJsContextPoolSupplier(poolSupplier)
+                .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
         return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
     }

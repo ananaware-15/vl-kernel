@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.wvcache.rx.datacache.CacheMarker;
@@ -36,6 +37,31 @@ public abstract class TLDBDataLoader implements DataLoader {
     public CategorizedMemCacheEntries handleEntriesFromMemCacheRx(Map<String, MemCacheObject> fromMemCacheRx) {
         CategorizedMemCacheEntries entries = new CategorizedMemCacheEntriesTLDBImpl(fromMemCacheRx);
         return entries;
+    }
+
+    @Override
+    public boolean shouldUpdateCache(String key, String value, int valueType, Map<String, CacheMarker> markers,
+                                     ContextLogger logger) {
+        // If the entry is not a marker, we should update it.
+        if (!markers.containsKey(key)) {
+            return true;
+        }
+        // If the entry is a marker, compare the document from TLDB with the marker
+        TLDBCacheMarker marker = (TLDBCacheMarker) markers.get(key);
+        int versionInMarker = marker.getValue();
+        if (versionInMarker != -1) {
+            // For a TLDB update operation
+            if (valueType == OBJFLAG_VAL_SET) {
+                int versionFromTLDB = getVersionFromTLDB(value);
+                logger.debug("Version from TLDB: {}, Version in cache marker: {}", versionFromTLDB, versionInMarker);
+                return versionFromTLDB >= versionInMarker;
+            } else {
+                return false;
+            }
+        } else {
+            // For a TLDB delete operation
+            return valueType == OBJFLAG_NOT_FND;
+        }
     }
 
     private int getVersionFromTLDB(String json) {

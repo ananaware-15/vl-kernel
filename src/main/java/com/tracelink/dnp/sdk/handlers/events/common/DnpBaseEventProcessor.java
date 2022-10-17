@@ -189,6 +189,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return getAnnotationInformation().map(TLHandler::input).orElse("");
     }
 
+    public boolean isHandlerDisableLinking() {
+        return getAnnotationInformation().map(TLHandler::disableLinking).orElse(false);
+    }
+
     protected void setupMetrics(String handlerClass) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
 
@@ -271,6 +275,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             @Override
             public boolean disableTranslation() {
                 return eventHandler.isDisableTranslation();
+            }
+
+            @Override
+            public boolean disableLinking() {
+                return eventHandler.isDisableLinking();
             }
 
             @Override

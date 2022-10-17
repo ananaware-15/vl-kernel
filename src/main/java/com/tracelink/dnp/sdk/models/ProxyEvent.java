@@ -10,6 +10,7 @@ public class ProxyEvent {
     private String targetEvent;
     private String targetApp;
     private boolean disableTranslation = true;
+    private boolean disableLinking = false;
     private String[] policies = new String[0];
     private String[] enforcementPoints = new String[0];
 
@@ -67,6 +68,14 @@ public class ProxyEvent {
         this.disableTranslation = disableTranslation;
     }
 
+    public boolean isDisableLinking() {
+        return disableLinking;
+    }
+
+    public void setDisableLinking(boolean disableLinking) {
+        this.disableLinking = disableLinking;
+    }
+
     public String[] getPolicies() {
         return policies;
     }
@@ -101,6 +110,7 @@ public class ProxyEvent {
         ProxyEvent that = (ProxyEvent) other;
         return new EqualsBuilder()
                 .append(disableTranslation, that.disableTranslation)
+                .append(disableLinking, that.disableLinking)
                 .append(input, that.input)
                 .append(output, that.output)
                 .append(targetEvent, that.targetEvent)
@@ -118,6 +128,7 @@ public class ProxyEvent {
                 .append(targetEvent)
                 .append(targetApp)
                 .append(disableTranslation)
+                .append(disableLinking)
                 .append(policies)
                 .append(enforcementPoints)
                 .toHashCode();

@@ -89,6 +89,7 @@ public class DnpContextImpl implements DnpContext {
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
+    private final boolean isLinking;
 
     /**
      * Construct new DnpContextImpl.
@@ -104,6 +105,7 @@ public class DnpContextImpl implements DnpContext {
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.tokenClient = null;
         this.redisClient = builder.getRedisClient();
+        this.isLinking = !builder.isHandlerDisableLinking() && builder.getModuleContext().isLinking();
     }
 
     /**
@@ -127,6 +129,7 @@ public class DnpContextImpl implements DnpContext {
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
         this.translateClient = context.translateClient;
+        this.isLinking = context.isLinking;
 
         validateFields(this);
     }
@@ -180,14 +183,16 @@ public class DnpContextImpl implements DnpContext {
                 .map(memcachedClient ->
                              Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
-                                              .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, redisClient,
+                                                      this, isLinking))
                                               .withElasticsearch(getElasticsearch(vertx,
                                                       headers.event(),
                                                       logger,
                                                       moduleContext,
                                                       tokenClient,
                                                       redisClient,
-                                                      this)),
+                                                      this,
+                                                      isLinking)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
@@ -219,7 +224,7 @@ public class DnpContextImpl implements DnpContext {
                 DefaultMetricRegistry.instance(moduleContext),
                 getCacheCfg(appName,dataspace,envName),
                 memcachedClientDelegateMap)
-                .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
+                .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this, isLinking));
     }
 
     private WVCacheConfigurationSettings getCacheCfg(String appName, String dataspace, String env) {
@@ -254,14 +259,15 @@ public class DnpContextImpl implements DnpContext {
                         WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap())))
                 .map(TLDBClientImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
-                        moduleContext.isLinking(), moduleContext.getLinkingOff()));
+                        isLinking, moduleContext.getLinkingOff()));
     }
 
     private static MemcachedClientImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
                                                             Vertx vertx,
                                                             ModuleContext moduleContext,
                                                             TLAuthzTokenClient tokenClient,
-                                                            DnpContext dnpContext) {
+                                                            DnpContext dnpContext,
+                                                            boolean isLinking) {
         return MemcachedClientImpl.getMemcacheClient(
                 dnpContext.log(),
                 moduleContext,
@@ -269,7 +275,7 @@ public class DnpContextImpl implements DnpContext {
                 DnpHeaderDataAdapter.from(dnpContext.headers().event()),
                 AwsHub.getInstance(vertx, moduleContext, dnpContext.log()).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
                         ! WorldviewDatabaseUtils.isEnableAccessControl()));
@@ -307,7 +313,8 @@ public class DnpContextImpl implements DnpContext {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             RedisClient redisClient,
-            DnpContext dnpContext) {
+            DnpContext dnpContext,
+            boolean isLinking) {
 
         S3ClientBuilder bldr = new S3ClientBuilder();
         bldr.withVertx(vertx)
@@ -321,7 +328,7 @@ public class DnpContextImpl implements DnpContext {
                 .withEventClient(dnpContext.transport().events())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
                         true));
@@ -336,13 +343,14 @@ public class DnpContextImpl implements DnpContext {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             RedisClient redisClient,
-            DnpContext dnpContext) {
+            DnpContext dnpContext,
+            boolean isLinking) {
         return new ElasticsearchClientFactory(logger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext,
                 vertx,
                 WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
+                        isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContext.log()),
                 redisClient,

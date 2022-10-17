@@ -121,6 +121,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
 
     private void processConfigChange(Map<String, Object> configMap) {
         JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
+        Optional.ofNullable(hotReloadController).ifPresent(hrc -> hrc.enable(jsConfigOptions.isEnableHotReload()));
         Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
     }
 

@@ -30,6 +30,10 @@ public class ProxyEventHandlerRx extends DnpEventHandlerRx<GenericTLObject, Gene
         return proxyEvent.isDisableTranslation();
     }
 
+    public boolean getDisableLinking() {
+        return proxyEvent.isDisableLinking();
+    }
+
     public String getOutput() {
         return proxyEvent.getOutput();
     }

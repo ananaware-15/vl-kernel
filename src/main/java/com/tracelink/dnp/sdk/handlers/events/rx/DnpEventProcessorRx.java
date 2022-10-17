@@ -99,7 +99,8 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
-                .withJsContextPoolSupplier(poolSupplier);
+                .withJsContextPoolSupplier(poolSupplier)
+                .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
         return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
     }

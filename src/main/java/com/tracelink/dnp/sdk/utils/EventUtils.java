@@ -516,7 +516,10 @@ public class EventUtils {
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
+                        // TODO What do we want to do in the scenario when the feature flag isnt set and NOS errored?
+                        // This must catch whatever errors we establish in SolutionIdCache
                         .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
+                        //.doOnError(ex -> new SolutionIdFailedLookUpException("Failed to look up solution id", ex))
                         .toMaybe()
                         .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
             }

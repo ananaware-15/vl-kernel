@@ -92,6 +92,7 @@ public class SolutionIdCache {
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
                             .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
                             .onErrorResumeNext(exception -> {
+                                // TODO What are the possible errors we can recieve and then how do we want to handle them below
                                 if (exception instanceof BadRequestException) {
                                     var emptySolutionId = StringUtils.EMPTY;
                                     INSTANCE.solutionIdCache.put(cacheKey, emptySolutionId);

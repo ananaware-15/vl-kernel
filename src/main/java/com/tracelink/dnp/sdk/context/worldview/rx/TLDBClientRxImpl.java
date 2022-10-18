@@ -36,8 +36,6 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -520,7 +518,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     String factId = context.getDataMeshFactMessage().getId();
                                     var messageType = FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
                                             Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                                            (DnpContextRx) context)
+                                            dnpContext)
                                             ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
                                             : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
                                     var result = dnpContext.transport().messages()

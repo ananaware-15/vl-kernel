@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -494,10 +495,31 @@ public class EventUtils {
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
         } else {
-            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
-                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
-                    .toMaybe()
-                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+            boolean feature_flag_ = false;
+            boolean population_in_progress = false;
+            if (feature_flag_) {
+                if (population_in_progress) {
+                    return Maybe.error(new BadRequestException("CHANGE THIS TO POPULATION EXCEPTION"));
+                }
+                String solutionId = "";
+                if (StringUtils.isNotEmpty(header.getProcessNetworkId())) {
+                    //Check Redis {dataspace}_PROCESSNETWORK_SOLUTION_ASSOCIATION hash key
+                    // for field=processNetworkId for Solution ID,
+                    //
+                    // if found set solution id, if not, return empty string
+                } else {
+                    //Check Redis {dataspace}_APP_OWNER_SOLUTION_ASSOCIATION hash key
+                    // for field=appName:ownerId for Solution ID,
+                    //
+                    // if found set solution id, if not, return empty string
+                }
+                return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
+            } else {
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
+                        .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
+                        .toMaybe()
+                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+            }
         }
     }
     

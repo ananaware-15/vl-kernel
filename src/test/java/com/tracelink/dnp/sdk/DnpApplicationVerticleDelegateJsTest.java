@@ -19,11 +19,14 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -519,6 +522,22 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     }
 
     @Test
+    public void invokeProcessOnRegisteredNotificationMessageHandlerV2Success() {
+        MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateNotificationV2InputMessage("testName");
+        jsVerticleDelegate.messageProcessors.stream()
+                .filter(processor -> processor instanceof DnpNotificationProcessorJsV2)
+                .findFirst()
+                .orElseThrow()
+                .processMessage(message)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertValue(CollectionUtils::isNotEmpty)
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
+    }
+
+    @Test
     public void invokeProcessOnRegisteredNotificationMessageHandlerError() {
         MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateNotificationInputMessage("giveMeBadResult");
         jsVerticleDelegate.messageProcessors.stream()
@@ -553,6 +572,19 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
                 .build();
         return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
+    }
+
+    private MPFIntermediateMessageV2 registerMessageHandlersAndCreateNotificationV2InputMessage(String messagePayloadName) {
+        registerMessageHandlersForTest();
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+        message.setContextReqs(createMPFContextReqsCarrier());
+        message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
+        return message;
     }
 
     private void registerMessageHandlersForTest() {

@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -71,10 +72,10 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the payload",
             parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
+            returnType = @JsReturnType(type = Value.class, description = "Payload"))
     @HostAccess.Export
-    public GenericTLObject getPayload() {
-        return jsPayload;
+    public Value getPayload() {
+        return new JsWrapper().wrapForJavaScript(jsPayload);
     }
 
     @JsFunction(description = "Copies a payload from one location in S3 to another",

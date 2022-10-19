@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -62,9 +63,9 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the payload",
             parameters = {},
-            returnType = @JsReturnType(type = JsGeneric.class, description = "Payload"))
+            returnType = @JsReturnType(type = Value.class, description = "Payload"))
     @HostAccess.Export
-    public GenericTLObject getPayload() {
+    public Value getPayload() {
         return payloadWrapper.getPayload();
     }
 

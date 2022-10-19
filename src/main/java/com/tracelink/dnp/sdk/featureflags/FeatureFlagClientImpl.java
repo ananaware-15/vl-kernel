@@ -82,8 +82,7 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
                 .Builder(context.headers().event().ownerId())
                 .name(context.headers().event().ownerId())
                 .build();
-        return true;
-        //return this.ldClient.boolVariation(key, ldUser, defaultValue);
+        return this.ldClient.boolVariation(key, ldUser, defaultValue);
     }
 
     /**

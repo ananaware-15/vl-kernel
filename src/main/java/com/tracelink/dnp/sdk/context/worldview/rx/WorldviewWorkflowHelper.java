@@ -224,7 +224,8 @@ public class WorldviewWorkflowHelper {
                         }
                         helper.setModifiedJsons(jsons);
 
-                        context.log().info("The helper's modified json in processBatchWriteUpdate: " + updatedHelper.getModifiedJsons());
+                        context.log().info("The helper's modified json in processBatchWriteUpdate: "
+                                + updatedHelper.getModifiedJsons());
 
                         return updatedHelper.getJsonMap();
                     });
@@ -533,7 +534,8 @@ public class WorldviewWorkflowHelper {
                             context.log().info("Attempting to process transition for " + modifiedJson);
                             return WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
                                                     .get(JsonObject.fromJson(modifiedJson).get()
-                                                            .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
+                                                            .getString(JsonAttributes.ID)),
+                                            bulkOperationHelper.isBypassWorkflow(),
                                             context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
                                     .onErrorResumeNext(err -> {
                                         bulkOperationHelper.getErrorList()

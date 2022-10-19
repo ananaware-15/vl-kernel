@@ -169,9 +169,14 @@ public class WorldviewWorkflowHelper {
         helper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.CREATE));
         return processBatchWriteCreate(context, helper)
                 .flatMap(updatedHelper -> {
+                    context.log().info("The updated helper's modified jsons: " + updatedHelper.getModifiedJsons());
+                    context.log().info("The updated helper's json map: " + updatedHelper.getJsonMap().toString());
                     updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
                     return processBatchWriteUpdate(context, updatedHelper);
                 });
+        /**
+         * //TODO Does the update overwrite the create if the update is empty??
+         */
     }
 
     /**
@@ -184,6 +189,7 @@ public class WorldviewWorkflowHelper {
     private static Single<BulkOperationHelper> processBatchWriteCreate(DnpContextRx context,
                                                                        BulkOperationHelper helper) {
         context.log().debug("Processing batch create for jsons: {}", helper.getModifiedJsons());
+        context.log().info("Processing batch create for jsons: {}", helper.getModifiedJsons());
         return CollectionUtils.isNotEmpty(helper.getModifiedJsons())
                 ? beginMultipleTransitions(context, helper).flatMap(newCreateJsons -> {
                     helper.getJsonMap().replace(FactGenerator.Action.CREATE, newCreateJsons);
@@ -217,6 +223,9 @@ public class WorldviewWorkflowHelper {
                             jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
                         }
                         helper.setModifiedJsons(jsons);
+
+                        context.log().info("The helper's modified json in processBatchWriteUpdate: " + updatedHelper.getModifiedJsons());
+
                         return updatedHelper.getJsonMap();
                     });
         } else {
@@ -515,18 +524,24 @@ public class WorldviewWorkflowHelper {
     public static Single<Boolean> processMultipleTransitions(DnpContextRx context,
                                                              WorkflowTLDBAdapter workflowTLDBAdapter,
                                                              BulkOperationHelper bulkOperationHelper) {
+        context.log().info("Made it to processMultipleTransitions");
+        context.log().info("Contents of bulkOperationHelper modified jsons" + bulkOperationHelper.getModifiedJsons());
+        context.log().info("Contents of bulkOperationHelper json map" + bulkOperationHelper.getJsonMap().toString());
+
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
-                .flatMapSingle(modifiedJson -> Single.defer(() ->
-                        WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
-                                        .get(JsonObject.fromJson(modifiedJson).get()
-                                                .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
-                                context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
-                                .onErrorResumeNext(err -> {
-                                    bulkOperationHelper.getErrorList()
-                                            .add(JsonObject.fromJson(modifiedJson).get()
-                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
-                                    return Single.just(false);
-                                })
+                .flatMapSingle(modifiedJson -> Single.defer(() -> {
+                            context.log().info("Attempting to process transition for " + modifiedJson);
+                            return WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
+                                                    .get(JsonObject.fromJson(modifiedJson).get()
+                                                            .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
+                                            context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
+                                    .onErrorResumeNext(err -> {
+                                        bulkOperationHelper.getErrorList()
+                                                .add(JsonObject.fromJson(modifiedJson).get()
+                                                        .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                        return Single.just(false);
+                                    });
+                        }
                 ))
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()

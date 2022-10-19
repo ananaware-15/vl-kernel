@@ -5,16 +5,13 @@
  * @param {*} singleMessage - Incoming message
  */
 function handleMessage(context, singleMessage) {
-  console.log('***** Context: ' + context);
-  console.log('***** SingleMessage: ' + singleMessage);
+  console.log('***** SingleMessage.getPayload(): ' + JSON.stringify(singleMessage.getPayload()));
 
-  var response;
-  var messageType = singleMessage.getPayloadWrapper().getMessageType();
-  response = {
+  const response = {
     "requestList": [],
     "factList": [
       {
-        "messageType": messageType,
+        "messageType": singleMessage.getPayloadWrapper().getMessageType(),
         "payload": singleMessage.getPayload()
       }
     ]

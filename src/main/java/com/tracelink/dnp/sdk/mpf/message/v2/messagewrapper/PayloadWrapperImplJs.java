@@ -72,7 +72,7 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the payload",
             parameters = {},
-            returnType = @JsReturnType(type = Value.class, description = "Payload"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
     @HostAccess.Export
     public Value getPayload() {
         return new JsWrapper().wrapForJavaScript(jsPayload);

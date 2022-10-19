@@ -63,7 +63,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the payload",
             parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
+            returnType = @JsReturnType(type = JsGeneric.class, description = "Payload"))
     @HostAccess.Export
     public Value getPayload() {
         return payloadWrapper.getPayload();

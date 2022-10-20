@@ -32,7 +32,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -86,7 +85,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

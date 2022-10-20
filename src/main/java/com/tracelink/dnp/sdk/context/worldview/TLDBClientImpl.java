@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -46,8 +47,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 
 /**
  * TLDB non-rx client. This client will be created for each event.
@@ -402,9 +401,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                             .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
-                                    var messageType = FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                                            Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                                            (DnpContextRx) context)
+                                    var messageType = dnpContext.transport().messages().getMpfVersion() == MPFVersion.V2
                                             ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
                                             : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
                                     Try<Void> result = dnpContext.transport().messages()

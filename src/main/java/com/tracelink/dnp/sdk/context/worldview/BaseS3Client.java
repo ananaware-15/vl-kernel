@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -115,7 +116,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -1739,9 +1739,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         String factId = factMessage.getId();
-        var messageType = FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                context)
+        var messageType = context.transport().messages().getMpfVersion() == MPFVersion.V2
                 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
                 : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
         Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)

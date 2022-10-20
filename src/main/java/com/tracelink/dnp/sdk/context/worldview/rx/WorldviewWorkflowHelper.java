@@ -172,8 +172,17 @@ public class WorldviewWorkflowHelper {
                     context.log().info("The updated helper's modified jsons: " + updatedHelper.getModifiedJsons());
                     context.log().info("The updated helper's json map: " + updatedHelper.getJsonMap().toString());
                     updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
+
+                    context.log().info("what updated helper's modified jsons looks like after adding all updates from map: "
+                            + updatedHelper.getModifiedJsons());
+                    context.log().info("What we tried to add to the modified json: "
+                            + helper.getJsonMap().get(FactGenerator.Action.UPDATE));
+
                     return processBatchWriteUpdate(context, updatedHelper);
-                });
+                })
+
+                .doOnSuccess(ign -> context.log().info("Contents of modified json after bulk processing "
+                        + helper.getModifiedJsons()));
         /**
          * //TODO Does the update overwrite the create if the update is empty??
          */
@@ -208,6 +217,7 @@ public class WorldviewWorkflowHelper {
     private static Single<Map<FactGenerator.Action, List<String>>> processBatchWriteUpdate(DnpContextRx context,
                                                                                            BulkOperationHelper helper) {
         context.log().debug("Processing batch update for jsons: {}", helper.getModifiedJsons());
+        context.log().info("Processing batch update for jsons: {}", helper.getModifiedJsons());
         if (CollectionUtils.isNotEmpty(helper.getModifiedJsons())) {
             return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                     .map(updatedHelper -> {

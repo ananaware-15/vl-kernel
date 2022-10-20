@@ -334,15 +334,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         new ArrayList<>(), redisClient).withTldbClient(this);
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
-                .flatMap(newMap -> {
-                    return requestProcessorChain(newMap, packContext, dbRx)
-                            .map(ctx -> Pair.of(ctx, newMap));
-                })
+                .flatMap(newMap -> requestProcessorChain(newMap, packContext, dbRx)
+                        .map(ctx -> Pair.of(ctx, newMap)))
                 .flatMap(pair -> {
                     if (bypassWorkflow) {
                         return Single.just(batch);
                     } else {
-                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), 
+                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(),
                                 batch, dbRx);
                     }
                 })

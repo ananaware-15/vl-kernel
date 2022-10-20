@@ -523,8 +523,7 @@ public class WorldviewWorkflowHelper {
                 .flatMapSingle(modifiedJson -> Single.defer(() ->
                         WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
                                                 .get(JsonObject.fromJson(modifiedJson).get()
-                                                        .getString(JsonAttributes.ID)),
-                                        bulkOperationHelper.isBypassWorkflow(),
+                                                        .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
                                         context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()

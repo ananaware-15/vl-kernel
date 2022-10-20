@@ -242,16 +242,6 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
-     * Creates a CircuitBreakerOperator.
-     *
-     * @param <T> - Operator type
-     * @return CircuitBreakerOperator
-     */
-    public <T> CircuitBreakerOperator<T> circuitBreakerOperator() {
-        return CircuitBreakerOperator.of(circuitBreaker);
-    }
-
-    /**
      * Returns a supplier which is decorated by a CircuitBreaker.
      *
      * @param supplier - The original supplier

@@ -391,19 +391,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     consumerDisposable = messageConsumer
                             .toFlowable()
                             .observeOn(Schedulers.io())
-                            .flatMap(request -> {
-                                eventsInProgress.incrementAndGet();
-                                var timerStart = Timer.start();
-                                return processEvent(request, eventTopic, replyTopic)
-                                        .doOnEvent(ex -> {
-                                            timerStart.stop(processEventTimer);
-                                            if (eventsInProgress.decrementAndGet() == 0
-                                                    && !messageConsumer.isRegistered()) {
-                                                disposeMessageConsumer();
-                                            }
-                                        })
-                                        .toFlowable();
-                            })
+                            .flatMap(request -> processRequest(request, eventTopic, replyTopic).toFlowable())
                             .subscribe(result -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.info("Registered event handler [{}] @ [{}]", eventTopic, address);
@@ -441,8 +429,38 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Maybe.error(cause);
     }
 
-    private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+    private Completable processRequest(Message<String> request, String topic, String replyTopic) {
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
+        return circuitBreaker.executeCompletable(() -> {
+            eventsInProgress.incrementAndGet();
+            var timerStart = Timer.start();
+            return processEvent(request, eventTopic, replyTopic)
+                    .doOnEvent(ex -> {
+                        timerStart.stop(processEventTimer);
+                        if (eventsInProgress.decrementAndGet() == 0
+                                && !messageConsumer.isRegistered()) {
+                            disposeMessageConsumer();
+                        }
+                    });
+        }).onErrorResumeNext(ex -> {
+            Throwable replyEx;
+            if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
+                ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
+                String msg = ex instanceof CallNotPermittedException
+                        ? res4jCallNotPermittedMessage(circuitBreaker)
+                        : res4jRequestNotPermittedMessage(circuitBreaker);
+                replyEx = errorHandlingUtils.createDnpError(
+                        new ServiceTemporaryUnavailableException(msg, ex),
+                        request,
+                        eventTopic);
+            } else {
+                replyEx = ex;
+            }
+            return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
+        });
+    }
+
+    private Completable processEvent(Message<String> request, String topic, String replyTopic) {
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -458,24 +476,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
-                .compose(circuitBreaker.circuitBreakerOperator())
-                .flatMapCompletable(this::replyOnSuccess)
-                .onErrorResumeNext(ex -> {
-                    Throwable replyEx;
-                    if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
-                        ErrorHandlingUtils errorHandlingUtils = new ErrorHandlingUtils();
-                        String msg = ex instanceof CallNotPermittedException
-                                ? res4jCallNotPermittedMessage(circuitBreaker)
-                                : res4jRequestNotPermittedMessage(circuitBreaker);
-                        replyEx = errorHandlingUtils.createDnpError(
-                                new ServiceTemporaryUnavailableException(msg, ex),
-                                request,
-                                eventTopic);
-                    } else {
-                        replyEx = ex;
-                    }
-                    return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
-                });
+                .flatMapCompletable(this::replyOnSuccess);
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {

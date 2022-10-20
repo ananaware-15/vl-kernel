@@ -527,7 +527,6 @@ public class WorldviewWorkflowHelper {
                                                              BulkOperationHelper bulkOperationHelper) {
         context.log().info("Made it to processMultipleTransitions");
         context.log().info("Contents of bulkOperationHelper modified jsons" + bulkOperationHelper.getModifiedJsons());
-        context.log().info("Contents of bulkOperationHelper json map" + bulkOperationHelper.getJsonMap().toString());
 
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> Single.defer(() -> {

@@ -16,6 +16,7 @@ import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vavr.CheckedFunction0;
 
 import java.io.Closeable;
@@ -69,6 +70,12 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
+        Schedulers.io().schedulePeriodicallyDirect(() -> {
+            logger.info("CircuitBreakerMetrics for {} : total={} window={}",
+                    metricDisplayName,
+                    circuitBreakerMetrics.getTotalsSnapshot(),
+                    circuitBreakerMetrics.getWindowSnapshot());
+        }, 10, 10, TimeUnit.SECONDS);
     }
 
     /**

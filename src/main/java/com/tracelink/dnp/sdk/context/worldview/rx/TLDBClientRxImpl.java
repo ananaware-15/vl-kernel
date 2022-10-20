@@ -335,12 +335,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         new ArrayList<>(), redisClient).withTldbClient(this);
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)
                 .flatMap(newMap -> {
-
-                    dnpContext.log().info("The helper's modified jsons after bulk process in batch write: "
-                            + bulkOperationHelper.getModifiedJsons());
-                    dnpContext.log().info("The helper's json map after bulk process in batch write: "
-                            + bulkOperationHelper.getJsonMap().toString());
-
                     return requestProcessorChain(newMap, packContext, dbRx)
                             .map(ctx -> Pair.of(ctx, newMap));
                 })
@@ -354,12 +348,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 })
                 .flatMap(newBatch -> dbRx.batchWrite(newBatch, packContext))
                 .flatMap(batchWriteResult -> {
-
-                    dnpContext.log().info("The helper's modified jsons just before transition processing: "
-                            + bulkOperationHelper.getModifiedJsons());
-                    dnpContext.log().info("The helper's json map just before transition processing: "
-                            + bulkOperationHelper.getJsonMap().toString());
-
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(batchWriteResult.getDocuments());
                     return bulkOperationHelper.getModifiedJsons() != null

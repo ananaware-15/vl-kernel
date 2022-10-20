@@ -55,10 +55,10 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the context variables for the message",
             parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Context variable map"))
+            returnType = @JsReturnType(type = JsGeneric.class, description = "Context variable map"))
     @HostAccess.Export
-    public Map<String, String> getContextVariables() {
-        return contextVariables;
+    public Value getContextVariables() {
+        return new JsWrapper().wrapForJavaScript(contextVariables);
     }
 
     @JsFunction(description = "Get the payload",

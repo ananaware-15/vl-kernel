@@ -6,6 +6,7 @@
  */
 function handleMessage(context, singleMessage) {
   console.log('***** SingleMessage.getPayload(): ' + JSON.stringify(singleMessage.getPayload()));
+  console.log('***** SingleMessage..getPayloadWrapper().getPayload(): ' + JSON.stringify(singleMessage.getPayloadWrapper().getPayload()));
 
   const response = {
     "requestList": [],

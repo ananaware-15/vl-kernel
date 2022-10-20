@@ -139,8 +139,8 @@ public class PayloadWrapperImplJs {
             parameters = {},
             returnType = @JsReturnType(type = MessageErrorJs.class, description = "Error details"))
     @HostAccess.Export
-    public MessageErrorJs getMessageError() {
-        return messageError;
+    public Value getMessageError() {
+        return new JsWrapper().wrapForJavaScript(messageError);
     }
 
     @JsFunction(description = "Get the ID for the request that spawned the message. Only used in Scatter/Gather",

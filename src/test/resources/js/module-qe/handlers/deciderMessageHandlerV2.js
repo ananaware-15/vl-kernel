@@ -1,0 +1,30 @@
+/**
+ * Handle message.
+ *
+ * @param {*} context - DNP context
+ * @param {*} singleMessage - Incoming message
+ */
+function handleMessage(context, singleMessage) {
+  console.log('***** SingleMessage.getPayload(): ' + JSON.stringify(singleMessage.getPayload()));
+  console.log('***** SingleMessage..getPayloadWrapper().getPayload(): ' + JSON.stringify(singleMessage.getPayloadWrapper().getPayload()));
+  console.log('***** SingleMessage.getContextVariables(): ' + JSON.stringify(singleMessage.getContextVariables()));
+  if ('{}' === JSON.stringify(singleMessage.getContextVariables())) {
+    throw new Error("Deserialized contextVariables are empty");
+  }
+
+  const response = {
+    "requestList": [
+      {
+        "messageService": "app-name:decider-service:v1",
+        "messageType": singleMessage.getPayloadWrapper().getMessageType(),
+        "payload": singleMessage.getPayload()
+      }
+    ],
+    "factList": [],
+    "actionType": "SEND_REQUEST",
+    "contextVariables": singleMessage.getContextVariables()
+  };
+
+  console.log('***** ABOUT TO RETURN FROM JS: ' + JSON.stringify(response));
+  return response;
+}

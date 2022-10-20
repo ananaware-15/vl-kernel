@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -18,7 +17,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -1724,12 +1722,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Publish fact message using MessageClientRx
      *
      * @param factMessage factMessage
-     * @param context dnpContextRx
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage,
-                                            DnpContextRx context)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -1738,9 +1734,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         String factId = factMessage.getId();
-        var messageType = context.transport().messages().getMpfVersion() == MPFVersion.V2
-                ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
-                : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
+        var messageType = ProcessChainUtils.getDatameshFactMessageType(messageClientRx);
         Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)
                 .doOnComplete(() -> {
                     contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "

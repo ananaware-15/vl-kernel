@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
@@ -19,8 +18,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.messages.MPFVersion;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
@@ -31,7 +28,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -401,9 +397,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                             .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
-                                    var messageType = dnpContext.transport().messages().getMpfVersion() == MPFVersion.V2
-                                            ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
-                                            : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
+                                    var messageType = ProcessChainUtils.getDatameshFactMessageType(
+                                            dnpContext.transport().messages());
                                     Try<Void> result = dnpContext.transport().messages()
                                             .publishFact(messageType, context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {

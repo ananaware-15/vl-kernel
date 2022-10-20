@@ -1425,7 +1425,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             "application/octet-stream", metadataToS3,
                                                             update);
                                                 } else {
-                                                    return publishFactMessageRx(factMessage, dnpContextRx)
+                                                    return publishFactMessageRx(factMessage)
                                                             .onErrorResumeNext(e -> {
                                                                 contextLogger.error("Failed to publish fact message"
                                                                         + ", error = " + e.getMessage(), e);
@@ -1631,7 +1631,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(request));
                                         } else {
-                                            return publishFactMessageRx(factMessage, dnpContextRx)
+                                            return publishFactMessageRx(factMessage)
                                                     .onErrorResumeNext(e -> {
                                                         contextLogger.error("Failed to publish fact message"
                                                                 + ", error = " + e.getMessage(), e);
@@ -1797,7 +1797,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(builder.build()));
                                         } else {
-                                            return publishFactMessageRx(factMessage, dnpContextRx)
+                                            return publishFactMessageRx(factMessage)
                                                     .onErrorResumeNext(e -> {
                                                         contextLogger.error("Failed to publish fact message"
                                                                 + ", error = " + e.getMessage(), e);

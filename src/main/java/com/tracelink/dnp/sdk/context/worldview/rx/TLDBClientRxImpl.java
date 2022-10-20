@@ -17,8 +17,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.messages.MPFVersion;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -40,7 +38,6 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -515,9 +512,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                     .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
 
-                                    var messageType = dnpContext.transport().messages().getMpfVersion() == MPFVersion.V2
-                                            ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
-                                            : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
+                                    var messageType = ProcessChainUtils.getDatameshFactMessageType(
+                                            dnpContext.transport().messages());
                                     var result = dnpContext.transport().messages()
                                             .publishFact(messageType, context.getDataMeshFactMessage())
                                             .doOnError(e -> {

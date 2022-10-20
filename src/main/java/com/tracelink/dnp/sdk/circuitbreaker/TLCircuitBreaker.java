@@ -70,12 +70,9 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
-        Schedulers.io().schedulePeriodicallyDirect(() -> {
-            logger.info("CircuitBreakerMetrics for {} : total={} window={}",
-                    metricDisplayName,
-                    circuitBreakerMetrics.getTotalsSnapshot(),
-                    circuitBreakerMetrics.getWindowSnapshot());
-        }, 10, 10, TimeUnit.SECONDS);
+        Schedulers.io().schedulePeriodicallyDirect(() ->
+                logger.info("SJK PING {} : {}", metricDisplayName, circuitBreakerMetrics),
+                10, 10, TimeUnit.SECONDS);
     }
 
     /**
@@ -326,10 +323,12 @@ public class TLCircuitBreaker implements Closeable {
             circuitBreaker.onResult(duration, durationUnit, result);
             Optional.ofNullable(circuitBreakerMetrics)
                     .ifPresent(metrics -> metrics.recordSuccess(duration, durationUnit));
+            logger.info("SJK onExecuteEvent {} recordSuccess {}", getDisplayName(), circuitBreakerMetrics);
         } else {
             circuitBreaker.onError(duration, durationUnit, error);
             Optional.ofNullable(circuitBreakerMetrics)
                     .ifPresent(metrics -> metrics.recordError(duration, durationUnit));
+            logger.info("SJK onExecuteEvent {} recordError {}", getDisplayName(), circuitBreakerMetrics);
         }
     }
 

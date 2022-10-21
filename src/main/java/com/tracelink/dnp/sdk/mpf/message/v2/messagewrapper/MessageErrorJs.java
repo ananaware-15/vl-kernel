@@ -91,14 +91,12 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "time", description = "sets the time")
     @JsonProperty("time")
     public void setTime(long time) {
         this.time = time;
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "errorCode", description = "sets the errorCode")
     @JsonProperty("errorCode")
     public void setErrorCode(String errorCode) {
         this.errorCode = errorCode;
@@ -117,7 +115,6 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "errorMessage", description = "sets the errorMessage")
     @JsonProperty("errorMessage")
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
@@ -137,7 +134,6 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "errorLocalizationKey", description = "sets the errorLocalizationKey")
     @JsonProperty("errorLocalizationKey")
     public void setErrorLocalizationKey(String errorLocalizationKey) {
         this.errorLocalizationKey = errorLocalizationKey;
@@ -156,7 +152,6 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "errorArgs", description = "sets the errorArgs")
     @JsonProperty("errorArgs")
     public void setErrorArgs(Map<String, String> errorArgs) {
         this.errorArgs = errorArgs;
@@ -203,7 +198,6 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "exceptionClass", description = "sets the exceptionClass")
     @JsonProperty("exceptionClass")
     public void setExceptionClass(String exceptionClass) {
         this.exceptionClass = exceptionClass;
@@ -229,7 +223,6 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = void.class, name = "retryableError", description = "sets the retryableError value")
     @JsonProperty("retryableError")
     public void setRetryableError(boolean isRetryableError) {
         this.retryableError = isRetryableError;

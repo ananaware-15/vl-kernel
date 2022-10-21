@@ -477,7 +477,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .thenReturn(Single.just(""));
 
         message.getMessage().setMessageError(new MessageError().withErrorMessage("Error occurred")
-                .withErrorCode("400"));
+                .withErrorCode("400").withErrorArg("key1", "val1"));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
                 .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
                         .equals("applicationId:name:messagePipelineId:errorMessageServiceType"))
@@ -489,7 +489,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("Error occurred"))
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"));
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"errorArg\":\"val1\""));
     }
 
     private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {

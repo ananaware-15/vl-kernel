@@ -15,7 +15,8 @@ function handleMessage(context, singleMessage) {
     const payload = {
         "full": messageError,
         "errorCode": messageError.errorCode,
-        "errorMessage": messageError.errorMessage
+        "errorMessage": messageError.errorMessage,
+        "errorArg": messageError.errorArgs.key1
     };
 
     const response = {

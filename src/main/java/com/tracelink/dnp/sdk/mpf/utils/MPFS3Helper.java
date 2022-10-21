@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -28,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -36,8 +38,14 @@ import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 
@@ -52,6 +60,7 @@ public class MPFS3Helper {
     public static final String S3_RETURNED_EMPTY_RESPONSE =
             "MPFS3Helper returned an empty response.";
     public static final String UTC_TIMEZONE_ID = "Etc/UTC";
+    private static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
     private final Vertx vertx;
@@ -382,6 +391,139 @@ public class MPFS3Helper {
                 : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes()))
                 .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                 .map(ign -> MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate, dataspace));
+    }
+
+    /**
+     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
+     *
+     * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
+     * @param payload                      Message payload to update with destination MPF S3 locations
+     * @param messageProcessingId          Message processing id of message containing presignedUrls to copy.
+     * @param ownerId                      Owner id of message containing presignedUrls to copy.
+     * @param messageProcessingStartedTime Message processing started time of message containing presignedUrls to copy.
+     * @param dataspace                    Dataspace of message containing presignedUrls to copy.
+     * @param clientRx                     Worldview S3 client
+     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     */
+    public Single<String> copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldNames,
+                                                           HashMap<String, Object> payload,
+                                                           String messageProcessingId,
+                                                           String ownerId, long messageProcessingStartedTime,
+                                                           String dataspace, S3ClientRx clientRx) {
+        return Completable.mergeDelayError(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
+            String destinationS3FileKeyRelative = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
+                    messageProcessingId);
+            String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileKeyRelative, ownerId,
+                    getDateFromEpochTime(messageProcessingStartedTime));
+            String destinationS3FileFullKey = generateS3KeyForV2Message(destinationS3FileKeyRelative, ownerId,
+                    messageProcessingStartedTime, dataspace);
+            String[] fieldPath = sourcePresignedUrlFieldName.split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR));
+            String presignedUrlFieldName = fieldPath[fieldPath.length - 1];
+            HashMap<String, Object> nestedObjectWithField = getNestedObjectContainingFieldName(fieldPath, payload);
+            String presignedUrl = (String) nestedObjectWithField.get(presignedUrlFieldName);
+            return clientRx.copyPresignedURLObject(presignedUrl, S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
+                    .map(ign -> nestedObjectWithField.put(presignedUrlFieldName, destinationS3FileFullKey))
+                    .ignoreElement()
+                    .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to copy presignedUrl"
+                            + " " + presignedUrl + " for payload field " + sourcePresignedUrlFieldName, err)));
+        }).collect(Collectors.toList())).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
+    }
+
+    /**
+     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
+     *
+     * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
+     * @param payload                      Message payload to update with destination MPF S3 locations
+     * @param destinationS3MessageKey      Full S3 key of message containing presignedUrls to copy
+     * @param ownerId                      Owner id of message containing presignedUrls to copy
+     * @param mpfS3Client                  MPF S3 client
+     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     */
+    public Single<String> copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldNames,
+                                                           HashMap<String, Object> payload,
+                                                           String destinationS3MessageKey,
+                                                           String ownerId,
+                                                           MPFS3Client mpfS3Client) {
+        return Completable.mergeDelayError(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
+            String destinationS3FileKey = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
+                    destinationS3MessageKey);
+            String[] fieldPath = sourcePresignedUrlFieldName.split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR));
+            String presignedUrlFieldName = fieldPath[fieldPath.length - 1];
+            HashMap<String, Object> nestedObjectWithField = getNestedObjectContainingFieldName(fieldPath, payload);
+            String presignedUrl = (String) nestedObjectWithField.get(presignedUrlFieldName);
+            return mpfS3Client.copyPresignedUrl(presignedUrl, destinationS3FileKey, ownerId)
+                    .map(ign -> nestedObjectWithField.put(presignedUrlFieldName, destinationS3FileKey))
+                    .ignoreElement()
+                    .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to copy presignedUrl"
+                            + " " + presignedUrl + " for payload field " + sourcePresignedUrlFieldName, err)));
+        }).collect(Collectors.toList())).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
+    }
+
+    /**
+     * Generate the S3 key of the destination file for copying the presigned url.
+     *
+     * @param presignedUrlFieldName Field name containing a presigned url. Fields separated by "."
+     * @param s3MessageKey          S3 key of message to associate presigned url with. Will prefix destination s3 file.
+     * @return S3 key of copy destination for the presignedUrl with the given field name.
+     */
+    private static String generateDestinationS3KeyForPresignedUrl(String presignedUrlFieldName,
+                                                                  String s3MessageKey) {
+        return String.format("%s-%s", s3MessageKey, presignedUrlFieldName
+                .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), Pattern.quote(S3_CLASS_SEPARATOR)));
+    }
+
+    /**
+     * Get a sub-object of the given payload with the last fieldPath entry as a field.
+     * // TODO fix method/description
+     * @param fieldPath List of fields to get to a particular payload field. First entry is payload schema name.
+     *                  Last entry is the field name.
+     * @param payload   Payload to get the nested object of
+     * @return Sub-object of payload referenced by second-to-last entry of given field path
+     */
+    // TODO unit test that error on bad state will be caught by providing running op on same objects, but different field values.
+    private static HashMap<String, Object> getNestedObjectContainingFieldName(String[] fieldPath,
+                                                                              HashMap<String, Object> payload) {
+        AtomicReference<Object> currentValue = new AtomicReference<>(payload);
+        // Skip first and last elements
+        Arrays.stream(fieldPath).skip(1).limit(fieldPath.length - 2).forEach(field ->
+                currentValue.set(((HashMap<String, Object>) currentValue.get()).get(field)));
+        return (HashMap<String, Object>) currentValue.get();
+    }
+
+    /**
+     * Copy a file with the given presignedUrl to a MPF S3 location based on the location of the message
+     *
+     * @param sourcePresignedUrl          Presigned Url of file to copy
+     * @param presignedUrlParentKey       Concatenation of parent fields for the presignedUrl field to copy TODO change
+     * @param presignedUrlFieldName       Name of field containing presignedUrl
+     * @param fullDestinationS3MessageKey Full s3 key of message whose payload contains the presignedUrl to copy TODO maybe change name
+     * @param mpfs3Client                 MPF S3 client
+     * @return Destination s3 key of copied presigned url
+     */
+    public Single<String> copyPresignedUrlToMPFS3Location(String sourcePresignedUrl,
+                                                          String presignedUrlParentKey,
+                                                          String presignedUrlFieldName,
+                                                          String fullDestinationS3MessageKey,
+                                                          String ownerId,
+                                                          MPFS3Client mpfs3Client) {
+        // TODO reconsider method and parameter names
+        String destinationS3Key = generateDestinationS3KeyForPresignedUrl(presignedUrlParentKey,
+                presignedUrlFieldName, fullDestinationS3MessageKey);
+        return mpfs3Client.copyPresignedUrl(sourcePresignedUrl, destinationS3Key, ownerId)
+                .map(ign -> destinationS3Key);
+    }
+
+    /**
+     * Generate destination s3 key for copying a presigned url
+     * @param presignedUrlParentKey Parent key of field containing presigned url to copy
+     * @param presignedUrlFieldName Name of field containing presigned url to copy
+     * @param s3MessageKey          S3 key of message to associate presigned url with. Will prefix destination s3 file.
+     * @return S3 key of copy destination for the presignedUrl with the given field name.
+     */
+    private static String generateDestinationS3KeyForPresignedUrl(String presignedUrlParentKey,
+                                                                  String presignedUrlFieldName,
+                                                                  String s3MessageKey) {
+        return String.format("%s-%s-%s", s3MessageKey, presignedUrlParentKey, presignedUrlFieldName);
     }
 
     /**

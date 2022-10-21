@@ -430,18 +430,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processRequest(Message<String> request, String topic, String replyTopic) {
+        eventsInProgress.incrementAndGet();
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
         return circuitBreaker.executeCompletable(() -> {
-            eventsInProgress.incrementAndGet();
             var timerStart = Timer.start();
             return processEvent(request, eventTopic, replyTopic)
-                    .doOnEvent(ex -> {
-                        timerStart.stop(processEventTimer);
-                        if (eventsInProgress.decrementAndGet() == 0
-                                && !messageConsumer.isRegistered()) {
-                            disposeMessageConsumer();
-                        }
-                    });
+                    .doOnEvent(ex -> timerStart.stop(processEventTimer));
         }).onErrorResumeNext(ex -> {
             Throwable replyEx;
             if (ex instanceof CallNotPermittedException || ex instanceof RequestNotPermitted) {
@@ -457,6 +451,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 replyEx = ex;
             }
             return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
+        }).doOnEvent(ex -> {
+            if (eventsInProgress.decrementAndGet() == 0 && !messageConsumer.isRegistered()) {
+                disposeMessageConsumer();
+            }
         });
     }
 

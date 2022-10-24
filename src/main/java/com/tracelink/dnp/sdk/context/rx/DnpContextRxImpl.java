@@ -68,7 +68,6 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -293,7 +292,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private static boolean doCreateTldb(Headers headers) {
-        return !GlobalConstants.SYSTEM_APP_NAME.equals(headers.event().appName());
+        return !GlobalConstants.DNP_RUNTIME_APP_NAME.equals(headers.event().appName());
     }
 
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,

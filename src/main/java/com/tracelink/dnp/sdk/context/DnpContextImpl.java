@@ -233,7 +233,7 @@ public class DnpContextImpl implements DnpContext {
 
 
     private static boolean doCreateTldb(Headers headers) {
-        return !GlobalConstants.SYSTEM_APP_NAME.equals(headers.event().appName());
+        return !GlobalConstants.DNP_RUNTIME_APP_NAME.equals(headers.event().appName());
     }
 
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers,

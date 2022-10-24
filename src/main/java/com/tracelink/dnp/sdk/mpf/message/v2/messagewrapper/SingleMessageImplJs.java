@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -55,7 +54,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
 
     @JsFunction(description = "Get the context variables for the message",
             parameters = {},
-            returnType = @JsReturnType(type = JsGeneric.class, description = "Context variable map"))
+            returnType = @JsReturnType(type = GenericTLObject.class, description = "Context variable map"))
     @HostAccess.Export
     public Value getContextVariables() {
         return new JsWrapper().wrapForJavaScript(contextVariables);

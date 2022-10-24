@@ -1734,8 +1734,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         String factId = factMessage.getId();
-        Completable publishFactCompletable = this.messageClientRx.publishFact(
-                ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+        var messageType = ProcessChainUtils.getDatameshFactMessageType(messageClientRx);
+        Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)
                 .doOnComplete(() -> {
                     contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
                             + "factId: " + factId);

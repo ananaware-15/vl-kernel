@@ -469,7 +469,7 @@ public class MPFS3Helper {
     private static String generateDestinationS3KeyForPresignedUrl(String presignedUrlFieldName,
                                                                   String s3MessageKey) {
         return String.format("%s-%s", s3MessageKey, presignedUrlFieldName
-                .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), Pattern.quote(S3_CLASS_SEPARATOR)));
+                .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
     }
 
     /**

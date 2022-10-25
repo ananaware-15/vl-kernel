@@ -7,10 +7,14 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -41,6 +45,11 @@ public class MPFPayloadScanner implements TLCache {
     public static final String CLASS_SEPARATOR = ".";
 
     private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
+    private ModuleContext moduleContext;
+    private long cacheWeightLimit;
+    private static final String PRESIGNED_URL_CACHE_WEIGHT_LIMIT = "presignedUrlCacheWeightLimit";
+    private static final long PRESIGNED_URL_CACHE_WEIGHT_LIMIT_DEFAULT = 1024 * 1024 * 10; // 10 Mb
+    private static final ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFPayloadScanner.class);
 
     private static final MPFPayloadScanner INSTANCE = new MPFPayloadScanner();
     private volatile boolean initialized = false;
@@ -57,15 +66,33 @@ public class MPFPayloadScanner implements TLCache {
     /**
      * Initializes the mpf payload scanner instance
      */
-    public synchronized void init() {
+    public synchronized void init(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        this.cacheWeightLimit = MapUtils.getLong(moduleContext.getConfigMap(), PRESIGNED_URL_CACHE_WEIGHT_LIMIT,
+                PRESIGNED_URL_CACHE_WEIGHT_LIMIT_DEFAULT);
         if (!initialized) {
             this.presignedUrlFieldCache = getCache(10_000, 1, TimeUnit.MINUTES);
+//            this.presignedUrlFieldCache = getExpiringWeightCache(cacheWeightLimit, 1, TimeUnit.MINUTES);
             initialized = true;
         }
     }
 
-    public void resetCache() {
-        presignedUrlFieldCache.cleanUp();
+
+    private Cache<String, Pair<List<String>, List<String>>> getExpiringWeightCache(long maxWeight, long expireTime,
+                                                                                   TimeUnit expireTimeUnit) {
+        return CacheBuilder.newBuilder()
+                .maximumWeight(maxWeight)
+                .weigher((String key, Pair<List<String>, List<String>> value) ->
+                        key.length() + getCacheListWeight(value.getLeft()) + getCacheListWeight(value.getRight()))
+                .expireAfterWrite(expireTime, expireTimeUnit)
+                .removalListener(removalNotification ->
+                        contextLogger.info("Key {} was removed from presigned url cache due to cause {}",
+                                removalNotification.getKey(), removalNotification.getCause())) // TODO make trace
+                .build();
+    }
+
+    private int getCacheListWeight(List<String> cacheValueList) {
+        return cacheValueList.stream().map(String::length).reduce(Integer::sum).orElse(0);
     }
 
     /**
@@ -80,9 +107,9 @@ public class MPFPayloadScanner implements TLCache {
      * @return Object updated with the destination s3 location where presignedUrls have been copied.
      */
     private Single<HashMap<String, Object>> updatePresignedUrlFieldsInObject(HashMap<String, Object> object, String parentKey,
-                                                                      String destinationS3KeyPrefix, String ownerId,
-                                                                      MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client,
-                                                                      ContextLogger logger) {
+                                                                             String destinationS3KeyPrefix, String ownerId,
+                                                                             MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client,
+                                                                             ContextLogger logger) {
         return Single.fromCallable(() -> presignedUrlFieldCache.get(parentKey, () ->
                         searchObjectForPresignedUrlAndNestedFields(object, parentKey, logger)))
                 .flatMap(presignedUrlAndNestedFields -> {
@@ -145,6 +172,15 @@ public class MPFPayloadScanner implements TLCache {
         if (Objects.nonNull(caughtException.get())) {
             throw caughtException.get();
         }
+        long currentSize = presignedUrlFieldCache.size();
+        long currentWeight = presignedUrlFieldCache.asMap().entrySet().stream().mapToLong(entrySet -> entrySet.getKey().length()
+                + entrySet.getValue().getLeft().stream().map(String::length).reduce(0, Integer::sum)
+                + entrySet.getValue().getRight().stream().map(String::length).reduce(0, Integer::sum))
+                .reduce(Long::sum).orElse(0);
+        if (currentWeight > cacheWeightLimit) {
+            logger.warn("Presigned URL cache has exceeded {}", cacheWeightLimit);
+        }
+        logger.info("Current cache size {}, weight~{}", currentSize, currentWeight); // TODO Make debug/trace
         return nonEmptyPresignedUrlFields;
     }
 

@@ -48,6 +48,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -339,6 +340,8 @@ public class MPFTestBaseHelper {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
+        MPFPayloadScanner.getInstance().init(moduleContext);
+
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
@@ -347,7 +350,6 @@ public class MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
         when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());

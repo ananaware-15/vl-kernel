@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -63,6 +64,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +88,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.same;
@@ -246,6 +249,12 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
+        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
+                any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
+                anyLong(), anyString(), any(S3ClientRx.class)))
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);

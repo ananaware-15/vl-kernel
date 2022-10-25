@@ -231,8 +231,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
                             .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
                                     payloadToUpdateAndSchemaName.getRight(), messageLogger);
-                    messageLogger.info("Found presignedUrl fields {} for payloadSchemaName {}", presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getRight());
+                    messageLogger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
+                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
                             payloadToUpdateAndSchemaName.getLeft(), message.getS3MessageKey(),
                             message.getContext().getPublishingOwnerId(), mpfs3Client);
@@ -255,8 +255,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
                             .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
                                     payloadToUpdateAndSchemaName.getRight(), messageLogger);
-                    messageLogger.info("Found presignedUrl fields: {} for object: {}", presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getRight());
+                    messageLogger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
+                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
                             payloadToUpdateAndSchemaName.getLeft(),
                             message.getMessageProcessingId(),

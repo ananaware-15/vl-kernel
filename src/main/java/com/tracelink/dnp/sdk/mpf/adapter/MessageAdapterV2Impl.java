@@ -191,27 +191,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Update any non-blank presigned url fields for a message payload being uploaded.
-     *
-     * @param message Message with payload to update.
-     * @return Single of updated message.
-     */
-    private Single<Message> updateMessagePayloadForUpload(Message message) {
-        return getPayloadToUpdateForUpload(message)
-                .flatMap(payloadToUpdateAndSchemaName -> {
-                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
-                                    payloadToUpdateAndSchemaName.getRight(), messageLogger);
-                    messageLogger.info("Found presignedUrl fields {} for payloadSchemaName {}", presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getRight());
-                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), message.getS3MessageKey(),
-                            message.getContext().getPublishingOwnerId(), mpfs3Client);
-                }).map(updatedPayload ->
-                        (Message) message.withPayload(getUpdatedPayloadForUpload(message, updatedPayload)));
-    }
-
-    /**
      * Upload a message to s3 using the worldview S3 client. Only for use in message client.
      *
      * @param moduleContext Module Context
@@ -238,6 +217,27 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     }
                     return s3Id.map(id -> Pair.of(id, message));
                 });
+    }
+
+    /**
+     * Update any non-blank presigned url fields for a message payload being uploaded.
+     *
+     * @param message Message with payload to update.
+     * @return Single of updated message.
+     */
+    private Single<Message> updateMessagePayloadForUpload(Message message) {
+        return getPayloadToUpdateForUpload(message)
+                .flatMap(payloadToUpdateAndSchemaName -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), messageLogger);
+                    messageLogger.info("Found presignedUrl fields {} for payloadSchemaName {}", presignedUrlFields,
+                            payloadToUpdateAndSchemaName.getRight());
+                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
+                            payloadToUpdateAndSchemaName.getLeft(), message.getS3MessageKey(),
+                            message.getContext().getPublishingOwnerId(), mpfs3Client);
+                }).map(updatedPayload ->
+                        (Message) message.withPayload(getUpdatedPayloadForUpload(message, updatedPayload)));
     }
 
     /**
@@ -334,7 +334,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param mpfMessages map of s3 object ID and message.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     * message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @Override
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
@@ -352,7 +352,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     * message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @NotNull
     @Override

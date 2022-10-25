@@ -42,7 +42,7 @@ public class MPFPayloadScanner implements TLCache {
             .compile("s*presignedurl$", Pattern.CASE_INSENSITIVE);
 
     public static final String CLASS_SEPARATOR = ".";
-    private static final ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFPayloadScanner.class);
+    private static final ContextLogger LOGGER = DnpLoggerFactory.builder().createLogger(MPFPayloadScanner.class);
 
     private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
     private long cacheWeightLimit;
@@ -63,6 +63,8 @@ public class MPFPayloadScanner implements TLCache {
 
     /**
      * Initializes the mpf payload scanner instance
+     *
+     * @param moduleContext Module context
      */
     public synchronized void init(ModuleContext moduleContext) {
         if (!initialized) {
@@ -71,7 +73,7 @@ public class MPFPayloadScanner implements TLCache {
             this.presignedUrlFieldCache = getCache(cacheWeightLimit, 1, TimeUnit.MINUTES,
                     removalNotification -> {
                         if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
-                            contextLogger.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
+                            LOGGER.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
                                             + "increasing the cache size using the app config {} to reduce the impact "
                                             + "on performance. If the cache size is increased, the app's memory "
                                             + "allocation may also need to be increased to accommodate the larger "
@@ -104,8 +106,15 @@ public class MPFPayloadScanner implements TLCache {
         AtomicReference<ExecutionException> caughtException = new AtomicReference<>(null);
         presignedUrlAndNestedFields.getRight().forEach(nestedFieldName -> {
             try {
-                nonEmptyPresignedUrlFields.addAll(findAllNonEmptyPresignedUrlFields((HashMap) object.get(nestedFieldName),
-                        parentKey + CLASS_SEPARATOR + nestedFieldName, logger));
+                Object nestedFieldValue = object.get(nestedFieldName);
+                if (nestedFieldValue instanceof HashMap) {
+                    nonEmptyPresignedUrlFields.addAll(findAllNonEmptyPresignedUrlFields(
+                            (HashMap<String, Object>) nestedFieldValue, parentKey + CLASS_SEPARATOR + nestedFieldName,
+                            logger));
+                } else {
+                    logger.warn("Payload field {} was cached as a field containing an object, but instead is {}",
+                            nestedFieldName, nestedFieldValue);
+                }
             } catch (ExecutionException e) {
                 if (Objects.nonNull(caughtException.get())) {
                     caughtException.get().addSuppressed(e);

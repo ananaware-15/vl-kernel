@@ -1,0 +1,98 @@
+package com.tracelink.dnp.sdk.mpf.utils.pojos;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.tracelink.dnp.api.TLObject;
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonPropertyOrder({"id", "objectType", "data", "mypresignedurl", "wfpresignedUrl", "dmPresignedURL"})
+public class PresignedUrlTestClass implements TLObject {
+    @JsonProperty("id")
+    private String id;
+    @JsonProperty("objectType")
+    private String objectType;
+    @JsonProperty("data")
+    private TestData data;
+    @JsonProperty("mypresignedurl")
+    private String mypresignedurl;
+    @JsonProperty("wfpresignedUrl")
+    private String wfpresignedUrl;
+    @JsonProperty("dmPresignedURL")
+    private String dmPresignedURL;
+
+    public PresignedUrlTestClass() {
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+    public PresignedUrlTestClass withId(String id) {
+        this.id = id;
+        return this;
+    }
+
+    public String getObjectType() {
+        return objectType;
+    }
+
+    public void setObjectType(String objectType) {
+        this.objectType = objectType;
+    }
+    public PresignedUrlTestClass withObjectType(String objectType) {
+        this.objectType = objectType;
+        return this;
+    }
+
+    public TestData getData() {
+        return data;
+    }
+
+    public void setData(TestData data) {
+        this.data = data;
+    }
+    public PresignedUrlTestClass withData(TestData data) {
+        this.data = data;
+        return this;
+    }
+
+    public String getMypresignedurl() {
+        return mypresignedurl;
+    }
+
+    public void setMypresignedurl(String mypresignedurl) {
+        this.mypresignedurl = mypresignedurl;
+    }
+    public PresignedUrlTestClass withMypresignedurl(String mypresignedurl) {
+        this.mypresignedurl = mypresignedurl;
+        return this;
+    }
+
+    public String getWfpresignedUrl() {
+        return wfpresignedUrl;
+    }
+
+    public void setWfpresignedUrl(String wfpresignedUrl) {
+        this.wfpresignedUrl = wfpresignedUrl;
+    }
+    public PresignedUrlTestClass withWfpresignedUrl(String wfpresignedUrl) {
+        this.wfpresignedUrl = wfpresignedUrl;
+        return this;
+    }
+
+    public String getDmPresignedURL() {
+        return dmPresignedURL;
+    }
+
+    public void setDmPresignedURL(String dmPresignedURL) {
+        this.dmPresignedURL = dmPresignedURL;
+    }
+    public PresignedUrlTestClass withDmPresignedURL(String dmPresignedURL) {
+        this.dmPresignedURL = dmPresignedURL;
+        return this;
+    }
+}

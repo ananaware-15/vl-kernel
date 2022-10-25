@@ -1,0 +1,69 @@
+package com.tracelink.dnp.sdk.mpf.utils.pojos;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@JsonPropertyOrder({"testPresignedUrl", "field2", "anotherPresignedUrl","macpresignedUrl","grpresignedurl"})
+public class NestedField {
+    @JsonProperty("testPresignedUrl")
+    private String testPresignedUrl;
+    @JsonProperty("field2")
+    private String field2;
+    @JsonProperty("anotherPresignedUrl")
+    private String anotherPresignedUrl;
+    @JsonProperty("macpresignedUrl")
+    private String macpresignedUrl;
+    @JsonProperty("grpresignedurl")
+    private String grpresignedurl;
+    public NestedField() {}
+    public String getTestPresignedUrl() {
+        return testPresignedUrl;
+    }
+    public void setTestPresignedurl(String testPresignedUrl) {
+        this.testPresignedUrl = testPresignedUrl;
+    }
+    public NestedField withTestPresignedurl(String testPresignedUrl) {
+        this.testPresignedUrl = testPresignedUrl;
+        return this;
+    }
+    public String getField2() {
+        return field2;
+    }
+    public void setField2(String field2) {
+        this.field2 = field2;
+    }
+    public NestedField withField2(String field2) {
+        this.field2 = field2;
+        return this;
+    }
+    public String getAnotherPresignedUrl() {
+        return anotherPresignedUrl;
+    }
+    public void setAnotherPresignedUrl(String anotherPresignedUrl) {
+        this.anotherPresignedUrl = anotherPresignedUrl;
+    }
+    public NestedField withAnotherPresignedUrl(String anotherPresignedUrl) {
+        this.anotherPresignedUrl = anotherPresignedUrl;
+        return this;
+    }
+    public String getMacpresignedUrl() {
+        return macpresignedUrl;
+    }
+    public void setMacpresignedUrl(String macpresignedUrl) {
+        this.macpresignedUrl = macpresignedUrl;
+    }
+    public NestedField withMacpresignedUrl(String macpresignedUrl) {
+        this.macpresignedUrl = macpresignedUrl;
+        return this;
+    }
+    public String getGrpresignedurl() {
+        return grpresignedurl;
+    }
+    public void setGrpresignedurl(String grpresignedurl) {
+        this.grpresignedurl = grpresignedurl;
+    }
+    public NestedField withGrpresignedurl(String grpresignedurl) {
+        this.grpresignedurl = grpresignedurl;
+        return this;
+    }
+}

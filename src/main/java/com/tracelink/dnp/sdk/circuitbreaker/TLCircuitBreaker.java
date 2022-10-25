@@ -12,7 +12,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import io.github.resilience4j.circuitbreaker.operator.CircuitBreakerOperator;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -235,16 +234,6 @@ public class TLCircuitBreaker implements Closeable {
      */
     public CircuitBreaker.EventPublisher getEventPublisher() {
         return circuitBreaker.getEventPublisher();
-    }
-
-    /**
-     * Creates a CircuitBreakerOperator.
-     *
-     * @param <T> - Operator type
-     * @return CircuitBreakerOperator
-     */
-    public <T> CircuitBreakerOperator<T> circuitBreakerOperator() {
-        return CircuitBreakerOperator.of(circuitBreaker);
     }
 
     /**

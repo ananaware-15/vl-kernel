@@ -169,8 +169,12 @@ public class WorldviewWorkflowHelper {
         helper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.CREATE));
         return processBatchWriteCreate(context, helper)
                 .flatMap(updatedHelper -> {
-                    updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
-                    return processBatchWriteUpdate(context, updatedHelper);
+                    if (Objects.nonNull(helper.getJsonMap().get(FactGenerator.Action.UPDATE))) {
+                        updatedHelper.setModifiedJsons(helper.getJsonMap().get(FactGenerator.Action.UPDATE));
+                        return processBatchWriteUpdate(context, updatedHelper);
+                    } else {
+                        return Single.just(updatedHelper.getJsonMap());
+                    }
                 });
     }
 
@@ -518,9 +522,10 @@ public class WorldviewWorkflowHelper {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> Single.defer(() ->
                         WorldviewWorkflowHelper.processTransition(bulkOperationHelper.getConditionMap()
-                                        .get(JsonObject.fromJson(modifiedJson).get()
-                                                .getString(JsonAttributes.ID)), bulkOperationHelper.isBypassWorkflow(),
-                                context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
+                                                .get(JsonObject.fromJson(modifiedJson).get()
+                                                        .getString(JsonAttributes.ID)),
+                                        bulkOperationHelper.isBypassWorkflow(),
+                                        context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
                                             .add(JsonObject.fromJson(modifiedJson).get()

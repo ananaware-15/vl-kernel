@@ -109,7 +109,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -131,6 +130,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
             + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
+    public static final String OLD_PATH_ID = "6g8xa907";
+    public static final String NEW_PATH_ID = "eot4csj3";
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -762,7 +763,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
             }
         }
-        s3PathComponents.add(keyRelative);
+
+        if (StringUtils.isNotEmpty(keyRelative)) {
+            s3PathComponents.add(keyRelative);
+        }
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
@@ -1186,8 +1190,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             int maxKeys,
             String continuationToken) {
 
-        // To fetch keys from old path if transition token
-        if (TRANSITION_TO_OLD_PATH_TOKEN.equals(continuationToken)) {
+        String pathIdentifier = "";
+        if (continuationToken != null) {
+            pathIdentifier = continuationToken.substring(continuationToken.length() - 8);
+            continuationToken = continuationToken.substring(0, continuationToken.length() - 8);
+        }
+
+        // Check for old path identifier to fetch record directly from old path
+        if (pathIdentifier.equals(OLD_PATH_ID)) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
         }
 
@@ -1211,19 +1221,21 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         AtomicReference<ListObjectsV2Response> finalResp = new AtomicReference<>();
         AtomicReference<String> s3ContinuationToken = new AtomicReference<>();
         AtomicReference<String> s3NextContinuationToken = new AtomicReference<>();
+        String tempContinuationToken = continuationToken;
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> {
                     ArrayList<S3Object> keyList = new ArrayList<>(items);
                     finalResp.set(resp);
                     s3ContinuationToken.set(resp.continuationToken());
-                    s3NextContinuationToken.set(resp.nextContinuationToken());
                     if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative) && resp.nextContinuationToken() == null) {
                         s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
                         // 1. if requested number of keys is more than number of returned keys from new path,
                         // fetch further keys from old path
                         if (items.size() < maxKeys) {
-                            String finalContinuationToken = items.size() == 0 ? continuationToken : null;
+                            String finalContinuationToken = items.size() == 0 ? tempContinuationToken : null;
                             int noOfKeysToBeFetched = maxKeys - items.size();
+                            contextLogger.debug("S3NewOldPath Record to be fetched from Old Path :  {}",
+                                    noOfKeysToBeFetched);
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, finalContinuationToken)
                                     .filter(latestResp -> latestResp.contents().size() > 0
                                             || StringUtils.isNotEmpty(latestResp.nextContinuationToken()))
@@ -1240,23 +1252,34 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             // return transition token for listNextBatchOfObjects
                             int noOfKeysToBeFetched = 1;
                             listObjectsInternal(s3TypeEnum, keyRelative, noOfKeysToBeFetched, null)
-                                    .filter(latestResp -> latestResp.contents().size() == 1)
+                                    .filter(latestResp -> latestResp.contents().size() == 1 || latestResp.isTruncated())
                                     .map(latestResp -> {
-                                        s3ContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
-                                        s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN);
+                                        s3NextContinuationToken.set(TRANSITION_TO_OLD_PATH_TOKEN
+                                                + getPathIdentifier(keyRelative));
                                         return latestResp.contents();
                                     })
                                     .blockingGet();
                         }
+                        s3FileToBeCheckedOnOldPath.remove(keyRelative); //To filter out the repeated keys
+                    } else {
+                        //To append the path identifier to next continuation token if it's not null
+                        String nextContinuationToken = resp.nextContinuationToken() != null
+                                ? resp.nextContinuationToken() + getPathIdentifier(keyRelative)
+                                : null;
+                        s3NextContinuationToken.set(nextContinuationToken);
                     }
+                    contextLogger.debug("S3NewOldPath Total records :  {}", keyList.size());
                     return keyList;
                 })
                 .flatMapSingle(s3Object -> hasAccessToS3Object(s3TypeEnum, s3Object)
                         .map(hasAccess -> Pair.of(s3Object, hasAccess)))
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
+                .filter(s3Object -> !isAlreadyVisitedKey(keyRelative, s3Object.key()))
                 .toSortedList(Comparator.comparing(S3Object::key))
                 .map(filteredS3Objects -> {
+                    contextLogger.debug("S3NewOldPath Total records After AC & Repeated Key Filter :  {}",
+                            filteredS3Objects.size());
                     return ListObjectsV2Response.builder()
                             .commonPrefixes(finalResp.get().commonPrefixes())
                             .contents(filteredS3Objects)            // adding only filtered objects
@@ -1273,6 +1296,41 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .build();
                 }));
 
+    }
+
+    /**
+     * To determine the path identifier
+     *
+     * @param keyRelative : Key Relative
+     * @return String : path identifier
+     */
+    private String getPathIdentifier(String keyRelative) {
+        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+            return OLD_PATH_ID;
+        }
+        return NEW_PATH_ID;
+    }
+
+    /**
+     * To handle specific case when new path is sub-set of old path. It happens when keyRelative is blank.
+     * S3 Objects fetching steps
+     * 1. new path
+     * 2. old path
+     * Now, while executing the step 2, may encounter the new path and its sub folders again and those need to be
+     * skipped.
+     *
+     * @param keyRelative : Key Relative
+     * @param fullKey     : Full s3 path
+     * @return Boolean : Repeated or not
+     */
+    private Boolean isAlreadyVisitedKey(String keyRelative, String fullKey) {
+        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
+                && StringUtils.isEmpty(keyRelative)
+                && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)
+                .startsWith(PARTITION_BY_OWNER_ID + ownerId)) {
+            return true;
+        }
+        return false;
     }
 
     /**

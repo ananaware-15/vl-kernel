@@ -2579,7 +2579,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out7[0]);          // expecting list objects result
         Assert.assertEquals( 10, ((ListObjectsV2Response) out7[0]).contents().size());  // no of objects should be 10
-        Assert.assertEquals( S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN, ((ListObjectsV2Response) out7[0]).nextContinuationToken());
+        Assert.assertEquals( S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN + S3ClientRxImpl.OLD_PATH_ID,
+                ((ListObjectsV2Response) out7[0]).nextContinuationToken());
         Assert.assertNull(err7[0]);
 
         // list the test objects from new path only
@@ -2696,7 +2697,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);
         Assert.assertEquals( 2, ((ListObjectsV2Response) out3[0]).contents().size());
-        Assert.assertEquals(S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN, ((ListObjectsV2Response) out3[0]).nextContinuationToken()); // expecting transition token
+        Assert.assertEquals(S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN + S3ClientRxImpl.OLD_PATH_ID,
+                ((ListObjectsV2Response) out3[0]).nextContinuationToken()); // expecting transition token
         Assert.assertNull(err3[0]);
 
         // list the test objects (3nd batch)

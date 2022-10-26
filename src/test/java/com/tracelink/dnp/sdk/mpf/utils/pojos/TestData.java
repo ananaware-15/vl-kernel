@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonPropertyOrder({"field1", "testPRESIGNEDURL", "yourPresignedURL", "nesterField", "nestedField2", "presignedUrlNot", "nestedNoUrlField"})
+@JsonPropertyOrder({"field1", "testPRESIGNEDURL", "yourPresignedURL", "nestedField", "nestedField2", "presignedUrlNot", "nestedNoUrlField"})
 public class TestData {
     @JsonProperty("field1")
     private String field1;

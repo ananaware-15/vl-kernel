@@ -3,7 +3,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@JsonPropertyOrder({"testPresignedUrl", "field2", "anotherPresignedUrl","macpresignedUrl","grpresignedurl"})
+@JsonPropertyOrder({"testPresignedUrl", "field2", "anotherPresignedUrl","macpresignedUrl","us_presignedurl"})
 public class NestedField {
     @JsonProperty("testPresignedUrl")
     private String testPresignedUrl;
@@ -13,8 +13,8 @@ public class NestedField {
     private String anotherPresignedUrl;
     @JsonProperty("macpresignedUrl")
     private String macpresignedUrl;
-    @JsonProperty("grpresignedurl")
-    private String grpresignedurl;
+    @JsonProperty("us_presignedurl")
+    private String uspresignedurl;
     public NestedField() {}
     public String getTestPresignedUrl() {
         return testPresignedUrl;
@@ -56,14 +56,14 @@ public class NestedField {
         this.macpresignedUrl = macpresignedUrl;
         return this;
     }
-    public String getGrpresignedurl() {
-        return grpresignedurl;
+    public String getUspresignedurl() {
+        return uspresignedurl;
     }
-    public void setGrpresignedurl(String grpresignedurl) {
-        this.grpresignedurl = grpresignedurl;
+    public void setUspresignedurl(String uspresignedurl) {
+        this.uspresignedurl = uspresignedurl;
     }
-    public NestedField withGrpresignedurl(String grpresignedurl) {
-        this.grpresignedurl = grpresignedurl;
+    public NestedField withUspresignedurl(String uspresignedurl) {
+        this.uspresignedurl = uspresignedurl;
         return this;
     }
 }

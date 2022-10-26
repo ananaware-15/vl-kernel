@@ -33,6 +33,10 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.TestData;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -45,6 +49,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
@@ -688,6 +694,11 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
+        return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+    }
+
     /**
      * Creates a clone of the given message without any recently added fields
      *
@@ -731,5 +742,48 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID);
+    }
+
+    public static PresignedUrlTestClass createMockTlObjectWithPresignedUrls(String presignedUrlValue) {
+        NestedField nestedField = new NestedField()
+                .withTestPresignedurl(presignedUrlValue)
+                .withField2("value")
+                .withAnotherPresignedUrl(presignedUrlValue)
+                .withMacpresignedUrl(presignedUrlValue)
+                .withUspresignedurl(presignedUrlValue);
+        NestedField nestedField2 = new NestedField()
+                .withTestPresignedurl(presignedUrlValue)
+                .withField2("value")
+                .withAnotherPresignedUrl(presignedUrlValue)
+                .withMacpresignedUrl(presignedUrlValue)
+                .withUspresignedurl(presignedUrlValue);
+        NestedNoUrlField noUrlField = new NestedNoUrlField()
+                .withName("name")
+                .withAddress("address");
+        TestData testData = new TestData()
+                .withField1("fillerField")
+                .withTestPRESIGNEDURL(presignedUrlValue)
+                .withYourPresignedURL(presignedUrlValue)
+                .withPresignedUrlNot("shouldn't appear")
+                .withNestedField(nestedField)
+                .withNestedField2(nestedField2)
+                .withNestedNoUrlField(noUrlField);
+        return new PresignedUrlTestClass()
+                .withData(testData)
+                .withId("id")
+                .withDmPresignedURL(presignedUrlValue)
+                .withMypresignedurl(presignedUrlValue)
+                .withWfpresignedUrl(presignedUrlValue)
+                .withObjectType(PAYLOAD_SCHEMA_NAME);
+    }
+
+    public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
+        return Stream.of(".mypresignedurl", ".wfpresignedUrl", ".dmPresignedURL",
+                        ".data.testPRESIGNEDURL", ".data.yourPresignedURL",
+                        ".data.nestedField.testPresignedUrl", ".data.nestedField.anotherPresignedUrl",
+                        ".data.nestedField.macpresignedUrl", ".data.nestedField.us_presignedurl",
+                        ".data.nestedField2.testPresignedUrl", ".data.nestedField2.anotherPresignedUrl",
+                        ".data.nestedField2.macpresignedUrl", ".data.nestedField2.us_presignedurl")
+                .map(field -> payloadSchemaName + field).collect(Collectors.toList());
     }
 }

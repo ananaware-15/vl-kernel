@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
@@ -23,7 +24,9 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -32,16 +35,19 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -53,6 +59,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -67,14 +74,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PrepareForTest({
         ClassLoader.class, RedisClientHolder.class,
-        JsonSchemaManager.class, MPFErrorHandlingUtil.class
+        JsonSchemaManager.class, MPFErrorHandlingUtil.class, DnpBaseMessageProcessorV2.class
 })
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
@@ -87,6 +100,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private EventHeaders eventHeaders;
     private static ModuleContext moduleContext;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
+    private static MPFS3Helper mpfS3Helper;
 
     @BeforeClass
     public static void before() {
@@ -127,6 +141,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(context.headers()).thenReturn(headers);
         Mockito.when(context.headers().event()).thenReturn(eventHeaders);
         Mockito.when(context.headers().message()).thenReturn(messageHeaders);
+        Mockito.when(context.headers().event().ownerId()).thenReturn(OWNER_ID_2);
         message = MPFBaseUtil.createMockActivityMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
@@ -139,6 +154,17 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 });
         Mockito.when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         Mockito.when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
+
+        mpfS3Helper = mock(MPFS3Helper.class);
+        try {
+            whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfS3Helper);
+        } catch (Exception e) {
+            Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
+        }
+
+        Mockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+                        anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -284,6 +310,30 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void activityPositiveUpdatePayloadTest() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(originalPayload);
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> ((Message) value.get(0)).getPayload().equals(updatedPayload));
+
+        verify(mpfS3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), any(MPFS3Client.class));
+    }
+
+    @Test
     public void activityEmptyStackTest() {
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
         returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
@@ -303,6 +353,27 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
+    public void activityEmptyStackPresignedUrlTest() {
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
+
+        returnSuccess.setResponsePayload(MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl"));
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        Message incomingMessage = message.clone().withStack(List.of());
+
+        dnpActivityProcessorRx
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
+        verify(mpfS3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -354,6 +425,33 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void activityPresignedUrlFailureTest() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("invalidPresignedUrl");
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(originalPayload);
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), any(MPFS3Client.class)))
+                .thenReturn(Single.error(new MPFBadRequestException("Failed to copy presigned url field")));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
+
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), any(MPFS3Client.class));
+        verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
+        verifyStatic(MPFErrorHandlingUtil.class, times(1));
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()), anyBoolean(),
+                any(MPFBadRequestException.class), any(MPFS3Helper.class), any(MPFS3Client.class));
     }
 
     @Test

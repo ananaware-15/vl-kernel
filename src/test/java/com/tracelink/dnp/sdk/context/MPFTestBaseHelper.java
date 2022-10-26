@@ -313,10 +313,10 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));

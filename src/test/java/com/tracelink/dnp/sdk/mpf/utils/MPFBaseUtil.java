@@ -197,6 +197,13 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    public static MessageType getTimerMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                .withMessageClass(MessageType.MessageClass.FACT);
+    }
+
     public static MessageType getActivityMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
@@ -591,7 +598,7 @@ public class MPFBaseUtil {
         return createMockDeciderMessage(logger, new MessagePayload());
     }
 
-    public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
+    public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("MockKey1", "MockValue1");
         contextVariables.put("MockKey2", "MockValue2");

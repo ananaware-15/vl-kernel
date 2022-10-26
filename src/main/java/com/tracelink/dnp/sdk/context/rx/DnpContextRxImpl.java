@@ -59,6 +59,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -256,7 +257,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
-                    if (isWvEnabled()) {
+                    if (isWvEnabled() && doCreateTldb(headers)) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
@@ -291,6 +292,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .setDataspace(dataspace)
                 .setEnvName(env)
                 .build();
+    }
+
+    private static boolean doCreateTldb(Headers headers) {
+        return !GlobalConstants.DNP_RUNTIME_APP_NAME.equals(headers.event().appName());
     }
 
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,

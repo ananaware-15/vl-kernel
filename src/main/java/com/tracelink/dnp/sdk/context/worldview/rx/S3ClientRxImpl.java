@@ -1440,21 +1440,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             "application/octet-stream", metadataToS3,
                                                             update);
                                                 } else {
-                                                    return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                        contextLogger.error("Failed to publish fact message"
-                                                                + ", error = " + e.getMessage(), e);
-                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                            return Completable.fromSingle(putObjectInternal(
-                                                                    s3TypeEnum, keyRelative, bytes,
-                                                                    "application/octet-stream",
-                                                                    metadataToS3, update));
-                                                        } else {
-                                                            return Completable.fromSingle(Single.error(
-                                                                    failedToSendFactMessageException("Failed to "
-                                                                            + "publish fact message and hence failing "
-                                                                            + "the transaction", e)));
-                                                        }
-                                                    })
+                                                    return publishFactMessageRx(factMessage)
+                                                            .onErrorResumeNext(e -> {
+                                                                contextLogger.error("Failed to publish fact message"
+                                                                        + ", error = " + e.getMessage(), e);
+                                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                                    return Completable.fromSingle(putObjectInternal(
+                                                                            s3TypeEnum, keyRelative, bytes,
+                                                                            "application/octet-stream",
+                                                                            metadataToS3, update));
+                                                                } else {
+                                                                    return Completable.fromSingle(Single.error(
+                                                                            failedToSendFactMessageException("Failed to"
+                                                                                    + " publish fact message and hence "
+                                                                                    + "failing the transaction", e)));
+                                                                }
+                                                            })
                                                             .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                                                     "application/octet-stream",
                                                                     metadataToS3, update));
@@ -1645,19 +1646,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(request));
                                         } else {
-                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.error("Failed to publish fact message"
-                                                        + ", error = " + e.getMessage(), e);
-                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Completable.fromSingle(
-                                                            ScheduledRxUtils.singleFromFuture(
-                                                                    s3AsyncClient.deleteObject(request)));
-                                                } else {
-                                                    return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact "
-                                                                + " message and hence failing the transaction", e)));
-                                                }
-                                            })
+                                            return publishFactMessageRx(factMessage)
+                                                    .onErrorResumeNext(e -> {
+                                                        contextLogger.error("Failed to publish fact message"
+                                                                + ", error = " + e.getMessage(), e);
+                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                            return Completable.fromSingle(
+                                                                    ScheduledRxUtils.singleFromFuture(
+                                                                            s3AsyncClient.deleteObject(request)));
+                                                        } else {
+                                                            return Completable.fromSingle(Single.error(
+                                                                    failedToSendFactMessageException(
+                                                                            "Failed to publish fact "
+                                                                                    + "message and hence failing "
+                                                                                    + "the transaction", e)));
+                                                        }
+                                                    })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(
                                                             s3AsyncClient.deleteObject(request)));
                                         }
@@ -1808,19 +1812,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(builder.build()));
                                         } else {
-                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.error("Failed to publish fact message"
-                                                        + ", error = " + e.getMessage(), e);
-                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Completable.fromSingle(
-                                                            ScheduledRxUtils.singleFromFuture(
-                                                                    s3AsyncClient.deleteObject(builder.build())));
-                                                } else {
-                                                    return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact "
-                                                                    + "message and hence failing the transaction", e)));
-                                                }
-                                            })
+                                            return publishFactMessageRx(factMessage)
+                                                    .onErrorResumeNext(e -> {
+                                                        contextLogger.error("Failed to publish fact message"
+                                                                + ", error = " + e.getMessage(), e);
+                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                            return Completable.fromSingle(
+                                                                    ScheduledRxUtils.singleFromFuture(
+                                                                            s3AsyncClient
+                                                                                    .deleteObject(builder.build())));
+                                                        } else {
+                                                            return Completable.fromSingle(Single.error(
+                                                                    failedToSendFactMessageException("Failed to "
+                                                                            + "publish fact message and hence failing "
+                                                                            + "the transaction", e)));
+                                                        }
+                                                    })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(
                                                             s3AsyncClient.deleteObject(builder.build())));
                                         }

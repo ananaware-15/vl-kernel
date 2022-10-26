@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -100,7 +99,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLNotificationReturnV2 notificationReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn));
+                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
+                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                        mpfIntermediateMessage.getContextLogger()));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

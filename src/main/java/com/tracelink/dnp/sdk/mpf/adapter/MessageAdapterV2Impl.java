@@ -9,15 +9,12 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -45,7 +42,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -66,8 +62,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private ContextLogger messageLogger;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
-
-    private static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:v1";
 
     /**
      * Constructor for V2 message adapter.
@@ -177,7 +171,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
-        return updateMessagePayloadForUpload((Message) message)
+        return Single.just((Message) message)
                 .flatMap(uploadMessage -> {
                     Single<String> s3Id;
                     if (!isErrorMessageForDLQ(uploadMessage)) {
@@ -220,27 +214,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Update any non-blank presigned url fields for a message payload being uploaded.
-     *
-     * @param message Message with payload to update.
-     * @return Single of updated message.
-     */
-    private Single<Message> updateMessagePayloadForUpload(Message message) {
-        return getPayloadToUpdateForUpload(message)
-                .flatMap(payloadToUpdateAndSchemaName -> {
-                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
-                                    payloadToUpdateAndSchemaName.getRight(), messageLogger);
-                    messageLogger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
-                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), message.getS3MessageKey(),
-                            message.getContext().getPublishingOwnerId(), mpfs3Client);
-                }).map(updatedPayload ->
-                        (Message) message.withPayload(getUpdatedPayloadForUpload(message, updatedPayload)));
-    }
-
-    /**
      * Update any non-blank presigned url fields for a message payload being uploaded from the message client.
      *
      * @param message     Message to update
@@ -250,7 +223,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper) {
-        return getPayloadToUpdateForUpload(message)
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> {
                     List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
                             .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
@@ -263,68 +236,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             clientRx);
-                }).map(updatedPayload ->
-                        (Message) message.withPayload(getUpdatedPayloadForUpload(message, updatedPayload)));
-    }
-
-    /**
-     * Get the message payload to update for presigned urls. This may be a nested/encoded field, such as for timers.
-     *
-     * @param message Message to get payload to update for.
-     * @return Single pair of the payload to update as a generic object and its payloadSchemaName
-     */
-    private Single<Pair<HashMap<String, Object>, String>> getPayloadToUpdateForUpload(Message message) {
-        return Single.fromCallable(() -> message.getPayloadSchemaName().equals(TIMER_MESSAGE_PAYLOAD_SCHEMA))
-                .flatMap(isTimerPayload -> {
-                    Single<Pair<HashMap<String, Object>, String>> payloadToUpdateAndSchemaName;
-                    if (isTimerPayload) {
-                        try {
-                            MessageServiceManagerTimerMessagePayloadV1 timerPayload =
-                                    Json.IMPL.decodeValueRelaxed(message.getPayload(),
-                                            MessageServiceManagerTimerMessagePayloadV1.class).get();
-                            GenericTLObject payloadToUpdate = Json.IMPL.decodeValueRelaxed(timerPayload.getData()
-                                            .getPayload(), GenericTLObject.class).get();
-                            payloadToUpdateAndSchemaName = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(timerPayload.getData().getMessageType())
-                                    .flatMap(messageType ->
-                                            Single.just(Pair.of(payloadToUpdate, messageType.getPayloadSchemaName())));
-                        } catch (Exception e) {
-                            payloadToUpdateAndSchemaName = Single.error(new MPFBadRequestException("Failed to get "
-                                    + "payload and schema of timer payload to update for presigned urls.", e));
-                        }
-                    } else {
-                        payloadToUpdateAndSchemaName = Single.just(Pair.of(
-                                Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class).get(),
-                                message.getPayloadSchemaName()));
-                    }
-                    return payloadToUpdateAndSchemaName;
-                });
-    }
-
-    /**
-     * Get the full message payload with the payload updated for the presigned urls.
-     *
-     * @param message             Message to get updated payload for.
-     * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
-     * @return Updated message payload.
-     */
-    private String getUpdatedPayloadForUpload(Message message, String updatedInnerPayload)
-            throws MPFBadRequestException {
-        String updatedPayload;
-        if (message.getPayloadSchemaName().equals(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
-            try {
-                MessageServiceManagerTimerMessagePayloadV1 timerPayload =
-                        Json.IMPL.decodeValueRelaxed(message.getPayload(),
-                                MessageServiceManagerTimerMessagePayloadV1.class).get();
-                timerPayload.getData().setPayload(updatedInnerPayload);
-                updatedPayload = Json.encode(timerPayload).get();
-            } catch (Exception e) {
-                throw new MPFBadRequestException("Failed to update payload of timer for presigned urls.", e);
-            }
-        } else {
-            updatedPayload = updatedInnerPayload;
-        }
-        return updatedPayload;
+                }).map(updatedPayload -> (Message) message
+                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));
     }
 
     /**

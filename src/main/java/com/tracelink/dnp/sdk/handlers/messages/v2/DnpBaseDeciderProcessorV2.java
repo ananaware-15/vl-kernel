@@ -144,7 +144,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                        TLDeciderReturnV2 deciderReturn) {
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
-                        .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn)));
+                        .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn))
+                        .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                                mpfIntermediateMessage.getContextLogger())));
     }
 
     /**

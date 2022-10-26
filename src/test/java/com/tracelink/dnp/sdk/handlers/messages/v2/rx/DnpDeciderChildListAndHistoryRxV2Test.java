@@ -181,6 +181,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
 
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
+                any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorV2Builder messageProcessorBuilder =

@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -30,6 +31,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -42,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -57,6 +60,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -80,6 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTimerMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -91,6 +96,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -123,6 +129,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static ContextLogger contextLogger;
     private static MPFS3Helper mpfs3HelperImpl;
     private static MPFS3Client mpfs3Client;
+    private static S3ClientRx s3ClientRx;
 
     private static Vertx vertx;
 
@@ -243,6 +250,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);
         mpfs3Client = mock(MPFS3Client.class);
+        s3ClientRx = mock(S3ClientRx.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class)))
@@ -250,14 +258,15 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
         when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
-                any(MPFS3Client.class)))
-                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
-        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
                 anyLong(), anyString(), any(S3ClientRx.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
-        mockStatic(MPFS3Helper.class);
+//        mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
+//        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+//                .thenCallRealMethod();
+//        mockStatic(MPFS3Client.class);
+//        when(mpfs3Client.)
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
@@ -279,6 +288,49 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
     }
+//
+//    @Test
+//    public void testUploadToS3WithPresignedUrlSuccess() {
+//        spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
+//                .test()
+//                .awaitCount(1)
+//                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+//
+//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+//                any(ContextLogger.class));
+//        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
+//    }
+//
+//    @Test
+//    public void testUploadToS3WithPresignedUrlTimerSuccess() {
+//        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("startPresignedUrl");
+//        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
+//
+//        Message timerMessage = createMockTimerMessage(contextLogger, originalPayload);
+//        ArgumentCaptor<List> presignedUrlsCaptor = ArgumentCaptor.forClass(List.class);
+//        ArgumentCaptor<GenericTLObject> payloadCaptor = ArgumentCaptor.forClass(GenericTLObject.class);
+//        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class),
+//                eq(timerMessage.getS3MessageKey()), eq(timerMessage.getContext().getPublishingOwnerId()),
+//                any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+//        spiedMessageAdapter.uploadMessagesToS3(List.of(timerMessage))
+//                .test()
+//                .awaitCount(1)
+//                .assertResult(Map.of(timerMessage.getS3MessageKey(), timerMessage))
+//                .assertValue(value -> com.tracelink.dnp.utils.parser.Json.decodeValue(
+//                        ((Message) value.get(timerMessage.getS3MessageKey())).getPayload(),
+//                                MessageServiceManagerTimerMessagePayloadV1.class).get()
+//                        .getData().getPayload().equals(updatedPayload));
+//
+//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+//                any(ContextLogger.class));
+//        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
+//        verify(mpfs3HelperImpl, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(), payloadCaptor.capture(),
+//                eq(timerMessage.getS3MessageKey()), eq(timerMessage.getContext().getPublishingOwnerId()),
+//                any(MPFS3Client.class));
+//        assertTrue(presignedUrlsCaptor.getValue()
+//                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(timerMessage.getPayloadSchemaName())));
+//        assertEquals(payloadCaptor.capture(), Json.encode(originalPayload));
+//    }
 
     @Test
     public void testUploadToS3ErrorMessageType() {

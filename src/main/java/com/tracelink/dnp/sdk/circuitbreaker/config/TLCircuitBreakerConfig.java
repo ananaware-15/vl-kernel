@@ -290,16 +290,6 @@ public class TLCircuitBreakerConfig {
     }
 
     /**
-     * Set that this breaker uses the default exception list.
-     *
-     * @return The current TLCircuitBreakerConfig, for chaining
-     */
-    @JsonIgnore
-    public TLCircuitBreakerConfig withDefaultRecordExceptions() {
-        return withRecordExceptions(getDefaultRecordExceptions());
-    }
-
-    /**
      * Convert list of record exceptions class names to an array of Class objects.
      *
      * @return Array of Class objects

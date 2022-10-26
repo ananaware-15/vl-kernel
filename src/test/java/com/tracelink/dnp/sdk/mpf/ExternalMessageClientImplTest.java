@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.mpf;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -24,12 +25,14 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -155,8 +158,24 @@ public class ExternalMessageClientImplTest {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testDnpContext() {
+        createClient()
+                .map(this::getContextFromClient)
+                .doOnSuccess(context -> {
+                    assertThat(context.worldview(), is(notNullValue()));
+                    assertThat(context.worldview().tldb(), is(nullValue()));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
     private Single<ExternalMessageClient> createClient() {
         return Single.just(new ExternalMessageClientImpl())
                 .flatMap(ExternalMessageClientImpl::initialize);
+    }
+
+    private DnpContextRx getContextFromClient(ExternalMessageClient client) {
+        return Whitebox.getInternalState(client, DnpContextRx.class, ExternalMessageClientImpl.class);
     }
 }

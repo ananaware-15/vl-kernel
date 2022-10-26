@@ -454,7 +454,7 @@ public class HandlerCircuitBreakerRegistryTest {
     @Test
     public void testUpdateKernelConfig() {
         TLCircuitBreakerConfig defaultHandlerConfig =
-                TLCircuitBreakerConfig.fromConfig(new HandlerCircuitBreakerConfigurationTypeDefinition());
+                TLCircuitBreakerConfig.fromHandlerConfig(new JsonObject());
 
         // Get circuit breaker, should use the default config
         String topic = "foo:bar:v1";

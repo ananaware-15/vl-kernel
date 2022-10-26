@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.SetUtils;
@@ -27,49 +27,54 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 public class TLCircuitBreakerConfig {
 
-    private float failureRateThreshold = 30.0F;
-    private float slowCallRateThreshold = 30.0F;
-    private int minimumNumberOfCalls = 50;
-    private long slowCallDurationThresholdMs = 60000;
-    private int permittedNumberOfCallsInHalfOpenState = 10;
-    private int slidingWindowSize = 50;
-    private long waitDurationInOpenStateMs = 5000;
-    private long maxWaitDurationInHalfOpenStateMs = 120000;
-    private List<String> recordExceptions = getDefaultRecordExceptions();
-    private Set<String> dependsOn = getDefaultDependsOn();
+    private float failureRateThreshold;
+    private float slowCallRateThreshold;
+    private int minimumNumberOfCalls;
+    private long slowCallDurationThresholdMs;
+    private int permittedNumberOfCallsInHalfOpenState;
+    private int slidingWindowSize;
+    private long waitDurationInOpenStateMs;
+    private long maxWaitDurationInHalfOpenStateMs;
+    private String slidingWindowType;
+    private List<String> recordExceptions;
+    private Set<String> dependsOn;
 
     /**
-     * Create a circuit breaker config from a ResourceCircuitBreakerConfigurationTypeDefinition.
+     * Create a circuit breaker config from a resource config JsonObject.
      *
-     * @param config - ResourceCircuitBreakerConfigurationTypeDefinition
+     * @param config - JsonObject of configuration
      * @return A new TLCircuitBreakerConfig
      */
-    public static TLCircuitBreakerConfig fromConfig(ResourceCircuitBreakerConfigurationTypeDefinition config) {
+    public static TLCircuitBreakerConfig fromResourceConfig(JsonObject config) {
         return Try.ofNullable(config)
-                .flatMap(cfg -> Json.IMPL.convertValueRelaxed(cfg, TLCircuitBreakerConfig.class))
+                .map(JsonObject::toString)
+                .flatMap(json -> Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class))
                 .orElse(new TLCircuitBreakerConfig());
     }
 
     /**
-     * Create a circuit breaker config from a HandlerCircuitBreakerConfigurationTypeDefinition.
+     * Create a circuit breaker config from a handler config JsonObject.
      *
-     * @param config - HandlerCircuitBreakerConfigurationTypeDefinition
+     * @param config - JsonObject of configuration
      * @return A new TLCircuitBreakerConfig
      */
-    public static TLCircuitBreakerConfig fromConfig(HandlerCircuitBreakerConfigurationTypeDefinition config) {
+    public static TLCircuitBreakerConfig fromHandlerConfig(JsonObject config) {
         return Try.ofNullable(config)
+                .map(JsonObject::toString)
+                .flatMap(json -> Json.IMPL.decodeValueRelaxed(json, TLCircuitBreakerConfig.class))
+                .onFailure(Throwable::printStackTrace)
                 .map(cfg -> {
-                    if (CollectionUtils.isEmpty(config.getRecordExceptions())) {
-                        config.setRecordExceptions(getDefaultRecordExceptions());
+                    if (CollectionUtils.isEmpty(cfg.getRecordExceptions())) {
+                        cfg.setRecordExceptions(getDefaultRecordExceptions());
                     }
-                    return config;
-                })
-                .flatMap(cfg -> Json.IMPL.convertValueRelaxed(cfg, TLCircuitBreakerConfig.class))
-                .map(cfg -> {
+
                     Set<ResourceCircuitBreakerType> allTypes =
                             new HashSet<>(Arrays.asList(ResourceCircuitBreakerType.values()));
 
-                    Set<ResourceCircuitBreakerType> optOut = config.getOptOutResourceBreakers().stream()
+                    Set<ResourceCircuitBreakerType> optOut = config.listAt("optOutResourceBreakers", String.class)
+                            .stream()
+                            .map(String.class::cast)
+                            .map(OptOutResourceBreaker::fromValue)
                             .map(ResourceCircuitBreakerType::fromOptOutResourceBreaker)
                             .collect(Collectors.toSet());
 
@@ -83,7 +88,21 @@ public class TLCircuitBreakerConfig {
                 .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }
 
+    /**
+     * Construct TLCircuitBreakerConfig with default values.
+     */
     public TLCircuitBreakerConfig() {
+        JsonObject baseConfig = DefaultConfiguration.getBaseConfig();
+        setFailureRateThreshold(baseConfig.getFloat("failureRateThreshold"));
+        setSlowCallRateThreshold(baseConfig.getFloat("slowCallRateThreshold"));
+        setMinimumNumberOfCalls(baseConfig.getInteger("minimumNumberOfCalls"));
+        setSlowCallDurationThresholdMs(baseConfig.getInteger("slowCallDurationThresholdMs"));
+        setSlidingWindowType(baseConfig.getString("slidingWindowType"));
+        setSlidingWindowSize(baseConfig.getInteger("slidingWindowSize"));
+        setWaitDurationInOpenStateMs(baseConfig.getInteger("waitDurationInOpenStateMs"));
+        setPermittedNumberOfCallsInHalfOpenState(baseConfig.getInteger("permittedNumberOfCallsInHalfOpenState"));
+        setRecordExceptions(baseConfig.listAt("recordExceptions", String.class));
+        setDependsOn(Sets.newHashSet());
     }
 
     public float getFailureRateThreshold() {
@@ -205,6 +224,19 @@ public class TLCircuitBreakerConfig {
         return this;
     }
 
+    public String getSlidingWindowType() {
+        return slidingWindowType;
+    }
+
+    public void setSlidingWindowType(String slidingWindowType) {
+        this.slidingWindowType = slidingWindowType;
+    }
+
+    public TLCircuitBreakerConfig withSlidingWindowType(String slidingWindowType) {
+        this.slidingWindowType = slidingWindowType;
+        return this;
+    }
+
     public List<String> getRecordExceptions() {
         return recordExceptions;
     }
@@ -246,7 +278,7 @@ public class TLCircuitBreakerConfig {
     }
 
     /**
-     * Set that this breaker depends on all resourece breakers.
+     * Set that this breaker depends on all resource breakers.
      *
      * @return The current TLCircuitBreakerConfig, for chaining
      */
@@ -255,6 +287,16 @@ public class TLCircuitBreakerConfig {
         return withDependsOn(Arrays.stream(ResourceCircuitBreakerType.values())
                 .map(ResourceCircuitBreakerType::name)
                 .collect(Collectors.toSet()));
+    }
+
+    /**
+     * Set that this breaker uses the default exception list.
+     *
+     * @return The current TLCircuitBreakerConfig, for chaining
+     */
+    @JsonIgnore
+    public TLCircuitBreakerConfig withDefaultRecordExceptions() {
+        return withRecordExceptions(getDefaultRecordExceptions());
     }
 
     /**
@@ -282,13 +324,17 @@ public class TLCircuitBreakerConfig {
      */
     @JsonIgnore
     public CircuitBreakerConfig.Builder toResilience4jConfigBuilder() {
+        CircuitBreakerConfig.SlidingWindowType windowType =
+                Try.of(() -> CircuitBreakerConfig.SlidingWindowType.valueOf(this.slidingWindowType.toUpperCase()))
+                        .orElse(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED);
+
         var builder = CircuitBreakerConfig.custom()
                 .failureRateThreshold(this.getFailureRateThreshold())
                 .slowCallRateThreshold(this.getSlowCallRateThreshold())
                 .minimumNumberOfCalls(this.getMinimumNumberOfCalls())
                 .slowCallDurationThreshold(this.getSlowCallDurationThreshold())
                 .permittedNumberOfCallsInHalfOpenState(this.getPermittedNumberOfCallsInHalfOpenState())
-                .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
+                .slidingWindowType(windowType)
                 .slidingWindowSize(this.getSlidingWindowSize())
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
                 .automaticTransitionFromOpenToHalfOpenEnabled(true)
@@ -304,9 +350,5 @@ public class TLCircuitBreakerConfig {
         return Lists.newArrayList(
                 InternalServerErrorException.class.getName(),
                 TimeoutException.class.getName());
-    }
-
-    private static Set<String> getDefaultDependsOn() {
-        return Sets.newHashSet();
     }
 }

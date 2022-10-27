@@ -47,7 +47,7 @@ public class MPFPayloadScanner implements TLCache {
     private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
     private long cacheWeightLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
-    private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 10000; // TODO calculate with profiler
+    private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
 
     private static final MPFPayloadScanner INSTANCE = new MPFPayloadScanner();
     private volatile boolean initialized = false;

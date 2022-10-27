@@ -11,13 +11,24 @@ import io.vertx.reactivex.core.Vertx;
  */
 class InitializationHealthCheck extends HealthCheck<Boolean> {
     private static final String NAME = "InitializationHealthCheck";
+    private final String reason;
 
     InitializationHealthCheck() {
+        this("ApplicationHealthCheck is not initialized");
+    }
+
+    InitializationHealthCheck(int healthCheckId) {
+        this(String.format("Health check ID [%d] is not registered", healthCheckId));
+    }
+
+    private InitializationHealthCheck(String failureReason) {
         super(new HealthCheckConfigs<>()
                 .withName(NAME)
                 .withVertx(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx).getDelegate())
                 .withLogger(Utils.createStartUpLogger(InitializationHealthCheck.class, null))
                 .withFailsLoggingPeriod(Integer.MAX_VALUE));
+
+        this.reason = failureReason;
     }
 
     @Override
@@ -27,6 +38,6 @@ class InitializationHealthCheck extends HealthCheck<Boolean> {
 
     @Override
     public String getFailureReason() {
-        return "ApplicationHealthCheck is not initialized";
+        return reason;
     }
 }

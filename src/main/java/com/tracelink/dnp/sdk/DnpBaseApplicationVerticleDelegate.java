@@ -652,6 +652,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     moduleHolder,
                     () -> createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap())));
             ApplicationHealthCheck.register(moduleHealthCheck);
+            defaultLogger.info("Registered application health check {} [{}]",
+                    configs.getName(), moduleHealthCheck.getModuleHash());
             moduleHealthChecks.add(moduleHealthCheck);
         });
     }

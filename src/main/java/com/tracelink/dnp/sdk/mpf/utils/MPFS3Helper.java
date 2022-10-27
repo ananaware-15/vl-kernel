@@ -422,18 +422,17 @@ public class MPFS3Helper {
             String[] fieldPath = sourcePresignedUrlFieldName.split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR));
             String presignedUrlFieldName = fieldPath[fieldPath.length - 1];
             return Single.fromCallable(() -> {
-                        Map<String, Object> nestedObject = getNestedObjectContainingFieldName(fieldPath, payload);
-                        if (nestedObject.containsKey(presignedUrlFieldName)) {
-                            return Pair.of(nestedObject, (String) nestedObject.get(presignedUrlFieldName));
-                        } else {
-                            throw new MPFBadRequestException(sourcePresignedUrlFieldName
-                                    + " does not exist on the payload");
-                        }
-                    }).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to update"
+                Map<String, Object> nestedObject = getNestedObjectContainingFieldName(fieldPath, payload);
+                if (nestedObject.containsKey(presignedUrlFieldName)) {
+                    return Pair.of(nestedObject, (String) nestedObject.get(presignedUrlFieldName));
+                } else {
+                    throw new MPFBadRequestException(sourcePresignedUrlFieldName
+                            + " does not exist on the payload");
+                }
+            }).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to update"
                             + " payload presigned url field " + sourcePresignedUrlFieldName, err)))
                     .flatMapCompletable(nestedObjectAndPresignedUrl -> clientRx.copyPresignedURLObject(
-                                    nestedObjectAndPresignedUrl.getValue(), S3TypeEnum.STATIC,
-                                    destinationS3ClientKeyRelative)
+                            nestedObjectAndPresignedUrl.getValue(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                             .map(ign -> nestedObjectAndPresignedUrl.getKey()
                                     .put(presignedUrlFieldName, destinationS3FileFullKey))
                             .ignoreElement()
@@ -464,22 +463,22 @@ public class MPFS3Helper {
             String[] fieldPath = sourcePresignedUrlFieldName.split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR));
             String presignedUrlFieldName = fieldPath[fieldPath.length - 1];
             return Single.fromCallable(() -> {
-                        Map<String, Object> nestedObject = getNestedObjectContainingFieldName(fieldPath, payload);
-                        if (nestedObject.containsKey(presignedUrlFieldName)) {
-                            return Pair.of(nestedObject, (String) nestedObject.get(presignedUrlFieldName));
-                        } else {
-                            throw new MPFBadRequestException(sourcePresignedUrlFieldName
-                                    + " does not exist on the payload");
-                        }
-                    }).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to update"
+                Map<String, Object> nestedObject = getNestedObjectContainingFieldName(fieldPath, payload);
+                if (nestedObject.containsKey(presignedUrlFieldName)) {
+                    return Pair.of(nestedObject, (String) nestedObject.get(presignedUrlFieldName));
+                } else {
+                    throw new MPFBadRequestException(sourcePresignedUrlFieldName
+                            + " does not exist on the payload");
+                }
+            }).onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to update"
                             + " payload presigned url field " + sourcePresignedUrlFieldName, err)))
                     .flatMapCompletable(nestedObjectAndPresignedUrl -> mpfS3Client.copyPresignedUrl(
-                                    nestedObjectAndPresignedUrl.getValue(), destinationS3FileKey, ownerId)
+                            nestedObjectAndPresignedUrl.getValue(), destinationS3FileKey, ownerId)
                             .map(ign -> nestedObjectAndPresignedUrl.getKey()
                                     .put(presignedUrlFieldName, destinationS3FileKey))
                             .ignoreElement()
-                            .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to copy" +
-                                    " presignedUrl " + nestedObjectAndPresignedUrl.getValue() + " for payload field "
+                            .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to copy"
+                                    + " presignedUrl " + nestedObjectAndPresignedUrl.getValue() + " for payload field "
                                     + sourcePresignedUrlFieldName, err))));
         }).collect(Collectors.toList())).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }

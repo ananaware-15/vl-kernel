@@ -66,7 +66,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -361,6 +360,71 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presignedUrl"
                         + " " + originalPayload.getMypresignedurl() + " for payload field " + presignedUrls.get(0));
+    }
+
+    @Test
+    public void testInvalidPresignedUrlFailure() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.aPresignedUrl", PAYLOAD_SCHEMA_NAME));
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getS3MessageKey(),
+                        message.getContext().getPublishingOwnerId(), mpfs3Client)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class,
+                        "Failed to update payload presigned url field " + presignedUrls.get(0));
+    }
+
+    @Test
+    public void testInvalidPresignedUrlFailure_wvS3Client() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.aPresignedUrl", PAYLOAD_SCHEMA_NAME));
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload,
+                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
+                        message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                        s3ClientRx)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class,
+                        "Failed to update payload presigned url field " + presignedUrls.get(0));
+    }
+
+
+    @Test
+    public void testInvalidNestedFieldFailure() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.data.aPresignedUrl", PAYLOAD_SCHEMA_NAME));
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getS3MessageKey(),
+                        message.getContext().getPublishingOwnerId(), mpfs3Client)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class,
+                        "Failed to update payload presigned url field " + presignedUrls.get(0));
+    }
+
+    @Test
+    public void testInvalidNestedFieldFailure_wvS3Client() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.data.aPresignedUrl", PAYLOAD_SCHEMA_NAME));
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload,
+                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
+                        message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                        s3ClientRx)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class,
+                        "Failed to update payload presigned url field " + presignedUrls.get(0));
     }
 
     private boolean checkPresignedUrlFieldsForUpdatedPayload(PresignedUrlTestClass originalPayload,

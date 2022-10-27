@@ -410,7 +410,7 @@ public class MPFS3Helper {
                                                            String messageProcessingId,
                                                            String ownerId, long messageProcessingStartedTime,
                                                            String dataspace, S3ClientRx clientRx) {
-        return Completable.mergeDelayError(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
+        return Completable.merge(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
             String destinationS3FileKeyRelative = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
                     messageProcessingId);
             String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileKeyRelative, ownerId,
@@ -444,7 +444,7 @@ public class MPFS3Helper {
                                                            String destinationS3MessageKey,
                                                            String ownerId,
                                                            MPFS3Client mpfS3Client) {
-        return Completable.mergeDelayError(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
+        return Completable.merge(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
             String destinationS3FileKey = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
                     destinationS3MessageKey);
             String[] fieldPath = sourcePresignedUrlFieldName.split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR));
@@ -473,15 +473,12 @@ public class MPFS3Helper {
     }
 
     /**
-     * Get a sub-object of the given payload with the last fieldPath entry as a field.
-     * // TODO fix method/description
-     * @param fieldPath List of fields to get to a particular payload field. First entry is payload schema name.
-     *                  Last entry is the field name.
+     * Get the innermost object containing the field referenced by the given fieldPath
+     *
+     * @param fieldPath Chain of field names to reach a presignedUrl field of the given object.
      * @param payload   Payload to get the nested object of
-     * @return Sub-object of payload referenced by second-to-last entry of given field path
+     * @return Innermost object containing the field referenced by the given fieldPath
      */
-    // TODO unit test that error on bad state will be caught by providing running op on same objects,
-    //  but different field values.
     private static HashMap<String, Object> getNestedObjectContainingFieldName(String[] fieldPath,
                                                                               HashMap<String, Object> payload) {
         AtomicReference<Object> currentValue = new AtomicReference<>(payload);

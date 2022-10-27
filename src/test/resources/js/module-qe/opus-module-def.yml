@@ -24,6 +24,20 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/notificationMessageHandler.js
       handlerType: 'notification'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/notificationMessageHandlerV2.js
+      handlerType: 'notification'
+      handlerVersion: 2
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/deciderMessageHandlerV2.js
+      handlerType: 'decider'
+      handlerVersion: 2
+    - messageService: 'applicationId:name:messagePipelineId:errorMessageServiceType'
+      handler: /handlers/deciderErrorMessageHandlerV2.js
+      handlerType: decider
+      handlerVersion: 2
 moduleInformation:
   dataObjects:
     types:

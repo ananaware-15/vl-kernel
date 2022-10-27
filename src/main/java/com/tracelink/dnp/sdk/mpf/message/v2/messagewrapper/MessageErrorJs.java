@@ -6,10 +6,12 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import org.graalvm.polyglot.HostAccess;
@@ -53,59 +55,49 @@ public class MessageErrorJs {
         this.retryableError = messageError.isRetryableError();
     }
 
-    @JsFunction(description = "Gets time.", parameters = {},
-            returnType = @JsReturnType(type = Number.class, description = "the time"))
     @HostAccess.Export
+    @JsProperty(type = String.class, name = "time", description = "Gets the time of error")
+    @JsonProperty("time")
     public long getTime() {
         return time;
     }
 
-    @JsFunction(description = "Gets error code.", parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "the error code"))
     @HostAccess.Export
+    @JsProperty(type = String.class, name = "errorCode", description = "Gets the errorCode")
+    @JsonProperty("errorCode")
     public String getErrorCode() {
         return errorCode;
     }
 
-    @JsFunction(description = "Gets error message.", parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "the error message"))
     @HostAccess.Export
+    @JsProperty(type = String.class, name = "errorMessage", description = "Gets the errorMessage")
+    @JsonProperty("errorMessage")
     public String getErrorMessage() {
         return errorMessage;
     }
 
-    @JsFunction(description = "Gets error localization key.", parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "the error localization key"))
     @HostAccess.Export
+    @JsProperty(type = String.class, name = "errorLocalizationKey", description = "Gets the errorLocalizationKey")
+    @JsonProperty("errorLocalizationKey")
     public String getErrorLocalizationKey() {
         return errorLocalizationKey;
     }
 
-    @JsFunction(description = "Gets error args.", parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "the error args"))
     @HostAccess.Export
+    @JsProperty(type = Map.class, name = "errorArgs", description = "Gets the errorArgs")
+    @JsonProperty("errorArgs")
     public Map<String, String> getErrorArgs() {
         return errorArgs;
     }
 
-    @JsFunction(description = "Set the time the error occurred.",
-            parameters = {
-                    @JsParameter(type = Number.class,
-                            name = "time",
-                            description = "time the error occurred")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("time")
     public void setTime(long time) {
         this.time = time;
     }
 
-    @JsFunction(description = "Set the error code.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "errorCode",
-                            description = "error code")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("errorCode")
     public void setErrorCode(String errorCode) {
         this.errorCode = errorCode;
     }
@@ -122,13 +114,8 @@ public class MessageErrorJs {
         return this;
     }
 
-    @JsFunction(description = "Set the errorMessage.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "errorMessage",
-                            description = "error message")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("errorMessage")
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
     }
@@ -146,13 +133,8 @@ public class MessageErrorJs {
         return this;
     }
 
-    @JsFunction(description = "Set the errorLocalizationKey.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "errorLocalizationKey",
-                            description = "error localization key")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("errorLocalizationKey")
     public void setErrorLocalizationKey(String errorLocalizationKey) {
         this.errorLocalizationKey = errorLocalizationKey;
     }
@@ -169,13 +151,8 @@ public class MessageErrorJs {
         return this;
     }
 
-    @JsFunction(description = "Set the errorArgs.",
-            parameters = {
-                    @JsParameter(type = GenericTLObject.class,
-                            name = "errorArgs",
-                            description = "error args")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("errorArgs")
     public void setErrorArgs(Map<String, String> errorArgs) {
         this.errorArgs = errorArgs;
     }
@@ -213,20 +190,15 @@ public class MessageErrorJs {
         return this;
     }
 
-    @JsFunction(description = "Get the exceptionClass.", parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "class name"))
     @HostAccess.Export
+    @JsProperty(type = String.class, name = "exceptionClass", description = "Gets the exceptionClass")
+    @JsonProperty("exceptionClass")
     public String getExceptionClass() {
         return exceptionClass;
     }
 
-    @JsFunction(description = "Set the exceptionClass value.",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "exceptionClass",
-                            description = "exception class")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("exceptionClass")
     public void setExceptionClass(String exceptionClass) {
         this.exceptionClass = exceptionClass;
     }
@@ -243,20 +215,15 @@ public class MessageErrorJs {
         return this;
     }
 
-    @JsFunction(description = "Get the value for retryableError.", parameters = {},
-            returnType = @JsReturnType(type = Boolean.class, description = "isRetryableError"))
     @HostAccess.Export
+    @JsProperty(type = Boolean.class, name = "retryableError", description = "Gets the retryableError value")
+    @JsonProperty("retryableError")
     public boolean isRetryableError() {
         return retryableError;
     }
 
-    @JsFunction(description = "Set the value for retryableError.",
-            parameters = {
-                    @JsParameter(type = Boolean.class,
-                            name = "isRetryableError",
-                            description = "whether the error is retryable")},
-            returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
+    @JsonProperty("retryableError")
     public void setRetryableError(boolean isRetryableError) {
         this.retryableError = isRetryableError;
     }

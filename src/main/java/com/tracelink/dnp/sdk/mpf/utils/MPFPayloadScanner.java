@@ -10,8 +10,10 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.RemovalCause;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import io.reactivex.Completable;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -45,7 +47,7 @@ public class MPFPayloadScanner implements TLCache {
     private static final ContextLogger LOGGER = DnpLoggerFactory.builder().createLogger(MPFPayloadScanner.class);
 
     private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
-    private long cacheWeightLimit;
+    private long cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
 
@@ -68,21 +70,41 @@ public class MPFPayloadScanner implements TLCache {
      */
     public synchronized void init(ModuleContext moduleContext) {
         if (!initialized) {
-            this.cacheWeightLimit = MapUtils.getLong(moduleContext.getConfigMap(), PRESIGNED_URL_CACHE_SIZE_LIMIT,
+            this.cacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(), PRESIGNED_URL_CACHE_SIZE_LIMIT,
                     PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
-            this.presignedUrlFieldCache = getCache(cacheWeightLimit, 1, TimeUnit.MINUTES,
-                    removalNotification -> {
-                        if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
-                            LOGGER.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
-                                            + "increasing the cache size using the app config {} to reduce the impact "
-                                            + "on performance. If the cache size is increased, the app's memory "
-                                            + "allocation may also need to be increased to accommodate the larger "
-                                            + "cache",
-                                    cacheWeightLimit, PRESIGNED_URL_CACHE_SIZE_LIMIT);
+            this.presignedUrlFieldCache = createCache(cacheSizeLimit);
+            ModuleConfigMonitor.register(moduleContext, configMap ->
+                    Completable.fromAction(() -> {
+                        long newCacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(),
+                                PRESIGNED_URL_CACHE_SIZE_LIMIT, PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
+                        if (newCacheSizeLimit != cacheSizeLimit) {
+                            recreateCache(newCacheSizeLimit);
                         }
-                    });
+                    }));
             initialized = true;
         }
+    }
+
+    private Cache<String, Pair<List<String>, List<String>>> createCache(long cacheSizeLimit) {
+        return getCache(cacheSizeLimit, 1, TimeUnit.MINUTES,
+                removalNotification -> {
+                    if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
+                        LOGGER.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
+                                        + "increasing the cache size using the app config {} to reduce the impact "
+                                        + "on performance. If the cache size is increased, the app's memory "
+                                        + "allocation may also need to be increased to accommodate the larger "
+                                        + "cache",
+                                cacheSizeLimit, PRESIGNED_URL_CACHE_SIZE_LIMIT);
+                    }
+                });
+    }
+
+    private void recreateCache(long newCacheSizeLimit) {
+        LOGGER.info("Re-creating presignedUrl cache with new size limit {}", newCacheSizeLimit);
+        this.cacheSizeLimit = newCacheSizeLimit;
+        this.presignedUrlFieldCache.invalidateAll();
+        this.presignedUrlFieldCache.cleanUp();
+        this.presignedUrlFieldCache = createCache(cacheSizeLimit);
     }
 
     /**

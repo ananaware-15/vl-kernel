@@ -434,7 +434,7 @@ public abstract class TLDBClientBase {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));
                         if (customization == null) {
-                            contextLogger.info("TLDBDelegator CustomizationProcessor: no customization found for "
+                            contextLogger.debug("TLDBDelegator CustomizationProcessor: no customization found for "
                                     + "base schemaId: {}", schemaId);
                             continue;
                         }

@@ -40,11 +40,11 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 
     @Override
     public String selectForSend() {
-        logger.trace("OCM: IN SELECT FOR SEND, NODES: " + generateNodeListString(nodeIds));
+        logger.trace("OCM: In SelectForSend, Nodes: " + generateNodeListString(nodeIds));
         if (index == null) {
-            logger.trace("OCM: INDEX IS NULL");
+            logger.trace("OCM: Index is null.");
             var nodeId = nodeIds.get(0);
-            logger.trace("OCM: FOUND NODE ID " + nodeId);
+            logger.trace("OCM: Found node ID " + nodeId);
             return nodeId;
         }
         return nodeIds.get(index.nextVal());
@@ -62,7 +62,7 @@ class TLSimpleRoundRobinSelector implements TLRoundRobinSelector {
 
     @Override
     public Iterable<String> selectForPublish() {
-        logger.trace("OCM: IN SELECT FOR PUBLISH, NODES: " + generateNodeListString(nodeIds));
+        logger.trace("OCM: In SelectForPublish, Nodes: " + generateNodeListString(nodeIds));
         return nodeIds;
     }
 }

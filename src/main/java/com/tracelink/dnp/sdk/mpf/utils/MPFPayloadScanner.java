@@ -28,6 +28,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,15 +47,15 @@ public class MPFPayloadScanner implements TLCache {
             .compile("s*presignedurl$", Pattern.CASE_INSENSITIVE);
     public static final String CLASS_SEPARATOR = ".";
 
-    private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
-    private long cacheSizeLimit;
+    private volatile Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
+    private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
 
-    private static MPFPayloadScanner INSTANCE;
+    private static MPFPayloadScanner instance;
     private final ContextLogger contextLogger;
     private final Counter cacheRemovalSizeCounter;
-    private volatile boolean initialized = false;
+    private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
 
     /**
      * Get mpf paylaod scanner instance.
@@ -61,7 +63,10 @@ public class MPFPayloadScanner implements TLCache {
      * @return Global mpf payload scanner instance
      */
     public static MPFPayloadScanner getInstance() {
-        return INSTANCE;
+        if (!INITIALIZED.get()) {
+            throw new IllegalStateException("MPFPayloadScanner not initialized");
+        }
+        return instance;
     }
 
     /**
@@ -69,21 +74,9 @@ public class MPFPayloadScanner implements TLCache {
      *
      * @param moduleContext Module context
      */
-    public synchronized void init(ModuleContext moduleContext) {
-        if (!initialized) {
-            INSTANCE = new MPFPayloadScanner(moduleContext);
-            this.cacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(), PRESIGNED_URL_CACHE_SIZE_LIMIT,
-                    PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
-            this.presignedUrlFieldCache = createCache(cacheSizeLimit);
-            ModuleConfigMonitor.register(moduleContext, configMap ->
-                    Completable.fromAction(() -> {
-                        long newCacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(),
-                                PRESIGNED_URL_CACHE_SIZE_LIMIT, PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
-                        if (newCacheSizeLimit != cacheSizeLimit) {
-                            recreateCache(newCacheSizeLimit);
-                        }
-                    }));
-            initialized = true;
+    public static synchronized void init(ModuleContext moduleContext) {
+        if (!INITIALIZED.getAndSet(true)) {
+            instance = new MPFPayloadScanner(moduleContext);
         }
     }
 
@@ -95,7 +88,17 @@ public class MPFPayloadScanner implements TLCache {
      */
     private MPFPayloadScanner(ModuleContext moduleContext) {
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-
+        this.cacheSizeLimit = new AtomicLong(MapUtils.getLong(moduleContext.getConfigMap(),
+                PRESIGNED_URL_CACHE_SIZE_LIMIT, PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT));
+        this.presignedUrlFieldCache = createCache(cacheSizeLimit.get());
+        ModuleConfigMonitor.register(moduleContext, configMap ->
+                Completable.fromAction(() -> {
+                    long newCacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(),
+                            PRESIGNED_URL_CACHE_SIZE_LIMIT, PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
+                    if (cacheSizeLimit.getAndSet(newCacheSizeLimit) != newCacheSizeLimit) {
+                        recreateCache(newCacheSizeLimit);
+                    }
+                }));
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         cacheRemovalSizeCounter = metricRegistry.counter(MPFPayloadScanner.class, "presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
@@ -123,10 +126,9 @@ public class MPFPayloadScanner implements TLCache {
      */
     private void recreateCache(long newCacheSizeLimit) {
         contextLogger.info("Re-creating presignedUrl cache with new size limit {}", newCacheSizeLimit);
-        this.cacheSizeLimit = newCacheSizeLimit;
         this.presignedUrlFieldCache.invalidateAll();
         this.presignedUrlFieldCache.cleanUp();
-        this.presignedUrlFieldCache = createCache(cacheSizeLimit);
+        this.presignedUrlFieldCache = createCache(newCacheSizeLimit);
     }
 
     /**

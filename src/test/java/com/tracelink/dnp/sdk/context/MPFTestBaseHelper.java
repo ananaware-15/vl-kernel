@@ -113,11 +113,11 @@ public class MPFTestBaseHelper {
 
     @Before
     public void init() {
+        initMetricsMocks();
         try {
             initMocks();
         } catch (Exception ignored) {
         }
-        initMetricsMocks();
     }
 
     protected void initTranslationMocksV2(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
@@ -340,7 +340,7 @@ public class MPFTestBaseHelper {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
-        MPFPayloadScanner.getInstance().init(moduleContext);
+        MPFPayloadScanner.init(moduleContext);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
@@ -398,6 +398,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "presignedurl.cache.removals");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");

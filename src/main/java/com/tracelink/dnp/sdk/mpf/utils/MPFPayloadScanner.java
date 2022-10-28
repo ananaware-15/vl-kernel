@@ -12,7 +12,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -42,16 +43,16 @@ import java.util.stream.Collectors;
 public class MPFPayloadScanner implements TLCache {
     private static final Pattern PRESIGNEDURLNAMEPATTERN = Pattern
             .compile("s*presignedurl$", Pattern.CASE_INSENSITIVE);
-
     public static final String CLASS_SEPARATOR = ".";
-    private static final ContextLogger LOGGER = DnpLoggerFactory.builder().createLogger(MPFPayloadScanner.class);
 
     private Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
     private long cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
 
-    private static final MPFPayloadScanner INSTANCE = new MPFPayloadScanner();
+    private static MPFPayloadScanner INSTANCE;
+    private final ContextLogger contextLogger;
+    private final Counter cacheRemovalSizeCounter;
     private volatile boolean initialized = false;
 
     /**
@@ -70,6 +71,7 @@ public class MPFPayloadScanner implements TLCache {
      */
     public synchronized void init(ModuleContext moduleContext) {
         if (!initialized) {
+            INSTANCE = new MPFPayloadScanner(moduleContext);
             this.cacheSizeLimit = MapUtils.getLong(moduleContext.getConfigMap(), PRESIGNED_URL_CACHE_SIZE_LIMIT,
                     PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT);
             this.presignedUrlFieldCache = createCache(cacheSizeLimit);
@@ -85,22 +87,42 @@ public class MPFPayloadScanner implements TLCache {
         }
     }
 
+    /**
+     * Private constructor for creating MPF Payload Scanner.
+     * Should be retrieved using getInstance() after calling init() to initialize.
+     *
+     * @param moduleContext module context
+     */
+    private MPFPayloadScanner(ModuleContext moduleContext) {
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        cacheRemovalSizeCounter = metricRegistry.counter(MPFPayloadScanner.class, "presignedurl.cache.removals",
+                Pair.of("removal.cause", RemovalCause.SIZE.name()));
+    }
+
+    /**
+     * Create cache with given maximum size
+     *
+     * @param cacheSizeLimit Max number of entries cache should hold
+     * @return Cache with given size limit and 1 minute expiry
+     */
     private Cache<String, Pair<List<String>, List<String>>> createCache(long cacheSizeLimit) {
         return getCache(cacheSizeLimit, 1, TimeUnit.MINUTES,
                 removalNotification -> {
                     if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
-                        LOGGER.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
-                                        + "increasing the cache size using the app config {} to reduce the impact "
-                                        + "on performance. If the cache size is increased, the app's memory "
-                                        + "allocation may also need to be increased to accommodate the larger "
-                                        + "cache",
-                                cacheSizeLimit, PRESIGNED_URL_CACHE_SIZE_LIMIT);
+                        cacheRemovalSizeCounter.increment();
                     }
                 });
     }
 
+    /**
+     * Create a new cache with the given size limit and clear out the old cache.
+     *
+     * @param newCacheSizeLimit Max number of entries new cache should hold
+     */
     private void recreateCache(long newCacheSizeLimit) {
-        LOGGER.info("Re-creating presignedUrl cache with new size limit {}", newCacheSizeLimit);
+        contextLogger.info("Re-creating presignedUrl cache with new size limit {}", newCacheSizeLimit);
         this.cacheSizeLimit = newCacheSizeLimit;
         this.presignedUrlFieldCache.invalidateAll();
         this.presignedUrlFieldCache.cleanUp();

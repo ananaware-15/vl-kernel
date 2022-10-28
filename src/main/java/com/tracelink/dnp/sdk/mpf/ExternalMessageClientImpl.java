@@ -29,8 +29,8 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SYSTEM_APP_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SYSTEM_MODULE_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
 public class ExternalMessageClientImpl implements ExternalMessageClient {
 
@@ -51,8 +51,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
-                .withAppName(SYSTEM_APP_NAME)
-                .withModuleName(String.join(".", SYSTEM_APP_NAME, SYSTEM_MODULE_NAME))
+                .withAppName(DNP_RUNTIME_APP_NAME)
+                .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
     }

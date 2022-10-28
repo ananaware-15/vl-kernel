@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.circuitbreaker.config;
 
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Objects;
@@ -14,8 +12,8 @@ public class HandlerConfigurationHelper {
 
     static final String CFG_KEY = "circuitBreakers";
     private static final String ANY_TOPIC_KEY = "default";
-    private HandlerCircuitBreakerConfigurationTypeDefinition defaultHandlerConfig;
-    private JsonObject config;
+    private JsonObject topicsConfig;
+    private JsonObject baseConfig;
 
     /**
      * Construct HandlerConfigurationHelper.
@@ -24,10 +22,8 @@ public class HandlerConfigurationHelper {
      */
     public HandlerConfigurationHelper(ModuleContext moduleContext) {
         JsonObject configMap = JsonObject.of(moduleContext.getConfigMap());
-        this.config = configMap.getJsonObject(CFG_KEY, new JsonObject());
-        this.defaultHandlerConfig = Optional.ofNullable(moduleContext.getKernelConfiguration())
-                .map(KernelConfigurationSettingsTypeDefinition::getDefaultHandlerCircuitBreaker)
-                .orElse(createDefaultHandlerConfig());
+        this.topicsConfig = configMap.getJsonObject(CFG_KEY, new JsonObject());
+        this.baseConfig = getBaseConfig(moduleContext.getKernelConfiguration());
     }
 
     /**
@@ -37,7 +33,7 @@ public class HandlerConfigurationHelper {
      * @return TLCircuitBreakerConfig
      */
     public TLCircuitBreakerConfig getConfig(String topicName) {
-        return TLCircuitBreakerConfig.fromConfig(getHandlerConfigForTopic(topicName));
+        return TLCircuitBreakerConfig.fromHandlerConfig(getHandlerConfigForTopic(topicName));
     }
 
     /**
@@ -50,8 +46,8 @@ public class HandlerConfigurationHelper {
         boolean changed = false;
         if (data.containsKey(CFG_KEY)) {
             JsonObject cfg = data.getJsonObject(CFG_KEY);
-            if (!cfg.equals(config)) {
-                this.config = cfg;
+            if (!cfg.equals(topicsConfig)) {
+                this.topicsConfig = cfg;
                 changed = true;
             }
         }
@@ -67,36 +63,39 @@ public class HandlerConfigurationHelper {
      */
     public boolean updateKernelConfig(KernelConfigurationSettingsTypeDefinition config) {
         boolean changed = false;
-        var handlerConfig = config.getDefaultHandlerCircuitBreaker();
-        if (Objects.nonNull(handlerConfig) && !handlerConfig.equals(defaultHandlerConfig)) {
-            defaultHandlerConfig = handlerConfig;
+        JsonObject newConfig = getBaseConfig(config);
+        if (Objects.nonNull(newConfig) && !newConfig.equals(baseConfig)) {
+            baseConfig = newConfig;
             changed = true;
         }
 
         return changed;
     }
 
-    private HandlerCircuitBreakerConfigurationTypeDefinition getHandlerConfigForTopic(String topicName) {
-        return Try.ofNullable(getTopicConfig(topicName))
-                .flatMap(obj -> Json.convertValue(obj.getMap(), HandlerCircuitBreakerConfigurationTypeDefinition.class))
-                .orElse(defaultHandlerConfig);
+    private JsonObject getBaseConfig(KernelConfigurationSettingsTypeDefinition config) {
+        JsonObject defaultConfig = Try.ofNullable(config)
+                .mapNullable(KernelConfigurationSettingsTypeDefinition::getDefaultHandlerCircuitBreaker)
+                .flatMap(JsonObject::mapFrom)
+                .orElse(new JsonObject());
+
+        return DefaultConfiguration.getHandlerConfig().mergeIn(defaultConfig);
+    }
+
+    private JsonObject getHandlerConfigForTopic(String topicName) {
+        JsonObject topicConfig = Optional.ofNullable(getTopicConfig(topicName)).orElse(new JsonObject());
+        return baseConfig.copy().mergeIn(topicConfig);
     }
 
     private JsonObject getTopicConfig(String topicName) {
-        if (config.containsKey(topicName)) {
-            return config.getJsonObject(topicName);
+        if (topicsConfig.containsKey(topicName)) {
+            return topicsConfig.getJsonObject(topicName);
         }
 
         String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (config.containsKey(nonVersionTopicName)) {
-            return config.getJsonObject(nonVersionTopicName);
+        if (topicsConfig.containsKey(nonVersionTopicName)) {
+            return topicsConfig.getJsonObject(nonVersionTopicName);
         }
 
-        return config.getJsonObject(ANY_TOPIC_KEY);
-    }
-
-    private static HandlerCircuitBreakerConfigurationTypeDefinition createDefaultHandlerConfig() {
-        return new HandlerCircuitBreakerConfigurationTypeDefinition()
-                .withRecordExceptions(TLCircuitBreakerConfig.getDefaultRecordExceptions());
+        return topicsConfig.getJsonObject(ANY_TOPIC_KEY);
     }
 }

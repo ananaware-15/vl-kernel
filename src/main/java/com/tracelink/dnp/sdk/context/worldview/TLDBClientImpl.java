@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -398,9 +397,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                             .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
+                                    var messageType = ProcessChainUtils.getDatameshFactMessageType(
+                                            dnpContext.transport().messages());
                                     Try<Void> result = dnpContext.transport().messages()
-                                            .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                    context.getDataMeshFactMessage());
+                                            .publishFact(messageType, context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                 .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();

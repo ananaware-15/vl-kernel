@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -21,6 +24,8 @@ import java.util.Map;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE_MPF_V2 =
+            "datamesh-pipeline-manager:datamesh-fact-messageType-mpf-v2:v2";
 
     /**
      * extract schemaId from TLDB request payload
@@ -300,6 +305,19 @@ public class ProcessChainUtils {
             contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
             return null;
         });
+    }
+
+    public static String getDatameshFactMessageType(MessageClientRx messageClient) {
+        return isMPFv2(messageClient.getMpfVersion() == MPFVersion.V2);
+    }
+
+    public static String getDatameshFactMessageType(MessageClient messageClient) {
+        return isMPFv2(messageClient.getMpfVersion() == MPFVersion.V2);
+    }
+
+    private static String isMPFv2(boolean isMPFv2) {
+        return isMPFv2 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
+                : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
     }
 }
 

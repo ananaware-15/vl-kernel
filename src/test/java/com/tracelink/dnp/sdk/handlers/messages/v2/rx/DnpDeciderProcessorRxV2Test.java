@@ -222,7 +222,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenCallRealMethod();
 
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
-                any(MPFS3Client.class)))
+                anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
@@ -356,7 +356,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+                anyString(), anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
@@ -370,7 +370,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(updatedPayload));
 
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -1052,7 +1052,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), any(MPFS3Client.class)))
+                        anyString(), anyString(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpDeciderProcessorRx
@@ -1061,7 +1061,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), any(MPFS3Client.class));
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()), anyBoolean(),

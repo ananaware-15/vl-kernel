@@ -531,7 +531,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
                             + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), message.getS3MessageKey(),
+                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
+                            message.getS3MessageKey(),
                             message.getContext().getPublishingOwnerId(), mpfS3Client);
                 }).map(updatedPayload -> (Message) message
                         .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));

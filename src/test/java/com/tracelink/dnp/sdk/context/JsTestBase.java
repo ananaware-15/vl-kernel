@@ -104,7 +104,7 @@ public class JsTestBase extends ContextTestHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                anyString(), any(MPFS3Client.class)))
+                anyString(), anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

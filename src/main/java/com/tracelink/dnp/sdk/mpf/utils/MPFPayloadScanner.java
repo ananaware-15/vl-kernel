@@ -45,7 +45,7 @@ import java.util.stream.Collectors;
 public class MPFPayloadScanner implements TLCache {
     private static final Pattern PRESIGNEDURLNAMEPATTERN = Pattern
             .compile("s*presignedurl$", Pattern.CASE_INSENSITIVE);
-    public static final String CLASS_SEPARATOR = ".";
+    public static final String CLASS_SEPARATOR = "|";
 
     private volatile Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
     private final AtomicLong cacheSizeLimit;

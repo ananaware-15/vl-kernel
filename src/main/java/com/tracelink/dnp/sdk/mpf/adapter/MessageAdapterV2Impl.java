@@ -231,7 +231,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     messageLogger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
                             + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(),
+                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
                             message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),

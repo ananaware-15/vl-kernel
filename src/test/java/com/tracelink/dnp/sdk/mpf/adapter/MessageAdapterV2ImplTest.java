@@ -260,7 +260,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
         when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
+                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
@@ -306,8 +306,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                eq(timerMessage.getS3MessageKey()), eq(timerMessage.getContext().getPublishingOwnerId()),
-                any(MPFS3Client.class));
+                eq(PAYLOAD_SCHEMA_NAME), eq(timerMessage.getS3MessageKey()),
+                eq(timerMessage.getContext().getPublishingOwnerId()), any(MPFS3Client.class));
     }
 
     @Test
@@ -328,7 +328,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                eq(message.getS3MessageKey()), eq(message.getContext().getPublishingOwnerId()), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -352,7 +352,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         Message message = createMockDeciderMessage(contextLogger, originalPayload);
         ArgumentCaptor<List> presignedUrlsCaptor = ArgumentCaptor.forClass(List.class);
-        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
                 eq(message.getMessageProcessingId()), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
                 .thenReturn(Single.just(updatedPayload));
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
@@ -370,7 +370,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
                 anyString(), eq(false), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                any(GenericTLObject.class), eq(message.getMessageProcessingId()),
+                any(GenericTLObject.class), eq(message.getPayloadSchemaName()), eq(message.getMessageProcessingId()),
                 eq(message.getContext().getPublishingOwnerId()),
                 eq(message.getMessageProcessingStartedTime()),
                 eq(message.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
@@ -385,7 +385,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         Message timerMessage = createMockTimerMessage(contextLogger, originalPayload);
         ArgumentCaptor<List> presignedUrlsCaptor = ArgumentCaptor.forClass(List.class);
-        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
                 eq(timerMessage.getMessageProcessingId()), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
                 .thenReturn(Single.just(updatedPayload));
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
@@ -406,7 +406,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
                 anyString(), eq(false), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                any(GenericTLObject.class), eq(timerMessage.getMessageProcessingId()),
+                any(GenericTLObject.class), eq(PAYLOAD_SCHEMA_NAME), eq(timerMessage.getMessageProcessingId()),
                 eq(timerMessage.getContext().getPublishingOwnerId()),
                 eq(timerMessage.getMessageProcessingStartedTime()),
                 eq(timerMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));

@@ -43,7 +43,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -785,12 +784,12 @@ public class MPFBaseUtil {
     }
 
     public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
-        return Stream.of(".mypresignedurl", ".wfpresignedUrl", ".dmPresignedURL",
-                        ".data.testPRESIGNEDURL", ".data.yourPresignedURL",
-                        ".data.nestedField.testPresignedUrl", ".data.nestedField.anotherPresignedUrl",
-                        ".data.nestedField.macpresignedUrl", ".data.nestedField.us_presignedurl",
-                        ".data.nestedField2.testPresignedUrl", ".data.nestedField2.anotherPresignedUrl",
-                        ".data.nestedField2.macpresignedUrl", ".data.nestedField2.us_presignedurl")
+        return Stream.of("|mypresignedurl", "|wfpresignedUrl", "|dmPresignedURL",
+                        "|data|testPRESIGNEDURL", "|data|yourPresignedURL",
+                        "|data|nestedField|testPresignedUrl", "|data|nestedField|anotherPresignedUrl",
+                        "|data|nestedField|macpresignedUrl", "|data|nestedField|us_presignedurl",
+                        "|data|nestedField2|testPresignedUrl", "|data|nestedField2|anotherPresignedUrl",
+                        "|data|nestedField2|macpresignedUrl", "|data|nestedField2|us_presignedurl")
                 .map(field -> payloadSchemaName + field).collect(Collectors.toList());
     }
 }

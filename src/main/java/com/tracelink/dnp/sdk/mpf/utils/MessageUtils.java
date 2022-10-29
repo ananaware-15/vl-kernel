@@ -88,7 +88,7 @@ public class MessageUtils {
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
-    public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:v1";
+    public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:v1.json";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";

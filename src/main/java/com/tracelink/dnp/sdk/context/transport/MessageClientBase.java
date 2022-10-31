@@ -466,7 +466,7 @@ public class MessageClientBase {
      *
      * @param message                       Message to submit
      * @param validatePayload               Flag for validating the payload
-     * @param updatePayloadForPresignedUrls Flag for updating paylaod presignedUrl fields
+     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,

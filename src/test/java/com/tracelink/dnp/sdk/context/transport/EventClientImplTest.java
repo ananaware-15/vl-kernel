@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -243,7 +244,7 @@ public class EventClientImplTest {
         mockEventBusForResponseSuccess(eventName);
 
         EventClient eventClient = createClient(header);
-        ((EventClientImpl) eventClient).createHeaderInfo(eventName, "foo")
+        ((EventClientImpl) eventClient).createHeaderInfo(eventName, "foo", Maps.newHashMap())
                 .test()
                 .assertNoErrors()
                 .assertValue(headerInfo -> StringUtils.equals(headerInfo.topic(), eventName))

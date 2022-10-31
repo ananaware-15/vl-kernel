@@ -438,6 +438,7 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withPolicyVerifier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
+        PowerMockito.when(dnpContextBuilder.withHandlerDisableLinking(anyBoolean())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withMessage(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.build()).thenReturn(Maybe.just(context));
     }

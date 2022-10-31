@@ -1,0 +1,212 @@
+package com.tracelink.dnp.sdk.circuitbreaker.metrics.impl;
+
+import com.google.common.util.concurrent.AtomicDouble;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
+import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLSnapshot;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.core.metrics.FixedSizeSlidingWindowMetrics;
+import io.github.resilience4j.core.metrics.Metrics;
+import io.github.resilience4j.core.metrics.SlidingTimeWindowMetrics;
+import io.github.resilience4j.core.metrics.Snapshot;
+
+import java.time.Clock;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
+
+    private static final String METRIC_NAME_TOTAL_CALLS = "circuitBreaker.%s.totalNumberCalls";
+    private static final String METRIC_NAME_TOTAL_SUCCESS = "circuitBreaker.%s.totalSuccessfulCalls";
+    private static final String METRIC_NAME_TOTAL_SLOW_SUCCESS = "circuitBreaker.%s.totalSlowSuccessfulCalls";
+    private static final String METRIC_NAME_TOTAL_FAILED = "circuitBreaker.%s.totalFailedCalls";
+    private static final String METRIC_NAME_TOTAL_SLOW_FAILED = "circuitBreaker.%s.totalSlowFailedCalls";
+    private static final String METRIC_NAME_TOTAL_FAILURE_RATE = "circuitBreaker.%s.totalFailureRate";
+    private static final String METRIC_NAME_TOTAL_SLOW_RATE = "circuitBreaker.%s.totalSlowCallRate";
+    private static final String METRIC_NAME_TOTAL_DURATION = "circuitBreaker.%s.totalDuration";
+    private static final String METRIC_NAME_TOTAL_AVG_DURATION = "circuitBreaker.%s.totalAverageDuration";
+    private static final String METRIC_NAME_TOTAL_NOT_PERMITTED = "circuitBreaker.%s.totalNotPermittedCalls";
+
+    private static final String METRIC_NAME_WINDOW_CALLS = "circuitBreaker.%s.windowNumberCalls";
+    private static final String METRIC_NAME_WINDOW_SUCCESS = "circuitBreaker.%s.windowSuccessfulCalls";
+    private static final String METRIC_NAME_WINDOW_SLOW_SUCCESS = "circuitBreaker.%s.windowSlowSuccessfulCalls";
+    private static final String METRIC_NAME_WINDOW_FAILED = "circuitBreaker.%s.windowFailedCalls";
+    private static final String METRIC_NAME_WINDOW_SLOW_FAILED = "circuitBreaker.%s.windowSlowFailedCalls";
+    private static final String METRIC_NAME_WINDOW_FAILURE_RATE = "circuitBreaker.%s.windowFailureRate";
+    private static final String METRIC_NAME_WINDOW_SLOW_RATE = "circuitBreaker.%s.windowSlowCallRate";
+    private static final String METRIC_NAME_WINDOW_DURATION = "circuitBreaker.%s.windowDuration";
+    private static final String METRIC_NAME_WINDOW_AVG_DURATION = "circuitBreaker.%s.windowAverageDuration";
+
+    private final Metrics windowMetrics;
+    private final long slowCallDurationThresholdInNanos;
+    private final AtomicLong totalNumberOfCalls;
+    private final AtomicLong totalSuccessfulCalls;
+    private final AtomicLong totalSlowSuccessfulCalls;
+    private final AtomicLong totalFailedCalls;
+    private final AtomicLong totalSlowFailedCalls;
+    private final AtomicLong totalNotPermittedCalls;
+    private final AtomicLong totalDurationInMillis;
+    private final AtomicDouble totalAverageDurationInMillis;
+    private final AtomicDouble totalFailureRate;
+    private final AtomicDouble totalSlowCallRate;
+
+    /**
+     * Construct TLCircuitBreakerMetrics.
+     *
+     * @param circuitBreaker - Circuit breaker
+     * @param metricRegistry - Metric registry
+     * @param displayName    - Circuit breaker display name
+     */
+    public TLCircuitBreakerMetricsImpl(CircuitBreaker circuitBreaker,
+                                       MetricRegistry metricRegistry,
+                                       String displayName) {
+
+        CircuitBreakerConfig config = circuitBreaker.getCircuitBreakerConfig();
+        if (config.getSlidingWindowType() == CircuitBreakerConfig.SlidingWindowType.COUNT_BASED) {
+            this.windowMetrics = new FixedSizeSlidingWindowMetrics(config.getSlidingWindowSize());
+        } else {
+            this.windowMetrics = new SlidingTimeWindowMetrics(config.getSlidingWindowSize(), Clock.systemUTC());
+        }
+
+        this.slowCallDurationThresholdInNanos = config.getSlowCallDurationThreshold().toNanos();
+        this.totalNumberOfCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_CALLS);
+        this.totalSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SUCCESS);
+        this.totalSlowSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_SUCCESS);
+        this.totalFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILED);
+        this.totalSlowFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_FAILED);
+        this.totalNotPermittedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_NOT_PERMITTED);
+        this.totalDurationInMillis = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_DURATION);
+        this.totalFailureRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILURE_RATE);
+        this.totalSlowCallRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_RATE);
+        this.totalAverageDurationInMillis = createDoubleGauge(metricRegistry, displayName,
+                METRIC_NAME_TOTAL_AVG_DURATION);
+
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_CALLS, displayName),
+                windowMetrics, m -> m.getSnapshot().getTotalNumberOfCalls());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SUCCESS, displayName),
+                windowMetrics, m -> m.getSnapshot().getNumberOfSuccessfulCalls());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_SUCCESS, displayName),
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowSuccessfulCalls());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILED, displayName),
+                windowMetrics, m -> m.getSnapshot().getNumberOfFailedCalls());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_FAILED, displayName),
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowFailedCalls());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILURE_RATE, displayName),
+                windowMetrics, m -> m.getSnapshot().getFailureRate());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_RATE, displayName),
+                windowMetrics, m -> m.getSnapshot().getSlowCallRate());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_DURATION, displayName),
+                windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis());
+        metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_AVG_DURATION, displayName),
+                windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis());
+    }
+
+    /**
+     * Records a successful call.
+     *
+     * @param duration     - Call duration
+     * @param durationUnit - Call duration units
+     */
+    @Override
+    public void recordSuccess(long duration, TimeUnit durationUnit) {
+        if (durationUnit.toNanos(duration) > slowCallDurationThresholdInNanos) {
+            totalSlowSuccessfulCalls.incrementAndGet();
+            windowMetrics.record(duration, durationUnit, Metrics.Outcome.SLOW_SUCCESS);
+        } else {
+            windowMetrics.record(duration, durationUnit, Metrics.Outcome.SUCCESS);
+        }
+
+        totalSuccessfulCalls.incrementAndGet();
+        recordCommon(duration, durationUnit);
+    }
+
+    /**
+     * Records a failed call.
+     *
+     * @param duration     - Call duration
+     * @param durationUnit - Call duration units
+     */
+    @Override
+    public void recordError(long duration, TimeUnit durationUnit) {
+        if (durationUnit.toNanos(duration) > slowCallDurationThresholdInNanos) {
+            totalSlowFailedCalls.incrementAndGet();
+            windowMetrics.record(duration, durationUnit, Metrics.Outcome.SLOW_ERROR);
+        } else {
+            windowMetrics.record(duration, durationUnit, Metrics.Outcome.ERROR);
+        }
+
+        totalFailedCalls.incrementAndGet();
+        recordCommon(duration, durationUnit);
+    }
+
+    /**
+     * Records that a call was not permitted by the circuit breaker.
+     */
+    @Override
+    public void recordCallNotPermitted() {
+        totalNotPermittedCalls.incrementAndGet();
+    }
+
+    @Override
+    public TLSnapshot getTotalsSnapshot() {
+        return TLSnapshot.builder()
+                .withSuccessfulCalls(totalSuccessfulCalls.get())
+                .withSlowSuccessfulCalls(totalSlowSuccessfulCalls.get())
+                .withFailedCalls(totalFailedCalls.get())
+                .withSlowFailedCalls(totalSlowFailedCalls.get())
+                .withDurationInMillis(totalDurationInMillis.get())
+                .build();
+    }
+
+    @Override
+    public TLSnapshot getWindowSnapshot() {
+        Snapshot snapshot = windowMetrics.getSnapshot();
+        return TLSnapshot.builder()
+                .withSuccessfulCalls(snapshot.getNumberOfSuccessfulCalls())
+                .withSlowSuccessfulCalls(snapshot.getNumberOfSlowSuccessfulCalls())
+                .withFailedCalls(snapshot.getNumberOfFailedCalls())
+                .withSlowFailedCalls(snapshot.getNumberOfSlowFailedCalls())
+                .withDurationInMillis(snapshot.getTotalDuration().toMillis())
+                .build();
+    }
+
+    @Override
+    public long getTotalNotPermittedCalls() {
+        return totalNotPermittedCalls.get();
+    }
+
+    @Override
+    public String toString() {
+        return new JsonObject()
+                .put("totalsSnapshot", getTotalsSnapshot().toString())
+                .put("windowSnapshot", getWindowSnapshot().toString())
+                .put("totalNotPermittedCalls", getTotalNotPermittedCalls())
+                .toString();
+    }
+
+    private void recordCommon(long duration, TimeUnit durationUnit) {
+        long numCalls = totalNumberOfCalls.incrementAndGet();
+        long durationMs = totalDurationInMillis.updateAndGet(current -> current + durationUnit.toMillis(duration));
+        long slowCalls = totalSlowSuccessfulCalls.get() + totalSlowFailedCalls.get();
+
+        totalAverageDurationInMillis.set((double) durationMs / numCalls);
+        totalFailureRate.set(totalFailedCalls.get() * 100.0 / numCalls);
+        totalSlowCallRate.set(slowCalls * 100.0 / numCalls);
+    }
+
+    private static AtomicLong createGauge(MetricRegistry metricRegistry,
+                                          String displayName,
+                                          String nameFormat) {
+        return metricRegistry.gauge(String.format(nameFormat, displayName), new AtomicLong(), AtomicLong::doubleValue);
+    }
+
+    private static AtomicDouble createDoubleGauge(MetricRegistry metricRegistry,
+                                                  String displayName,
+                                                  String nameFormat) {
+        return metricRegistry.gauge(String.format(nameFormat, displayName),
+                new AtomicDouble(),
+                AtomicDouble::doubleValue);
+    }
+}

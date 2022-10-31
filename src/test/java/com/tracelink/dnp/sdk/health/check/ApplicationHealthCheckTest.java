@@ -160,13 +160,14 @@ public class ApplicationHealthCheckTest {
 
     @Test
     public void testGetFailedHealthChecksNamesAndReasonsInvalidId() {
+        int id = 12345;
         ApplicationHealthCheck.init(vertx, logger, updateFrequency + 1);
-        var unhealthy = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(12345);
+        var unhealthy = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(id);
         assertThat(unhealthy, is(notNullValue()));
         assertThat(unhealthy.size(), is(1));
 
         Pair<String, String> pair = unhealthy.get(0);
-        InitializationHealthCheck check = new InitializationHealthCheck();
+        InitializationHealthCheck check = new InitializationHealthCheck(id);
 
         assertThat(pair.getLeft(), is(check.name));
         assertThat(pair.getRight(), is(check.getFailureReason()));

@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -12,13 +14,16 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 
+import java.io.Closeable;
+
 /**
  * Circuit Breaker Registry for Handlers
  */
-public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
+public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry implements Closeable {
 
     private final VerticleMessenger verticleMessenger;
     private final HandlerConfigurationHelper configurationHelper;
+    private final String kernelConfigRegistrationId;
 
     /**
      * Construct HandlerCircuitBreakerRegistry.
@@ -33,9 +38,17 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         super(metricRegistry);
         this.verticleMessenger = verticleMessenger;
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
+        this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
 
         verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
         verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::handleAppConfigChangeEvent);
+    }
+
+    /**
+     * Close the registry.
+     */
+    public void close() {
+        KernelConfigMonitor.unregister(kernelConfigRegistrationId);
     }
 
     /**
@@ -65,6 +78,16 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
         return Completable.fromAction(() -> {
             // Update configuration
             if (configurationHelper.updateConfig(data)) {
+                // Remove current breakers so they get recreated with the new configuration
+                getAllBreakers().forEach(TLCircuitBreaker::close);
+            }
+        });
+    }
+
+    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition config) {
+        return Completable.fromAction(() -> {
+            // Update configuration
+            if (configurationHelper.updateKernelConfig(config)) {
                 // Remove current breakers so they get recreated with the new configuration
                 getAllBreakers().forEach(TLCircuitBreaker::close);
             }

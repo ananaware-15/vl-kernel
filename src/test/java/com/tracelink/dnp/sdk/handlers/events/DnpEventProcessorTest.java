@@ -107,7 +107,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test %s" + DnpEventProcessorTest.class);
+        System.out.println("**** Begin Test " + DnpEventProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -115,7 +115,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test %s" + DnpEventProcessorTest.class);
+        System.out.println("**** End Test " + DnpEventProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 

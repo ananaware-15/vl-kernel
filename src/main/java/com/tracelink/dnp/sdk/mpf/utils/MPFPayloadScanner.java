@@ -115,6 +115,12 @@ public class MPFPayloadScanner implements TLCache {
                 removalNotification -> {
                     if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
                         cacheRemovalSizeCounter.increment();
+                        contextLogger.warn("PresignedUrl cache size of {} entries has been exceeded. Consider "
+                                        + "increasing the cache size using the app config {} to reduce the impact "
+                                        + "on performance. If the cache size is increased, the app's memory "
+                                        + "allocation may also need to be increased to accommodate the larger "
+                                        + "cache",
+                                cacheSizeLimit, PRESIGNED_URL_CACHE_SIZE_LIMIT);
                     }
                 });
     }

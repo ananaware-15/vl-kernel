@@ -95,4 +95,19 @@ public class PresignedUrlTestClass implements TLObject {
         this.dmPresignedURL = dmPresignedURL;
         return this;
     }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (obj instanceof PresignedUrlTestClass) {
+            PresignedUrlTestClass other = (PresignedUrlTestClass) obj;
+            return other.getData().equals(this.getData())
+                    && other.getMypresignedurl().equals(this.getMypresignedurl())
+                    && other.getDmPresignedURL().equals(this.getDmPresignedURL())
+                    && other.getWfpresignedUrl().equals(this.getWfpresignedUrl())
+                    && other.getId().equals(this.getId())
+                    && other.getObjectType().equals(this.getObjectType());
+        } else {
+            return super.equals(obj);
+        }
+    }
 }

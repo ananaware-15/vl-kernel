@@ -109,4 +109,19 @@ public class TestData {
         return this;
     }
 
+    @Override
+    public boolean equals(Object obj) {
+        if (obj instanceof TestData) {
+            TestData other = (TestData) obj;
+            return other.getPresignedUrlNot().equals(this.getPresignedUrlNot())
+                    && other.getTestPRESIGNEDURL().equals(this.getTestPRESIGNEDURL())
+                    && other.getNestedField2().equals(this.getNestedField2())
+                    && other.getNestedField().equals(this.getNestedField())
+                    && other.getField1().equals(this.getField1())
+                    && other.getNestedNoUrlField().equals(this.getNestedNoUrlField())
+                    && other.getYourPresignedURL().equals(this.getYourPresignedURL());
+        } else {
+            return super.equals(obj);
+        }
+    }
 }

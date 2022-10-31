@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -197,7 +196,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFPayloadBase message,
                                                                   S3ClientRx clientRx,
                                                                   MPFS3Helper mpfS3Helper) {
-        return updateMessagePayloadForUpload((Message) message, clientRx, mpfS3Helper)
+        return Single.just((Message) message)
                 .flatMap(uploadMessage -> {
                     Single<String> s3Id;
                     if (!isErrorMessageForDLQ(uploadMessage)) {
@@ -211,33 +210,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     }
                     return s3Id.map(id -> Pair.of(id, message));
                 });
-    }
-
-    /**
-     * Update any non-blank presigned url fields for a message payload being uploaded from the message client.
-     *
-     * @param message     Message to update
-     * @param clientRx    Worldview S3 client
-     * @param mpfS3Helper MPF S3 Helper
-     * @return Single of updated message.
-     */
-    private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
-                                                          MPFS3Helper mpfS3Helper) {
-        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdateAndSchemaName -> {
-                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
-                                    payloadToUpdateAndSchemaName.getRight(), messageLogger);
-                    messageLogger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
-                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                            message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
-                            clientRx);
-                }).map(updatedPayload -> (Message) message
-                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));
     }
 
     /**

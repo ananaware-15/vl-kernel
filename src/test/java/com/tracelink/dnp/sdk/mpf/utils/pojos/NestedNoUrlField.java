@@ -29,4 +29,15 @@ public class NestedNoUrlField {
         this.address = address;
         return this;
     }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (obj instanceof NestedNoUrlField) {
+            NestedNoUrlField other = (NestedNoUrlField) obj;
+            return other.getAddress().equals(this.getAddress())
+                    && other.getName().equals(this.getName());
+        } else {
+            return super.equals(obj);
+        }
+    }
 }

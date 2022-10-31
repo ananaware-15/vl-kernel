@@ -66,4 +66,18 @@ public class NestedField {
         this.uspresignedurl = uspresignedurl;
         return this;
     }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (obj instanceof NestedField) {
+            NestedField other = (NestedField) obj;
+            return other.getField2().equals(this.getField2())
+                    && other.getUspresignedurl().equals(this.getUspresignedurl())
+                    && other.getMacpresignedUrl().equals(this.getMacpresignedUrl())
+                    && other.getAnotherPresignedUrl().equals(this.getAnotherPresignedUrl())
+                    && other.getTestPresignedUrl().equals(this.getTestPresignedUrl());
+        } else {
+            return super.equals(obj);
+        }
+    }
 }

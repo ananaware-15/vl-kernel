@@ -297,6 +297,10 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()
+                        .withPayloadSchemaName(MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType()));
 
@@ -308,6 +312,10 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()
+                        .withPayloadSchemaName(MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));

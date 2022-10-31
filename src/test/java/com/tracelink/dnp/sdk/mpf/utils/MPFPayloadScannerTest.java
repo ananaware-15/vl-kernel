@@ -67,14 +67,14 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper{
     public void testFindPresignedUrlsSuccess() {
         PresignedUrlTestClass testObject = createMockTlObjectWithPresignedUrls("non-empty string");
         try {
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJava")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJavaPayload(testObject),
-                                    "testFindPresignedUrlsSuccessJava", contextLogger)));
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJsPayload(testObject),
-                                    "testFindPresignedUrlsSuccessJs", contextLogger)));
+            assertTrue(MPFPayloadScanner.getInstance()
+                    .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJavaPayload(testObject),
+                            "testFindPresignedUrlsSuccessJava", contextLogger)
+                    .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJava")));
+            assertTrue(MPFPayloadScanner.getInstance()
+                    .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJsPayload(testObject),
+                            "testFindPresignedUrlsSuccessJs", contextLogger)
+                    .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")));
         } catch (ExecutionException e) {
             fail("Failed to find presigned urls due to error with message" + e.getMessage());
         }
@@ -83,53 +83,32 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper{
     @Test
     public void testFindPresignedUrlBlank() {
         PresignedUrlTestClass testObject = createMockTlObjectWithPresignedUrls("");
+        PresignedUrlTestClass nonEmptyTestObject = createMockTlObjectWithPresignedUrls("non-empty string");
+
         try {
             assertTrue(MPFPayloadScanner.getInstance().findAllNonEmptyPresignedUrlFields(
                     getPresignedUrlTestJavaPayload(testObject), "testFindPresignedUrlBlankJava", contextLogger)
                     .isEmpty());
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlBlankJava")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJavaPayload(testObject),
-                                    "testFindPresignedUrlBlankJava", contextLogger)));
+            assertTrue(MPFPayloadScanner.getInstance()
+                    .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJavaPayload(nonEmptyTestObject),
+                            "testFindPresignedUrlBlankJava", contextLogger)
+                    .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlBlankJava")));
 
             assertTrue(MPFPayloadScanner.getInstance().findAllNonEmptyPresignedUrlFields(
                     getPresignedUrlTestJsPayload(testObject), "testFindPresignedUrlBlankJs", contextLogger)
                     .isEmpty());
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJsPayload(testObject),
-                                    "testFindPresignedUrlsSuccessJs", contextLogger)));
-        } catch (ExecutionException e) {
-            fail("Failed to find presigned urls due to error with message" + e.getMessage());
-        }
-    }
-
-    @Test
-    public void testFindPresignedUrlNull() {
-        PresignedUrlTestClass testObject = createMockTlObjectWithPresignedUrls(null);
-        try {
-            assertTrue(MPFPayloadScanner.getInstance().findAllNonEmptyPresignedUrlFields(
-                            getPresignedUrlTestJavaPayload(testObject), "testFindPresignedUrlNullJava", contextLogger)
-                    .isEmpty());
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlNullJava")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJavaPayload(testObject),
-                                    "testFindPresignedUrlNullJava", contextLogger)));
-
-            assertTrue(MPFPayloadScanner.getInstance().findAllNonEmptyPresignedUrlFields(
-                            getPresignedUrlTestJsPayload(testObject), "testFindPresignedUrlNullJs", contextLogger)
-                    .isEmpty());
-            assertTrue(getPresignedUrlTestClassFieldNames("testFindPresignedUrlNullJs")
-                    .containsAll(MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJsPayload(testObject),
-                                    "testFindPresignedUrlNullJs", contextLogger)));
+            assertTrue(MPFPayloadScanner.getInstance()
+                    .findAllNonEmptyPresignedUrlFields(getPresignedUrlTestJsPayload(nonEmptyTestObject),
+                            "testFindPresignedUrlsSuccessJs", contextLogger)
+                    .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")));
         } catch (ExecutionException e) {
             fail("Failed to find presigned urls due to error with message" + e.getMessage());
         }
     }
 
     private GenericTLObject getPresignedUrlTestJavaPayload(PresignedUrlTestClass testObject) {
-        return Json.IMPL.decodeValueRelaxed(Json.encode(testObject).get(), GenericTLObject.class).get();
+        String encodedString = Json.encode(testObject).get();
+        return Json.IMPL.decodeValueRelaxed(encodedString, GenericTLObject.class).get();
     }
 
     private GenericTLObject getPresignedUrlTestJsPayload(PresignedUrlTestClass testObject) {

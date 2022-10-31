@@ -25,58 +25,72 @@ public class TestData {
     public TestData() {
     }
 
+    @JsonProperty("field1")
     public String getField1() {
         return field1;
     }
 
+    @JsonProperty("field1")
     public void setField1(String field1) {
         this.field1 = field1;
     }
+
     public TestData withField1(String field1) {
         this.field1 = field1;
         return this;
     }
 
+    @JsonProperty("testPRESIGNEDURL")
     public String getTestPRESIGNEDURL() {
         return testPRESIGNEDURL;
     }
 
+    @JsonProperty("testPRESIGNEDURL")
     public void setTestPRESIGNEDURL(String testPRESIGNEDURL) {
         this.testPRESIGNEDURL = testPRESIGNEDURL;
     }
+
     public TestData withTestPRESIGNEDURL(String testPRESIGNEDURL) {
         this.testPRESIGNEDURL = testPRESIGNEDURL;
         return this;
     }
 
+    @JsonProperty("nestedField")
     public NestedField getNestedField() {
         return nestedField;
     }
 
+    @JsonProperty("nestedField")
     public void setNestedField(NestedField nestedField) {
         this.nestedField = nestedField;
     }
+
     public TestData withNestedField(NestedField nestedField) {
         this.nestedField = nestedField;
         return this;
     }
 
+    @JsonProperty("yourPresignedURL")
     public String getYourPresignedURL() {
         return yourPresignedURL;
     }
 
+    @JsonProperty("yourPresignedURL")
     public void setYourPresignedURL(String yourPresignedURL) {
         this.yourPresignedURL = yourPresignedURL;
     }
+
     public TestData withYourPresignedURL(String yourPresignedURL) {
         this.yourPresignedURL = yourPresignedURL;
         return this;
     }
 
+    @JsonProperty("nestedField2")
     public NestedField getNestedField2() {
         return nestedField2;
     }
 
+    @JsonProperty("nestedField2")
     public void setNestedField2(NestedField nestedField2) {
         this.nestedField2 = nestedField2;
     }
@@ -85,25 +99,31 @@ public class TestData {
         return this;
     }
 
+    @JsonProperty("presignedUrlNot")
     public String getPresignedUrlNot() {
         return presignedUrlNot;
     }
 
+    @JsonProperty("presignedUrlNot")
     public void setPresignedUrlNot(String presignedUrlNot) {
         this.presignedUrlNot = presignedUrlNot;
     }
+
     public TestData withPresignedUrlNot(String presignedUrlNot) {
         this.presignedUrlNot = presignedUrlNot;
         return this;
     }
 
+    @JsonProperty("nestedNoUrlField")
     public NestedNoUrlField getNestedNoUrlField() {
         return nestedNoUrlField;
     }
 
+    @JsonProperty("nestedNoUrlField")
     public void setNestedNoUrlField(NestedNoUrlField nestedNoUrlField) {
         this.nestedNoUrlField = nestedNoUrlField;
     }
+
     public TestData withNestedNoUrlField(NestedNoUrlField nestedNoUrlField) {
         this.nestedNoUrlField = nestedNoUrlField;
         return this;

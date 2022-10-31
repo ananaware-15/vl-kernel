@@ -9,9 +9,13 @@ public class NestedNoUrlField {
     private String name;
     @JsonProperty("address")
     private String address;
+
+    @JsonProperty("name")
     public String getName() {
         return name;
     }
+
+    @JsonProperty("name")
     public void setName(String name) {
         this.name = name;
     }
@@ -19,9 +23,13 @@ public class NestedNoUrlField {
         this.name = name;
         return this;
     }
+
+    @JsonProperty("address")
     public String getAddress() {
         return address;
     }
+
+    @JsonProperty("address")
     public void setAddress(String address) {
         this.address = address;
     }

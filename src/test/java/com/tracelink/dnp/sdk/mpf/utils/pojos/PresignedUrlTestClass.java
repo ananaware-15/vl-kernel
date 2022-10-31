@@ -24,10 +24,12 @@ public class PresignedUrlTestClass implements TLObject {
     public PresignedUrlTestClass() {
     }
 
+    @JsonProperty("id")
     public String getId() {
         return id;
     }
 
+    @JsonProperty("id")
     public void setId(String id) {
         this.id = id;
     }
@@ -36,10 +38,12 @@ public class PresignedUrlTestClass implements TLObject {
         return this;
     }
 
+    @JsonProperty("objectType")
     public String getObjectType() {
         return objectType;
     }
 
+    @JsonProperty("objectType")
     public void setObjectType(String objectType) {
         this.objectType = objectType;
     }
@@ -48,10 +52,12 @@ public class PresignedUrlTestClass implements TLObject {
         return this;
     }
 
+    @JsonProperty("data")
     public TestData getData() {
         return data;
     }
 
+    @JsonProperty("data")
     public void setData(TestData data) {
         this.data = data;
     }
@@ -60,37 +66,46 @@ public class PresignedUrlTestClass implements TLObject {
         return this;
     }
 
+    @JsonProperty("mypresignedurl")
     public String getMypresignedurl() {
         return mypresignedurl;
     }
 
+    @JsonProperty("mypresignedurl")
     public void setMypresignedurl(String mypresignedurl) {
         this.mypresignedurl = mypresignedurl;
     }
+
     public PresignedUrlTestClass withMypresignedurl(String mypresignedurl) {
         this.mypresignedurl = mypresignedurl;
         return this;
     }
 
+    @JsonProperty("wfpresignedUrl")
     public String getWfpresignedUrl() {
         return wfpresignedUrl;
     }
 
+    @JsonProperty("wfpresignedUrl")
     public void setWfpresignedUrl(String wfpresignedUrl) {
         this.wfpresignedUrl = wfpresignedUrl;
     }
+
     public PresignedUrlTestClass withWfpresignedUrl(String wfpresignedUrl) {
         this.wfpresignedUrl = wfpresignedUrl;
         return this;
     }
 
+    @JsonProperty("dmPresignedURL")
     public String getDmPresignedURL() {
         return dmPresignedURL;
     }
 
+    @JsonProperty("dmPresignedURL")
     public void setDmPresignedURL(String dmPresignedURL) {
         this.dmPresignedURL = dmPresignedURL;
     }
+
     public PresignedUrlTestClass withDmPresignedURL(String dmPresignedURL) {
         this.dmPresignedURL = dmPresignedURL;
         return this;

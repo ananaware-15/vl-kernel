@@ -16,49 +16,73 @@ public class NestedField {
     @JsonProperty("us_presignedurl")
     private String uspresignedurl;
     public NestedField() {}
+
+    @JsonProperty("testPresignedUrl")
     public String getTestPresignedUrl() {
         return testPresignedUrl;
     }
+
+    @JsonProperty("testPresignedUrl")
     public void setTestPresignedurl(String testPresignedUrl) {
         this.testPresignedUrl = testPresignedUrl;
     }
+
     public NestedField withTestPresignedurl(String testPresignedUrl) {
         this.testPresignedUrl = testPresignedUrl;
         return this;
     }
+
+    @JsonProperty("field2")
     public String getField2() {
         return field2;
     }
+
+    @JsonProperty("field2")
     public void setField2(String field2) {
         this.field2 = field2;
     }
+
     public NestedField withField2(String field2) {
         this.field2 = field2;
         return this;
     }
+
+    @JsonProperty("anotherPresignedUrl")
     public String getAnotherPresignedUrl() {
         return anotherPresignedUrl;
     }
+
+    @JsonProperty("anotherPresignedUrl")
     public void setAnotherPresignedUrl(String anotherPresignedUrl) {
         this.anotherPresignedUrl = anotherPresignedUrl;
     }
+
     public NestedField withAnotherPresignedUrl(String anotherPresignedUrl) {
         this.anotherPresignedUrl = anotherPresignedUrl;
         return this;
     }
+
+    @JsonProperty("macpresignedUrl")
     public String getMacpresignedUrl() {
         return macpresignedUrl;
     }
+
+    @JsonProperty("macpresignedUrl")
     public void setMacpresignedUrl(String macpresignedUrl) {
         this.macpresignedUrl = macpresignedUrl;
     }
+
     public NestedField withMacpresignedUrl(String macpresignedUrl) {
         this.macpresignedUrl = macpresignedUrl;
         return this;
     }
+
+    @JsonProperty("us_presignedurl")
     public String getUspresignedurl() {
         return uspresignedurl;
     }
+
+    @JsonProperty("us_presignedurl")
     public void setUspresignedurl(String uspresignedurl) {
         this.uspresignedurl = uspresignedurl;
     }

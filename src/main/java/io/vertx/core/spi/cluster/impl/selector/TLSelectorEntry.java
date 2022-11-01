@@ -55,10 +55,10 @@ class TLSelectorEntry {
         Map<String, TLWeight> weights = computeWeights(nodeIds);
         TLRoundRobinSelector selector;
         if (isEvenlyDistributed(weights)) {
-            logger.info("OCM: Creating Simple Round Robin Selector");
+            logger.trace("OCM: Creating Simple Round Robin Selector");
             selector = new TLSimpleRoundRobinSelector(new ArrayList<>(weights.keySet()));
         } else {
-            logger.info("OCM: Creating Weighted Round Robin Selector");
+            logger.trace("OCM: Creating Weighted Round Robin Selector");
             selector = new TLWeightedRoundRobinSelector(weights);
         }
         return new TLSelectorEntry(selector, selectorPromise, counter);

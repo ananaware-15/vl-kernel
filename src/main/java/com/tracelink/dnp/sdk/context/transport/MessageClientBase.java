@@ -512,7 +512,7 @@ public class MessageClientBase {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> {
                     List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonEmptyPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
+                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
                                     payloadToUpdateAndSchemaName.getRight(), logger);
                     logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
                             + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());

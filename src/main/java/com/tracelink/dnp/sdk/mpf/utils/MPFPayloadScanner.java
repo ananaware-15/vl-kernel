@@ -22,15 +22,12 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -139,81 +136,120 @@ public class MPFPayloadScanner implements TLCache {
 
     /**
      * Get all presignedUrl field names with non-blank values.
-     * For nested fields, the parent field names will be concatenated with "."
+     * For nested fields, the parent field names will be concatenated with "|"
      *
      * @param object    Object to get presignedUrl fields from.
      * @param parentKey Parent of object being processed.
      * @param logger    logger
      * @return List of presignedUrl fieldNames concatenated with the given parentKey for the given object.
-     * @throws ExecutionException If an error occurs while scanning the payload for presignedUrl fields.
      */
-    public List<String> findAllNonEmptyPresignedUrlFields(HashMap<String, Object> object, String parentKey,
-                                                          ContextLogger logger) throws ExecutionException {
-        Pair<List<String>, List<String>> presignedUrlAndNestedFields = presignedUrlFieldCache.get(parentKey, () ->
-                searchObjectForPresignedUrlAndNestedFields(object, parentKey, logger));
-        List<String> nonEmptyPresignedUrlFields = presignedUrlAndNestedFields.getLeft().stream()
-                .filter(fieldName -> StringUtils.isNotBlank((String) object.get(fieldName)))
-                .map(fieldName -> parentKey + CLASS_SEPARATOR + fieldName)
-                .collect(Collectors.toList());
-        AtomicReference<ExecutionException> caughtException = new AtomicReference<>(null);
-        presignedUrlAndNestedFields.getRight().forEach(nestedFieldName -> {
-            try {
-                Object nestedFieldValue = object.get(nestedFieldName);
-                if (nestedFieldValue instanceof HashMap) {
-                    nonEmptyPresignedUrlFields.addAll(findAllNonEmptyPresignedUrlFields(
-                            (HashMap<String, Object>) nestedFieldValue, parentKey + CLASS_SEPARATOR + nestedFieldName,
-                            logger));
-                } else {
-                    logger.warn("Payload field {} was cached as a field containing an object, but instead is {}",
-                            nestedFieldName, nestedFieldValue);
-                }
-            } catch (ExecutionException e) {
-                if (Objects.nonNull(caughtException.get())) {
-                    caughtException.get().addSuppressed(e);
-                } else {
-                    caughtException.set(e);
-                }
-            }
-        });
-        if (Objects.nonNull(caughtException.get())) {
-            throw caughtException.get();
-        }
-        return nonEmptyPresignedUrlFields;
+    public List<String> findAllNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
+                                                          ContextLogger logger) {
+        return searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft();
     }
 
     /**
-     * Recursively search js object for presignedUrl fields and fields with nested objects containing presigned urls.
+     * Recursively search object for presignedUrl fields and fields with nested objects containing presigned urls.
      *
      * @param object    Object being searched for
      * @param parentKey Key identifying the object being searched.
      * @param logger    logger
-     * @return Pair of list of presignedUrl fields and list of fields containing nested objects presignedUrl fields
+     * @return Pair of list of non blank presignedUrl fields and flag of whether it contains any presigned url fields.
      */
-    private Pair<List<String>, List<String>> searchObjectForPresignedUrlAndNestedFields(HashMap<String, Object> object,
-                                                                                        String parentKey,
-                                                                                        ContextLogger logger)
-            throws ExecutionException {
-        logger.debug(() -> parentKey + " not found in presigned URL cache.");
+    private Pair<List<String>, Boolean> searchObjectForPresignedUrlFields(Map<String, Object> object,
+                                                                          String parentKey,
+                                                                          ContextLogger logger) {
+        Pair<List<String>, Boolean> nonEmptyPresignedUrlFieldsAndContainsUrlFields;
+        Pair<List<String>, List<String>> cacheValue = presignedUrlFieldCache.getIfPresent(parentKey);
+        if (Objects.nonNull(cacheValue)) {
+            List<String> urlFields = cacheValue.getLeft();
+            List<String> nestedFields = cacheValue.getRight();
+            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
+                    Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
+                            CollectionUtils.isNotEmpty(urlFields) || CollectionUtils.isNotEmpty(nestedFields));
+        } else {
+            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
+                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger);
+        }
+        return nonEmptyPresignedUrlFieldsAndContainsUrlFields;
+    }
+
+    /**
+     * Get non-blank presignedUrl fields for an object given cache-provided list of url and nested fields to check.
+     *
+     * @param object       Object to get presigned url fields for
+     * @param parentKey    Key identifying this object
+     * @param urlFields    Cache-provided list of field names suffixed with presignedUrl to check if value is present
+     * @param nestedFields Cache-provided list of fields with nested objects to get non-empty presigned url fields from
+     * @param logger       logger
+     * @return List of presignedUrl field paths with non-blank values.
+     */
+    private List<String> getNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
+                                                       List<String> urlFields, List<String> nestedFields,
+                                                       ContextLogger logger) {
+        List<String> nonEmptyPresignedUrlFields = urlFields.stream()
+                .filter(fieldName -> StringUtils.isNotBlank((String) object.get(fieldName)))
+                .map(fieldName -> getPresignedUrlFieldPath(parentKey, fieldName))
+                .collect(Collectors.toList());
+        nestedFields.forEach(nestedFieldName -> {
+            Object nestedFieldValue = object.get(nestedFieldName);
+            if (nestedFieldValue instanceof HashMap) {
+                nonEmptyPresignedUrlFields.addAll(searchObjectForPresignedUrlFields(
+                        (Map<String, Object>) nestedFieldValue, parentKey + CLASS_SEPARATOR + nestedFieldName,
+                        logger).getLeft());
+            } else {
+                logger.warn("Payload field {} was cached as a field containing an object, but instead is {}",
+                        nestedFieldName, nestedFieldValue);
+            }
+        });
+        return nonEmptyPresignedUrlFields;
+    }
+
+    /**
+     * Populate presigned url cache value for this key and get its non-blank presigned url fields
+     *
+     * @param object    Object to get non-blank presigned url fields of.
+     * @param parentKey Key of cache to populate and which identifies this object.
+     * @param logger    logger
+     * @return Pair of non-blank presigned url fields and flag of whether this object contains any presigned url fields
+     */
+    private Pair<List<String>, Boolean> loadCacheAndGetNonBlankPresignedUrlFields(
+            Map<String, Object> object, String parentKey, ContextLogger logger) {
+        Pair<List<String>, Boolean> nestedSearchResult;
+        List<String> nonEmptyPresignedUrlFields = new ArrayList<>();
         List<String> urlFields = new ArrayList<>();
         List<String> nestedFields = new ArrayList<>();
-        Pair<List<String>, List<String>> nestedFieldPresignedUrls;
         for (Map.Entry<String, Object> entry : object.entrySet()) {
             if (entry.getValue() instanceof HashMap) {
-                String nestedParentKey = parentKey + CLASS_SEPARATOR + entry.getKey();
-                nestedFieldPresignedUrls = presignedUrlFieldCache.get(nestedParentKey, () ->
-                        searchObjectForPresignedUrlAndNestedFields((LinkedHashMap<String, Object>) entry.getValue(),
-                                nestedParentKey, logger));
-                if (CollectionUtils.isNotEmpty(nestedFieldPresignedUrls.getLeft())
-                        || CollectionUtils.isNotEmpty(nestedFieldPresignedUrls.getRight())) {
-                    // add field to list of nested objects if either has presignedUrl or nested fields
+                nestedSearchResult = searchObjectForPresignedUrlFields((Map<String, Object>) entry.getValue(),
+                        parentKey + CLASS_SEPARATOR + entry.getKey(), logger);
+                nonEmptyPresignedUrlFields.addAll(nestedSearchResult.getLeft());
+                if (nestedSearchResult.getRight()) {
+                    // add field to list of nested objects
                     nestedFields.add(entry.getKey());
                 }
             }
             Matcher matcher = PRESIGNEDURLNAMEPATTERN.matcher(entry.getKey().toLowerCase());
             if (matcher.find()) {
                 urlFields.add(entry.getKey());
+                if (StringUtils.isNotBlank((String) entry.getValue())) {
+                    nonEmptyPresignedUrlFields.add(getPresignedUrlFieldPath(parentKey, entry.getKey()));
+                }
             }
         }
-        return Pair.of(urlFields, nestedFields);
+        presignedUrlFieldCache.put(parentKey, Pair.of(urlFields, nestedFields));
+        return Pair.of(nonEmptyPresignedUrlFields, CollectionUtils.isNotEmpty(urlFields)
+                || CollectionUtils.isNotEmpty(nestedFields));
+    }
+
+    /**
+     * Get field path to identify presignedUrl suffixed field with non-blank value
+     *
+     * @param parentKey Key of object containing presigned url field
+     * @param fieldName Field name suffixed with presignedUrl to get field path for.
+     * @return Field path, separated by "|" to identify a pre-signed url field.
+     */
+    private String getPresignedUrlFieldPath(String parentKey, String fieldName) {
+        return String.format("%s%s%s", parentKey, CLASS_SEPARATOR, fieldName);
     }
 }

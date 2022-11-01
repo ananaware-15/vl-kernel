@@ -385,23 +385,23 @@ public class ContextTestHelper {
 
     protected static void mockSolutionClient() {
         // Mock solution ID retrieval from cache
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+        PowerMockito.spy(SolutionIdCache.class);
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
                 any(EventClient.class), any(ContextLogger.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
                 any(EventClient.class), any(ContextLogger.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(),
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
                 any(EventClient.class), any(ContextLogger.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
                 any(EventClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
                 any(EventClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(),
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
                 any(EventClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
     }

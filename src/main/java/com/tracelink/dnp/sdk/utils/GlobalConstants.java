@@ -31,4 +31,5 @@ public class GlobalConstants {
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String MPF_V2_FEATURE_FLAG = "TLNK_59244_MPFv2";
+    public static final String NOS_GET_SOLUTION_ID_FALLBACK = "TLNK_59830_REDIS_SOLUTION_ID";
 }

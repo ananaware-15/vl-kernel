@@ -9,10 +9,10 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -481,48 +481,31 @@ public class EventUtils {
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder, ContextLogger logger) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
+        String serviceId = header.getServiceId();
 
         HeaderContextV2 headerContext = header.getContext();
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
 
+        // This gets called by both DnpContextImpl and DnpContextRxImpl.
+        // Is this correct?
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        boolean disableSolutionIdLookup =
-                MapUtils.getBoolean(builder.getModuleContext().getConfigMap(), DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
+
+
+        boolean disableSolutionIdLookup = MapUtils.getBoolean(
+                        builder.getModuleContext().getConfigMap(),
+                        DISABLE_SOLUTION_ID_LOOKUP_KEY,
+                        false);
         logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
         } else {
-            boolean feature_flag_ = false;
-            boolean population_in_progress = false;
-            if (feature_flag_) {
-                if (population_in_progress) {
-                    return Maybe.error(new BadRequestException("CHANGE THIS TO POPULATION EXCEPTION"));
-                }
-                String solutionId = "";
-                if (StringUtils.isNotEmpty(header.getProcessNetworkId())) {
-                    //Check Redis {dataspace}_PROCESSNETWORK_SOLUTION_ASSOCIATION hash key
-                    // for field=processNetworkId for Solution ID,
-                    //
-                    // if found set solution id, if not, return empty string
-                } else {
-                    //Check Redis {dataspace}_APP_OWNER_SOLUTION_ASSOCIATION hash key
-                    // for field=appName:ownerId for Solution ID,
-                    //
-                    // if found set solution id, if not, return empty string
-                }
-                return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
-            } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
-                        // TODO What do we want to do in the scenario when the feature flag isnt set and NOS errored?
-                        // This must catch whatever errors we establish in SolutionIdCache
-                        .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
-                        //.doOnError(ex -> new SolutionIdFailedLookUpException("Failed to look up solution id", ex))
-                        .toMaybe()
-                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
-            }
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, serviceId, eventClientRx, logger)
+                    .toMaybe()
+                    .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
+                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
         }
     }
     

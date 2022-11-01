@@ -28,8 +28,8 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
@@ -38,12 +38,10 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -70,7 +68,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Function;
 
-import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
@@ -145,7 +142,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     protected abstract Single<T> handleMessage(MPFIntermediateMessageV1 intermediateMessage);
 
     protected Single<T> handleMessageBase(MPFIntermediateMessageV1 intermediateMessage) {
-        return Single.just(input)
+        return Single.just(intermediateMessage)
                     .doOnSuccess(in -> {
                         ContextLogger logger = intermediateMessage.getContext().log();
                         String messageType = intermediateMessage.getMpfContext().inputMessageType();

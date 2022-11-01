@@ -14,9 +14,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -56,15 +56,15 @@ public class SingleMessageImplJs implements MPFMessageJs {
             parameters = {},
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Context variable map"))
     @HostAccess.Export
-    public Map<String, String> getContextVariables() {
-        return contextVariables;
+    public Value getContextVariables() {
+        return new JsWrapper().wrapForJavaScript(contextVariables);
     }
 
     @JsFunction(description = "Get the payload",
             parameters = {},
             returnType = @JsReturnType(type = JsGeneric.class, description = "Payload"))
     @HostAccess.Export
-    public GenericTLObject getPayload() {
+    public Value getPayload() {
         return payloadWrapper.getPayload();
     }
 

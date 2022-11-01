@@ -49,6 +49,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -192,7 +193,7 @@ public class DnpContextImpl implements DnpContext {
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
-                        if (isWvEnabled()) {
+                        if (isWvEnabled() && doCreateTldb(headers)) {
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
@@ -230,6 +231,10 @@ public class DnpContextImpl implements DnpContext {
                 .build();
     }
 
+
+    private static boolean doCreateTldb(Headers headers) {
+        return !GlobalConstants.DNP_RUNTIME_APP_NAME.equals(headers.event().appName());
+    }
 
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers,
                                       ModuleContext moduleContext,

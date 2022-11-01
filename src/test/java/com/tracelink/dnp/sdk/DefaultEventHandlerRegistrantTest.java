@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -98,12 +97,6 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
-
-        MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
-        MeterRegistry.More more = PowerMockito.mock(MeterRegistry.More.class);
-        PowerMockito.when(registry.more()).thenReturn(more);
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 
         ContextTestHelper.mockAWSClientRx();
         ContextTestHelper.mockSecretClientRx();

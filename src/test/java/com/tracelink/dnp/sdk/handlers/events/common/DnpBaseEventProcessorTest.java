@@ -14,6 +14,8 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -29,17 +31,23 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.junit.MatcherAssert;
@@ -77,7 +85,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class, Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -634,5 +642,42 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         assertThat(whiteBoxResult.isSuccess(), is(true));
         assertThat(whiteBoxResult.get(), is(false));
+    }
+
+    @Test
+    public void testCircuitBreakerUnregisterRegister() {
+        TestUtils.setupThreading();
+
+        JsonObject config = new JsonObject();
+
+        DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), config);
+        assertThat(processor, is(not(nullValue())));
+        processor.baseRegister().test().assertNoErrors();
+
+        Try<MessageConsumer> messageConsumerTry =
+                Try.of(() -> Whitebox.getInternalState(processor, MessageConsumer.class, DnpBaseEventProcessor.class));
+        assertThat(messageConsumerTry.isSuccess(), is(true));
+
+        // Message consumer should be registered
+        MessageConsumer messageConsumer = messageConsumerTry.get();
+        assertThat(messageConsumer.isRegistered(), is(true));
+
+        // Cause circuit breaker transition to OPEN
+        String topic = "foo:bar:v1";
+        HandlerCircuitBreakerRegistry registry =
+                ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
+
+        TLCircuitBreaker breaker = registry.getCircuitBreaker(topic);
+        Try<CircuitBreaker> circuitBreakerTry =
+                Try.of(() -> Whitebox.getInternalState(breaker, CircuitBreaker.class, TLCircuitBreaker.class));
+        assertThat(circuitBreakerTry.isSuccess(), is(true));
+
+        CircuitBreaker circuitBreaker = circuitBreakerTry.get();
+        circuitBreaker.transitionToOpenState();
+        assertThat(messageConsumer.isRegistered(), is(false));
+
+        // Simulate transition to HALF_OPEN
+        circuitBreaker.transitionToHalfOpenState();
+        assertThat(messageConsumer.isRegistered(), is(true));
     }
 }

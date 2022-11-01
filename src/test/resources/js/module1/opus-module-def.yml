@@ -4,6 +4,7 @@ handlersInformation:
       output: 'demo:hello-world-response:v1'
       handler: /handlers/handler1.js
       disableTranslation: true
+      disableLinking: true
     - input: 'demo:bye-world:v1'
       output: 'demo:bye-world-response:v1'
       handler: /handlers/handler2.js
@@ -12,6 +13,7 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handler/messageHandler.js
       disableTranslation: true
+      disableLinking: true
       handlerType: 'notification'
       transitions:
         - fromState: "Begin"

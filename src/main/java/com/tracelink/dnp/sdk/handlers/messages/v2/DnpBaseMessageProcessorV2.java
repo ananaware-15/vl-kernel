@@ -37,9 +37,12 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -59,10 +62,12 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -109,7 +114,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
-        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext);
+        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext, vertx);
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
@@ -272,7 +277,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, moduleContext.getAppName(), message.getMessage().getPayload(),
                                 FilenameUtils.removeExtension(
-                                mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
+                                        mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                                 mpfIntermediateMessage.getContextLogger())
                         .toSingleDefault(message));
     }
@@ -448,7 +453,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         if (!StringUtils.equals(updatedHeader.getProcessNetworkId(), coreHeaders.processNetworkId())) {
             updatedHeader.setProcessNetworkId(context.headers().event().processNetworkId());
         }
-        if (!StringUtils.equals(updatedHeader.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
+        if (!StringUtils.equals(updatedHeader.getContext().getAuthzToken(), coreHeaders.getAuthZToken())) {
             updatedHeader.getContext().setAuthzToken(coreHeaders.getAuthZToken());
         }
         return Single.just(mpfIntermediateMessage);
@@ -492,5 +497,44 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
                 .getInputMessageType()))
                 : Completable.complete();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payloads of outgoing messages.
+     *
+     * @param outgoingMessages Outgoing messages to update
+     * @param logger           logger
+     * @return Single of outgoing messages with payloads updated for copied presignedUrl MPF s3 locations
+     */
+    protected Single<List<MPFPayloadBase>> updateMessagePayloadsForOutgoingMessages(
+            List<MPFPayloadBase> outgoingMessages, ContextLogger logger) {
+        List<Single<MPFPayloadBase>> updateSingleMessages = outgoingMessages.stream().map(outgoingMessage ->
+                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, logger)
+                                .map(updatedMessage -> (MPFPayloadBase) updatedMessage))
+                .collect(Collectors.toList());
+        return Single.merge(updateSingleMessages).toList();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payload of an outgoing message.
+     *
+     * @param message Outgoing message with payload to update.
+     * @param logger  logger
+     * @return Single of updated message.
+     */
+    private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, ContextLogger logger) {
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .flatMap(payloadToUpdateAndSchemaName -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), logger);
+                    logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
+                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
+                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
+                            message.getS3MessageKey(),
+                            message.getContext().getPublishingOwnerId(), mpfS3Client);
+                }).map(updatedPayload -> (Message) message
+                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));
     }
 }

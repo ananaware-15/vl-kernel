@@ -170,17 +170,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
-        Message uploadMessage = (Message) message;
-        Single<String> s3Id;
-
-        if (!isErrorMessageForDLQ(uploadMessage)) {
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), uploadMessage.determineS3MessageKey(),
-                    mpfs3Client);
-        } else {
-            s3Id = Single.just(uploadMessage.determineS3MessageKey());
-        }
-
-        return s3Id.map(id -> Pair.of(id, message));
+        return Single.just((Message) message)
+                .flatMap(uploadMessage -> {
+                    Single<String> s3Id;
+                    if (!isErrorMessageForDLQ(uploadMessage)) {
+                        s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
+                                uploadMessage.determineS3MessageKey(), mpfs3Client);
+                    } else {
+                        s3Id = Single.just(uploadMessage.determineS3MessageKey());
+                    }
+                    return s3Id.map(id -> Pair.of(id, message));
+                });
     }
 
     /**
@@ -196,20 +196,20 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFPayloadBase message,
                                                                   S3ClientRx clientRx,
                                                                   MPFS3Helper mpfS3Helper) {
-        Message uploadMessage = (Message) message;
-        Single<String> s3Id;
-
-        if (!isErrorMessageForDLQ(uploadMessage)) {
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                    uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                    uploadMessage.getContext().getHeaders().getDataspace(), false,
-                    clientRx);
-        } else {
-            s3Id = Single.just("");
-        }
-
-        return s3Id.map(id -> Pair.of(id, message));
+        return Single.just((Message) message)
+                .flatMap(uploadMessage -> {
+                    Single<String> s3Id;
+                    if (!isErrorMessageForDLQ(uploadMessage)) {
+                        s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
+                                uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
+                                uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                                uploadMessage.getContext().getHeaders().getDataspace(), false,
+                                clientRx);
+                    } else {
+                        s3Id = Single.just("");
+                    }
+                    return s3Id.map(id -> Pair.of(id, message));
+                });
     }
 
     /**
@@ -219,7 +219,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param mpfMessages map of s3 object ID and message.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @Override
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
@@ -237,7 +237,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @NotNull
     @Override

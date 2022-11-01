@@ -25,9 +25,11 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
@@ -60,6 +62,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -85,6 +88,7 @@ public class MessageUtils {
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
+    public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:v1.json";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
@@ -874,5 +878,67 @@ public class MessageUtils {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
+    }
+
+    /**
+     * Get the payload to update for presigned urls for an outgoing message.
+     * This may be a nested/encoded field, such as for timers.
+     *
+     * @param message Message to get payload to update for.
+     * @return Single pair of the payload to update as a generic object and its payloadSchemaName
+     */
+    public static Single<Pair<HashMap<String, Object>, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
+        return Single.fromCallable(() -> message.getPayloadSchemaName().equals(TIMER_MESSAGE_PAYLOAD_SCHEMA))
+                .flatMap(isTimerPayload -> {
+                    Single<Pair<HashMap<String, Object>, String>> payloadToUpdateAndSchemaName;
+                    if (isTimerPayload) {
+                        try {
+                            MessageServiceManagerTimerMessagePayloadV1 timerPayload =
+                                    Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                                            MessageServiceManagerTimerMessagePayloadV1.class).get();
+                            GenericTLObject payloadToUpdate = Json.IMPL.decodeValueRelaxed(timerPayload.getData()
+                                    .getPayload(), GenericTLObject.class).get();
+                            payloadToUpdateAndSchemaName = MPFConfigRetriever.getInstance()
+                                    .getConfigForMessageType(timerPayload.getData().getMessageType())
+                                    .flatMap(messageType ->
+                                            Single.just(Pair.of(payloadToUpdate, messageType.getPayloadSchemaName())));
+                        } catch (Exception e) {
+                            payloadToUpdateAndSchemaName = Single.error(new MPFBadRequestException("Failed to get "
+                                    + "payload and schema of timer payload to update for presigned urls.", e));
+                        }
+                    } else {
+                        payloadToUpdateAndSchemaName = Single.just(Pair.of(
+                                Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class).get(),
+                                message.getPayloadSchemaName()));
+                    }
+                    return payloadToUpdateAndSchemaName;
+                });
+    }
+
+    /**
+     * Get the full message payload with the payload updated for the presigned urls for an outgoing message.
+     *
+     * @param message             Outgoing message to get updated payload for.
+     * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
+     * @return Updated message payload.
+     * @throws MPFBadRequestException If unable to set updated payload for timer message
+     */
+    public static String getUpdatedPayloadForOutgoingMessages(Message message, String updatedInnerPayload)
+            throws MPFBadRequestException {
+        String updatedPayload;
+        if (message.getPayloadSchemaName().equals(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
+            try {
+                MessageServiceManagerTimerMessagePayloadV1 timerPayload =
+                        Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                                MessageServiceManagerTimerMessagePayloadV1.class).get();
+                timerPayload.getData().setPayload(updatedInnerPayload);
+                updatedPayload = Json.encode(timerPayload).get();
+            } catch (Exception e) {
+                throw new MPFBadRequestException("Failed to update payload of timer for presigned urls.", e);
+            }
+        } else {
+            updatedPayload = updatedInnerPayload;
+        }
+        return updatedPayload;
     }
 }

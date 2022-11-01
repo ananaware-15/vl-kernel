@@ -83,7 +83,6 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
-                .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
                         messageV2.getMessage().getStack(), disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
@@ -92,10 +91,13 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         return decodeAndValidatePayload(mpfIntermediateMessage);
     }
 
-    private Single<Optional<Message>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn));
+                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
+                .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
+                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                        mpfIntermediateMessage.getContextLogger()));
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

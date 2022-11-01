@@ -10,6 +10,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -26,19 +27,31 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,12 +65,16 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * Class that holds the AWS S3 async client with increased concurrency, used
- * for making calls to write/read files on S3 in the Dynamic bucket.
+ * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
 
-    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> CLIENT_MAP = Maps.newConcurrentMap();
+    private final Vertx vertx;
+    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
+            Maps.newConcurrentMap();
+    private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
     private final S3AsyncClient s3AsyncClient;
+    private final S3Client s3Client;
     private final S3Configuration s3Configuration;
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
@@ -75,18 +92,27 @@ public class MPFS3Client {
      *
      * @param contextLogger the contextLogger
      * @param moduleContext the moduleContext
+     * @param vertx         vertx
      */
-    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
+        this.vertx = vertx;
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         this.dynamicBucketName = getBucketName(DynamicS3.class);
-        this.s3AsyncClient = CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
+        this.s3AsyncClient = ASYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3AsyncClient);
+        this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.staticBucketName = getBucketName(StaticS3.class);
     }
 
-    private S3AsyncClient createS3Client(AwsClientConfiguration awsClientConfiguration) {
+    /**
+     * Create asynchronous S3 Client
+     *
+     * @param awsClientConfiguration AWS related configuration
+     * @return S3AsyncClient
+     */
+    private S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
@@ -95,6 +121,20 @@ public class MPFS3Client {
                         .maxConcurrency(1024)
                         .connectionAcquisitionTimeout(Duration.ofSeconds(60))
                         .maxPendingConnectionAcquires(20_000))
+                .overrideConfiguration(awsClientConfiguration.getClientOverrides())
+                .region(awsClientConfiguration.getRegion())
+                .build();
+    }
+
+    /**
+     * Create synchronous S3 client
+     *
+     * @param awsClientConfiguration AWS related configuration
+     * @return S3Client
+     */
+    private S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
+        return S3Client.builder()
+                .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())
                 .build();
@@ -218,6 +258,82 @@ public class MPFS3Client {
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
         return ScheduledRxUtils.singleFromFuture(response);
+    }
+
+    /**
+     * Writes an object to S3 as an inputStream
+     *
+     * @param fullKey       Full key of object
+     * @param inputStream   the object as an input stream
+     * @param contentLength length of content in inputStream
+     * @param contentType   type of content in inputStream
+     * @param metadata      metadata to put with object
+     * @return the result of the PutObject operation
+     */
+    private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
+                                                            long contentLength, String contentType,
+                                                            Map<String, String> metadata) {
+        // build the put object request
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
+                .bucket(staticBucketName)
+                .key(fullKey)
+                .contentLength(contentLength)
+                .contentEncoding(contentType);
+
+        // if metadata is provided, add to request
+        if (metadata != null && metadata.size() > 0) {
+            builderRequest.metadata(metadata);
+        }
+
+        // using a sync client to get the input stream of the object (stream not available in async client)
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                        Try.of(() -> s3Client.putObject(builderRequest.build(),
+                                        RequestBody.fromInputStream(inputStream, contentLength)))
+                                .onSuccess(putObjectResponse -> Try.run(inputStream::close)
+                                        .andFinally(() -> promise.complete(putObjectResponse)).get())
+                                .onFailure(promise::fail))
+                .map(o -> (PutObjectResponse) o);
+    }
+
+    /**
+     * Copy s3 object from given sourcePresignedUrl to target destination s3 location in the static bucket.
+     *
+     * @param sourcePresignedUrl PresignedUrl of object to copy
+     * @param destinationFullKey S3 location to copy object
+     * @param ownerId            OwnerId to store in metadata of copied object
+     * @return the result of the PutObject operation to copy the object.
+     */
+    public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
+                                                      String ownerId) {
+        return Single.fromCallable(() -> {
+            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+            return response.get();
+        }).flatMap(httpResponse -> {
+            int statusCode = httpResponse.statusCode();
+            if (statusCode != 200) {
+                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
+                String message =
+                        String.format("Got back status %s when attempted to read the pre-signed url object."
+                                + " Message - %s", statusCode, body);
+                return Single.error(new BadRequestException(message));
+            }
+
+            // get the content length and type from the response header
+            Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
+            long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
+            Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
+
+            // set the ownerId in the metadata
+            Map<String, String> metadata = new HashMap<>();
+            metadata.put("owner_id", ownerId);
+
+            return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
+                    contentType.orElse(""), metadata).toSingle();
+        });
     }
 
     /**

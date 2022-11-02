@@ -112,7 +112,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.1.0</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>
@@ -162,7 +162,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
         </dependency>
 
         <dependency>
@@ -186,7 +186,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.18.0</version>
+            <version>1.20.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -310,7 +310,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.23.0</version>
+            <version>5.24.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

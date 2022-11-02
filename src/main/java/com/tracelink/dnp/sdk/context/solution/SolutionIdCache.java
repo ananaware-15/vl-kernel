@@ -61,16 +61,14 @@ public class SolutionIdCache {
 
 
     /**
-     * Retrieve the Solution ID from the local cache, if it is not present in the cache.
-     * then try from Redis,  if it is not present in redis
-     * AND if feature flag is true, then fall back on NAA (via non-RX call)
+     * Get the solution id by appName and owner or by processNetwork id
      *
      * @param appName          - App Name
      * @param ownerId          - Owner ID
      * @param processNetworkId - Process Network ID
      * @param eventClient      - Non-RX Event Client
      * @param logger           - Context logger
-     * @return The Solution ID
+     * @return The solution id
      */
     public static Try<String> getSolutionId(String appName,
                                             String ownerId,
@@ -81,14 +79,14 @@ public class SolutionIdCache {
     }
 
     /**
-     * Retrieve the Solution ID from appName and Owner
+     * Get the solution id by appName and owner or by processNetwork id
      *
      * @param appName          - App Name
      * @param ownerId          - Owner ID
      * @param processNetworkId - Process Network ID
      * @param eventClientRx    - RX Event Client
      * @param logger           - Context logger
-     * @return The Solution ID
+     * @return The solution id
      */
     public static Single<String> getSolutionId(String appName,
                                                String ownerId,
@@ -99,11 +97,11 @@ public class SolutionIdCache {
     }
 
     /**
-     * Returns the solution id given a service id
+     * Get the solution id by service id
      * @param serviceId     - Service Id
      * @param eventClientRx - RX Event Client
      * @param logger        - Context Logger
-     * @return see getSolutionId()
+     * @return The solution id
      */
     public static Single<String> getSolutionId(String serviceId,
                                                EventClientRx eventClientRx,
@@ -112,11 +110,11 @@ public class SolutionIdCache {
     }
 
     /**
-     * Returns the solution id given a service id
+     * Get the solution id by service id
      * @param serviceId     - Service Id
      * @param eventClient   - Non-RX Event Client
      * @param logger        - Context Logger
-     * @return see getSolutionId()
+     * @return The solution id
      */
     public static Try<String> getSolutionId(String serviceId,
                                             EventClient eventClient,
@@ -349,12 +347,19 @@ public class SolutionIdCache {
     // Util
 
     /**
-     * Will do this later
+     * Handles any Single.error() that the redisClients.getValueFromKey returned.
+     * The most likely case we end up here is if we got back a KeyNotFoundException
+     * In this case we would check to see if a redis table population was in progress
+     * And utilize handleGetPopulationStatusResponse to handle that response.
+     * If we are here and we didnt get a KeyNotFoundException, that means something
+     * went wrong in getting the value from redis
      *
      * @param err       - throwable of the error we got back
      * @param logger    - context logger
      * @param dataspace - dataspace
-     * @return Single String could be a Single.error() if a population was in progress, or Single of an empty string
+     * @return If this was a KeyNotFoundException and the table was being populated, SolutionIdLookupException
+     *              Otherwise, return Empty String this is so we can fallback onto NOS later on
+     *
      */
     private static Single<String> handleRedisError(Throwable err,
                                                   ContextLogger logger,
@@ -388,7 +393,9 @@ public class SolutionIdCache {
     }
 
     /**
-     * WILL DO, This is an important one
+     * Validates the String that we got back from Redis. This is successful redis response.
+     * But solution id value may be corrupted or empty. In the case that it is empty, this
+     * function WILL call NOS getSolutionId (Via Rx Call) IF the feature flag is set to true.
      * @param dnpContextRx  - Dnp Context Rx
      * @param logger        - ContextLogger
      * @param eventClientRx - RX Event Client
@@ -396,7 +403,7 @@ public class SolutionIdCache {
      * @param ownerId       - Owner ID
      * @param serviceId     - Service ID
      * @param solutionId    - Solution ID
-     * @return Maybe of String -- fill in
+     * @return Maybe of type String, can be equal to solutionId, empty, or a SolutionIdLookupException
      */
     private static Maybe<String> validateSolutionId(DnpContextRx dnpContextRx,
                                                    ContextLogger logger,
@@ -436,7 +443,9 @@ public class SolutionIdCache {
     }
 
     /**
-     * WILL DO, This is an important one
+     * Validates the String that we got back from Redis. This is successful redis response.
+     * But solution id value may be corrupted or empty. In the case that it is empty, this
+     * function WILL call NOS getSolutionId (Via Non-Rx Call) IF the feature flag is set to true.
      * @param dnpContextRx  - Dnp Context Rx
      * @param logger        - ContextLogger
      * @param eventClient   - Non Event Client

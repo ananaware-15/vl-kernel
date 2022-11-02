@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -336,7 +335,7 @@ public class EventClientRxImplTest {
         HelloRequest request = new HelloRequest(REQ_MSG);
         eventClient.send(eventName, request, HelloResponse.class)
                 .test()
-                .assertError(ex -> ex instanceof PrefixNotFoundException);
+                .assertError(ex -> ex instanceof NotFoundException);
     }
 
     @Test

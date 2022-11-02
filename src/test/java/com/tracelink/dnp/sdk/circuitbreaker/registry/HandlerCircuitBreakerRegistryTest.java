@@ -6,7 +6,11 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -20,6 +24,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.internal.CircuitBreakerStateMachine;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.reactivex.Completable;
@@ -41,6 +46,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Arrays;
 import java.util.List;
@@ -66,8 +72,12 @@ public class HandlerCircuitBreakerRegistryTest {
     private static final String CFG_KEY = "circuitBreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
     private static final List<String> GAUGES = Arrays.asList(
-            "state", "totalNumberCalls", "numberSuccessfulCalls", "numberSlowSuccessfulCalls", "numberFailedCalls",
-            "numberSlowFailedCalls", "numberNotPermittedCalls", "failureRate", "slowCallRate");
+            "state", "totalNumberCalls", "totalSuccessfulCalls", "totalSlowSuccessfulCalls",
+            "totalFailedCalls", "totalSlowFailedCalls", "totalFailureRate", "totalSlowCallRate",
+            "totalDuration", "totalAverageDuration", "totalNotPermittedCalls",
+            "windowNumberCalls", "windowSuccessfulCalls", "windowSlowSuccessfulCalls",
+            "windowFailedCalls", "windowSlowFailedCalls", "windowFailureRate", "windowSlowCallRate",
+            "windowDuration", "windowAverageDuration");
 
     private static MeterRegistry resourceMeterRegistry;
     private MeterRegistry meterRegistry;
@@ -133,6 +143,7 @@ public class HandlerCircuitBreakerRegistryTest {
     public void afterEach() {
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger);
         ModuleCollection.removeAll(moduleContext);
+        registry.close();
     }
 
     @Test
@@ -228,8 +239,8 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 8 gauges for each topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(18)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        // Should be 20 gauges for each topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(40)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         List<String> allValues = nameCaptor.getAllValues();
         assertAllGaugesForTopic(allValues, topic1);
         assertAllGaugesForTopic(allValues, topic2);
@@ -339,14 +350,14 @@ public class HandlerCircuitBreakerRegistryTest {
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         String expected;
 
-        // Should be 9 gauges for the topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        // Should be 20 gauges for the topic breaker
+        Mockito.verify(meterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         assertAllGaugesForTopic(nameCaptor.getAllValues(), topic);
 
-        // Should be 9 gauges for the resource breaker
+        // Should be 20 gauges for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(9)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
+        Mockito.verify(resourceMeterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
         assertAllGaugesForResource(nameCaptor.getAllValues(), "TLDB");
 
         // Should be 1 summary for the topic breaker
@@ -380,6 +391,93 @@ public class HandlerCircuitBreakerRegistryTest {
         expected = "opus.runtime.circuitBreaker.TLDB.totalOpen";
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
+    }
+
+    @Test
+    public void testOptOutOfResource() {
+        // Update kernel config to default opt out of TLDB breaker changes
+        HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig =
+                new HandlerCircuitBreakerConfigurationTypeDefinition()
+                .withOptOutResourceBreakers(List.of(OptOutResourceBreaker.TLDB));
+
+        KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition()
+                .withDefaultHandlerCircuitBreaker(handlerConfig);
+
+        KernelConfigMonitor.notify(kernelConfig);
+
+        // Configure mocking
+        Map<String, CircuitBreaker> breakers = Maps.newHashMap();
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            CircuitBreaker breaker = (CircuitBreaker) inv.callRealMethod();
+            breakers.put(name, breaker);
+            return breaker;
+        });
+
+        // Setup topic subscription
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
+            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            lastMessageData.set(changeMessage);
+            return Completable.complete();
+        });
+
+        // Setup Resource Registry
+        var resourceRegistry = ResourceCircuitBreakerRegistry.getInstance();
+        resourceRegistry.registerMessenger(verticleMessenger);
+
+        // Register some circuit breakers, both resource and handler
+        String resourceBreakerName = TLDBClientRx.class.getName();
+        resourceRegistry.getCircuitBreaker(TLDBClientRx.class);
+
+        String topic = "foo:bar:v1";
+        TLCircuitBreaker handlerBreaker = registry.getCircuitBreaker(topic);
+
+        // Transition TLDB breaker to OPEN
+        breakers.get(resourceBreakerName).transitionToOpenState();
+
+        // Check message data
+        assertThat(lastMessageData.get(), is(notNullValue()));
+        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
+
+        // Check handler breaker state, should still be closed
+        assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.CLOSED));
+    }
+
+    @Test
+    public void testUpdateKernelConfig() {
+        TLCircuitBreakerConfig defaultHandlerConfig =
+                TLCircuitBreakerConfig.fromHandlerConfig(new JsonObject());
+
+        // Get circuit breaker, should use the default config
+        String topic = "foo:bar:v1";
+        TLCircuitBreaker tlCircuitBreaker = registry.getCircuitBreaker(topic);
+        CircuitBreaker circuitBreaker = Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class);
+        CircuitBreakerConfig circuitBreakerConfig  = Whitebox.getInternalState(circuitBreaker, CircuitBreakerConfig.class, CircuitBreakerStateMachine.class);
+        assertThat(circuitBreakerConfig.getMinimumNumberOfCalls(), is(defaultHandlerConfig.getMinimumNumberOfCalls()));
+
+        // Update kernel config
+        HandlerCircuitBreakerConfigurationTypeDefinition updatedHandlerConfig =
+                new HandlerCircuitBreakerConfigurationTypeDefinition()
+                .withMinimumNumberOfCalls(defaultHandlerConfig.getMinimumNumberOfCalls() + 10);
+
+        KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition()
+                .withDefaultHandlerCircuitBreaker(updatedHandlerConfig);
+
+        KernelConfigMonitor.notify(kernelConfig);
+
+        // Get circuit breaker again, should have updated config
+        tlCircuitBreaker = registry.getCircuitBreaker(topic);
+        circuitBreaker = Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class);
+        circuitBreakerConfig  = Whitebox.getInternalState(circuitBreaker, CircuitBreakerConfig.class, CircuitBreakerStateMachine.class);
+        assertThat(circuitBreakerConfig.getMinimumNumberOfCalls(), is(updatedHandlerConfig.getMinimumNumberOfCalls()));
     }
 
     private void updateConfigForTopics(String... topicNames) {

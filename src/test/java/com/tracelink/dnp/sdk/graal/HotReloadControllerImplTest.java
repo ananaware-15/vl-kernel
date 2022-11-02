@@ -41,7 +41,9 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({Schedulers.class})
 public class HotReloadControllerImplTest {
 
-    private static final String TARGET_DIRECTORY = Path.of("target/unit-test/FileMonitorTest").toAbsolutePath().toString();
+    private static final String TARGET_FOLDER = "target/unit-test/FileMonitorTest";
+    private static final String LIBRARY_NAME = "unittest";
+    private static final String TARGET_DIRECTORY = Path.of(TARGET_FOLDER).toAbsolutePath().toString();
     private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
@@ -53,7 +55,7 @@ public class HotReloadControllerImplTest {
 
     @BeforeClass
     public static void beforeAll() throws IOException {
-        Files.createDirectories(Path.of(TARGET_DIRECTORY));
+        Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", "@tracelink", LIBRARY_NAME).toAbsolutePath());
     }
 
     @AfterClass
@@ -80,6 +82,7 @@ public class HotReloadControllerImplTest {
                 .withPoolSupplier((str) -> null)
                 .build()
                 .get();
+        controller.enable(true);
     }
 
     @After
@@ -128,6 +131,63 @@ public class HotReloadControllerImplTest {
         MESSENGER.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new JsonObject().put("filename", filename));
         assertThat(onChangeCount.get(), is(ENTITY_COUNT));
         assertThat(noopCount.get(), is(1));
+    }
+
+    @Test
+    public void testWriteLibraryFile() throws Exception {
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)
+                .test()
+                .assertNoErrors();
+
+        // Read it back
+        String read = Files.readString(Path.of(TARGET_DIRECTORY, "node_modules", "@tracelink", LIBRARY_NAME, relativeName));
+        assertThat(read, is(contents));
+    }
+
+    @Test
+    public void testWriteLibraryInvalidLibrary() throws Exception {
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+        String libName = LIBRARY_NAME + "foo";
+
+        // Write file
+        controller.writeLibraryFile(libName, relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(libName))
+                .assertError(ex -> ex.getMessage().contains("not found"));
+    }
+
+    @Test
+    public void testWriteLibraryInvalidParams() {
+        controller.writeLibraryFile("", null, "", false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("Library name, file name, and contents required"));
+    }
+
+    @Test
+    public void testDisable() throws Exception {
+        controller.enable(false);
+
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
+
+        // Write library file
+        controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
     }
 
     private JsEntity createEntity(String name) {

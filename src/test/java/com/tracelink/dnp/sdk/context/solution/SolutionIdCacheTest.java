@@ -1,8 +1,11 @@
 package com.tracelink.dnp.sdk.context.solution;
 
 import com.google.common.cache.CacheStats;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils;
+import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -40,15 +43,11 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationStatus.COMPLETED;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getPopulationInProgress;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromAppNameAndOwnerId;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromProcessNetworkId;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromServiceId;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.COMPLETED;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolutionId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
 import static org.hamcrest.Matchers.is;
@@ -58,11 +57,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({SolutionIdRedisUtils.class, NetworkAdminClient.class, FeatureToggleClient.class})
+@PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class, FeatureToggleClient.class,
+        TLRedisClientRegistry.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class SolutionIdCacheTest {
     private static final String SOLUTION_ID_BY_SERVICE = "solutionId_service";
@@ -75,12 +76,6 @@ public class SolutionIdCacheTest {
     private static final String DATASPACE = "default";
     private CacheStats before;
 
-    private static final NetworkAdministrationGetSolutionIdResponseV1 MOCKED_RESPONSE =
-            new NetworkAdministrationGetSolutionIdResponseV1().withSolutionId(SOLUTION_ID_BY_SERVICE);
-    private static final NetworkAdministrationQueryServiceAssociatesSolutionResponseV1 QUERY_MOCKED_RESPONSE =
-            new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1().withDocuments(preparedDataForValidId());
-    private static final NetworkAdministrationQueryServiceAssociatesSolutionResponseV1 QUERY_MOCKED_RESPONSE_1 =
-            new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1().withDocuments(preparedDataForNullId());
     private static final ContextLogger mockedContextLogger = UnitTestUtils.createUnitTestLogger(SolutionIdCacheTest.class);
 
     public static List<Document> preparedDataForValidId() {
@@ -115,6 +110,7 @@ public class SolutionIdCacheTest {
     private EventHeaders eventHeaders;
     private EventClientRx mockedEventClientRx;
     private EventClient mockedEventClient;
+    private SolutionIdUtils solutionIdUtils;
 
 
     @BeforeClass
@@ -144,14 +140,7 @@ public class SolutionIdCacheTest {
 
         SolutionIdCache.initialize(dnpContextRx);
 
-        // Mock lib-admin-utils redis calls
-        PowerMockito.mockStatic(SolutionIdRedisUtils.class);
-        when(getSolutionIdFromServiceId(any(), anyString(), eq(DATASPACE)))
-                .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
-        when(getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
-                .thenReturn(Single.just(SOLUTION_ID_BY_PROCESS_NETWORK));
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), eq(DATASPACE)))
-                .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
+
 
 
         // Mock NOS get solution id calls
@@ -171,6 +160,32 @@ public class SolutionIdCacheTest {
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(false);
 
+        // Mock Redis Client
+
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        TLRedisClientProvider provider = mock(TLRedisClientProvider.class);
+        TLRedisClient redisClient = mock(TLRedisClient.class);
+
+        when(TLRedisClientRegistry.getProvider())
+                .thenReturn(provider);
+        when(provider.getClient(any())).thenReturn(Single.just(redisClient));
+
+        // Mock lib-admin-utils redis calls
+        solutionIdUtils = mock(SolutionIdUtils.class);
+        try {
+            PowerMockito.whenNew(SolutionIdUtils.class)
+                    .withArguments(redisClient)
+                    .thenReturn(solutionIdUtils);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), eq(DATASPACE)))
+                .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
+        when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
+                .thenReturn(Single.just(SOLUTION_ID_BY_PROCESS_NETWORK));
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), eq(DATASPACE)))
+                .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
+
     }
 
     private CacheStats getStats() {
@@ -178,24 +193,24 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void failureErrorFromRedisNonRx() {
-        when(getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
+    public void nonKeyNotFoundErrorFromRedisNonRx() {
+        when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
                                 mockedEventClient, mockedContextLogger)
                 .toSingle()
                 .test()
-                .assertError(InternalServerErrorException.class);
+                .assertNoErrors();
     }
 
     @Test
-    public void failureErrorFromRedisRx() {
-        when(getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
+    public void nonKeyNotFoundErrorFromRedisRx() {
+        when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
                 mockedEventClientRx, mockedContextLogger)
                 .test()
-                .assertError(InternalServerErrorException.class);
+                .assertNoErrors();
     }
 
     @Test
@@ -347,7 +362,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundBaseSolutionCorruptedNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
                 .toSingle()
@@ -357,7 +372,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundBaseSolutionCorruptedRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
                 .test()
@@ -366,7 +381,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundCustomerSolutionCorruptedNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
                 .toSingle()
@@ -376,7 +391,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundCustomerSolutionCorruptedRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
                 .test()
@@ -385,7 +400,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundNoSolutionFoundNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
                 .toSingle()
@@ -395,7 +410,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundNoSolutionFoundRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
                 .test()
@@ -404,10 +419,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundPopulationInProgressNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(IN_PROGRESS.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(IN_PROGRESS.value()));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
                 .toSingle()
                 .test()
@@ -416,10 +431,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundPopulationInProgressRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(IN_PROGRESS.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(IN_PROGRESS.value()));
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
                 .test()
                 .assertError(SolutionIdLookupException.class);
@@ -427,10 +442,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressNoFallbackNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(false);
@@ -444,10 +459,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressNoFallbackRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(false);
@@ -460,10 +475,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -484,10 +499,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -508,10 +523,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdNonRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -546,10 +561,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -586,10 +601,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameErrorNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -603,10 +618,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameErrorRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -620,10 +635,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameEmptyNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -637,10 +652,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameEmptyRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -654,10 +669,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameSolutionIdExceptionNonRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -671,10 +686,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameSolutionIdExceptionRx() {
-        when(getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -688,10 +703,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdErrorNonRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -705,10 +720,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdErrorRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -722,10 +737,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdEmptyNonRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -739,10 +754,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdEmptyRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -756,10 +771,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdSolutionIdExceptionNonRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);
@@ -773,10 +788,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdSolutionIdExceptionRx() {
-        when(getSolutionIdFromServiceId(any(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(getPopulationInProgress(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.toString()));
+        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
+                .thenReturn(Single.just(COMPLETED.value()));
         when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
                 eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
                 .thenReturn(true);

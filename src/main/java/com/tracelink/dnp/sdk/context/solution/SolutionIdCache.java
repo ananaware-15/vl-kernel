@@ -3,41 +3,33 @@ package com.tracelink.dnp.sdk.context.solution;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheStats;
-import com.google.common.util.concurrent.FutureCallback;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
-import io.reactivex.MaybeSource;
 import io.reactivex.Single;
-import io.reactivex.SingleSource;
 
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationConstants.SOLUTION_ID_POPULATION_IN_PROGRESS;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getPopulationInProgress;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromAppNameAndOwnerId;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromProcessNetworkId;
-import static com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils.getSolutionIdFromServiceId;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -300,16 +292,22 @@ public class SolutionIdCache {
                                                         String processNetworkId,
                                                         String appName,
                                                         String ownerId) {
-        if (StringUtils.isNotEmpty(serviceId)) {
-            // Look in redis for the solution id using the serviceId
-            return getSolutionIdFromServiceId(logger, serviceId, dataspace);
-        } else if (StringUtils.isNotEmpty(processNetworkId)) {
-            // Look in redis for the solution id using the processNetwork id
-            return getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
-        } else {
-            // Look in redis for the solution id using the appName + owner id
-            return getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
-        }
+        // Create redis client instance
+        return getTLRedisClient(logger).flatMap(tlRedisClient -> {
+            // Create SolutionIdUtils instance
+            SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
+            if (StringUtils.isNotEmpty(serviceId)) {
+                // Look in redis for the solution id using the serviceId
+                return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
+            } else if (StringUtils.isNotEmpty(processNetworkId)) {
+                // Look in redis for the solution id using the processNetwork id
+                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
+            } else {
+                // Look in redis for the solution id using the appName + owner id
+                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
+            }
+        });
+
     }
 
     /**
@@ -330,20 +328,21 @@ public class SolutionIdCache {
                                                      String processNetworkId,
                                                      String appName,
                                                      String ownerId) {
-        if (StringUtils.isNotEmpty(serviceId)) {
-            // Look in redis for the solution id using the serviceId
-            return ScheduledRxUtils.tryFromSingle(
-                    getSolutionIdFromServiceId(logger, serviceId, dataspace));
-        } else if (StringUtils.isNotEmpty(processNetworkId)) {
-            // Look in redis for the solution id using the processNetwork id
-            return ScheduledRxUtils.tryFromSingle(
-                    getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace));
-        } else {
-            // Look in redis for the solution id using the appName + owner id
-            // Then process the response
-            return ScheduledRxUtils.tryFromSingle(
-                    getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace));
-        }
+        // Create redis client instance
+        return ScheduledRxUtils.tryFromSingle(getTLRedisClient(logger).flatMap(tlRedisClient -> {
+            // Create SolutionIdUtils instance
+            SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
+            if (StringUtils.isNotEmpty(serviceId)) {
+                // Look in redis for the solution id using the serviceId
+                return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
+            } else if (StringUtils.isNotEmpty(processNetworkId)) {
+                // Look in redis for the solution id using the processNetwork id
+                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
+            } else {
+                // Look in redis for the solution id using the appName + owner id
+                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
+            }
+        }));
     }
 
 
@@ -362,18 +361,24 @@ public class SolutionIdCache {
                                                   String dataspace) {
         // If we got a key not found exception
         if (err instanceof KeyNotFoundException) {
-            // check to see if a population was in progress
-            return getPopulationInProgress(logger, dataspace)
-                    // then handle the response, see method for more comments
-                    .flatMap(response -> handleGetPopulationInProgressResponse(response));
+            // Create SolutionIdUtils instance
+            return getTLRedisClient(logger).flatMap(tlRedisClient -> {
+                SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
+                // check to see if a population was in progress
+                return solutionIdUtils.getPopulationStatus(logger, dataspace)
+                        // then handle the response, see method for more comments
+                        .flatMap(SolutionIdCache::handleGetPopulationStatusResponse);
+            });
         } else {
-            // If it failed for any other reason, return that error
-            // this will be handled later
-            return Single.error(err);
+            // If it failed for any other reason,
+            // log the error, for debugging purposes if this is frequently logged (it shouldnt)
+            // then return an empty String
+            logger.error(err.getMessage(), err);
+            return Single.just(EMPTY);
         }
     }
 
-    private static Single<String> handleGetPopulationInProgressResponse(String response) {
+    private static Single<String> handleGetPopulationStatusResponse(String response) {
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
             return Single.error(new SolutionIdLookupException("Population in progress. Try again later"));
@@ -486,12 +491,17 @@ public class SolutionIdCache {
                 return Maybe.just(solutionId);
             }
             // if we are here that means that the solution id was NO_SOLUTION_FOUND.
-            // Therefore, just retuun an empty string below
+            // Therefore, just return an empty string below
         }
         // Otherwise return a solution client impl with an empty solution id
         // This is because if we havent returned yet that means that either
         // the solution id is either empty or is NO_SOLUTION_FOUND
         return Maybe.just(EMPTY);
+    }
+
+    private static Single<TLRedisClient> getTLRedisClient(ContextLogger logger) {
+        return TLRedisClientRegistry.getProvider().getClient(new TLRedisClientConfig().withLogger(logger))
+                .doOnError(error -> logger.error("Unable to get Redis client: ", error));
     }
 
     static CacheStats getStats() {

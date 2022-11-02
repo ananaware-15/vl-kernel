@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
-import com.tracelink.dnp.adminutils.redis.solutionid.SolutionIdRedisUtils;
+import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -56,7 +56,7 @@ import static org.mockito.Mockito.doReturn;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdRedisUtils.class})
+@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
 public class EventUtilsTest extends JavaTestBase {
 
     @Before

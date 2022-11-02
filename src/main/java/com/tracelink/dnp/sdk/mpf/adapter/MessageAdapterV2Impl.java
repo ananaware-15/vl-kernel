@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -128,7 +129,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 MessageAdapterV2Impl.class,
                 incomingMessage.getContext().getHeaders().getLicensePlate(),
                 moduleContext);
-        return messageAdapter.retrievePayload();
+        return messageAdapter.retrievePayload()
+                .flatMap(MessageAdapterV2Impl::generatePresignedUrlsForIncomingMessagePayload);
     }
 
     /**
@@ -360,7 +362,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @return this message adapter to allow processing to continue
      */
-    private Single<MessageAdapter> retrievePayload() {
+    private Single<MessageAdapterV2Impl> retrievePayload() {
         return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
                 || StringUtils.isBlank(incomingMessage.getS3MessageFile())
                 ? Single.just(this)
@@ -372,7 +374,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @return this message adapter to allow processing to continue
      */
-    private Single<MessageAdapter> retrievePayloadS3() {
+    private Single<MessageAdapterV2Impl> retrievePayloadS3() {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(), mpfs3Client, messageLogger)
@@ -380,6 +382,30 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         .map(decodedValue -> incomingMessage =
                                 decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
                 .map(ign -> this);
+    }
+
+    /**
+     * Generates pre-signed urls for any non-empty presignedUrl suffixed fields in the incoming message.
+     *
+     * @return this message adapter to allow processing to continue
+     */
+    private Single<MessageAdapterV2Impl> generatePresignedUrlsForIncomingMessagePayload() {
+        return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
+                        incomingMessage.getPayloadSchemaName())
+                .flatMap(payloadAndSchemaNameToUpdate -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadAndSchemaNameToUpdate.getLeft(),
+                                    payloadAndSchemaNameToUpdate.getRight(), messageLogger);
+                    return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrlFields,
+                            payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight(),
+                            mpfs3Client);
+                }).flatMap(updatedInnerPayload ->
+                        MessageUtils.getUpdatedPayloadForIncomingMessages(incomingMessage.getPayload(),
+                                incomingMessage.getPayloadSchemaName(), updatedInnerPayload))
+                .map(updatedMessagePayload -> (Message) incomingMessage.withPayload(updatedMessagePayload))
+                .map(ign -> this)
+                .doOnError(err -> messageLogger.error("Failed to generate presigned urls for incoming message with "
+                        + "id " + incomingMessage.getS3MessageKey(), err));
     }
 
     /**

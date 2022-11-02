@@ -215,6 +215,7 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Pair<List<String>, Boolean> loadCacheAndGetNonBlankPresignedUrlFields(
             Map<String, Object> object, String parentKey, ContextLogger logger) {
+        logger.debug(() -> parentKey + " not found in pre-signed url cache.");
         Pair<List<String>, Boolean> nestedSearchResult;
         List<String> nonEmptyPresignedUrlFields = new ArrayList<>();
         List<String> urlFields = new ArrayList<>();

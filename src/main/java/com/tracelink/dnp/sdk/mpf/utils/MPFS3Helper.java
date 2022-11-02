@@ -62,7 +62,7 @@ public class MPFS3Helper {
     public static final String S3_RETURNED_EMPTY_RESPONSE =
             "MPFS3Helper returned an empty response.";
     public static final String UTC_TIMEZONE_ID = "Etc/UTC";
-    private static final String S3_CLASS_SEPARATOR = "-";
+    public static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
     private final Vertx vertx;
@@ -74,6 +74,8 @@ public class MPFS3Helper {
             "Failed to update presigned url field %s for payload with schema name %s";
     static final String PRESIGNED_URL_COPY_FAILED =
             "Failed to copy presignedUrl %s for field %s of payload with schema name %s";
+    static final String PRESIGNED_URL_GENERATE_FAILED =
+            "Failed to generate presignedUrl for s3 key %s for field %s of payload with schema name %s";
 
     /**
      * Parameterized Constructor.
@@ -519,12 +521,52 @@ public class MPFS3Helper {
      * @param payloadSchemaName     Payload schema name of payload containing presignedUrl
      * @return S3 key of copy destination for the presignedUrl with the given field name.
      */
-    private static String generateDestinationS3KeyForPresignedUrl(String presignedUrlFieldName,
-                                                                  String s3MessageKey,
-                                                                  String payloadSchemaName) {
+    public static String generateDestinationS3KeyForPresignedUrl(String presignedUrlFieldName,
+                                                                 String s3MessageKey,
+                                                                 String payloadSchemaName) {
         return String.format("%s-%s", s3MessageKey, presignedUrlFieldName
                 .replace(payloadSchemaName, "")
                 .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
+    }
+
+    /**
+     * For a given list of MPF S3 locations, generate a presigned url for each, and return an updated payload string
+     *
+     * @param sourcePresignedUrlFieldNames Field names containing mpf s3 locations to generate presigned urls for
+     * @param payload                      Message payload to update with pre-signed urls
+     * @param payloadSchemaName            Payload schema name of payload to update
+     * @param mpfS3Client                  MPF S3 client
+     * @return Json encoded payload string updated with the generated presigned urls.
+     */
+    public Single<String> generatePresignedUrlsFromMPFS3Location(List<String> sourcePresignedUrlFieldNames,
+                                                                 HashMap<String, Object> payload,
+                                                                 String payloadSchemaName, MPFS3Client mpfS3Client) {
+        return Completable.merge(sourcePresignedUrlFieldNames.stream()
+                        .map(sourcePresignedUrlFieldName -> generatePresignedUrlFromMPFS3Location(
+                                sourcePresignedUrlFieldName, payload, payloadSchemaName, mpfS3Client))
+                        .collect(Collectors.toList()))
+                .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
+    }
+
+    /**
+     * Generate a presignedUrl for a MPF S3 location and update the payload's presigned url field with the new url
+     *
+     * @param sourcePresignedUrlFieldName Field name containing presigned url to copy
+     * @param payload                     Message payload to update with destination MPF S3 location
+     * @param payloadSchemaName           Payload schema name of payload to update
+     * @param mpfS3Client                 MPF S3 client
+     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     */
+    private Completable generatePresignedUrlFromMPFS3Location(String sourcePresignedUrlFieldName,
+                                                              HashMap<String, Object> payload, String payloadSchemaName,
+                                                              MPFS3Client mpfS3Client) {
+        return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
+                .flatMapCompletable(presignedUrlAndNestedObject -> Completable.fromAction(() ->
+                                presignedUrlAndNestedObject.getRight().put(presignedUrlAndNestedObject.getLeft(),
+                                        mpfS3Client.generatePresignedUrl(presignedUrlAndNestedObject.getMiddle())))
+                        .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
+                                PRESIGNED_URL_GENERATE_FAILED, presignedUrlAndNestedObject.getMiddle(),
+                                sourcePresignedUrlFieldName, payloadSchemaName), err))));
     }
 
     /**
@@ -535,8 +577,8 @@ public class MPFS3Helper {
      * @param payloadSchemaName           Schema name for payload
      * @return Single triple of presigned url field name, value, and containing object
      */
-    private static Single<Triple<String, String, Map<String, Object>>> getPresignedUrlAndContainingObject(
-            String sourcePresignedUrlFieldName, HashMap<String, Object> payload, String payloadSchemaName) {
+    public static Single<Triple<String, String, Map<String, Object>>> getPresignedUrlAndContainingObject(
+            String sourcePresignedUrlFieldName, Map<String, Object> payload, String payloadSchemaName) {
         return Single.fromCallable(() -> {
             String trimmedFieldName = sourcePresignedUrlFieldName
                     .replace(payloadSchemaName + MPFPayloadScanner.CLASS_SEPARATOR, "");

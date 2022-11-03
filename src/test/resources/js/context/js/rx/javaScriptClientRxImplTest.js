@@ -1,8 +1,17 @@
 import { v4 as uuidv4 } from 'uuid';
 
 async function handleEvent(context, event) {
+    console.log(`handleEvent enter [${event.message} : ${event.value}]`);
+
     if (event.message === 'fail') {
         throw new Error(event.message);
+    }
+
+    if (event.message === 'sleep') {
+        const sleepTime = event.value || 1000;
+        console.log(`Before sleep of ${sleepTime} ms`)
+        await new Promise(resolve => setTimeout(resolve, sleepTime));
+        console.log(`After sleep of ${sleepTime} ms`)
     }
 
     var data = {

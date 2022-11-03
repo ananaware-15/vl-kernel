@@ -17,7 +17,6 @@ import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -116,6 +115,7 @@ public class JsExecutor {
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->
                         asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
+                                .doOnDispose(() -> ctxRef.forceRelease(true))
                                 .doOnEvent((val, ex) -> {
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         ctxRef.forceRelease(ex instanceof TimeoutException);
@@ -143,9 +143,8 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var execute = Single.fromCallable(() ->
-                execute(future, logger, source, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally));
+        var execute = Single.just(logger)
+                .flatMap(log -> execute(future, logger, source, context, funcName, funcArgs).toSingle());
         if (timeoutMs > 0) {
             execute = execute.timeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
@@ -154,6 +153,7 @@ public class JsExecutor {
                 .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
         return SingleInterop.fromFuture(future)
+                .doOnDispose(singleRes::dispose)
                 .doOnEvent((ign, ex) -> singleRes.dispose());
     }
 

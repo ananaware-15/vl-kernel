@@ -405,7 +405,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Map<Boolean, List<ElasticsearchValidationResult>> getKeyValidationResult(List<String> keys) {
         return keys.stream()
                 .map(key -> {
-                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 5) {
+                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length >= 5) {
                         return new ElasticsearchValidationResult(key,
                                 Try.of(() -> JsonObject.of(Map.of("docId", key))));
                     } else {

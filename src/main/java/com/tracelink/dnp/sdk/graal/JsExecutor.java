@@ -55,6 +55,7 @@ public class JsExecutor {
                                               long timeoutMs,
                                               String funcName,
                                               Object... funcArgs) {
+        dnpContextJs.log().info("Executing [{}:{}] with timeout {}ms", source.getName(), funcName, timeoutMs);
         return asyncExecute(source, contextPool, false, dnpContextJs, timeoutMs, funcName, funcArgs);
     }
 

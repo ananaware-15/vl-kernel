@@ -13,25 +13,26 @@ import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.parser.Json;
-
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
-
-import io.reactivex.Single;
 
 /**
  * Entity for handler a V2 Javascript Message handler
@@ -44,15 +45,19 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
     private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
 
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+    private final TLMessagePipelineManager pipelineManager;
 
     static {
         registerTLObjectDeserializer();
     }
 
-    public JsMessageHandlerEntityV2(ModuleContext moduleContext, MessageHandler handlerInfo,
+    public JsMessageHandlerEntityV2(ModuleContext moduleContext,
+                                    MessageHandler handlerInfo,
+                                    TLMessagePipelineManager pipelineManager,
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
+        this.pipelineManager = pipelineManager;
         this.name = createName(handlerInfo);
     }
 
@@ -67,6 +72,7 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,
+                        getExecuteTimeout(),
                         HANDLER_FUNC,
                         dnpContextJs,
                         payloadWrapper))
@@ -78,6 +84,16 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
         return StringUtils.isEmpty(json)
                 ? null
                 : Json.IMPL.decodeValue(json, returnClass).toSingle();
+    }
+
+    private long getExecuteTimeout() {
+        int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
+                .map(TLMessagePipeline::getConfig)
+                .map(MessagePipeline::getMaxMessageProcessingTimeInMins)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(0);
+        return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 
     /**

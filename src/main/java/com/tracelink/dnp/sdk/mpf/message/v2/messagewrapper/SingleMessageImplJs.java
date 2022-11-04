@@ -68,31 +68,6 @@ public class SingleMessageImplJs implements MPFMessageJs {
         return payloadWrapper.getPayload();
     }
 
-    @JsFunction(description = "Copies a payload from one location in S3 to another",
-            parameters = {
-                    @JsParameter(type = JsS3Type.class,
-                            name = "bucketType",
-                            description = "Type of S3 bucket to copy to"),
-                    @JsParameter(type = String.class,
-                            name = "relativeS3FileLocation",
-                            description = "Destination to copy the payload to")
-            },
-            returnType = @JsReturnType(
-                    type = JsPromise.class,
-                    description = "Promise for copying payload"))
-    @HostAccess.Export
-    public Value copyPayload(String bucketType, String relativeS3FileLocation) {
-        return payloadWrapper.copyPayload(bucketType, relativeS3FileLocation);
-    }
-
-    @JsFunction(description = "Get the presigned URL for the message in S3",
-            parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "Presigned URL"))
-    @HostAccess.Export
-    public String getSignedURL() {
-        return payloadWrapper.getSignedURL();
-    }
-
     @JsFunction(description = "Get the payload wrapper for the message",
             parameters = {},
             returnType = @JsReturnType(type = PayloadWrapperImplJs.class, description = "Payload wrapper"))

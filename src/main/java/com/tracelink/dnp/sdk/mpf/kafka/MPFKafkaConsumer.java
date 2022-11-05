@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -277,7 +276,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapSingle(record ->
                                 wrapMetricInSingle(MPFController.getInstance()
                                         .processConsumerRecord(record), messageProcessingTimer)
-                                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
                                         .map(hasProcessed -> record))
                         // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()

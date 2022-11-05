@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -32,6 +33,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.blankOrNullString;
@@ -136,6 +139,19 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
+    public void executeWithContextTimeout() {
+        TestUtils.restoreThreading();
+        mockEventBus(false);
+
+        String msg = "sleep";
+        Single<String> execute = execute(msg, 4000, handlerWithContext, dnpContext);
+        execute.timeout(2, TimeUnit.SECONDS)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(TimeoutException.class);
+    }
+
+    @Test(timeout = TIMEOUT)
     public void testJavaToJsToJavaConversionTypes() {
         Map<String, Object> event = generateConversionData();
         JavaScriptClientRx jsClient = createJavaScriptClient();
@@ -222,10 +238,14 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {
+        return execute(msg, 0, sourceCode, dnpContextRx);
+    }
+
+    private Single<String> execute(String msg, int val, String sourceCode, DnpContextRx dnpContextRx) {
         JavaScriptClientRx jsClient = createJavaScriptClient();
         return Objects.isNull(dnpContextRx)
-                ? jsClient.execute(sourceCode, handlerFuncName, new HelloRequest(msg))
-                : jsClient.execute(sourceCode, handlerFuncName, dnpContextRx, new HelloRequest(msg));
+                ? jsClient.execute(sourceCode, handlerFuncName, new HelloRequest(msg, val))
+                : jsClient.execute(sourceCode, handlerFuncName, dnpContextRx, new HelloRequest(msg, val));
     }
 
     private JavaScriptClientRx createJavaScriptClient() {

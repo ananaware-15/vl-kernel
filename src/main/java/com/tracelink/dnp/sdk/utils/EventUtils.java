@@ -479,6 +479,7 @@ public class EventUtils {
      * @return New SolutionClientImpl
      */
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder, ContextLogger logger) {
+        logger.info("Creating solution client");
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
         String serviceId = header.getServiceId();

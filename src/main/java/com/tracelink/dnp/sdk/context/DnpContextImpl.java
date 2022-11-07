@@ -153,6 +153,7 @@ public class DnpContextImpl implements DnpContext {
             return this;
         }).flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger))
                 .map(solutionClient -> {
+                    logger.info("solution client created");
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
                     this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),

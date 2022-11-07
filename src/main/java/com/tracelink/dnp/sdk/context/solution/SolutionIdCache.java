@@ -182,6 +182,7 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
+            logger.info("getting solution id");
             String dataspace = dnpContextRx.headers().event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
             return Maybe.just(cacheKey)
@@ -290,6 +291,12 @@ public class SolutionIdCache {
                                                         String processNetworkId,
                                                         String appName,
                                                         String ownerId) {
+        logger.info("Getting solution id from redis.  "
+                + "serviceId: " + serviceId
+                + "appName+Owner: " + appName + ownerId
+                + "processNetworkId: " + processNetworkId
+                + "dataspace: " + dataspace
+        );
         // Create redis client instance
         return getTLRedisClient(logger).flatMap(tlRedisClient -> {
             // Create SolutionIdUtils instance
@@ -326,6 +333,12 @@ public class SolutionIdCache {
                                                      String processNetworkId,
                                                      String appName,
                                                      String ownerId) {
+        logger.info("Getting solution id from redis.  "
+                + "serviceId: " + serviceId
+                + "appName+Owner: " + appName + ownerId
+                + "processNetworkId: " + processNetworkId
+                + "dataspace: " + dataspace
+        );
         // Create redis client instance
         return ScheduledRxUtils.tryFromSingle(getTLRedisClient(logger).flatMap(tlRedisClient -> {
             // Create SolutionIdUtils instance

@@ -111,7 +111,7 @@ public class JsExecutor {
                                                Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
-        logger.info("Executing [{}:{}] with timeout {}ms", source.getName(), funcName, timeoutMs);
+        logger.info("JsExecutor [{}:{}] (timeout {} ms)", source.getName(), funcName, timeoutMs);
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->

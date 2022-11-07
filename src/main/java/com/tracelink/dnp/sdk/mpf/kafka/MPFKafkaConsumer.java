@@ -26,7 +26,10 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
+import io.reactivex.subjects.CompletableSubject;
 import io.vertx.core.AsyncResult;
+import io.vertx.core.Future;
+import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -164,6 +168,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
+            kafkaConsumer.exceptionHandler(err -> {
+                contextLogger.error("Error in consumer");
+                handleOffsetCommitError(err).subscribe();
+            });
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug("Kafka consumer paused on init for either a health check or deployment.");
@@ -346,12 +354,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                        kafkaOffsetMetricTimer)
-                        .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
-                        .onErrorResumeNext(this::handleOffsetCommitError))
-                .onErrorResumeNext(this::handleOffsetCommitError);
+        return Completable.fromCallable(() -> {
+                    CompletionStage<?> completionStage = kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage();
+                    CompletableSubject subject = CompletableSubject.create();
+                    completionStage.whenCompleteAsync((res, err) -> {
+                        if (err != null) {
+                            subject.onError(err);
+                            handleOffsetCommitError(err).subscribe();
+                        } else {
+                            subject.onComplete();
+                        }
+                    });
+                    return subject.observeOn(Schedulers.io());
+                })
+                .onErrorResumeNext(this::handleOffsetCommitError)
+                .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records));
     }
 
     /**

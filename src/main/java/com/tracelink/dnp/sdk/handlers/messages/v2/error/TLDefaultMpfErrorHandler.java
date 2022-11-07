@@ -196,7 +196,7 @@ public class TLDefaultMpfErrorHandler implements
                                 payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight())
                             .andThen(Single.defer(() ->
                                     Single.just(Json.encode(payloadAndSchemaNameToUpdate.getLeft()).get())))
-                            .flatMap(updatedInnerPayload -> MessageUtils.getUpdatedPayloadForIncomingMessages(
+                            .flatMap(updatedInnerPayload -> MessageUtils.getUpdatedPayloadForIncomingMessage(
                                     initiatingPayload, payloadAndSchemaNameToUpdate.getRight(), updatedInnerPayload)));
     }
 

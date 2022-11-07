@@ -924,7 +924,7 @@ public class MessageUtils {
      * @return Updated message payload.
      * @throws MPFBadRequestException If unable to set updated payload for timer message
      */
-    public static String getUpdatedPayloadForOutgoingMessages(Message message, String updatedInnerPayload)
+    public static String getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload)
             throws MPFBadRequestException {
         String updatedPayload;
         if (message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
@@ -967,7 +967,7 @@ public class MessageUtils {
                                             messageType.getPayloadSchemaName()));
                         } catch (Exception e) {
                             payloadToUpdateAndSchemaName = Single.error(new MPFBadRequestException("Failed to get "
-                                    + "payload and schema of timer payload to update for presigned urls.", e));
+                                    + "payload and schema of error payload to update for presigned urls.", e));
                         }
                     } else {
                         payloadToUpdateAndSchemaName = Single.just(Pair.of(
@@ -985,8 +985,8 @@ public class MessageUtils {
      * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
      * @return Updated message payload.
      */
-    public static Single<String> getUpdatedPayloadForIncomingMessages(String payload, String payloadSchemaName,
-                                                                      String updatedInnerPayload) {
+    public static Single<String> getUpdatedPayloadForIncomingMessage(String payload, String payloadSchemaName,
+                                                                     String updatedInnerPayload) {
 
         return Single.fromCallable(() -> payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA))
                 .flatMap(isErrorPayload -> {
@@ -997,7 +997,7 @@ public class MessageUtils {
                                     EnvironmentManagerMpfErrorPayloadV1.class).get();
                             updatedPayload = MPFConfigRetriever.getInstance()
                                     .getConfigForMessageType(errorPayload.getData().getInitiatingMessageType())
-                                    .flatMap(messageType -> getUpdatedPayloadForIncomingMessages(
+                                    .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
                                             errorPayload.getData().getInitiatingPayload(),
                                             messageType.getPayloadSchemaName(), updatedInnerPayload))
                                     .flatMap(updatedInitiatingPayload -> {

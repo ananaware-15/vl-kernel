@@ -400,7 +400,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight(),
                             mpfs3Client);
                 }).flatMap(updatedInnerPayload ->
-                        MessageUtils.getUpdatedPayloadForIncomingMessages(incomingMessage.getPayload(),
+                        MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
                                 incomingMessage.getPayloadSchemaName(), updatedInnerPayload))
                 .map(updatedMessagePayload -> (Message) incomingMessage.withPayload(updatedMessagePayload))
                 .map(ign -> this)

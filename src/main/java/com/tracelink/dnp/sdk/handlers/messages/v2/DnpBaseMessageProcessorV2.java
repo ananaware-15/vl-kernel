@@ -534,6 +534,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             message.getS3MessageKey(),
                             message.getContext().getPublishingOwnerId(), mpfS3Client);
                 }).map(updatedPayload -> (Message) message
-                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));
+                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
     }
 }

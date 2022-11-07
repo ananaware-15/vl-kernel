@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Timer;
@@ -28,8 +27,6 @@ import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.CompletableSubject;
 import io.vertx.core.AsyncResult;
-import io.vertx.core.Future;
-import io.vertx.core.Handler;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
@@ -50,7 +47,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
@@ -168,10 +164,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
-            kafkaConsumer.exceptionHandler(err -> {
-                contextLogger.error("Error in consumer");
-                handleOffsetCommitError(err).subscribe();
-            });
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug("Kafka consumer paused on init for either a health check or deployment.");

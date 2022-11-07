@@ -55,7 +55,6 @@ public class JsExecutor {
                                               long timeoutMs,
                                               String funcName,
                                               Object... funcArgs) {
-        dnpContextJs.log().info("Executing [{}:{}] with timeout {}ms", source.getName(), funcName, timeoutMs);
         return asyncExecute(source, contextPool, false, dnpContextJs, timeoutMs, funcName, funcArgs);
     }
 
@@ -103,15 +102,16 @@ public class JsExecutor {
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(GraalSource source,
-                                              GenericReferencedObjectPool<GraalContext> contextPool,
-                                              boolean forceReleaseContext,
-                                              DnpContextJs dnpContextJs,
-                                              long timeoutMs,
-                                              String funcName,
-                                              Object... funcArgs) {
+    private static Single<String> asyncExecute(GraalSource source,
+                                               GenericReferencedObjectPool<GraalContext> contextPool,
+                                               boolean forceReleaseContext,
+                                               DnpContextJs dnpContextJs,
+                                               long timeoutMs,
+                                               String funcName,
+                                               Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
+        logger.info("Executing [{}:{}] with timeout {}ms", source.getName(), funcName, timeoutMs);
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->

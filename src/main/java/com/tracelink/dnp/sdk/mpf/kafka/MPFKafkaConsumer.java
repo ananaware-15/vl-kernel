@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Timer;
@@ -47,6 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 /**
@@ -272,7 +274,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         config.getConsumerMaxPollRecords())
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
-                .concatMapCompletable(records -> Observable.fromIterable(records)
+                .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapSingle(record ->
                                 wrapMetricInSingle(MPFController.getInstance()
                                         .processConsumerRecord(record), messageProcessingTimer)
@@ -286,7 +288,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return Completable.complete();
+                    return handleOffsetCommitError(th);
                 });
     }
 
@@ -346,20 +348,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.fromCallable(() -> {
-                    CompletionStage<?> completionStage = kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage();
-                    CompletableSubject subject = CompletableSubject.create();
-                    completionStage.whenCompleteAsync((res, err) -> {
-                        if (err != null) {
-                            subject.onError(err);
-                            handleOffsetCommitError(err).subscribe();
-                        } else {
-                            subject.onComplete();
-                        }
-                    });
-                    return subject.observeOn(Schedulers.io());
-                })
-                .onErrorResumeNext(this::handleOffsetCommitError)
+        return Single.fromCallable(() -> records)
+                .flatMapCompletable(r -> wrapMetricInCompletable(ScheduledRxUtils
+                        .completableFromFuture(kafkaConsumer.getDelegate().commit(sortedOffsetMap(r))
+                                .toCompletionStage())
+                        .doOnEvent(err -> contextLogger.error("Error caught", err)), kafkaOffsetMetricTimer))
                 .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records));
     }
 
@@ -372,6 +365,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
         return kafkaConsumer.rxUnsubscribe()
+                .doOnSubscribe(x -> contextLogger.info("Subscribed to handleOffsetCommitError"))
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
                 .doFinally(shutdownLatch::countDown)

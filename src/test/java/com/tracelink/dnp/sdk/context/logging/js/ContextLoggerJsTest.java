@@ -205,10 +205,11 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("info1", "info2", "info3");
-            Mockito.verify(contextLogger).info(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(contextLogger, Mockito.atLeast(1)).info(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello info variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(3));
-            assertThat(varCaptor.getAllValues(), is(expected));
+            List<Object[]> allValues = varCaptor.getAllValues().subList(3, 6);
+            assertThat(allValues.size(), is(expected.size()));
+            assertThat(allValues, is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);

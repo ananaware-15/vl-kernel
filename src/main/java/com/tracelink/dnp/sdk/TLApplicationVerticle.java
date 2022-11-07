@@ -139,7 +139,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
-                .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -372,11 +371,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    private Completable sendHealthCheckPeriodically() {
-        PeriodicHealthSender periodicHealthSender = new PeriodicHealthSender(internalDelegates, baseLogger);
-        return periodicHealthSender.schedulePeriodicHealthCheck();
     }
 
     abstract static class InternalDelegate {

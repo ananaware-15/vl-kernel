@@ -20,10 +20,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -40,21 +38,12 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.Utils;
-
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -69,13 +58,22 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import io.vertx.reactivex.core.Vertx;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -84,7 +82,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
-import static org.hamcrest.Matchers.is;
 
 /**
  * Test class for message utils.
@@ -95,8 +92,7 @@ import static org.hamcrest.Matchers.is;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFS3Helper.class, MessageClientBase.class, ProducerRegistry.class,
-        MPFConfigRetriever.class, Producer.class, JsonSchemaManager.class})
+@PrepareForTest({Utils.class})
 public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
@@ -112,18 +108,12 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     private static final long PROCESS_TIME = 10L;
     private static final long PUBLISH_TIME = 11L;
     private static final int SEQUENCE_NUMBER = 1;
-    private static MessageClientRxImpl messageClientRx;
-    private static MessageClientRxImpl spiedMessageClientRx;
-    private static MPFConfigRetriever mpfConfigRetriever;
-    private static Vertx vertx;
     private static DnpContextRx context;
-    private static TransportClientRx clients;
-    private static EventClientRx eventClient;
 
     @BeforeClass
     public static void beforeClass() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MessageUtilsTest.class));
+        System.out.printf("**** Begin Test %s%n", MessageUtilsTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -131,7 +121,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MessageUtilsTest.class));
+        System.out.printf("**** End Test %s%n", MessageUtilsTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -267,19 +257,14 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .withTraceId("Tracetrack")
                 .withStack(new HashMap<>());
 
-        clients = Mockito.mock(TransportClientRx.class);
-        eventClient = Mockito.mock(EventClientRx.class);
+        TransportClientRx clients = Mockito.mock(TransportClientRx.class);
+        EventClientRx eventClient = Mockito.mock(EventClientRx.class);
         context = Mockito.mock(DnpContextRx.class);
         doReturn(clients).when(context).transport();
         doReturn(eventClient).when(clients).events();
 
-        vertx = Mockito.mock(Vertx.class);
-        messageClientRx = new MessageClientRxImpl(contextLogger,
-                createMockHeadersInternalRequestHeaderV2(),
-                moduleContext,
-                vertx,
-                eventClient, contextReqs);
-        spiedMessageClientRx = spy(messageClientRx);
+        Vertx vertx = Mockito.mock(Vertx.class);
+        MessageClientRxImpl spiedMessageClientRx;
         MessageClientRxImpl messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
@@ -462,6 +447,129 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testS3Censor(){
         String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
         assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForOutgoingMessage() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(message.getPayloadSchemaName()))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForOutgoingTimerMessage() {
+        Message message = MPFBaseUtil.createMockTimerMessage(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForOutgoingMessage() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        try{
+            assertEquals(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload), updatedPayload);
+        } catch (Exception exception) {
+            fail("Failed to update payload for outgoing message with error message: " + exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForOutgoingTimerMessage() {
+        Message message = MPFBaseUtil.createMockTimerMessage(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        try{
+            assertEquals(Json.decodeValue(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload),
+                    MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload(), updatedPayload);
+        } catch (Exception exception) {
+            fail("Failed to update payload for outgoing message with error message: " + exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForIncomingMessage() {
+        String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingMessage() {
+        String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME, updatedPayload)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.equals(updatedPayload));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForIncomingErrorMessage() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 0;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingErrorMessage() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 0;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+                        updatedPayload)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads, value)
+                        .equals(updatedPayload));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForIncomingNestedErrorMessage() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 2;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingNestedErrorMessage() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 4;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+                        updatedPayload)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads, value)
+                        .equals(updatedPayload));
     }
 
     private List<MPFStackEntryInternal> getStackEntries() {

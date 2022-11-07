@@ -7,28 +7,29 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import io.reactivex.Single;
@@ -39,20 +40,22 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.util.Map;
-import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @PrepareForTest({
@@ -63,9 +66,9 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     private TLDefaultMpfErrorHandler defaultMpfErrorHandler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private DnpContextRx context = mock(DnpContextRx.class);
-    private Headers headers = mock(Headers.class);
-    private EventHeaders eventHeaders = mock(EventHeaders.class);
-    private static ClassLoader classLoader;
+    private final Headers headers = mock(Headers.class);
+    private final EventHeaders eventHeaders = mock(EventHeaders.class);
+    private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
 
 
     @BeforeClass
@@ -86,8 +89,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         init();
     }
 
@@ -95,16 +96,13 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     public void init() {
         super.init();
         context = mock(DnpContextRx.class);
-        PowerMockito.mockStatic(MessageUtils.class);
-        MessageType messageType = new MessageType()
-                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE)
-                .withPayloadSchemaName("environment-manager:mpfErrorPayload:v1");
-        when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(messageType));
         defaultMpfErrorHandler = new TLDefaultMpfErrorHandler();
         ContextLogger logger = mock(ContextLogger.class);
-        Mockito.when(context.log()).thenReturn(logger);
-        Mockito.when(context.headers()).thenReturn(headers);
-        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
+        when(context.log()).thenReturn(logger);
+        when(context.headers()).thenReturn(headers);
+        when(context.headers().event()).thenReturn(eventHeaders);
+        when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
+        when(context.worldview().s3()).thenReturn(s3ClientRx);
     }
 
     @After
@@ -120,8 +118,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Map<String, Object> props = Maps.newHashMap();
         props.put("key", "value");
         GenericTLObject genericTLObject = new GenericTLObject(props);
-        var initMsgSrv = "app:init-msg-srv:v1";
-        var initMsgType = "app:init-msg-type:v1";
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
         EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data()
                 .withCurrentRetryCount(3)
                 .withInitiatingMessageService(initMsgSrv)
@@ -130,9 +128,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
         message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
-        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -144,6 +139,89 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()
                         .get(0).getPayload()).get("key").equals("value"));
+    }
+
+    @Test
+    public void defaultHandlerPresignedUrlSuccess() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(200);
+        String initialPresignedUrl = "generated url";
+        String updatedPresignedUrl = "refreshed pre-signed url";
+        PresignedUrlTestClass testPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(initialPresignedUrl);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+        EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPayload(Json.encode(testPayload)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        when(s3ClientRx.copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString()))
+                .thenReturn(Single.just(PutObjectResponse.builder().eTag("123").build()));
+        when(s3ClientRx.generatePresignedUrlV2(any(S3PresignedToGetRequest.class)))
+                .thenReturn(Single.just(updatedPresignedUrl));
+
+        defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
+                .test()
+                .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
+                .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute()
+                        == retrialConfiguration.getParkBackOffInSeconds() * 2 *
+                        payloadV2.getData().getCurrentRetryCount() * 1000)
+                .assertValue(val -> Json.decodeValue(Json.encode(val.getTimerList().get(0).getPayload()),
+                        PresignedUrlTestClass.class)
+                        .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(updatedPresignedUrl)));
+        int expectedNumUrlFields =
+                MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME).size();
+        verify(s3ClientRx, times(expectedNumUrlFields))
+                .copyPresignedURLObject(eq(initialPresignedUrl), eq(S3TypeEnum.STATIC), anyString());
+        verify(s3ClientRx, times(expectedNumUrlFields)).generatePresignedUrlV2(any(S3PresignedToGetRequest.class));
+    }
+
+
+    @Test
+    public void defaultHandlerPresignedUrlRegenerateFailure() {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(200);
+        String initialPresignedUrl = "generated url";
+        PresignedUrlTestClass testPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(initialPresignedUrl);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+        EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPayload(Json.encode(testPayload)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        when(s3ClientRx.copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString()))
+                .thenReturn(Single.just(PutObjectResponse.builder().eTag("123").build()));
+        when(s3ClientRx.generatePresignedUrlV2(any(S3PresignedToGetRequest.class)))
+                .thenReturn(Single.error(new RuntimeException("Failed to generate pre-signed url")));
+
+        defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
+                .test()
+                .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
+                .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute()
+                        == retrialConfiguration.getParkBackOffInSeconds() * 2 *
+                        payloadV2.getData().getCurrentRetryCount() * 1000)
+                .assertValue(val -> Json.decodeValue(Json.encode(val.getTimerList().get(0).getPayload()),
+                                PresignedUrlTestClass.class).equals(testPayload));
+        int expectedNumUrlFields =
+                MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME).size();
+        verify(s3ClientRx, times(expectedNumUrlFields))
+                .copyPresignedURLObject(eq(initialPresignedUrl), eq(S3TypeEnum.STATIC), anyString());
+        verify(s3ClientRx, atLeastOnce()).generatePresignedUrlV2(any(S3PresignedToGetRequest.class));
     }
 
     @Test
@@ -162,9 +240,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
         message.withPayload(Json.encode(payloadV2));
-        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -189,9 +264,6 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(false));
         message.withPayload(Json.encode(payloadV2));
-        when(MessageUtils.createResponseMessage(any(ContextLogger.class), anyString(), anyString(), any(TLObject.class),
-                any(HeadersInternalRequestHeaderV2.class), any(MessageType.class), anyString(), anyLong(),
-                anyString(), any(Optional.class), anyList(), any(MessageRequestDetail.class))).thenReturn(message);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 

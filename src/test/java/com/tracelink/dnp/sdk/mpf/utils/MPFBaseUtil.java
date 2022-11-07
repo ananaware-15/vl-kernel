@@ -530,6 +530,43 @@ public class MPFBaseUtil {
         return message;
     }
 
+    /**
+     * Create a mock error payload string that has the given number of nested error payloads as initiatingPaylaods.
+     *
+     * @param numNestedErrorPayloads        Number of error initiatingPayloads nested in the error payload
+     * @param finalInitiatingPayload     Payload to use as innermost initiatingPayload
+     * @param finalInitiatingMessageType Innermost initiatingMessageType FQN.
+     * @return Error payload string with specified initiating payload(s) and message types.
+     */
+    public static String createMockNestedErrorPayload(int numNestedErrorPayloads, String finalInitiatingPayload,
+                                                      String finalInitiatingMessageType) {
+        boolean isNestedErrorPayloadNext = numNestedErrorPayloads > 0;
+        return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data()
+                        .withInitiatingMessageType(isNestedErrorPayloadNext
+                                ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN() : finalInitiatingMessageType)
+                        .withInitiatingPayload(isNestedErrorPayloadNext
+                                ? createMockNestedErrorPayload(numNestedErrorPayloads - 1, finalInitiatingPayload,
+                                finalInitiatingMessageType)
+                                : finalInitiatingPayload)))
+                .get();
+    }
+
+    /**
+     * Get the initiating payload nested in the given number of error payloads.
+     *
+     * @param numNestedErrorPayloads Number of error payloads that the initiatingPayload is nested within
+     * @param errorPayloadString  Error payload string to get initiatingPayload from.
+     * @return InitiatingPayload at the specified level of nesting in the given error payload.
+     */
+    public static String getNestedInitiatingPayload(int numNestedErrorPayloads, String errorPayloadString) {
+        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV1.class).get()
+                .getData().getInitiatingPayload();
+        return numNestedErrorPayloads > 0
+                ? getNestedInitiatingPayload(numNestedErrorPayloads - 1, initiatingPayload)
+                : initiatingPayload;
+    }
+
     public static class MessagePayload implements TLObject {
         String id;
         String name;

@@ -318,6 +318,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .toSingle()
                 .map(DnpContextRx.class::cast)
                 .map(ctx -> {
+                    baseLogger.info("Initializing the solutionIdCache");
+                    baseLogger.info("IsDnpContextNull: " + Objects.isNull(ctx));
                     SolutionIdCache.initialize(ctx);
                     return ctx;
                 })

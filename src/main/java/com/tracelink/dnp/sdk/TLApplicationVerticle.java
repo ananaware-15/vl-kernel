@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -29,7 +28,6 @@ import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.sm.VaultClientBase;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -317,12 +315,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return rxDelegate.createStartupContext(moduleContext, config)
                 .toSingle()
                 .map(DnpContextRx.class::cast)
-                .map(ctx -> {
-                    baseLogger.info("Initializing the solutionIdCache");
-                    baseLogger.info("IsDnpContextNull: " + Objects.isNull(ctx));
-                    SolutionIdCache.initialize(ctx);
-                    return ctx;
-                })
                 .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
                         .doOnSuccess(loader -> vaultKeyLoader = loader))
                 .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))

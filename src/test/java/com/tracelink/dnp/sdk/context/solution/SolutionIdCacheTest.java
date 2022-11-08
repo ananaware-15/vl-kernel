@@ -16,10 +16,8 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
-import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -138,7 +136,8 @@ public class SolutionIdCacheTest {
         mockedEventClientRx = Mockito.mock(EventClientRx.class); 
         mockedEventClient = Mockito.mock(EventClient.class);
 
-        SolutionIdCache.initialize(dnpContextRx);
+        SolutionIdCache.initializeDnpContextRx(dnpContextRx);
+        SolutionIdCache.initializeHeaders(headers);
 
 
 

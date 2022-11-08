@@ -8,6 +8,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
@@ -24,7 +25,6 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
@@ -44,6 +44,7 @@ public class SolutionIdCache {
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
     private static DnpContextRx dnpContextRx;
+    private static Headers headers;
 
 
     private final Cache<String, String> solutionIdCache;
@@ -56,7 +57,10 @@ public class SolutionIdCache {
                 .build();
     }
 
-    public static void initialize(DnpContextRx context) {
+    public static void initializeHeaders(Headers headers1) {
+        headers = headers1;
+    }
+    public static void initializeDnpContextRx(DnpContextRx context) {
         dnpContextRx = context;
     }
 
@@ -145,7 +149,7 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String dataspace = dnpContextRx.headers().event().dataSpace();
+            String dataspace = headers.event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     // Once we add the Try version of the below I think this will work
@@ -183,12 +187,7 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            logger.info("Starting to get the solution id");
-            logger.info("IsDnpContextNull: " + Objects.isNull(dnpContextRx));
-            logger.info("IsHeadersNull: " + Objects.isNull(dnpContextRx.headers()));
-            logger.info("IsEventNull: " + Objects.isNull(dnpContextRx.headers().event()));
-            logger.info("IsDataspaceEmpty: " + StringUtils.isEmpty(dnpContextRx.headers().event().dataSpace()));
-            String dataspace = dnpContextRx.headers().event().dataSpace();
+            String dataspace = headers.event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
             logger.info("Dataspace: " + dataspace);
             return Maybe.just(cacheKey)
@@ -434,6 +433,7 @@ public class SolutionIdCache {
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
             // Check to see if we should fall back to using NOS get-solution-id
+            // I think this is going to have to be changed from FToggleClient
             boolean getSolutionIdFallBack = FeatureToggleClient.check(NOS_GET_SOLUTION_ID_FALLBACK,
                     Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK)), dnpContextRx);
             // if yes, we should fall back

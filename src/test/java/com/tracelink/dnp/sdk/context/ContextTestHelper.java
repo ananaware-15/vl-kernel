@@ -85,6 +85,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -146,6 +147,7 @@ public class ContextTestHelper {
     @Mock
     protected TLRedisClient tlRedisClient;
 
+    private static final AtomicLong TIMER_IDS = new AtomicLong();
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @Before
@@ -170,6 +172,14 @@ public class ContextTestHelper {
             handler.handle(null);
             return null;
         }).when(vertx).runOnContext(any());
+
+        PowerMockito.doAnswer(inv -> {
+            long delay = inv.getArgument(0);
+            Handler<Long> handler = inv.getArgument(1);
+            long id = TIMER_IDS.getAndIncrement();
+            Schedulers.computation().scheduleDirect(() -> handler.handle(id), delay, TimeUnit.MILLISECONDS);
+            return id;
+        }).when(vertx).setTimer(anyLong(), any());
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();

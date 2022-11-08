@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.core.Handler;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
@@ -13,16 +12,13 @@ import org.junit.Assert;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 
 public class TestUtils {
 
     private static boolean ignoreSetupThreading = false;
     private static final SchedulersMock SCHEDULERS_MOCK = new SchedulersMock();
-    private static final AtomicLong TIMER_IDS = new AtomicLong();
 
     public static void ignoreNextSetupThreading() {
         ignoreSetupThreading = true;
@@ -77,16 +73,6 @@ public class TestUtils {
 
     public static Vertx setupVertxMock() {
         Vertx vertx = PowerMockito.mock(Vertx.class);
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            long delay = inv.getArgument(0);
-            Handler<Long> handler = inv.getArgument(1);
-            long id = TIMER_IDS.getAndIncrement();
-            new Thread(() -> {
-                TestUtils.sleep(delay);
-                handler.handle(id);
-            }).start();
-            return id;
-        });
 
         VertxUtils vertxUtils = PowerMockito.mock(VertxUtils.class);
         PowerMockito.when(vertxUtils.getVertx()).thenReturn(Optional.of(vertx));

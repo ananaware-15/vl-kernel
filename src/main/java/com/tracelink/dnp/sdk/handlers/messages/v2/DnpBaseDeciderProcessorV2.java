@@ -206,18 +206,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
 
         String finalS3MessageKey = s3MessageKey;
-        return Single.zip(factList, requestMessage, timersInternal,
-                        (facts, requests, timers) -> {
-                            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-                            requests.ifPresent(messageList::add);
-                            messageList.addAll(timers);
-                            return messageList;
-                        }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+        return Single.zip(factList, requestMessage, timersInternal, (facts, requests, timers) -> {
+            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
+            requests.ifPresent(messageList::add);
+            messageList.addAll(timers);
+            return messageList;
+        }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContextLogger()))
-                .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                        || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
-                        ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn)
-                        .toSingleDefault(messages) : Single.just(messages));
+        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
+                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn)
+                .toSingleDefault(messages) : Single.just(messages));
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

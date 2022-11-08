@@ -544,7 +544,7 @@ public class MPFBaseUtil {
         return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data()
                         .withInitiatingMessageType(isNestedErrorPayloadNext
-                                ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN() : finalInitiatingMessageType)
+                                ? MPF_DECIDER_ERROR_MESSAGE_TYPE : finalInitiatingMessageType)
                         .withInitiatingPayload(isNestedErrorPayloadNext
                                 ? createMockNestedErrorPayload(numNestedErrorPayloads - 1, finalInitiatingPayload,
                                 finalInitiatingMessageType)

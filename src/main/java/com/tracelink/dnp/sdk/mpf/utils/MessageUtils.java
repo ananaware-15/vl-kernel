@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -961,7 +962,8 @@ public class MessageUtils {
                             EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.IMPL.decodeValueRelaxed(payload,
                                     EnvironmentManagerMpfErrorPayloadV1.class).get();
                             payloadToUpdateAndSchemaName = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(errorPayload.getData().getInitiatingMessageType())
+                                    .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                            errorPayload.getData().getInitiatingMessageType()))
                                     .flatMap(messageType -> getPayloadToUpdateForIncomingMessage(
                                             errorPayload.getData().getInitiatingPayload(),
                                             messageType.getPayloadSchemaName()));
@@ -996,7 +998,8 @@ public class MessageUtils {
                             EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.IMPL.decodeValueRelaxed(payload,
                                     EnvironmentManagerMpfErrorPayloadV1.class).get();
                             updatedPayload = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(errorPayload.getData().getInitiatingMessageType())
+                                    .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                            errorPayload.getData().getInitiatingMessageType()))
                                     .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
                                             errorPayload.getData().getInitiatingPayload(),
                                             messageType.getPayloadSchemaName(), updatedInnerPayload))
@@ -1013,5 +1016,17 @@ public class MessageUtils {
                     }
                     return updatedPayload;
                 });
+    }
+
+    /**
+     * Get the message type fqn for a given error payload's initiatingMessageType.
+     *
+     * @param initiatingMessageType Initiating message type to get FQN for.
+     * @return Given message type or message type appended with version suffix for error response message type.
+     */
+    private static String getInitiatingMessageTypeFqn(String initiatingMessageType) {
+        return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
+                : initiatingMessageType;
     }
 }

@@ -17,18 +17,10 @@ import static org.mockito.ArgumentMatchers.any;
 
 public class TestUtils {
 
-    private static boolean ignoreSetupThreading = false;
     private static final SchedulersMock SCHEDULERS_MOCK = new SchedulersMock();
 
-    public static void ignoreNextSetupThreading() {
-        ignoreSetupThreading = true;
-    }
-
     public static void setupThreading() {
-        if (!ignoreSetupThreading) {
-            SCHEDULERS_MOCK.setup();
-        }
-        ignoreSetupThreading = false;
+        SCHEDULERS_MOCK.setup();
     }
 
     public static void restoreThreading() {

@@ -403,24 +403,24 @@ public class ContextTestHelper {
     }
 
     protected void mockVertxTimer(long timerId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             handler.handle(timerId);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected void mockVertxTimerForTimedPeriodicTask(ScheduledExecutorService executorService,
                                                       long timerId,
                                                       long periodicId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),
                     inv.getArgument(0),
                     TimeUnit.MILLISECONDS);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected static void mockSolutionClient() {

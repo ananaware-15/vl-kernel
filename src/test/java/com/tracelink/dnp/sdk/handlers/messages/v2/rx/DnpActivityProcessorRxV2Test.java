@@ -20,6 +20,8 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -27,6 +29,7 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -52,6 +55,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
@@ -65,15 +69,22 @@ import java.util.HashMap;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNestedErrorPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getNestedInitiatingPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -164,6 +175,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Mockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
                         anyString(), anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
+        Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
@@ -467,6 +481,102 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
             assertTrue(e.getCause() instanceof MPFRetryableException);
         }
     }
+
+//    @Test
+//    public void testInitFromMessageWithPresignedUrls() {
+//        PresignedUrlTestClass testPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location");
+//        String updatedPayload = io.vertx.core.json.Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+//        Mockito.when(mpfs3HelperImpl.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+//                any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+//        incomingMessage.setPayload(io.vertx.core.json.Json.encode(testPayload));
+//        incomingMessage.setPayloadSchemaName(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME);
+//        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+//                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+//                .test()
+//                .awaitCount(1)
+//                .assertValue(messageAdapter ->
+//                        ((Message) messageAdapter.getMessage()).getPayload().equals(updatedPayload));
+//
+//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
+//                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
+//        ArgumentCaptor<List<String>> presignedUrlCaptor = ArgumentCaptor.forClass(List.class);
+//        verify(mpfs3HelperImpl, times(1)).generatePresignedUrlsFromMPFS3Location(
+//                presignedUrlCaptor.capture(), any(GenericTLObject.class), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
+//                any(MPFS3Client.class));
+//        assertTrue(presignedUrlCaptor.getValue()
+//                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+//    }
+//
+//    @Test
+//    public void testInitFromErrorMessageWithPresignedUrls() {
+//        String testPayload = io.vertx.core.json.Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
+//        String updatedPayload = io.vertx.core.json.Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+//        incomingMessage.setPayload(io.vertx.core.json.Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+//                .withData(new Data()
+//                        .withInitiatingPayload(testPayload)
+//                        .withInitiatingMessageType(DECIDER_MESSAGE_TYPE_PRESIGNED_URL))));
+//        incomingMessage.setPayloadSchemaName(ERROR_MESSAGE_PAYLOAD_SCHEMA);
+//        Mockito.when(mpfs3HelperImpl.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+//                any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+//
+//        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage, moduleContext, contextLogger, contextReqs, mpfs3Client)
+//                .test()
+//                .awaitCount(1)
+//                .assertValue(messageAdapter -> io.vertx.core.json.Json.decodeValue(((Message) messageAdapter.getMessage()).getPayload(),
+//                                EnvironmentManagerMpfErrorPayloadV1.class).getData().getInitiatingPayload()
+//                        .equals(updatedPayload));
+//
+//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
+//                anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
+//        ArgumentCaptor<List<String>> presignedUrlCaptor = ArgumentCaptor.forClass(List.class);
+//        verify(mpfs3HelperImpl, times(1)).generatePresignedUrlsFromMPFS3Location(
+//                presignedUrlCaptor.capture(), any(GenericTLObject.class), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
+//                any(MPFS3Client.class));
+//        assertTrue(presignedUrlCaptor.getValue()
+//                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+//    }
+//
+//    @Test
+//    public void testInitFromS3WithErrorMessage() {
+//        String testPayload = io.vertx.core.json.Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
+//        String updatedPayload = io.vertx.core.json.Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+//        int numNestedErrorPayloads = 3;
+//        Message mockErrorMessage = (Message) MPFBaseUtil.createMockErrorMessage(contextLogger)
+//                .withPayload(createMockNestedErrorPayload(numNestedErrorPayloads, testPayload,
+//                        DECIDER_MESSAGE_TYPE_PRESIGNED_URL));
+//
+//        Mockito.when(mpfs3HelperImpl.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+//                any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+//        incomingMessage.setPayload(null);
+//        incomingMessage.setS3Details(null);
+//        Mockito.when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+//                .thenReturn(Single.just(io.vertx.core.json.Json.encode(mockErrorMessage)));
+//        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+//                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
+//        try {
+//            whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+//        } catch (Exception ex) {
+//            fail();
+//        }
+//
+//        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
+//                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+//                .test()
+//                .awaitCount(1)
+//                .assertNoErrors()
+//                .assertResult(spiedMessageAdapter)
+//                .assertValue(messageAdapter -> getNestedInitiatingPayload(numNestedErrorPayloads,
+//                        ((Message) messageAdapter.getMessage()).getPayload()).equals(updatedPayload));
+//
+//        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+//                any(ContextLogger.class));
+//        ArgumentCaptor<List<String>> presignedUrlCaptor = ArgumentCaptor.forClass(List.class);
+//        verify(mpfs3HelperImpl, atLeastOnce()).generatePresignedUrlsFromMPFS3Location(
+//                presignedUrlCaptor.capture(), any(GenericTLObject.class), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
+//                any(MPFS3Client.class));
+//        assertTrue(presignedUrlCaptor.getValue()
+//                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+//    }
 
     @Test
     public void permanentExceptionFailureTest() {

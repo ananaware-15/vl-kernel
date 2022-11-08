@@ -158,6 +158,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
                         anyString(), anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
+        Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);

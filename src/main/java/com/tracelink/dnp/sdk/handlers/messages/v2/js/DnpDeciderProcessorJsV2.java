@@ -50,8 +50,8 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
 
     @Override
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return makePayloadForJsHandler(mpfIntermediateMessage);
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return makePayloadForJsHandler(mpfIntermediateMessage, payload);
     }
 
     @Override

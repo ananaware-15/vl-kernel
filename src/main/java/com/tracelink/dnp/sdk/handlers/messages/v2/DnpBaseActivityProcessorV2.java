@@ -77,7 +77,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
@@ -88,7 +88,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodeAndValidatePayload(mpfIntermediateMessage);
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

@@ -224,6 +224,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
                 anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+        Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -1037,6 +1040,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderInvalidPresignedUrlFailureTest() {
+        String initiatingPayload = message.getPayload();
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)

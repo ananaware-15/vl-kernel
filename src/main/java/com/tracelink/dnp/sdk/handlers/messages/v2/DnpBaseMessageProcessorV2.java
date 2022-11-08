@@ -269,12 +269,38 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         });
     }
 
+    /**
+     * Generates pre-signed urls for any non-empty presignedUrl suffixed fields in the incoming message.
+     *
+     * @param mpfIntermediateMessageV2 Intermediate message with incoming message to generate pre-signed urls for.
+     * @return Message payload updated with generated pre-signed urls
+     */
+    protected Single<String> generatePresignedUrlsForIncomingMessagePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+        Message incomingMessage = mpfIntermediateMessageV2.getMessage();
+        return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
+                        incomingMessage.getPayloadSchemaName())
+                .flatMap(payloadAndSchemaNameToUpdate -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadAndSchemaNameToUpdate.getLeft(),
+                                    payloadAndSchemaNameToUpdate.getRight(),
+                                    mpfIntermediateMessageV2.getContextLogger());
+                    return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrlFields,
+                            payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight(),
+                            mpfS3Client);
+                }).flatMap(updatedInnerPayload ->
+                        MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
+                                incomingMessage.getPayloadSchemaName(), updatedInnerPayload))
+                .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
+                        + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
+    }
+
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodePayload(mpfIntermediateMessage, moduleContext)
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return decodePayload(payload, mpfIntermediateMessage.getMessage().getPayloadSchemaName(), moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, moduleContext.getAppName(), message.getMessage().getPayload(),
+                        .validateJson(vertx, moduleContext.getAppName(), payload,
                                 FilenameUtils.removeExtension(
                                         mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                                 mpfIntermediateMessage.getContextLogger())
@@ -284,18 +310,18 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     /**
      * Decodes incoming messages to be processed.
      *
-     * @param mpfIntermediateMessage message to process
-     * @param moduleContext          module context to use
+     * @param payload           message paylaod to process
+     * @param payloadSchemaName Schema name of message payload to process
+     * @param moduleContext     module context to use
      * @return single of the decoded tlobject
      */
-    Single<TLObject> decodePayload(MPFIntermediateMessageV2 mpfIntermediateMessage, ModuleContext moduleContext) {
-        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getPayloadSchemaName())
+    Single<TLObject> decodePayload(String payload, String payloadSchemaName, ModuleContext moduleContext) {
+        return Single.fromCallable(() -> payloadSchemaName)
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
-                        payloadClazz).toSingle())
+                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle())
                 .map(TLObject.class::cast)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
@@ -306,18 +332,18 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Convert the payload of an incoming MPF message to a GenericTLObject.
      * Avoids problems with explicitly casting the payload as a Java object in JS modules.
      *
-     * @param mpfIntermediateMessage Incoming intermediate message with payload
+     * @param mpfIntermediateMessage Incoming intermediate message to set converted payload on
+     * @param payload                Payload to convert
      * @return MPFIntermediateMessage with payload in form of GenericTLObject
      */
     protected Single<MPFIntermediateMessageV2> makePayloadForJsHandler(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
         return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, moduleContext.getAppName(), mpfIntermediateMessage.getMessage().getPayload(),
+                .validateJson(vertx, moduleContext.getAppName(), payload,
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                         mpfIntermediateMessage.getContextLogger())
                 .toSingleDefault(mpfIntermediateMessage
-                        .withDecodedPayload(Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
-                                GenericTLObject.class).get()));
+                        .withDecodedPayload(Json.decodeValue(payload, GenericTLObject.class).get()));
     }
 
     protected Timer createMessageHandlerTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,

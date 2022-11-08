@@ -81,7 +81,10 @@ public class JsExecutor {
                                               DnpContextJs dnpContextJs,
                                               String funcName,
                                               Object... funcArgs) {
-        return asyncExecute(source, contextPool, forceReleaseContext, dnpContextJs, 0L, funcName, funcArgs);
+
+        JsConfigOptions jsConfigOptions = new JsConfigOptions(dnpContextJs.configuration().getConfigMap());
+        long timeoutMs = jsConfigOptions.getExecuteTimeoutMs();
+        return asyncExecute(source, contextPool, forceReleaseContext, dnpContextJs, timeoutMs, funcName, funcArgs);
     }
 
     /**

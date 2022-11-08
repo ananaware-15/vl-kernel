@@ -182,7 +182,6 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            logger.info("getting solution id");
             String dataspace = dnpContextRx.headers().event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
             return Maybe.just(cacheKey)

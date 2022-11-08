@@ -223,8 +223,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         rxDelegate = new DnpApplicationVerticleDelegateRx(this);
         this.internalDelegates.add(rxDelegate);
 
-        SolutionIdCache.initialize((DnpContextRx) rxDelegate.startupContext);
-
         if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
             // DnpJs delegate only needed for JavaScript modules
             baseLogger.info("Creating JS Delegate");
@@ -319,6 +317,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return rxDelegate.createStartupContext(moduleContext, config)
                 .toSingle()
                 .map(DnpContextRx.class::cast)
+                .map(ctx -> {
+                    SolutionIdCache.initialize(ctx);
+                    return ctx;
+                })
                 .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
                         .doOnSuccess(loader -> vaultKeyLoader = loader))
                 .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))

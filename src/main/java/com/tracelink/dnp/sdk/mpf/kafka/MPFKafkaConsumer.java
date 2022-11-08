@@ -32,6 +32,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
 import java.util.Comparator;
@@ -272,7 +273,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         config.getConsumerMaxPollRecords())
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
-                .flatMapCompletable(records -> Observable.fromIterable(records)
+                .concatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapSingle(record ->
                                 wrapMetricInSingle(MPFController.getInstance()
                                         .processConsumerRecord(record), messageProcessingTimer)
@@ -286,7 +287,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return handleOffsetCommitError(th);
+                    return th instanceof CommitFailedException ? handleOffsetCommitError(th) : Completable.complete();
                 });
     }
 
@@ -346,9 +347,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Single.fromCallable(() -> records)
-                .flatMapCompletable(r -> wrapMetricInCompletable(ScheduledRxUtils
-                        .completableFromFuture(kafkaConsumer.getDelegate().commit(sortedOffsetMap(r))
+        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils
+                        .completableFromFuture(kafkaConsumer.getDelegate().commit(sortedOffsetMap(records))
                                 .toCompletionStage()), kafkaOffsetMetricTimer)
                         .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records))
                         .onErrorResumeNext(this::handleOffsetCommitError))

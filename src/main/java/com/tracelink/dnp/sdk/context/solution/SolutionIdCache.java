@@ -24,6 +24,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
@@ -183,6 +184,10 @@ public class SolutionIdCache {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
             logger.info("Starting to get the solution id");
+            logger.info("IsDnpContextNull: " + Objects.isNull(dnpContextRx));
+            logger.info("IsHeadersNull: " + Objects.isNull(dnpContextRx.headers()));
+            logger.info("IsEventNull: " + Objects.isNull(dnpContextRx.headers().event()));
+            logger.info("IsDataspaceEmpty: " + StringUtils.isEmpty(dnpContextRx.headers().event().dataSpace()));
             String dataspace = dnpContextRx.headers().event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
             logger.info("Dataspace: " + dataspace);

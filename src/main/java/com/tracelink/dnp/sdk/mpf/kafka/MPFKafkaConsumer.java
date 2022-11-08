@@ -26,7 +26,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.CompletableSubject;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
@@ -41,7 +40,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -351,9 +349,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Single.fromCallable(() -> records)
                 .flatMapCompletable(r -> wrapMetricInCompletable(ScheduledRxUtils
                         .completableFromFuture(kafkaConsumer.getDelegate().commit(sortedOffsetMap(r))
-                                .toCompletionStage())
-                        .doOnEvent(err -> contextLogger.error("Error caught", err)), kafkaOffsetMetricTimer))
-                .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records));
+                                .toCompletionStage()), kafkaOffsetMetricTimer)
+                        .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records))
+                        .onErrorResumeNext(this::handleOffsetCommitError))
+                .onErrorResumeNext(this::handleOffsetCommitError);
     }
 
     /**

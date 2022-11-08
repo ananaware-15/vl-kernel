@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObject<T> {
@@ -14,6 +15,7 @@ public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObj
     private final GenericReferencedObjectPoolImpl<T> owningPool;
     private T data;
     private final AtomicInteger refCount = new AtomicInteger(0);
+    private final AtomicBoolean released = new AtomicBoolean(false);
     private ContextLogger logger;
     private boolean cancelIfExecuting = false;
 
@@ -45,7 +47,9 @@ public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObj
     public void forceRelease(boolean cancelIfExecuting) {
         this.cancelIfExecuting = cancelIfExecuting;
         refCount.set(0);
-        owningPool.returnObject(this);
+        if (released.compareAndSet(false, true)) {
+            owningPool.returnObject(this);
+        }
         logger = null;
     }
 

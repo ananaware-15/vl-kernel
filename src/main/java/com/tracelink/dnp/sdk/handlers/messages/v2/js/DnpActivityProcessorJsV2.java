@@ -35,7 +35,7 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     public DnpActivityProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                jsContextPoolSupplier);
+                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
     }
 

@@ -60,6 +60,7 @@ public class SolutionIdCache {
     public static void initializeHeaders(Headers headers1) {
         headers = headers1;
     }
+
     public static void initializeDnpContextRx(DnpContextRx context) {
         dnpContextRx = context;
     }

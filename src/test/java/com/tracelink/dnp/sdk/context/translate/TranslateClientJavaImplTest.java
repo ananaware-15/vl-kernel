@@ -5,7 +5,6 @@ import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;

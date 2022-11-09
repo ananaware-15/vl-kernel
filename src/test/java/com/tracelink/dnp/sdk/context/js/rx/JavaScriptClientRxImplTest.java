@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -160,9 +159,11 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 dnpContext,
                 new HelloRequest(msg, sleepTime));
 
-        execute.test()
+        execute.doOnError(Throwable::printStackTrace)
+                .test()
                 .awaitCount(1)
-                .assertError(TimeoutException.class);
+                .assertError(TimeoutException.class)
+                .assertError(ex -> ex.getMessage().contains("Timeout executing"));
     }
 
     @Test(timeout = TIMEOUT)
@@ -236,7 +237,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
-                .assertError(TimeoutException.class);
+                .assertError(TimeoutException.class)
+                .assertError(ex -> ex.getMessage().contains("Timeout executing"));
     }
 
     @Test

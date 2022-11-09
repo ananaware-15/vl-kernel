@@ -102,7 +102,11 @@ public class JsExecutor {
                                     } else {
                                         ctxRef.release();
                                     }
-                                }));
+                                }))
+                .onErrorResumeNext(ex -> ex instanceof TimeoutException
+                        ? Single.error(new TimeoutException(
+                                "Timeout executing " + source.getSimpleName() + ":" + funcName))
+                        : Single.error(ex));
     }
 
     /**

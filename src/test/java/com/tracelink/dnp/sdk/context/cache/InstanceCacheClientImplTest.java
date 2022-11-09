@@ -51,7 +51,6 @@ import static org.junit.Assert.assertTrue;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({FeatureFlags.class})
 public class InstanceCacheClientImplTest extends JavaTestBase {
 
     private DnpApplicationModuleHolderRx appModule;

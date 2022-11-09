@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, FeatureFlags.class})
+@PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";

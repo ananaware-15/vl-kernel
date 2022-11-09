@@ -287,7 +287,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return th instanceof CommitFailedException ? handleOffsetCommitError(th) : Completable.complete();
+                    return th instanceof CommitFailedException
+                            ? handleOffsetCommitError(th)
+                            : Completable.complete();
                 });
     }
 
@@ -347,10 +349,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils
-                        .completableFromFuture(kafkaConsumer.getDelegate().commit(sortedOffsetMap(records))
-                                .toCompletionStage()), kafkaOffsetMetricTimer)
-                        .doOnComplete(() -> contextLogger.info(() -> "Committed offsets: " + records))
+        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                        kafkaOffsetMetricTimer)
+                        .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
                         .onErrorResumeNext(this::handleOffsetCommitError))
                 .onErrorResumeNext(this::handleOffsetCommitError);
     }

@@ -84,7 +84,8 @@ public class MPFPayloadScanner implements TLCache {
      * @param moduleContext module context
      */
     private MPFPayloadScanner(ModuleContext moduleContext) {
-        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        this.contextLogger = MessageUtils.createContextLogger(null, this.getClass().getName());
+        // TODO TLNK-65519 Move cacheSizeLimit to kernel configuration settings and remove moduleContext from singleton.
         this.cacheSizeLimit = new AtomicLong(MapUtils.getLong(moduleContext.getConfigMap(),
                 PRESIGNED_URL_CACHE_SIZE_LIMIT, PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT));
         this.presignedUrlFieldCache = createCache(cacheSizeLimit.get());

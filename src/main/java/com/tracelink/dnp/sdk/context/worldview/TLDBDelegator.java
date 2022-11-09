@@ -51,6 +51,7 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
+import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
@@ -798,6 +799,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
             dnpException = readExceptionToDnpException((WvReadException) th);
         } else if (th instanceof WvClientException) {
             dnpException = new InternalServerErrorException("unexpected client error.", th);
+        } else if (th instanceof LuceneInternalIndexNameMissingException)  {
+            return Single.error(th);
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
         }

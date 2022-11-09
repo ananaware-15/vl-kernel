@@ -247,6 +247,7 @@ public class TLDefaultMpfErrorHandler implements
                                 presignedUrlAndNestedObject.getRight().put(
                                         presignedUrlAndNestedObject.getLeft(), presignedUrl))))
                 .onErrorResumeNext(err -> Completable.fromAction(() -> dnpContextRx.log().warn("Failed to refresh "
-                        + "presignedUrl field {} in default decider message error handler {}. Will attempt to retry")));
+                        + "presignedUrl field {} in default decider message error handler {}. Will attempt to retry"
+                        + " message using given pre-signed url")));
     }
 }

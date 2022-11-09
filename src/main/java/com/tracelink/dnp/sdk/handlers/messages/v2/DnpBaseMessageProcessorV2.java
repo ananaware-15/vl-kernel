@@ -297,7 +297,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
-        return decodePayload(payload, mpfIntermediateMessage.getMessage().getPayloadSchemaName(), moduleContext)
+        return decodePayload(payload, mpfIntermediateMessage, moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
                         .validateJson(vertx, moduleContext.getAppName(), payload,
@@ -310,13 +310,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     /**
      * Decodes incoming messages to be processed.
      *
-     * @param payload           message paylaod to process
-     * @param payloadSchemaName Schema name of message payload to process
-     * @param moduleContext     module context to use
+     * @param payload                message payload to process
+     * @param mpfIntermediateMessage message to process
+     * @param moduleContext          module context to use
      * @return single of the decoded tlobject
      */
-    Single<TLObject> decodePayload(String payload, String payloadSchemaName, ModuleContext moduleContext) {
-        return Single.fromCallable(() -> payloadSchemaName)
+    Single<TLObject> decodePayload(String payload, MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                   ModuleContext moduleContext) {
+        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->

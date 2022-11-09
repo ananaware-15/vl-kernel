@@ -221,7 +221,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME).size();
         verify(s3ClientRx, times(expectedNumUrlFields))
                 .copyPresignedURLObject(eq(initialPresignedUrl), eq(S3TypeEnum.STATIC), anyString());
-        verify(s3ClientRx, atLeastOnce()).generatePresignedUrlV2(any(S3PresignedToGetRequest.class));
+        verify(s3ClientRx, times(expectedNumUrlFields)).generatePresignedUrlV2(any(S3PresignedToGetRequest.class));
     }
 
     @Test

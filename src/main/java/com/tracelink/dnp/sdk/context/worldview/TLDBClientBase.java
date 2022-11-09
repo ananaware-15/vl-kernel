@@ -17,13 +17,13 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
@@ -94,6 +95,7 @@ public abstract class TLDBClientBase {
         return new TLDBDelegator.ReadContextPack()
                 .setReadContext(readContext)
                 .setContextLogger(getContextLogger())
+                .setSolutionId(getSolutionId())
                 .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
@@ -420,8 +422,13 @@ public abstract class TLDBClientBase {
                     // right of the pair is schemas that are new and need to insert to tldb
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
                             + "new schemas to insert to TLDB.", customizationPair.getRight().size());
-                    if (customizationPair.getRight().size() != 0) {
-                        return dbRx.insertSchema(customizationPair.getRight(), contextLogger)
+                    // only insert custom schemas, skip any base schemas
+                    if (customizationPair.getLeft().values().size() != 0) {
+                        var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                                .filter(customization -> !customization.isBaseSchema())
+                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                .collect(Collectors.toList());
+                        return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
                                 .map(writeResults -> customizationPair);
                     }
                     return Single.just(mapPair);
@@ -442,11 +449,11 @@ public abstract class TLDBClientBase {
                         if (schemaRegistryInfo != null  && !customization.isBaseSchema()) {
                             contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
                                     + "for schemaId: {}, and schemaVersion: {}, content: {}",
-                                    schemaRegistryInfo.schemaId, schemaRegistryInfo.schemaVersion,
-                                    schemaRegistryInfo.schemaContent);
+                                    schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
+                                    schemaRegistryInfo.getSchemaContent());
                             packContext.getExtendedSchemaMap()
-                                    .put(schemaId, new MutablePair<>(schemaRegistryInfo.schemaId,
-                                            schemaRegistryInfo.schemaVersion));
+                                    .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
+                                            schemaRegistryInfo.getSchemaVersion()));
                         }
                         List<PipelineRequestContext> pipelineRequestContextList = contextMap.get(schemaId);
                         for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {

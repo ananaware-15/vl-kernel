@@ -14,6 +14,7 @@ import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.model.query.Query;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
@@ -140,7 +141,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<WriteResult> insertSchema(List<String> list, WriteContext writeContext) {
+    public Single<WriteResult> insertSchema(List<SchemaRegistryInfo> list, WriteContext writeContext) {
         return null;
     }
 

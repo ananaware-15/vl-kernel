@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -385,7 +387,30 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
-        return dbRx.query(query, packContext(readContext));
+        return dbRx.query(query, packContext(readContext))
+                .onErrorResumeNext(e -> {
+                    if (e instanceof LuceneInternalIndexNameMissingException) {
+                        var schemaId = ((LuceneInternalIndexNameMissingException) e).getSchemaId();
+                        return getCustomization(getSolutionId(),
+                                Set.of(schemaId),
+                                readContext.getContextLogger())
+                        .flatMap(customizationPair -> {
+                            var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                                    .filter(customization -> !customization.isBaseSchema())
+                                    .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                    .collect(Collectors.toList());
+                            if (schemaRegistryInfo.size() != 0) {
+                                return dbRx.insertSchema(schemaRegistryInfo, readContext.getContextLogger())
+                                        .flatMap(writeResults -> dbRx.query(query, packContext(readContext)));
+                            } else {
+                                return Single.error(e);
+                            }
+                        });
+                    } else {
+                        return Single.error(e);
+                    }
+
+                });
     }
 
     @Override

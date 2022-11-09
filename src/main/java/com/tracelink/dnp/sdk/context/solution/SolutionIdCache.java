@@ -15,6 +15,8 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -43,7 +45,7 @@ public class SolutionIdCache {
     private static final String DELIMITER = ".";
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
-    private static DnpContextRx dnpContextRx;
+    private static FeatureFlagClientImpl featureFlagClient;
     private static Headers headers;
 
 
@@ -57,14 +59,10 @@ public class SolutionIdCache {
                 .build();
     }
 
-    public static void initializeHeaders(Headers headers1) {
+    public static void initialize(Headers headers1, FeatureFlagClientImpl featureFlagClient1) {
         headers = headers1;
+        featureFlagClient = featureFlagClient1;
     }
-
-    public static void initializeDnpContextRx(DnpContextRx context) {
-        dnpContextRx = context;
-    }
-
 
     /**
      * Get the solution id by appName and owner or by processNetwork id
@@ -160,8 +158,8 @@ public class SolutionIdCache {
                                     processNetworkId, appName, ownerId).toSingle()
                                     .onErrorResumeNext(err -> handleRedisError(err, logger, dataspace))
                                     .toMaybe()
-                                    .flatMap(solutionId -> validateSolutionId(dnpContextRx, logger,eventClient,
-                                            appName, ownerId, serviceId, solutionId)).toSingle()))
+                                    .flatMap(solutionId -> validateSolutionId(logger,eventClient, appName,
+                                            ownerId, serviceId, solutionId)).toSingle()))
                     .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id));
         }
     }
@@ -198,8 +196,8 @@ public class SolutionIdCache {
                                     processNetworkId, appName, ownerId)
                                     .onErrorResumeNext(ex -> handleRedisError(ex, logger, dataspace))
                                     .toMaybe()
-                                    .flatMap(solutionId -> validateSolutionId(dnpContextRx, logger, eventClientRx,
-                                            appName, ownerId, serviceId, solutionId)))
+                                    .flatMap(solutionId -> validateSolutionId(logger, eventClientRx, appName,
+                                            ownerId, serviceId, solutionId)))
                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
                     .toSingle();
 
@@ -415,7 +413,6 @@ public class SolutionIdCache {
      * Validates the String that we got back from Redis. This is successful redis response.
      * But solution id value may be corrupted or empty. In the case that it is empty, this
      * function WILL call NOS getSolutionId (Via Rx Call) IF the feature flag is set to true.
-     * @param dnpContextRx  - Dnp Context Rx
      * @param logger        - ContextLogger
      * @param eventClientRx - RX Event Client
      * @param appName       - App Name
@@ -424,8 +421,7 @@ public class SolutionIdCache {
      * @param solutionId    - Solution ID
      * @return Maybe of type String, can be equal to solutionId, empty, or a SolutionIdLookupException
      */
-    private static Maybe<String> validateSolutionId(DnpContextRx dnpContextRx,
-                                                   ContextLogger logger,
+    private static Maybe<String> validateSolutionId(ContextLogger logger,
                                                    EventClientRx eventClientRx,
                                                    String appName,
                                                    String ownerId,
@@ -433,10 +429,13 @@ public class SolutionIdCache {
                                                    String solutionId) {
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
+
             // Check to see if we should fall back to using NOS get-solution-id
-            // I think this is going to have to be changed from FToggleClient
-            boolean getSolutionIdFallBack = FeatureToggleClient.check(NOS_GET_SOLUTION_ID_FALLBACK,
-                    Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK)), dnpContextRx);
+            // I am defaulting to true, because it is safer to assume
+            // if this flag isnt set that we should use the fall back method.
+            // Rather than counting on this likely forgotten config map value will be set to true.
+            boolean getSolutionIdFallBack = featureFlagClient.check(
+                    NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
             // if yes, we should fall back
             if (getSolutionIdFallBack) {
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
@@ -466,7 +465,6 @@ public class SolutionIdCache {
      * Validates the String that we got back from Redis. This is successful redis response.
      * But solution id value may be corrupted or empty. In the case that it is empty, this
      * function WILL call NOS getSolutionId (Via Non-Rx Call) IF the feature flag is set to true.
-     * @param dnpContextRx  - Dnp Context Rx
      * @param logger        - ContextLogger
      * @param eventClient   - Non Event Client
      * @param appName       - App Name
@@ -475,8 +473,7 @@ public class SolutionIdCache {
      * @param solutionId    - Solution ID
      * @return Maybe of String -- fill in
      */
-    private static Maybe<String> validateSolutionId(DnpContextRx dnpContextRx,
-                                                   ContextLogger logger,
+    private static Maybe<String> validateSolutionId(ContextLogger logger,
                                                    EventClient eventClient,
                                                    String appName,
                                                    String ownerId,
@@ -485,9 +482,7 @@ public class SolutionIdCache {
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
             // Check to see if we should fall back to using NOS get-solution-id
-            boolean getSolutionIdFallback = FeatureToggleClient.check(NOS_GET_SOLUTION_ID_FALLBACK,
-                    Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK)),
-                    dnpContextRx);
+            boolean getSolutionIdFallback = featureFlagClient.check(NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
             // if yes, we should fall back
             if (getSolutionIdFallback) {
                 // Make sure that either we have both the appName and OwnerId

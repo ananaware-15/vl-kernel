@@ -21,6 +21,9 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.featureflags.FeatureFlagClient;
+import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -56,6 +59,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -160,38 +165,55 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
         ((TransportClientRxImpl) transportClient).initialize(this);
-        return createTokenClient(builder).map(tc -> {
-            this.tokenClient = tc;
-            return this;
-        }).map(dnpContextRx -> {
-            this.headers = builder.hasMessage()
-                    ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMessage(), builder.getLogger())
-                    : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMpfContext(), builder.getLogger());
-            SolutionIdCache.initializeHeaders(this.headers);
-            return this;
-        })
-        .flatMapMaybe(dnpContextRx -> EventUtils.createSolutionClient(builder, logger))
-        .map(solutionClient -> {
-            this.solutionClient = solutionClient;
-            this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
-            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(), transportClient.events(),
-                    tokenClient.getLocale(), tokenClient.getLanguage());
-            return this;
-        })
-        .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
-        .map(smClient -> {
-            this.secretClient = smClient;
-            return this;
-        })
-        .flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
-                builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                this.redisClient))
-        .map(wv -> {
-            this.worldviewClient = wv;
-            return this;
-        }).flatMap(this::validateFieldsMaybe);
+
+        return createTokenClient(builder)
+                .map(tc -> {
+                    this.tokenClient = tc;
+                    return this;
+                })
+                .map(dnpContextRx -> {
+                    this.headers = builder.hasMessage()
+                            ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                            builder.getMessage(), builder.getLogger())
+                            : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
+                    return this;
+                })
+                .flatMap(dnpContextRx ->
+                        SMClientRxFactory.getInstance(builder, transportClient, configurationClient).toSingle()
+                )
+                .map(smClient -> {
+                    this.secretClient = smClient;
+                    return this;
+                })
+                .flatMap(dnpContextRx ->
+                        FeatureFlags.getProvider(true).createRx(this)
+                )
+                .map(featureFlagClient -> {
+                    FeatureFlagClientImpl featureFlagClientImpl = (FeatureFlagClientImpl) featureFlagClient;
+                    // We have to intialize the SolutionIdCaches headers and featureFlagClient objects
+                    // BEFORE we call EventUtils.createSolutionClient
+                    SolutionIdCache.initialize(this.headers, featureFlagClientImpl);
+                    return this;
+                })
+                .flatMap(dnpContextRx ->
+                        EventUtils.createSolutionClient(builder, logger).toSingle()
+                )
+                .map(solutionClient -> {
+                    this.solutionClient = solutionClient;
+                    this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            transportClient.events(), tokenClient.getLocale(), tokenClient.getLanguage());
+                    return this;
+                })
+                .flatMap(dnpContextRx ->
+                        createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
+                                this.tokenClient, builder.getMemcachedClientDelegateMap(), this.redisClient)
+                                .toSingle())
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                }).flatMapMaybe(this::validateFieldsMaybe);
     }
 
     /**

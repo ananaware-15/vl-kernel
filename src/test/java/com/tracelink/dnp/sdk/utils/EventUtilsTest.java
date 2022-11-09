@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -56,7 +58,7 @@ import static org.mockito.Mockito.doReturn;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
+@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class, FeatureFlags.class})
 public class EventUtilsTest extends JavaTestBase {
 
     @Before
@@ -479,7 +481,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromProcessNetworkId() {
         dnpContextBuilder.getHeader().setProcessNetworkId("processNetworkId");
         dnpContextBuilder.getHeader().setServiceId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -488,7 +490,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromServiceId() {
         dnpContextBuilder.getHeader().setServiceId("serviceId");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -497,7 +499,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromAppNameOwnerId() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -506,7 +508,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolution() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }

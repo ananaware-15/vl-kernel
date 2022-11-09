@@ -191,13 +191,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                 )
                 .map(featureFlagClient -> {
                     FeatureFlagClientImpl featureFlagClientImpl = (FeatureFlagClientImpl) featureFlagClient;
-                    // We have to intialize the SolutionIdCaches headers and featureFlagClient objects
+                    // We have to initialize the SolutionIdCaches headers and featureFlagClient objects
                     // BEFORE we call EventUtils.createSolutionClient
                     SolutionIdCache.initialize(this.headers, featureFlagClientImpl);
                     return this;
                 })
                 .flatMap(dnpContextRx ->
-                        EventUtils.createSolutionClient(builder, logger).toSingle()
+                        EventUtils.createSolutionClient(builder, logger, true).toSingle()
                 )
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;

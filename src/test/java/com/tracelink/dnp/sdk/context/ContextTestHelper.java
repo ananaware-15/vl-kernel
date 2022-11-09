@@ -16,6 +16,8 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -34,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -73,6 +76,7 @@ import org.junit.Before;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -86,6 +90,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
@@ -96,6 +101,7 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -112,6 +118,8 @@ public class ContextTestHelper {
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
+    protected FeatureFlagClientProvider featureFlagClientProvider;
+    protected FeatureFlagClientImpl featureFlagClientImpl;
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -222,6 +230,18 @@ public class ContextTestHelper {
                 metricRegistry,
                 new ContextCacheRepo(),
                 new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+
+        // We now need to mock out the feature flag creation
+        mockStatic(FeatureFlags.class);
+        featureFlagClientProvider = Mockito.mock(FeatureFlagClientProvider.class);
+        featureFlagClientImpl = Mockito.mock(FeatureFlagClientImpl.class);
+        Mockito.when(FeatureFlags.getProvider(true))
+                .thenReturn(featureFlagClientProvider);
+        Mockito.when(featureFlagClientProvider.createRx(any()))
+                .thenReturn(Single.just(featureFlagClientImpl));
+        mockStatic(System.class);
+        when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.FALSE.toString());
     }
 
     @After

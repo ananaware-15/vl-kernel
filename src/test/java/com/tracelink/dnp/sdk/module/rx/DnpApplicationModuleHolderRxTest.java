@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.module.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import io.reactivex.Completable;
 import org.junit.Before;
@@ -10,12 +11,14 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({FeatureFlags.class})
 public class DnpApplicationModuleHolderRxTest extends JavaTestBase {
 
 

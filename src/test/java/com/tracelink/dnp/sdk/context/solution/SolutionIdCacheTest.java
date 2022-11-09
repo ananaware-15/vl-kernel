@@ -19,6 +19,7 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
+import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -52,11 +53,13 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -109,6 +112,7 @@ public class SolutionIdCacheTest {
     private EventClientRx mockedEventClientRx;
     private EventClient mockedEventClient;
     private SolutionIdUtils solutionIdUtils;
+    FeatureFlagClientImpl featureFlagClient;
 
 
     @BeforeClass
@@ -135,11 +139,16 @@ public class SolutionIdCacheTest {
 
         mockedEventClientRx = Mockito.mock(EventClientRx.class); 
         mockedEventClient = Mockito.mock(EventClient.class);
+        
+        featureFlagClient = Mockito.mock(FeatureFlagClientImpl.class);
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+                .thenReturn(false);
+        
+        SolutionIdCache.initialize(headers, featureFlagClient);
 
-        SolutionIdCache.initializeDnpContextRx(dnpContextRx);
-        SolutionIdCache.initializeHeaders(headers);
-
-
+        mockStatic(System.class);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.FALSE.toString());
 
 
         // Mock NOS get solution id calls
@@ -152,12 +161,6 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
         when(NetworkAdminClient.getSolutionId(anyString(), anyString(),  isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_APPNAME_OWNER));
-
-        // Mock Feature Client
-        PowerMockito.mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(false);
 
         // Mock Redis Client
 
@@ -445,9 +448,6 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(false);
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
                 .onSuccess(solutionId -> {
                     assertTrue(StringUtils.isEmpty(solutionId));
@@ -462,9 +462,6 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(false);
         getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
                 .doOnSuccess(solutionId -> {
                     assertTrue(StringUtils.isEmpty(solutionId)); })
@@ -478,9 +475,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_APPNAME_OWNER));
 
@@ -502,8 +498,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
@@ -526,9 +521,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_SERVICE));
 
@@ -564,8 +558,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
@@ -604,9 +597,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
 
@@ -621,8 +613,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
@@ -638,9 +629,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
@@ -655,8 +645,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
@@ -672,9 +661,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
@@ -689,8 +677,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
@@ -706,9 +693,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
 
@@ -723,8 +709,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
@@ -740,9 +725,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
@@ -757,8 +741,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
@@ -774,9 +757,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
-                .thenReturn(true);
+        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
+                .thenReturn(Boolean.TRUE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
@@ -791,8 +773,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(FeatureToggleClient.check(eq(NOS_GET_SOLUTION_ID_FALLBACK),
-                eq(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))), eq(dnpContextRx)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
                 .thenReturn(true);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));

@@ -5,6 +5,7 @@ import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
@@ -39,7 +40,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class})
+@PrepareForTest({RedisClientHolder.class, FeatureFlags.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";

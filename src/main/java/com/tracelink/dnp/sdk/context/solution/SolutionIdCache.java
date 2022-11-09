@@ -10,13 +10,10 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
-import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -27,6 +24,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
@@ -434,8 +432,7 @@ public class SolutionIdCache {
             // I am defaulting to true, because it is safer to assume
             // if this flag isnt set that we should use the fall back method.
             // Rather than counting on this likely forgotten config map value will be set to true.
-            boolean getSolutionIdFallBack = featureFlagClient.check(
-                    NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
+            boolean getSolutionIdFallBack = featureFlagClient.check(NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
             // if yes, we should fall back
             if (getSolutionIdFallBack) {
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
@@ -481,9 +478,12 @@ public class SolutionIdCache {
                                                    String solutionId) {
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
-            // Check to see if we should fall back to using NOS get-solution-id
-            boolean getSolutionIdFallback = featureFlagClient.check(NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
-            // if yes, we should fall back
+
+            // Because this is coming from a non-Rx request, we cant check the feature toggle client
+            // This means that we have to rely on the system properties. If that is also null, then return true
+            Boolean getSolutionIdFallback =
+                    Optional.of(Boolean.parseBoolean(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK)))
+                            .orElse(true);
             if (getSolutionIdFallback) {
                 // Make sure that either we have both the appName and OwnerId
                 // OR that we have a serviceId

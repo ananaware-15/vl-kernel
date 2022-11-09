@@ -393,7 +393,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         var schemaId = ((LuceneInternalIndexNameMissingException) e).getSchemaId();
                         return getCustomization(getSolutionId(),
                                 Set.of(schemaId),
-                                readContext.getContextLogger())
+                                getContextLogger())
                         .flatMap(customizationPair -> {
                             var schemaRegistryInfo = customizationPair.getLeft().values().stream()
                                     .filter(customization -> !customization.isBaseSchema())

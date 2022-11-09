@@ -400,7 +400,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
                                     .collect(Collectors.toList());
                             if (schemaRegistryInfo.size() != 0) {
-                                return dbRx.insertSchema(schemaRegistryInfo, readContext.getContextLogger())
+                                return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
                                         .flatMap(writeResults -> dbRx.query(query, packContext(readContext)));
                             } else {
                                 return Single.error(e);

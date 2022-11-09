@@ -523,6 +523,6 @@ public class MessageClientBase {
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             clientRx);
                 }).map(updatedPayload -> (Message) message
-                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessages(message, updatedPayload)));
+                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
     }
 }

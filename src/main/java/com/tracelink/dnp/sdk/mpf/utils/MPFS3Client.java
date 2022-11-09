@@ -43,9 +43,13 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -73,13 +77,16 @@ public class MPFS3Client {
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
+    private static final ConcurrentMap<AwsClientConfiguration, S3Presigner> PRESIGNER_MAP = Maps.newConcurrentMap();
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
     private final S3Configuration s3Configuration;
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
 
+    public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
             StaticS3.class,
@@ -103,6 +110,7 @@ public class MPFS3Client {
         this.dynamicBucketName = getBucketName(DynamicS3.class);
         this.s3AsyncClient = ASYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3AsyncClient);
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
+        this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
     }
 
@@ -136,6 +144,19 @@ public class MPFS3Client {
         return S3Client.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
+                .region(awsClientConfiguration.getRegion())
+                .build();
+    }
+
+    /**
+     * Create S3 presigner
+     *
+     * @param awsClientConfiguration AWS related configuration
+     * @return S3Presigner
+     */
+    private S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
+        return S3Presigner.builder()
+                .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .region(awsClientConfiguration.getRegion())
                 .build();
     }
@@ -334,6 +355,26 @@ public class MPFS3Client {
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
                     contentType.orElse(""), metadata).toSingle();
         });
+    }
+
+    /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrl(String sourceS3Key) throws URISyntaxException {
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(staticBucketName)
+                .key(sourceS3Key)
+                .build();
+        GetObjectPresignRequest getObjectPresignRequest = GetObjectPresignRequest.builder()
+                .getObjectRequest(getObjectRequest)
+                .signatureDuration(Duration.ofMinutes(PRESIGNED_URL_EXPIRATION_IN_MINS))
+                .build();
+        PresignedGetObjectRequest presignedRequest = s3Presigner.presignGetObject(getObjectPresignRequest);
+        return presignedRequest.url().toURI().toString();
     }
 
     /**

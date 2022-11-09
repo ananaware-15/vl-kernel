@@ -93,7 +93,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodeAndValidatePayload(mpfIntermediateMessage);
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

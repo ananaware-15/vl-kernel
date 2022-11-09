@@ -338,7 +338,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))

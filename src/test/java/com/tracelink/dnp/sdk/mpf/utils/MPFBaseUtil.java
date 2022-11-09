@@ -42,6 +42,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -203,7 +204,7 @@ public class MPFBaseUtil {
     public static MessageType getTimerMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
@@ -515,6 +516,8 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
+                                .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                                .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
         message.populateS3MessageKeyForSelf()
@@ -528,6 +531,43 @@ public class MPFBaseUtil {
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2));
         message.setStack(stack);
         return message;
+    }
+
+    /**
+     * Create a mock error payload string that has the given number of nested error payloads as initiatingPaylaods.
+     *
+     * @param numNestedErrorPayloads        Number of error initiatingPayloads nested in the error payload
+     * @param finalInitiatingPayload     Payload to use as innermost initiatingPayload
+     * @param finalInitiatingMessageType Innermost initiatingMessageType FQN.
+     * @return Error payload string with specified initiating payload(s) and message types.
+     */
+    public static String createMockNestedErrorPayload(int numNestedErrorPayloads, String finalInitiatingPayload,
+                                                      String finalInitiatingMessageType) {
+        boolean isNestedErrorPayloadNext = numNestedErrorPayloads > 0;
+        return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data()
+                        .withInitiatingMessageType(isNestedErrorPayloadNext
+                                ? MPF_DECIDER_ERROR_MESSAGE_TYPE : finalInitiatingMessageType)
+                        .withInitiatingPayload(isNestedErrorPayloadNext
+                                ? createMockNestedErrorPayload(numNestedErrorPayloads - 1, finalInitiatingPayload,
+                                finalInitiatingMessageType)
+                                : finalInitiatingPayload)))
+                .get();
+    }
+
+    /**
+     * Get the initiating payload nested in the given number of error payloads.
+     *
+     * @param numNestedErrorPayloads Number of error payloads that the initiatingPayload is nested within
+     * @param errorPayloadString  Error payload string to get initiatingPayload from.
+     * @return InitiatingPayload at the specified level of nesting in the given error payload.
+     */
+    public static String getNestedInitiatingPayload(int numNestedErrorPayloads, String errorPayloadString) {
+        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV1.class).get()
+                .getData().getInitiatingPayload();
+        return numNestedErrorPayloads > 0
+                ? getNestedInitiatingPayload(numNestedErrorPayloads - 1, initiatingPayload)
+                : initiatingPayload;
     }
 
     public static class MessagePayload implements TLObject {
@@ -752,6 +792,14 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID);
+    }
+
+    public static List<PresignedUrlTestClass> createMockTlObjectsWithPresignedUrls(int numObjects) {
+        List<PresignedUrlTestClass> presignedUrlObjects = new ArrayList<>();
+        for(int i = 0; i < numObjects; i++) {
+            presignedUrlObjects.add(createMockTlObjectWithPresignedUrls("presignedUrl" + i));
+        }
+        return presignedUrlObjects;
     }
 
     public static PresignedUrlTestClass createMockTlObjectWithPresignedUrls(String presignedUrlValue) {

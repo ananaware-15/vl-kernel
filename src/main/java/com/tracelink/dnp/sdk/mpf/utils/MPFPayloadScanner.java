@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import org.apache.commons.collections4.CollectionUtils;
@@ -96,8 +96,8 @@ public class MPFPayloadScanner implements TLCache {
                         recreateCache(newCacheSizeLimit);
                     }
                 }));
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        cacheRemovalSizeCounter = metricRegistry.counter(MPFPayloadScanner.class, "presignedurl.cache.removals",
+        MetricRegistry metricRegistry = new MetricRegistry();
+        cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
     }
 
@@ -215,6 +215,7 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Pair<List<String>, Boolean> loadCacheAndGetNonBlankPresignedUrlFields(
             Map<String, Object> object, String parentKey, ContextLogger logger) {
+        logger.debug(() -> parentKey + " not found in pre-signed url cache.");
         Pair<List<String>, Boolean> nestedSearchResult;
         List<String> nonEmptyPresignedUrlFields = new ArrayList<>();
         List<String> urlFields = new ArrayList<>();

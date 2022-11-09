@@ -78,6 +78,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
@@ -118,6 +119,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpDeciderProcessorRxV2 dnpDeciderProcessorRx;
     private volatile TLDeciderMessageHandlerRxV2<SingleMessage<TLObject>> disableTranslateDeciderMessageHandlerRx;
     private volatile DnpDeciderProcessorRxV2 disableTranslateDnpDeciderProcessorRx;
+    private ClassLoader classLoader;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message responseMessage;
@@ -149,11 +151,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        mockStatic(EnvironmentUtils.class);
-        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
-                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
-
-        ClassLoader classLoader = mock(ClassLoader.class);
+        classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -224,6 +222,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
                 anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+        Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -327,50 +328,62 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderPositivePresignedUrlTest() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
-        String updatedPayload = com.tracelink.dnp.utils.parser.Json
+        try {
+            Class clazz = PresignedUrlTestClass.class;
+            PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        } catch (Exception exception) {
+            fail("Failed to mock pre-signed url test class loader");
+        }
+        PresignedUrlTestClass presignedUrlPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
-                        .withPayload(originalPayload))
+                        .withPayload(presignedUrlPayload))
                 .withFact(new TLFactMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
-                        .withPayload(originalPayload))
+                        .withPayload(presignedUrlPayload))
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
                         .withTimerName("testPresignedUrlTimer1")
                         .withMsUntilExecute(1000)
                         .withRecurInterval(1)
                         .withRecurIntervalType(TimeUnit.DAYS)
-                        .withPayload(originalPayload))
+                        .withPayload(presignedUrlPayload))
                 .withTimer(new TLTimerMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
                         .withTimerName("testPresignedUrlTimer2")
                         .withMsUntilExecute(1000)
-                        .withPayload(originalPayload));
+                        .withPayload(presignedUrlPayload));
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(presignedUrlPayload)));
+        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+                anyString(), anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(mpfS3Payload));
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> ((Message) value.get(0)).getPayload().equals(updatedPayload))
-                .assertValue(value -> ((Message) value.get(1)).getPayload().equals(updatedPayload))
+                .assertValue(value -> ((Message) value.get(0)).getPayload().equals(mpfS3Payload))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().equals(mpfS3Payload))
                 .assertValue(value -> Json.decodeValue(((Message) value.get(2)).getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(updatedPayload))
+                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload))
                 .assertValue(value -> Json.decodeValue(((Message) value.get(3)).getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(updatedPayload));
+                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload));
 
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
                 anyString(), anyString(), anyString(), any(MPFS3Client.class));
+        verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), any(MPFS3Client.class));
+        assertEquals(singleMessageCaptor.getValue().getPayload(), presignedUrlPayload);
     }
 
     @Test
@@ -1084,6 +1097,52 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void transientExceptionFailurePresignedUrlTest() {
+        try {
+            Class clazz = PresignedUrlTestClass.class;
+            PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        } catch (Exception exception) {
+            fail("Failed to mock pre-signed url test class loader");
+        }
+        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
+                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+        List<PresignedUrlTestClass> mockPresignedUrlPayloads =
+                MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
+        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
+                .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(0))))
+                .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(1))))
+                .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(2))))
+                .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(3))));
+        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
+        try {
+            Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            fail();
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .processMessage(any(), any());
+            Assert.assertTrue(e.getCause() instanceof MPFRetryableException);
+            verify(mpfs3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+                            any(MPFS3Client.class));
+            assertEquals(singleMessageCaptor.getAllValues().stream().map(SingleMessage::getPayload)
+                    .collect(Collectors.toList()), mockPresignedUrlPayloads);
+            ArgumentCaptor<MPFIntermediateMessageV2> failedMessageCaptor =
+                    ArgumentCaptor.forClass(MPFIntermediateMessageV2.class);
+            verifyStatic(MPFErrorHandlingUtil.class, times(1));
+            MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()), anyBoolean(),
+                    any(MPFRetryableException.class), any(MPFS3Helper.class), any(MPFS3Client.class));
+            assertEquals(failedMessageCaptor.getValue().getMessage().getPayload(), mpfS3Payload);
+        }
+    }
+
+    @Test
     public void transientExceptionFailureTest_responseMessage() {
         int expectedStackSize = responseMessage.getStack().size();
         String expectedLastMessageService = responseMessage.getStack().get(expectedStackSize - 1).getMessageService();
@@ -1105,6 +1164,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void customRetryableExceptionTest() {
+        mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
+                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new ServiceTemporaryUnavailableException("en", Maps.newHashMap())));
@@ -1120,6 +1182,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void childCustomRetryableExceptionTest() {
+        mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getMpfRetryableExceptions())
+                .thenReturn(List.of("com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException"));
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new ChildServiceTemporaryUnavailableException("en", Maps.newHashMap())));

@@ -254,9 +254,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 anyString(), anyBoolean(), any(S3ClientRx.class))).thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
-        when(mpfs3HelperImpl.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
-                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
@@ -408,6 +405,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
                 anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
+                any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -444,14 +443,16 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
+                any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }
 
     @Test
     public void testInitFromS3WithAdditionalFields() {
-        incomingMessage.setPayload(null);
-        incomingMessage.setS3Details(null);
         String messageStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage);
+        incomingMessage.setPayload(null);
+        incomingMessage.setS3Details(null);
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(messageStringWithAdditionalFields));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,

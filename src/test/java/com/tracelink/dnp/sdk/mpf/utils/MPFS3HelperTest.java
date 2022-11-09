@@ -75,6 +75,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PAYLOAD_FIELD_UPDATE_FAILED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAILED;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -107,6 +109,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_SEED_FILE_PATH = "seeddata/applicationmanagerdep-seed.json";
     private static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
     private static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
+    private static final String MOCK_PRESIGNED_URL = "generated pre-signed url";
 
     public static final String MESSAGE_SERVICE = "application-manager:messageService1";
     public static final String MESSAGE_TYPE = "application-manager:messageType1:v1";
@@ -190,6 +193,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
         spiedMpfs3Helper = spy(mpfs3Helper);
@@ -428,6 +432,74 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                         s3ClientRx)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PAYLOAD_FIELD_UPDATE_FAILED,
+                        presignedUrls.get(0), message.getPayloadSchemaName()));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlsFromMPFS3Location() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location");
+        Message message = (Message) MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString ->
+                        Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
+                                .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL)));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlsToMPFS3LocationFailure() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location");
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+        try{
+            when(mpfs3Client.generatePresignedUrl(anyString()))
+                    .thenThrow(new IllegalArgumentException("Invalid presignedUrl"))
+                    .thenReturn("pre-signed url");
+        } catch (Exception exception) {
+            fail("Failed to mock mpf s3 client generate pre-signed url due to error: " + exception.getMessage());
+        }
+
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_GENERATE_FAILED,
+                        originalPayload.getMypresignedurl(), presignedUrls.get(0), message.getPayloadSchemaName()));
+    }
+
+    @Test
+    public void testGenerateUrlInvalidPresignedUrlFailure() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.aPresignedUrl", message.getPayloadSchemaName()));
+
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PAYLOAD_FIELD_UPDATE_FAILED,
+                        presignedUrls.get(0), message.getPayloadSchemaName()));
+    }
+
+    @Test
+    public void testGenerateUrlInvalidNestedFieldFailure() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = List.of(String.format("%s.data.aPresignedUrl", message.getPayloadSchemaName()));
+
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PAYLOAD_FIELD_UPDATE_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));

@@ -51,8 +51,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
 
     @Override
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return makePayloadForJsHandler(mpfIntermediateMessage);
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return makePayloadForJsHandler(mpfIntermediateMessage, payload);
     }
 
     @Override

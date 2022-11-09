@@ -17,7 +17,6 @@ import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -103,19 +102,21 @@ public class JsExecutor {
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(GraalSource source,
-                                              GenericReferencedObjectPool<GraalContext> contextPool,
-                                              boolean forceReleaseContext,
-                                              DnpContextJs dnpContextJs,
-                                              long timeoutMs,
-                                              String funcName,
-                                              Object... funcArgs) {
+    private static Single<String> asyncExecute(GraalSource source,
+                                               GenericReferencedObjectPool<GraalContext> contextPool,
+                                               boolean forceReleaseContext,
+                                               DnpContextJs dnpContextJs,
+                                               long timeoutMs,
+                                               String funcName,
+                                               Object... funcArgs) {
 
         ContextLogger logger = dnpContextJs.log();
+        logger.trace("JsExecutor [{}:{}] (timeout {} ms)", source.getName(), funcName, timeoutMs);
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->
                         asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
+                                .doOnDispose(() -> ctxRef.forceRelease(true))
                                 .doOnEvent((val, ex) -> {
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         ctxRef.forceRelease(ex instanceof TimeoutException);
@@ -143,9 +144,8 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var execute = Single.fromCallable(() ->
-                execute(future, logger, source, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally));
+        var execute = Single.just(logger)
+                .flatMap(log -> execute(future, logger, source, context, funcName, funcArgs).toSingle());
         if (timeoutMs > 0) {
             execute = execute.timeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
@@ -154,6 +154,7 @@ public class JsExecutor {
                 .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
         return SingleInterop.fromFuture(future)
+                .doOnDispose(singleRes::dispose)
                 .doOnEvent((ign, ex) -> singleRes.dispose());
     }
 

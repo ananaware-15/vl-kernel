@@ -35,7 +35,7 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     public DnpNotificationProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                jsContextPoolSupplier);
+                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
     }
 

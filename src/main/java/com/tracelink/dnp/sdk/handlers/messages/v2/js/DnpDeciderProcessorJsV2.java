@@ -34,7 +34,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     public DnpDeciderProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                jsContextPoolSupplier);
+                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
     }
 

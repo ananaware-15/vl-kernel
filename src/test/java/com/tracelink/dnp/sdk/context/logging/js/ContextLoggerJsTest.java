@@ -83,9 +83,11 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("trace1", "trace2", "trace3");
-            Mockito.verify(contextLogger, Mockito.times(1)).trace(msgCaptor.capture(), varCaptor.capture());
-            assertThat(msgCaptor.getAllValues().get(0), is("Hello trace variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(expected.size()));
+            Mockito.verify(contextLogger, Mockito.atLeast(1)).trace(msgCaptor.capture(), varCaptor.capture());
+            assertThat(msgCaptor.getValue(), is("Hello trace variable format"));
+            List<Object[]> allValues = varCaptor.getAllValues().subList(3, 6);
+            assertThat(allValues.size(), is(expected.size()));
+            assertThat(allValues, is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
@@ -205,9 +207,9 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("info1", "info2", "info3");
-            Mockito.verify(contextLogger).info(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello info variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(3));
+            assertThat(varCaptor.getAllValues().size(), is(expected.size()));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);

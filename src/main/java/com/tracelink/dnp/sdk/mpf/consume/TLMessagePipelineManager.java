@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
@@ -65,6 +66,10 @@ public class TLMessagePipelineManager {
 
     public boolean hasMessagePipelines() {
         return !messagePipelines.isEmpty();
+    }
+
+    public List<TLMessagePipeline> getMessagePipelines() {
+        return Lists.newArrayList(messagePipelines.values());
     }
 
     /**

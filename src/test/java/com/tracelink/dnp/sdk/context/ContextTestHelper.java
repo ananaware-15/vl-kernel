@@ -358,7 +358,7 @@ public class ContextTestHelper {
     private final Map<Long, ScheduledFuture<?>> timerMap = Maps.newHashMap();
 
     protected void setupVertxTimerMocks(ScheduledExecutorService executorService) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -369,9 +369,9 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
 
-        PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -382,7 +382,7 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setPeriodic(anyLong(), any());
 
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -390,7 +390,7 @@ public class ContextTestHelper {
             return null;
         }).when(vertx).runOnContext(any());
 
-        PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Long timerId = inv.getArgument(0);
             if (timerMap.containsKey(timerId)) {
                 timerMap.get(timerId).cancel(true);
@@ -399,7 +399,7 @@ public class ContextTestHelper {
             } else {
                 return false;
             }
-        });
+        }).when(vertx).cancelTimer(anyLong());
     }
 
     protected void mockVertxTimer(long timerId) {

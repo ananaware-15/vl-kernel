@@ -87,7 +87,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.isEmpty(), is(true));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -103,7 +103,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.get("message"), is(prefix + msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -123,7 +123,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(BadRequestException.class);
     }
 
@@ -143,7 +143,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(BadRequestException.class);
     }
 

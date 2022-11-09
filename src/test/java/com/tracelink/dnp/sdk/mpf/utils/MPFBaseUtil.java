@@ -42,6 +42,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -515,6 +516,8 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
+                                .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                                .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
         message.populateS3MessageKeyForSelf()
@@ -789,6 +792,14 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID);
+    }
+
+    public static List<PresignedUrlTestClass> createMockTlObjectsWithPresignedUrls(int numObjects) {
+        List<PresignedUrlTestClass> presignedUrlObjects = new ArrayList<>();
+        for(int i = 0; i < numObjects; i++) {
+            presignedUrlObjects.add(createMockTlObjectWithPresignedUrls("presignedUrl" + i));
+        }
+        return presignedUrlObjects;
     }
 
     public static PresignedUrlTestClass createMockTlObjectWithPresignedUrls(String presignedUrlValue) {

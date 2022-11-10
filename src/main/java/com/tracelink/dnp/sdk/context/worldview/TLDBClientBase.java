@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
+import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -34,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
@@ -123,7 +126,7 @@ public abstract class TLDBClientBase {
      * This function will do the following:
      * 1. prepare PipelineRequestContext based on each request data
      * 2. get saved data from TLDB and set to PipelineRequestContext if needed
-     * 3. get customization from MDM and set to PipelineRequestContext
+     * 3. get customization from Redis and set to PipelineRequestContext
      * 4. use PipelineRequestContext to do business rule validation and fact message generation
      *    through writeRequestProcessorChain
      * 5. publish fact message
@@ -388,6 +391,29 @@ public abstract class TLDBClientBase {
                     }
                     return Single.just(pipelineRequestContextPack);
                 });
+    }
+
+    protected Single<ReadResult> getCustomizationAndRetryQuery(
+            Throwable exception, TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack,
+            BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
+        if (exception instanceof LuceneInternalIndexNameMissingException) {
+            var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
+            return getCustomization(getSolutionId(),
+                    Set.of(schemaId),
+                    getContextLogger())
+                    .flatMap(customizationPair -> {
+                        var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                                .filter(customization -> !customization.isBaseSchema())
+                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                .collect(Collectors.toList());
+                        if (!schemaRegistryInfo.isEmpty()) {
+                            return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
+                                    .flatMap(writeResults -> queryFunction.apply(query, contextPack));
+                        }
+                        return Single.error(exception);
+                    });
+        }
+        return Single.error(exception);
     }
 
     protected Single<PipelineRequestContextPack> getAndProcessCustomization(

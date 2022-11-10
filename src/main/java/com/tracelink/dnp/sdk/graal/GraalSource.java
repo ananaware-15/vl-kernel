@@ -40,6 +40,11 @@ public class GraalSource {
         return source.getName();
     }
 
+    /**
+     * Get the source simple name.
+     *
+     * @return Simple name
+     */
     public String getSimpleName() {
         if (source.getName().equals(JsUtils.CODE_NAME)) {
             return "CUSTOM_SCRIPT";

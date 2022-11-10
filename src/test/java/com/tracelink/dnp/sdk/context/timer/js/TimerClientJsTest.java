@@ -22,8 +22,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -42,7 +40,6 @@ public class TimerClientJsTest extends JsTestBase {
 
     private ContextLogger childLogger;
     private JsTestEntity jsEntity;
-    private ScheduledExecutorService executorService;
 
     public TimerClientJsTest() {
         super(SCRIPT_LOCATION);
@@ -56,8 +53,6 @@ public class TimerClientJsTest extends JsTestBase {
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         jsEntity = createEntity();
-        executorService = Executors.newSingleThreadScheduledExecutor();
-        setupVertxTimerMocks(executorService);
     }
 
     @Test
@@ -82,8 +77,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(200);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         dnpContextJs.timer().cancelTimer(timerId.get());
@@ -125,8 +120,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(200);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         dnpContextJs.timer().cancelTimer(timerId.get());
@@ -165,8 +160,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(100);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -202,8 +197,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(100);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -233,8 +228,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(200);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         dnpContextJs.timer().cancelTimer(timerId.get());
@@ -275,8 +270,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(100);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -304,8 +299,8 @@ public class TimerClientJsTest extends JsTestBase {
 
         // Force scheduled task to run and wait for it to complete
         TestUtils.sleep(100);
-        executorService.shutdown();
-        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        timerClientExecutorService.shutdown();
+        boolean term = timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS);
         assertThat(term, is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);

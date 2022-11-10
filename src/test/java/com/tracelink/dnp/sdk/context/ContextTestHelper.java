@@ -81,14 +81,16 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -147,7 +149,7 @@ public class ContextTestHelper {
     @Mock
     protected TLRedisClient tlRedisClient;
 
-    private static final AtomicLong TIMER_IDS = new AtomicLong();
+    protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @Before
@@ -167,19 +169,8 @@ public class ContextTestHelper {
         when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
-        PowerMockito.doAnswer(inv -> {
-            Handler<Void> handler = inv.getArgument(0);
-            handler.handle(null);
-            return null;
-        }).when(vertx).runOnContext(any());
-
-        PowerMockito.doAnswer(inv -> {
-            long delay = inv.getArgument(0);
-            Handler<Long> handler = inv.getArgument(1);
-            long id = TIMER_IDS.getAndIncrement();
-            Schedulers.computation().scheduleDirect(() -> handler.handle(id), delay, TimeUnit.MILLISECONDS);
-            return id;
-        }).when(vertx).setTimer(anyLong(), any());
+        timerClientExecutorService = Executors.newSingleThreadScheduledExecutor();
+        setupVertxTimerMocks(timerClientExecutorService);
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();
@@ -236,6 +227,15 @@ public class ContextTestHelper {
 
     @After
     public void afterEach() {
+        if (!timerClientExecutorService.isShutdown()) {
+            timerClientExecutorService.shutdown();
+            boolean term = Try.of(() -> timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS))
+                    .onFailure(Throwable::printStackTrace)
+                    .orElse(false);
+
+            assertThat(term, is(true));
+        }
+
         ModuleCollection.removeAll(moduleContext);
     }
 

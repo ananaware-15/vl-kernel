@@ -476,11 +476,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        try{
-            assertEquals(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload), updatedPayload);
-        } catch (Exception exception) {
-            fail("Failed to update payload for outgoing message with error message: " + exception.getMessage());
-        }
+        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                .toSingle()
+                .test()
+                .assertNoErrors()
+                .assertResult(updatedPayload);
     }
 
     @Test
@@ -488,12 +488,12 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         Message message = MPFBaseUtil.createMockTimerMessage(contextLogger, MPFBaseUtil
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        try{
-            assertEquals(Json.decodeValue(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload),
-                    MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload(), updatedPayload);
-        } catch (Exception exception) {
-            fail("Failed to update payload for outgoing message with error message: " + exception.getMessage());
-        }
+        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                .toSingle()
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV1.class)
+                        .getData().getPayload().equals(updatedPayload));
     }
 
     @Test

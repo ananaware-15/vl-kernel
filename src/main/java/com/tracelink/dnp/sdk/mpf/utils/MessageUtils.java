@@ -56,6 +56,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -913,19 +914,16 @@ public class MessageUtils {
      * @param message             Outgoing message to get updated payload for.
      * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
      * @return Updated message payload.
-     * @throws MPFBadRequestException If unable to set updated payload for timer message
      */
-    public static String getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload)
-            throws MPFBadRequestException {
+    public static Try<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
-                .map(timerPayload -> {
+                .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);
-                }).orElseThrow(err ->
+                }).mapException(err ->
                         new MPFBadRequestException("Failed to update payload of timer for presigned urls.", err))
-                .get()
-                : updatedInnerPayload;
+                : Try.ofNullable(updatedInnerPayload);
     }
 
     /**

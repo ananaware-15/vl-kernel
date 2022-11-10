@@ -411,7 +411,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     } else {
                         return new ElasticsearchValidationResult(key,
                                 Try.failure(new BadRequestException(
-                                        "Key needs to be in the format of <schemaId>_<id>")));
+                                        "Key needs to be in the format of "
+                                                + "<ownerId>_<appName>_<dataspace>_<schemaId>_<id>")));
 
                     }
                 }).collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));

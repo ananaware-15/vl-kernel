@@ -81,11 +81,13 @@ public class PolicyClientJsTest extends JsTestBase {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
                     assertThat(response.get("verified"), is(verify));
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -122,11 +124,13 @@ public class PolicyClientJsTest extends JsTestBase {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
                     assertThat(response.get("verified"), is(verify));
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -156,6 +160,7 @@ public class PolicyClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertError(ex -> ex instanceof BadRequestException);
         assertThat(complete.get(), is(true));
 
@@ -170,9 +175,9 @@ public class PolicyClientJsTest extends JsTestBase {
     public void testEvaluateEventSuccess() {
         final String policyName = "my-policy";
         final JsonObject result = JsonObject.fromJson("{\n"
-            + "\t\"allow\": true,\n"
-            + "\t\"is_user_active\": true\n"
-            + "}").get();
+                + "\t\"allow\": true,\n"
+                + "\t\"is_user_active\": true\n"
+                + "}").get();
 
         PowerMockito.when(policyClient.evaluate(anyString())).thenAnswer(inv -> {
             String policy = inv.getArgument(0);
@@ -185,16 +190,18 @@ public class PolicyClientJsTest extends JsTestBase {
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), "evaluateEvent");
         asyncExecute(request)
-            .doOnSuccess(data -> {
-                assertThat(data, is(not(emptyOrNullString())));
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
 
-                Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
-                assertThat(actualResult, is(result));
-                complete.set(true);
-            })
-            .test()
-            .assertNoErrors();
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
+                    assertThat(actualResult, is(result));
+                    complete.set(true);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -207,9 +214,9 @@ public class PolicyClientJsTest extends JsTestBase {
     public void testEvaluateEventForDataSuccess() {
         final String policyName = "my-policy";
         final JsonObject result = JsonObject.fromJson("{\n"
-            + "\t\"allow\": true,\n"
-            + "\t\"is_user_active\": true\n"
-            + "}").get();
+                + "\t\"allow\": true,\n"
+                + "\t\"is_user_active\": true\n"
+                + "}").get();
         final HelloRequest request = new HelloRequest(policyName);
 
         PowerMockito.when(policyClient.evaluate(anyString(), any(JsonObject.class))).thenAnswer(inv -> {
@@ -230,16 +237,18 @@ public class PolicyClientJsTest extends JsTestBase {
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), "evaluateEventForData");
         asyncExecute(request)
-            .doOnSuccess(data -> {
-                assertThat(data, is(not(emptyOrNullString())));
+                .doOnSuccess(data -> {
+                    assertThat(data, is(not(emptyOrNullString())));
 
-                Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
-                assertThat(actualResult, is(result));
-                complete.set(true);
-            })
-            .test()
-            .assertNoErrors();
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
+                    assertThat(actualResult, is(result));
+                    complete.set(true);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
         assertThat(complete.get(), is(true));
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);

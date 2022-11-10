@@ -33,7 +33,6 @@ public class GraalPerformanceTest extends JsVertxTestBase {
 
     @Before
     public void beforeEach() throws Exception {
-        TestUtils.ignoreNextSetupThreading();
         super.beforeEach();
     }
 

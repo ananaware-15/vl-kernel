@@ -74,7 +74,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class TLDBClientJsTest extends JsTestBase  {
+public class TLDBClientJsTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/worldview/tldb/tldbClientTest.js";
 
     @Spy
@@ -178,7 +178,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
@@ -198,13 +199,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                     assertEquals(facetMatchedDocsCount, Long.parseLong(actualFacet.get("matchedDocsCount").toString()));
                     assertEquals(facetChildFacetsCount, Long.parseLong(actualFacet.get("childFacetsCount").toString()));
 
-                    List<Map<String, Object>> actualChildFacets = (List<Map<String, Object>>) actualFacet.get("childFacets");
+                    List<Map<String, Object>> actualChildFacets = (List<Map<String, Object>>) actualFacet.get(
+                            "childFacets");
                     assertEquals(1, actualChildFacets.size());
 
                     Map<String, Object> actualChildFacet = actualChildFacets.get(0);
 
                     assertEquals(childFacetedName, actualChildFacet.get("facetedName").toString());
-                    assertEquals(childMatchedDocsCount, Long.parseLong(actualChildFacet.get("matchedDocsCount").toString()));
+                    assertEquals(childMatchedDocsCount,
+                            Long.parseLong(actualChildFacet.get("matchedDocsCount").toString()));
 
                     // Assert documents
                     List<Map<String, Object>> actualDocuments = (List<Map<String, Object>>) response.get("documents");
@@ -216,8 +219,10 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion,
+                            Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion,
+                            Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
                     assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
@@ -227,6 +232,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -238,22 +244,34 @@ public class TLDBClientJsTest extends JsTestBase  {
         // Assert facets in js
         assertThat(msgCaptor.getAllValues().get(2), is("getOneResult.facets[0].indexName = " + facetIndexName));
         assertThat(msgCaptor.getAllValues().get(3), is("getOneResult.facets[0].path[0] = " + facetPath));
-        assertThat(msgCaptor.getAllValues().get(4), is("getOneResult.facets[0].matchedDocsCount = " + facetMatchedDocsCount));
-        assertThat(msgCaptor.getAllValues().get(5), is("getOneResult.facets[0].childFacetsCount = " + facetChildFacetsCount));
+        assertThat(msgCaptor.getAllValues().get(4),
+                is("getOneResult.facets[0].matchedDocsCount = " + facetMatchedDocsCount));
+        assertThat(msgCaptor.getAllValues().get(5),
+                is("getOneResult.facets[0].childFacetsCount = " + facetChildFacetsCount));
 
-        assertThat(msgCaptor.getAllValues().get(6), is("getOneResult.facets[0].childFacets[0].facetedName = " + childFacetedName));
-        assertThat(msgCaptor.getAllValues().get(7), is("getOneResult.facets[0].childFacets[0].matchedDocsCount = " + childMatchedDocsCount));
+        assertThat(msgCaptor.getAllValues().get(6),
+                is("getOneResult.facets[0].childFacets[0].facetedName = " + childFacetedName));
+        assertThat(msgCaptor.getAllValues().get(7),
+                is("getOneResult.facets[0].childFacets[0].matchedDocsCount = " + childMatchedDocsCount));
 
         // Assert documents in js
-        assertThat(msgCaptor.getAllValues().get(8), is("getOneResult.documents[0].payload = " + readResultEntryPayload));
-        assertThat(msgCaptor.getAllValues().get(9), is("getOneResult.documents[0].primaryKey = " + readResultEntryPrimaryKey));
+        assertThat(msgCaptor.getAllValues().get(8),
+                is("getOneResult.documents[0].payload = " + readResultEntryPayload));
+        assertThat(msgCaptor.getAllValues().get(9),
+                is("getOneResult.documents[0].primaryKey = " + readResultEntryPrimaryKey));
 
-        assertThat(msgCaptor.getAllValues().get(10), is("getOneResult.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
-        assertThat(msgCaptor.getAllValues().get(11), is("getOneResult.documents[0].metadata.dataVersion = " + metadataDataVersion));
-        assertThat(msgCaptor.getAllValues().get(12), is("getOneResult.documents[0].metadata.schemaId = " + metadataSchemaId));
-        assertThat(msgCaptor.getAllValues().get(13), is("getOneResult.documents[0].metadata.dbTxId = " + metadataDbTxId));
-        assertThat(msgCaptor.getAllValues().get(14), is("getOneResult.documents[0].metadata.indexTarget = " + metadataIndexTarget));
-        assertThat(msgCaptor.getAllValues().get(15), is("getOneResult.documents[0].metadata.primaryKey = " + metadataKey));
+        assertThat(msgCaptor.getAllValues().get(10),
+                is("getOneResult.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(11),
+                is("getOneResult.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(12),
+                is("getOneResult.documents[0].metadata.schemaId = " + metadataSchemaId));
+        assertThat(msgCaptor.getAllValues().get(13),
+                is("getOneResult.documents[0].metadata.dbTxId = " + metadataDbTxId));
+        assertThat(msgCaptor.getAllValues().get(14),
+                is("getOneResult.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(15),
+                is("getOneResult.documents[0].metadata.primaryKey = " + metadataKey));
 
     }
 
@@ -276,13 +294,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -316,13 +336,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -356,13 +378,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -378,6 +402,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnError(ex -> contextLogger.error("getManyNullContext error", ex))
                 .doOnError(ex -> complete.set(true))
                 .test()
+                .awaitCount(1)
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().equals("Read context cannot be null or undefined"));
         assertThat(complete.get(), is(true));
@@ -402,13 +427,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -432,13 +459,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -466,7 +495,7 @@ public class TLDBClientJsTest extends JsTestBase  {
             assertEquals(1, clauses.size());
             var clause = clauses.get(0);
             assertTrue(clause instanceof Term);
-            var term = (Term)clause;
+            var term = (Term) clause;
             assertEquals(ComparisonOperator.EQ, term.getComparisonOperator());
             assertEquals("schemaId", term.getSchemaId());
             assertEquals("attributeName", term.getAttributeName());
@@ -493,13 +522,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -527,7 +558,7 @@ public class TLDBClientJsTest extends JsTestBase  {
             assertEquals(1, clauses.size());
             var clause = clauses.get(0);
             assertTrue(clause instanceof Term);
-            var term = (Term)clause;
+            var term = (Term) clause;
             assertEquals(ComparisonOperator.GE, term.getComparisonOperator());
             assertEquals("schemaId", term.getSchemaId());
             assertEquals("attributeName", term.getAttributeName());
@@ -554,13 +585,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -616,7 +649,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
@@ -631,8 +665,10 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion,
+                            Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion,
+                            Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
                     assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
@@ -642,6 +678,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -653,11 +690,14 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].payload = " + writeResultEntryDoc));
         assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].primaryKey = " + writeResultEntryKey));
 
-        assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
-        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(3),
+                is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(4),
+                is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
         assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
         assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
-        assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(7),
+                is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
         assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
@@ -684,13 +724,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -714,13 +756,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -748,13 +792,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -785,7 +831,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
@@ -797,6 +844,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -830,13 +878,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -1053,7 +1103,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
@@ -1072,8 +1123,10 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion,
+                            Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion,
+                            Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
                     assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
@@ -1083,6 +1136,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -1096,11 +1150,14 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].payload = " + writeResultEntryDoc));
         assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].primaryKey = " + writeResultEntryKey));
 
-        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
-        assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(4),
+                is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(5),
+                is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
         assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
         assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
-        assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(8),
+                is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
         assertThat(msgCaptor.getAllValues().get(9), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
@@ -1126,7 +1183,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
@@ -1134,6 +1192,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -1160,7 +1219,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
@@ -1168,6 +1228,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -1194,7 +1255,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
@@ -1202,6 +1264,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -1257,7 +1320,8 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long actualDbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(dbTxId, actualDbTxId);
@@ -1272,8 +1336,10 @@ public class TLDBClientJsTest extends JsTestBase  {
 
                     Map<String, Object> actualDocumentMetadata = (Map<String, Object>) actualDocument.get("metadata");
 
-                    assertEquals(metadataSchemaVersion, Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
-                    assertEquals(metadataDataVersion, Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
+                    assertEquals(metadataSchemaVersion,
+                            Long.parseLong(actualDocumentMetadata.get("schemaVersion").toString()));
+                    assertEquals(metadataDataVersion,
+                            Integer.parseInt(actualDocumentMetadata.get("dataVersion").toString()));
 
                     assertEquals(metadataSchemaId, actualDocumentMetadata.get("schemaId").toString());
                     assertEquals(metadataDbTxId, Long.parseLong(actualDocumentMetadata.get("dbTxId").toString()));
@@ -1283,6 +1349,7 @@ public class TLDBClientJsTest extends JsTestBase  {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
 
@@ -1294,11 +1361,14 @@ public class TLDBClientJsTest extends JsTestBase  {
         assertThat(msgCaptor.getAllValues().get(1), is("result.documents[0].payload = " + writeResultEntryDoc));
         assertThat(msgCaptor.getAllValues().get(2), is("result.documents[0].primaryKey = " + writeResultEntryKey));
 
-        assertThat(msgCaptor.getAllValues().get(3), is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
-        assertThat(msgCaptor.getAllValues().get(4), is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
+        assertThat(msgCaptor.getAllValues().get(3),
+                is("result.documents[0].metadata.schemaVersion = " + metadataSchemaVersion));
+        assertThat(msgCaptor.getAllValues().get(4),
+                is("result.documents[0].metadata.dataVersion = " + metadataDataVersion));
         assertThat(msgCaptor.getAllValues().get(5), is("result.documents[0].metadata.schemaId = " + metadataSchemaId));
         assertThat(msgCaptor.getAllValues().get(6), is("result.documents[0].metadata.dbTxId = " + metadataDbTxId));
-        assertThat(msgCaptor.getAllValues().get(7), is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
+        assertThat(msgCaptor.getAllValues().get(7),
+                is("result.documents[0].metadata.indexTarget = " + metadataIndexTarget));
         assertThat(msgCaptor.getAllValues().get(8), is("result.documents[0].metadata.primaryKey = " + metadataKey));
     }
 
@@ -1321,13 +1391,15 @@ public class TLDBClientJsTest extends JsTestBase  {
                 .doOnSuccess(data -> {
                     assertThat(data, is(not(emptyOrNullString())));
 
-                    Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                    Map<String, Object> response =
+                            Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
 
                     long dbTxId = Long.parseLong(response.get("dbTxId").toString());
                     assertEquals(result.dbTxId, dbTxId);
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }

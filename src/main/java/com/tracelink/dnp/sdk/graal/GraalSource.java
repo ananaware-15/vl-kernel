@@ -40,9 +40,18 @@ public class GraalSource {
         return source.getName();
     }
 
+    /**
+     * Get the source simple name.
+     *
+     * @return Simple name
+     */
     public String getSimpleName() {
-        String[] parts = source.getName().split("/");
-        return parts[parts.length - 1];
+        if (source.getName().equals(JsUtils.CODE_NAME)) {
+            return "CUSTOM_SCRIPT";
+        } else {
+            String[] parts = source.getName().split("/");
+            return parts[parts.length - 1];
+        }
     }
 
     public CharSequence getCharacters() {

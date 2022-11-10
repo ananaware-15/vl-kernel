@@ -63,14 +63,14 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
     @Test
     public void onStart() {
         DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
-        jsModule.onStart(dnpContextJs).test().assertNoErrors();
+        jsModule.onStart(dnpContextJs).test().awaitCount(1).assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void onFinish() {
         DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
-        jsModule.onFinish(dnpContextJs).test().assertNoErrors();
+        jsModule.onFinish(dnpContextJs).test().awaitCount(1).assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 

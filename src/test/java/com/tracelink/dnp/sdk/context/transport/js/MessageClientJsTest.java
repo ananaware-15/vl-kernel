@@ -92,7 +92,6 @@ public class MessageClientJsTest extends JsTestBase {
 
     @Mock
     private KafkaProducer<Object, String> kafkaProducer;
-    private ProducerRegistry producerRegistry;
     private static MessageAdapterV2Impl adapter;
 
     public MessageClientJsTest() {
@@ -153,7 +152,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -176,7 +175,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -198,7 +197,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -223,7 +222,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -244,7 +243,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -266,7 +265,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -299,7 +298,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -328,7 +327,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -439,6 +438,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -467,6 +467,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

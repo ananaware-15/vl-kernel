@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -16,6 +17,15 @@ public class ConfigurationClientImpl implements ConfigurationClient {
 
     public ConfigurationClientImpl(JsonObject config) {
         this.config = config;
+    }
+
+    /**
+     * Get the underlying configuration as a Map.
+     *
+     * @return The underlying configuration as a Map
+     */
+    public Map<String, Object> getConfigMap() {
+        return config.getMap();
     }
 
     @Override

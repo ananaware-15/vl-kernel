@@ -239,9 +239,6 @@ public class ContextTestHelper {
                 .thenReturn(featureFlagClientProvider);
         Mockito.when(featureFlagClientProvider.createRx(any()))
                 .thenReturn(Single.just(featureFlagClientImpl));
-        mockStatic(System.class);
-        when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.FALSE.toString());
     }
 
     @After

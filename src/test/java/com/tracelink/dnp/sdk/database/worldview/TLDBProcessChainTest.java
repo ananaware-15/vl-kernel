@@ -209,6 +209,7 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         mockTLCustomizationCache(map, new ArrayList<>());
 
@@ -251,6 +252,7 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
         mockTLCustomizationCache(map, new ArrayList<>());
@@ -313,6 +315,7 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         mockTLCustomizationCache(map, new ArrayList<>());
 
@@ -359,6 +362,7 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
         mockTLCustomizationCache(map, new ArrayList<>());
@@ -422,13 +426,16 @@ public class TLDBProcessChainTest {
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
-        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        var customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), new TLCustomizationCache.Customization());
+        var customization2 = new TLCustomizationCache.Customization();
+        customization2.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization2);
         mockTLCustomizationCache(map, new ArrayList<>());
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -472,6 +479,7 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema-1"), customization);

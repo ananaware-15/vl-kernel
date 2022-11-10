@@ -419,15 +419,15 @@ public abstract class TLDBClientBase {
         ContextLogger contextLogger = packContext.getContextLogger();
         return Single.just(customizationPair)
                 .flatMap(mapPair -> {
-                    // right of the pair is schemas that are new and need to insert to tldb
-                    contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
-                            + "new schemas to insert to TLDB.", customizationPair.getRight().size());
                     // only insert custom schemas, skip any base schemas
-                    if (customizationPair.getLeft().values().size() != 0) {
-                        var schemaRegistryInfo = customizationPair.getLeft().values().stream()
-                                .filter(customization -> !customization.isBaseSchema())
-                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
-                                .collect(Collectors.toList());
+                    var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                            .filter(customization -> !customization.isBaseSchema())
+                            .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                            .collect(Collectors.toList());
+                    // left of the pair is schemaRegistryInfo that are new and need to insert to tldb
+                    contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
+                            + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
+                    if (!schemaRegistryInfo.isEmpty()) {
                         return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
                                 .map(writeResults -> customizationPair);
                     }

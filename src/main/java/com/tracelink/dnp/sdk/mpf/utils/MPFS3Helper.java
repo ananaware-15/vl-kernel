@@ -30,6 +30,7 @@ import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -47,7 +48,6 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 
@@ -422,7 +422,7 @@ public class MPFS3Helper {
                                                            String messageProcessingId,
                                                            String ownerId, long messageProcessingStartedTime,
                                                            String dataspace, S3ClientRx clientRx) {
-        return Completable.merge(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName -> {
+        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
                     messageProcessingId, payloadSchemaName);
             String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName, ownerId,
@@ -431,7 +431,7 @@ public class MPFS3Helper {
                     messageProcessingStartedTime, dataspace);
             return copyPresignedUrlToMPFS3Location(sourcePresignedUrlFieldName, payload, payloadSchemaName,
                     destinationS3ClientKeyRelative, destinationS3Key, clientRx);
-        }).collect(Collectors.toList())).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
+        }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 
     /**
@@ -451,13 +451,12 @@ public class MPFS3Helper {
                                                            String destinationS3MessageKey,
                                                            String ownerId,
                                                            MPFS3Client mpfS3Client) {
-        return Completable.merge(sourcePresignedUrlFieldNames.stream().map(sourcePresignedUrlFieldName ->
-                                Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
+        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
+                        Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
                                         sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
-                                        .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
-                                                sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                                                destinationS3Key, ownerId, mpfS3Client)))
-                        .collect(Collectors.toList()))
+                                .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
+                                        sourcePresignedUrlFieldName, payload, payloadSchemaName,
+                                        destinationS3Key, ownerId, mpfS3Client)))
                 .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 
@@ -541,10 +540,9 @@ public class MPFS3Helper {
     public Single<String> generatePresignedUrlsFromMPFS3Location(List<String> sourcePresignedUrlFieldNames,
                                                                  HashMap<String, Object> payload,
                                                                  String payloadSchemaName, MPFS3Client mpfS3Client) {
-        return Completable.merge(sourcePresignedUrlFieldNames.stream()
-                        .map(sourcePresignedUrlFieldName -> generatePresignedUrlFromMPFS3Location(
-                                sourcePresignedUrlFieldName, payload, payloadSchemaName, mpfS3Client))
-                        .collect(Collectors.toList()))
+        return Observable.fromIterable(sourcePresignedUrlFieldNames)
+                .flatMapCompletable(sourcePresignedUrlFieldName -> generatePresignedUrlFromMPFS3Location(
+                        sourcePresignedUrlFieldName, payload, payloadSchemaName, mpfS3Client))
                 .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 

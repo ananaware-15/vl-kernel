@@ -718,7 +718,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return ((Message) MessageUtils.createNewMessage(stack, header)
+        return MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -734,7 +734,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(payload))
+                .withPayload(payload)
                 .populateS3MessageKeyForSelf();
     }
 
@@ -765,7 +765,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return ((Message) new Message()
+        return new Message()
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
@@ -792,7 +792,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .populateS3MessageKeyForSelf();
     }
 
@@ -826,7 +826,7 @@ public class MessageUtils {
             stack = new ArrayList<>();
         }
         Message newMessage = MessageUtils.createNewMessage(stack, header);
-        return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
+        return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
@@ -889,32 +889,22 @@ public class MessageUtils {
      * @param message Message to get payload to update for.
      * @return Single pair of the payload to update as a generic object and its payloadSchemaName
      */
-    public static Single<Pair<HashMap<String, Object>, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
-        return Single.fromCallable(() -> message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA))
-                .flatMap(isTimerPayload -> {
-                    Single<Pair<HashMap<String, Object>, String>> payloadToUpdateAndSchemaName;
-                    if (isTimerPayload) {
-                        try {
-                            MessageServiceManagerTimerMessagePayloadV1 timerPayload =
-                                    Json.IMPL.decodeValueRelaxed(message.getPayload(),
-                                            MessageServiceManagerTimerMessagePayloadV1.class).get();
-                            GenericTLObject payloadToUpdate = Json.IMPL.decodeValueRelaxed(timerPayload.getData()
-                                    .getPayload(), GenericTLObject.class).get();
-                            payloadToUpdateAndSchemaName = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(timerPayload.getData().getMessageType())
-                                    .flatMap(messageType ->
-                                            Single.just(Pair.of(payloadToUpdate, messageType.getPayloadSchemaName())));
-                        } catch (Exception e) {
-                            payloadToUpdateAndSchemaName = Single.error(new MPFBadRequestException("Failed to get "
-                                    + "payload and schema of timer payload to update for presigned urls.", e));
-                        }
-                    } else {
-                        payloadToUpdateAndSchemaName = Single.just(Pair.of(
-                                Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class).get(),
-                                message.getPayloadSchemaName()));
-                    }
-                    return payloadToUpdateAndSchemaName;
-                });
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
+        return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .toSingle()
+                .flatMap(timerPayload ->
+                        Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
+                                .toSingle()
+                                .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
+                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
+                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
+                                                messageType.getPayloadSchemaName())))))
+                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                : Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class)
+                .map(payload -> Pair.of(payload, message.getPayloadSchemaName()))
+                .toSingle();
     }
 
     /**
@@ -927,21 +917,15 @@ public class MessageUtils {
      */
     public static String getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload)
             throws MPFBadRequestException {
-        String updatedPayload;
-        if (message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
-            try {
-                MessageServiceManagerTimerMessagePayloadV1 timerPayload =
-                        Json.IMPL.decodeValueRelaxed(message.getPayload(),
-                                MessageServiceManagerTimerMessagePayloadV1.class).get();
-                timerPayload.getData().setPayload(updatedInnerPayload);
-                updatedPayload = Json.encode(timerPayload).get();
-            } catch (Exception e) {
-                throw new MPFBadRequestException("Failed to update payload of timer for presigned urls.", e);
-            }
-        } else {
-            updatedPayload = updatedInnerPayload;
-        }
-        return updatedPayload;
+        return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .map(timerPayload -> {
+                    timerPayload.getData().setPayload(updatedInnerPayload);
+                    return Json.encode(timerPayload);
+                }).orElseThrow(err ->
+                        new MPFBadRequestException("Failed to update payload of timer for presigned urls.", err))
+                .get()
+                : updatedInnerPayload;
     }
 
     /**
@@ -952,31 +936,22 @@ public class MessageUtils {
      * @param payloadSchemaName Paylaod schema name for payload.
      * @return Single pair of the payload to update as a generic object and its payloadSchemaName
      */
-    public static Single<Pair<HashMap<String, Object>, String>> getPayloadToUpdateForIncomingMessage(
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForIncomingMessage(
             String payload, String payloadSchemaName) {
-        return Single.fromCallable(() -> payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA))
-                .flatMap(isErrorPayload -> {
-                    Single<Pair<HashMap<String, Object>, String>> payloadToUpdateAndSchemaName;
-                    if (isErrorPayload) {
-                        try {
-                            EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.IMPL.decodeValueRelaxed(payload,
-                                    EnvironmentManagerMpfErrorPayloadV1.class).get();
-                            payloadToUpdateAndSchemaName = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                            errorPayload.getData().getInitiatingMessageType()))
-                                    .flatMap(messageType -> getPayloadToUpdateForIncomingMessage(
-                                            errorPayload.getData().getInitiatingPayload(),
-                                            messageType.getPayloadSchemaName()));
-                        } catch (Exception e) {
-                            payloadToUpdateAndSchemaName = Single.error(new MPFBadRequestException("Failed to get "
-                                    + "payload and schema of error payload to update for presigned urls.", e));
-                        }
-                    } else {
-                        payloadToUpdateAndSchemaName = Single.just(Pair.of(
-                                Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class).get(), payloadSchemaName));
-                    }
-                    return payloadToUpdateAndSchemaName;
-                });
+        return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                .toSingle()
+                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                errorPayload.getData().getInitiatingMessageType()))
+                        .flatMap(messageType -> getPayloadToUpdateForIncomingMessage(
+                                errorPayload.getData().getInitiatingPayload(),
+                                messageType.getPayloadSchemaName())))
+                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of error payload to update for presigned urls.", err)))
+                : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                .toSingle();
     }
 
     /**
@@ -989,33 +964,21 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForIncomingMessage(String payload, String payloadSchemaName,
                                                                      String updatedInnerPayload) {
-
-        return Single.fromCallable(() -> payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA))
-                .flatMap(isErrorPayload -> {
-                    Single<String> updatedPayload;
-                    if (isErrorPayload) {
-                        try {
-                            EnvironmentManagerMpfErrorPayloadV1 errorPayload = Json.IMPL.decodeValueRelaxed(payload,
-                                    EnvironmentManagerMpfErrorPayloadV1.class).get();
-                            updatedPayload = MPFConfigRetriever.getInstance()
-                                    .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                            errorPayload.getData().getInitiatingMessageType()))
-                                    .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
-                                            errorPayload.getData().getInitiatingPayload(),
-                                            messageType.getPayloadSchemaName(), updatedInnerPayload))
-                                    .flatMap(updatedInitiatingPayload -> {
-                                        errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
-                                        return Single.just(Json.encode(errorPayload).get());
-                                    });
-                        } catch (Exception e) {
-                            updatedPayload = Single.error(new MPFBadRequestException(
-                                    "Failed to update payload of error payload for presigned urls.", e));
-                        }
-                    } else {
-                        updatedPayload = Single.just(updatedInnerPayload);
-                    }
-                    return updatedPayload;
-                });
+        return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                .toSingle()
+                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                errorPayload.getData().getInitiatingMessageType()))
+                        .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
+                                errorPayload.getData().getInitiatingPayload(),
+                                messageType.getPayloadSchemaName(), updatedInnerPayload))
+                        .flatMap(updatedInitiatingPayload -> {
+                            errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
+                            return Single.just(Json.encode(errorPayload).get());
+                        })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
+                                "Failed to update payload of error payload for presigned urls.", err)))
+                : Single.just(updatedInnerPayload);
     }
 
     /**

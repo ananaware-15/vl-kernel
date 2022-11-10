@@ -54,6 +54,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
@@ -67,7 +68,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -534,11 +534,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<MPFPayloadBase>> updateMessagePayloadsForOutgoingMessages(
             List<MPFPayloadBase> outgoingMessages, ContextLogger logger) {
-        List<Single<MPFPayloadBase>> updateSingleMessages = outgoingMessages.stream().map(outgoingMessage ->
+        return Observable.fromIterable(outgoingMessages)
+                .flatMapSingle(outgoingMessage ->
                         updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, logger)
-                                .map(updatedMessage -> (MPFPayloadBase) updatedMessage))
-                .collect(Collectors.toList());
-        return Single.merge(updateSingleMessages).toList();
+                                .map(updatedMessage -> (MPFPayloadBase) updatedMessage)).toList();
     }
 
     /**
@@ -560,7 +559,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
                             message.getS3MessageKey(),
                             message.getContext().getPublishingOwnerId(), mpfS3Client);
-                }).map(updatedPayload -> (Message) message
-                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
+                }).map(updatedPayload ->
+                        message.withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
     }
 }

@@ -522,7 +522,7 @@ public class MessageClientBase {
                             message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             clientRx);
-                }).map(updatedPayload -> (Message) message
-                        .withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
+                }).map(updatedPayload ->
+                        message.withPayload(MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)));
     }
 }

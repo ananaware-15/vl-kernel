@@ -170,17 +170,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
-        return Single.just((Message) message)
-                .flatMap(uploadMessage -> {
-                    Single<String> s3Id;
-                    if (!isErrorMessageForDLQ(uploadMessage)) {
-                        s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                                uploadMessage.determineS3MessageKey(), mpfs3Client);
-                    } else {
-                        s3Id = Single.just(uploadMessage.determineS3MessageKey());
-                    }
-                    return s3Id.map(id -> Pair.of(id, message));
-                });
+        Message uploadMessage = (Message) message;
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just(uploadMessage.determineS3MessageKey())
+                : Json.encode(message).toSingle().flatMap(encodedMessage ->
+                mpfS3Helper.saveMPFMessageToS3(encodedMessage, uploadMessage.determineS3MessageKey(), mpfs3Client));
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
     /**
@@ -196,20 +191,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFPayloadBase message,
                                                                   S3ClientRx clientRx,
                                                                   MPFS3Helper mpfS3Helper) {
-        return Single.just((Message) message)
-                .flatMap(uploadMessage -> {
-                    Single<String> s3Id;
-                    if (!isErrorMessageForDLQ(uploadMessage)) {
-                        s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(),
-                                uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                                uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                                uploadMessage.getContext().getHeaders().getDataspace(), false,
-                                clientRx);
-                    } else {
-                        s3Id = Single.just("");
-                    }
-                    return s3Id.map(id -> Pair.of(id, message));
-                });
+        Message uploadMessage = (Message) message;
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just("")
+                : Json.encode(message).toSingle()
+                .flatMap(encodedMessage -> mpfS3Helper.saveMPFMessageToS3(encodedMessage,
+                        uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
+                        uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                        uploadMessage.getContext().getHeaders().getDataspace(), false, clientRx));
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
     /**

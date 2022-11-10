@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -129,14 +130,15 @@ public class TLDefaultMpfErrorHandler implements
                 .withMessageOptions(messageOptions)
                 .withRecurInterval(0)
                 .withTimerName(createTimerName(message.getMessageProcessingId()))
-                .withMessageService(message.getPayload().getData().getInitiatingMessageService());
-        timer.withPayload(new Json().decodeValueRelaxed(payloadForRetry, GenericTLObject.class)
-                        .orElseThrow(err -> new RuntimeException("Default Message Error handler: error decoding"
-                                + " message payload", err)))
+                .withMessageService(message.getPayload().getData().getInitiatingMessageService())
                 .withMessageType(initiatingMessageType);
-        resp.withTimer(timer);
 
-        return Single.just(resp);
+        return Json.IMPL.decodeValueRelaxed(payloadForRetry, GenericTLObject.class)
+                .mapException(err -> new RuntimeException("Default Message Error handler: error decoding"
+                        + " message payload", err))
+                .map(timer::withPayload)
+                .map(resp::withTimer)
+                .toSingle();
     }
 
     /**
@@ -194,8 +196,7 @@ public class TLDefaultMpfErrorHandler implements
                 .flatMap(payloadAndSchemaNameToUpdate ->
                         regeneratePresignedUrlsOnPayload(contextRx, messageProcessingId,
                                 payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight())
-                            .andThen(Single.defer(() ->
-                                    Single.just(Json.encode(payloadAndSchemaNameToUpdate.getLeft()).get())))
+                            .andThen(Single.defer(() -> Json.encode(payloadAndSchemaNameToUpdate.getLeft()).toSingle()))
                             .flatMap(updatedInnerPayload -> MessageUtils.getUpdatedPayloadForIncomingMessage(
                                     initiatingPayload, payloadAndSchemaNameToUpdate.getRight(), updatedInnerPayload)));
     }
@@ -211,14 +212,12 @@ public class TLDefaultMpfErrorHandler implements
      */
     private Completable regeneratePresignedUrlsOnPayload(DnpContextRx dnpContextRx, String messageProcessingId,
                                                          Map<String, Object> payload, String payloadSchemaName) {
-        return Completable.merge(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(payload, payloadSchemaName, dnpContextRx.log())
-                .stream()
-                .map(fieldName -> regeneratePresignedUrlOnPayload(dnpContextRx, fieldName,
+        return Observable.fromIterable(MPFPayloadScanner.getInstance()
+                .findAllNonBlankPresignedUrlFields(payload, payloadSchemaName, dnpContextRx.log()))
+                .flatMapCompletable(fieldName -> regeneratePresignedUrlOnPayload(dnpContextRx, fieldName,
                         MPFS3Helper.generateDestinationS3KeyForPresignedUrl(
                                 fieldName, messageProcessingId, payloadSchemaName),
-                        payload, payloadSchemaName))
-                .collect(Collectors.toList()));
+                        payload, payloadSchemaName));
     }
 
     /**

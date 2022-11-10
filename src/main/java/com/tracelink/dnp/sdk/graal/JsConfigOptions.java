@@ -10,6 +10,8 @@ public class JsConfigOptions {
     private static final String CONTEXT_OPTIONS = "jsContextOptions";
     private static final String POOL_OPTIONS = "jsPoolOptions";
     private static final String ENABLE_HOT_RELOAD = "enableHotReload";
+    private static final String JS_EXEC_TIMEOUT = "jsExecuteTimeoutMs";
+    private static final long DEFAULT_EXEC_TIMEOUT = 10 * 60 * 1000;    // 10 minutes
     private final Map<String, Object> configMap;
 
     public JsConfigOptions(Map<String, Object> configMap) {
@@ -23,6 +25,15 @@ public class JsConfigOptions {
      */
     public boolean isEnableHotReload() {
         return MapUtils.getBoolean(configMap, ENABLE_HOT_RELOAD, false);
+    }
+
+    /**
+     * Get the execution timeout.
+     *
+     * @return Execution timeout in milliseconds
+     */
+    public long getExecuteTimeoutMs() {
+        return MapUtils.getLong(configMap, JS_EXEC_TIMEOUT, DEFAULT_EXEC_TIMEOUT);
     }
 
     /**

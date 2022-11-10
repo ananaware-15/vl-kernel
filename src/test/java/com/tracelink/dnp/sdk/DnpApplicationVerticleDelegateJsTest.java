@@ -96,13 +96,13 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
+
     public DnpApplicationVerticleDelegateJsTest() {
         super(APP_NAME, MODULE_NAME);
     }
 
     @Before
     public void beforeEach() throws Exception {
-        TestUtils.ignoreNextSetupThreading();
         super.beforeEach();
     }
 
@@ -142,8 +142,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         Completable result = Whitebox.invokeMethod(jsVerticleDelegate, "verifyRegisteredEventHandlers");
         result.test()
-                .assertNoErrors()
-                .awaitDone(10, TimeUnit.SECONDS);
+                .awaitCount(1)
+                .assertNoErrors();
 
         ArgumentCaptor<String> errorLog = ArgumentCaptor.forClass(String.class);
         Mockito.verify(loggerSpy.get(), times(2)).error(errorLog.capture());
@@ -181,8 +181,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
-                .assertNoErrors()
-                .awaitDone(10, TimeUnit.SECONDS);
+                .awaitCount(1)
+                .assertNoErrors();
 
         assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
 
@@ -200,7 +200,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         TestUtils.sleep(100);
 
@@ -224,7 +224,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         jsVerticleDelegate.onConfigChange(config)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         // module-qe onConfigChange function logs a special message
         ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
@@ -248,7 +248,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
-                .awaitDone(10, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         // the /src/test/resources/js/module-qe directory is a module with 2 event handlers
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
@@ -260,7 +260,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(10, TimeUnit.SECONDS);
+                .awaitCount(1);
 
         // after unregister consumers is called the processors should be cleared
         assertEquals(0, jsVerticleDelegate.eventProcessors.size());
@@ -387,6 +387,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         whiteboxCreateCtx.get()
                 .doOnSuccess(ctx -> Whitebox.setInternalState(delegateRx, "startupContext", ctx))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Whitebox.setInternalState(parentVerticle,
@@ -401,7 +402,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         Try<Completable> whiteboxTry = Try.of(() ->
                 Whitebox.invokeMethod(parentVerticle, "registerDefaultEventHandlers"));
         Completable completable = TestUtils.assertTry(whiteboxTry);
-        completable.test().assertNoErrors();
+        completable.test().awaitCount(1).assertNoErrors();
 
         JsonObject request = new JsonObject()
                 .put("data", new GenericTLObject().with("message", "Hello from the unit test"));
@@ -421,7 +422,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("decider-payload"));
     }
@@ -435,7 +436,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .orElseThrow()
                 .processMessage(message)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
@@ -458,7 +459,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         processor.processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
@@ -489,10 +490,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                         .equals("applicationId:name:messagePipelineId:errorMessageServiceType"))
                 .collect(Collectors.toList()).get(0);
 
-                processor.processMessage(message)
+        processor.processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("Error occurred"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
@@ -534,7 +535,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("activity-payload"));
     }
@@ -548,7 +549,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .orElseThrow()
                 .processMessage(message)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
@@ -586,7 +587,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("notification-payload"));
     }
@@ -601,7 +602,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
@@ -621,7 +622,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .processMessage(message)
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
@@ -655,7 +656,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+        MPFIntermediateMessageV2 message =
+                new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger));
         message.setContextReqs(createMPFContextReqsCarrier());
         message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
         return message;
@@ -686,11 +688,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .map(result -> result.withEventHandlers(Lists.newArrayList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
-    private MPFContextReqsCarrier createMPFContextReqsCarrier(){
+    private MPFContextReqsCarrier createMPFContextReqsCarrier() {
         MPFContextReqsCarrier carrierMock = Mockito.mock(MPFContextReqsCarrier.class);
         when(carrierMock.getVaultKeyLoader()).thenReturn(jsVerticleDelegate.parent.getVaultKeyLoader());
         return carrierMock;

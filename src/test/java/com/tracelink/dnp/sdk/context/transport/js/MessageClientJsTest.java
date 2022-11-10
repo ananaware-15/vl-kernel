@@ -154,7 +154,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -177,7 +177,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -199,7 +199,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -224,7 +224,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -245,7 +245,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -267,7 +267,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -300,7 +300,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -329,7 +329,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
         verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
@@ -464,6 +464,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -492,6 +493,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

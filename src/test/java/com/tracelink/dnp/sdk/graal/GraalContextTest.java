@@ -79,8 +79,10 @@ public class GraalContextTest extends JsTestBase {
 
         Map<String, Object> result = execute(context, scriptName)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
-                .values().get(0);
+                .values()
+                .get(0);
         assertThat(result.get("message"), is(message));
 
         String now = Optional.ofNullable(result.get("now")).map(String.class::cast).orElse("");

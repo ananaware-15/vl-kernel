@@ -9,6 +9,8 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 public class GraalContext implements Cancelable {
@@ -17,6 +19,7 @@ public class GraalContext implements Cancelable {
     private final ESModuleIO moduleIO;
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
+    private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
 
@@ -57,6 +60,13 @@ public class GraalContext implements Cancelable {
     public void leave() {
         context.leave();
         contextLock.unlock();
+
+        if (!contextLock.isLocked()) {
+            Boolean cancelIfExecuting = closeOnLeave.getAndSet(null);
+            if (Objects.nonNull(cancelIfExecuting)) {
+                close(cancelIfExecuting);
+            }
+        }
     }
 
     /**
@@ -64,7 +74,11 @@ public class GraalContext implements Cancelable {
      */
     @Override
     public void close(boolean cancelIfExecuting) {
-        context.close(cancelIfExecuting);
+        if (contextLock.isLocked()) {
+            closeOnLeave.set(cancelIfExecuting);
+        } else {
+            context.close(cancelIfExecuting);
+        }
     }
 
     /**

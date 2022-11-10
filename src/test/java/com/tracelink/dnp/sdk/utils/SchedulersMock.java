@@ -9,9 +9,9 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class SchedulersMock {
     private final Scheduler trampoline;
-    private Scheduler io;
-    private Scheduler computation;
-    private Scheduler newThread;
+    private final Scheduler io;
+    private final Scheduler computation;
+    private final Scheduler newThread;
 
     public SchedulersMock() {
         trampoline = Schedulers.trampoline();

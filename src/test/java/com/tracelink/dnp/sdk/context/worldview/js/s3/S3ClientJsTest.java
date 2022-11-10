@@ -129,6 +129,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("result"), is(true));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -163,6 +164,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertNotNull(result.get("lastModified"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -187,6 +189,7 @@ public class S3ClientJsTest extends JsTestBase {
                     });
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -211,6 +214,7 @@ public class S3ClientJsTest extends JsTestBase {
                     });
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -237,11 +241,13 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good.metadata.contentEncoding"), is(getObjectResponse.contentEncoding()));
-                    assertThat(result.get("good.metadata.contentLength"), is(getObjectResponse.contentLength().toString()));
+                    assertThat(result.get("good.metadata.contentLength"),
+                            is(getObjectResponse.contentLength().toString()));
                     assertThat(result.get("good.metadata.eTag"), is(getObjectResponse.eTag()));
                     assertThat(respToMap((String) result.get("good.data")).get("name"), is(myTestData.name));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -265,6 +271,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("bad"), is(""));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -285,6 +292,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("bad"), is(""));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -307,6 +315,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -338,6 +347,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -360,6 +370,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -390,6 +401,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -428,6 +440,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -458,6 +471,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -497,6 +511,7 @@ public class S3ClientJsTest extends JsTestBase {
                     compareListObjectsV2Response(next, response2);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -524,6 +539,7 @@ public class S3ClientJsTest extends JsTestBase {
                     compareListObjectVersionsResponse(good, response);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -545,6 +561,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("bad").toString(), containsString(errorText));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -554,7 +571,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
             Object arg2 = inv.getArgument(1);
             String key = (String) ((List) arg2).get(0);
-            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException(errorText));
+            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) :
+                    Single.error(new NotFoundException(errorText));
         });
 
         String event = createEvent(List.of(
@@ -570,6 +588,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("bad").toString(), containsString(errorText));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -600,6 +619,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertEquals(true, good.get("deleteMarker"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         String event2 = createEvent(List.of(
@@ -608,6 +628,7 @@ public class S3ClientJsTest extends JsTestBase {
                 Pair.of("key", "invalidKey")));
         jsEntity.asyncExecute(event2)
                 .test()
+                .awaitCount(1)
                 .assertErrorMessage(errorText);
     }
 
@@ -661,6 +682,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertEquals("versionId", deletedItem.get("deleteMarkerVersionId"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         String event2 = createEvent(List.of(
@@ -685,13 +707,18 @@ public class S3ClientJsTest extends JsTestBase {
                     assertEquals(errorCode, errorItem.get("code"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
     @Test
     public void getPresignedTest() {
         String errorText = "Not found";
-        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws" +
+                ".com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment" +
+                "%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz" +
+                "-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1" +
+                "%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
         PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
@@ -718,6 +745,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(retrievedData.value, is(myTestData.value));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -725,7 +753,15 @@ public class S3ClientJsTest extends JsTestBase {
     public void generateAndPutPresignedTest() {
         String errorText = "Failed to write";
         final String dummyHttpBody = "dummyContent";
-        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/tlqe-jswvtestapp/testFacts2xyz?X-Amz-Security-Token=FwoGZXIvYXdzEP%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaDAn1Ho7U%2BabuLuz4eiKGAcUvDEglMxRc4GdimxEpX0gM3phqe2CjVrzulyCCfJkAvl%2BHLxQiZjHdhK8ljrAlTmpw8dcA%2F5t6mboP5x3Mvcr5Nu5HeoroWHpoxwY7rVAS5w0JZy08RAoHiku8nrPDbgwxeDHiI0jZ9m3Hc1uhge1KMCxv8LVF19ZnKZweL%2BhDSu3BT1pjKNXDgooGMigUu%2FC4UrpeHyqASRMbCU4IQNdBQnLJshTYGYqHhiEUpE7uoxsZ6BNr&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20210914T170638Z&X-Amz-SignedHeaders=host%3Bx-amz-server-side-encryption&X-Amz-Expires=600&X-Amz-Credential=ASIA4PSPCSVGI5DEUXMP%2F20210914%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=9229f09d1d6cd5fdcc0fa2d586852e4dfa5ea03f5055f25355045dcdf1fdf28c";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws" +
+                ".com/dynamic/default/tlqe-jswvtestapp/testFacts2xyz?X-Amz-Security-Token=FwoGZXIvYXdzEP%2F%2F%2F%2F" +
+                "%2F%2F%2F%2F%2F%2F%2FwEaDAn1Ho7U%2BabuLuz4eiKGAcUvDEglMxRc4GdimxEpX0gM3phqe2CjVrzulyCCfJkAvl" +
+                "%2BHLxQiZjHdhK8ljrAlTmpw8dcA" +
+                "%2F5t6mboP5x3Mvcr5Nu5HeoroWHpoxwY7rVAS5w0JZy08RAoHiku8nrPDbgwxeDHiI0jZ9m3Hc1uhge1KMCxv8LVF19ZnKZweL" +
+                "%2BhDSu3BT1pjKNXDgooGMigUu%2FC4UrpeHyqASRMbCU4IQNdBQnLJshTYGYqHhiEUpE7uoxsZ6BNr&X-Amz-Algorithm=AWS4" +
+                "-HMAC-SHA256&X-Amz-Date=20210914T170638Z&X-Amz-SignedHeaders=host%3Bx-amz-server-side-encryption&X" +
+                "-Amz-Expires=600&X-Amz-Credential=ASIA4PSPCSVGI5DEUXMP%2F20210914%2Fus-east-1%2Fs3%2Faws4_request&X" +
+                "-Amz-Signature=9229f09d1d6cd5fdcc0fa2d586852e4dfa5ea03f5055f25355045dcdf1fdf28c";
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
         PowerMockito.when(s3Client.generatePresignedUrl(any())).thenReturn(Single.just(presignedUrl));
@@ -751,6 +787,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("httpBody"), is(dummyHttpBody));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
     }
@@ -774,23 +811,32 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("abortRuleId"), is(createMultipartUploadResponse.abortRuleId()));
                     assertThat(result.get("bucket"), is(createMultipartUploadResponse.bucket()));
                     assertThat(result.get("key"), is(createMultipartUploadResponse.key()));
-                    assertThat(result.get("requestCharged"), is(createMultipartUploadResponse.requestChargedAsString()));
-                    assertThat(result.get("serverSideEncryption"), is(createMultipartUploadResponse.serverSideEncryptionAsString()));
-                    assertThat(result.get("sseCustomerAlgorithm"), is(createMultipartUploadResponse.sseCustomerAlgorithm()));
+                    assertThat(result.get("requestCharged"),
+                            is(createMultipartUploadResponse.requestChargedAsString()));
+                    assertThat(result.get("serverSideEncryption"),
+                            is(createMultipartUploadResponse.serverSideEncryptionAsString()));
+                    assertThat(result.get("sseCustomerAlgorithm"),
+                            is(createMultipartUploadResponse.sseCustomerAlgorithm()));
                     assertThat(result.get("sseCustomerKeyMD5"), is(createMultipartUploadResponse.sseCustomerKeyMD5()));
                     assertThat(result.get("uploadId"), is(createMultipartUploadResponse.uploadId()));
                     var jsUploadResponse = respToMap((String) result.get("good"));
-                    assertThat(jsUploadResponse.get("abortDate"), is(createMultipartUploadResponse.abortDate().toString()));
+                    assertThat(jsUploadResponse.get("abortDate"),
+                            is(createMultipartUploadResponse.abortDate().toString()));
                     assertThat(jsUploadResponse.get("abortRuleId"), is(createMultipartUploadResponse.abortRuleId()));
                     assertThat(jsUploadResponse.get("bucket"), is(createMultipartUploadResponse.bucket()));
                     assertThat(jsUploadResponse.get("key"), is(createMultipartUploadResponse.key()));
-                    assertThat(jsUploadResponse.get("requestCharged"), is(createMultipartUploadResponse.requestChargedAsString()));
-                    assertThat(jsUploadResponse.get("serverSideEncryption"), is(createMultipartUploadResponse.serverSideEncryptionAsString()));
-                    assertThat(jsUploadResponse.get("sseCustomerAlgorithm"), is(createMultipartUploadResponse.sseCustomerAlgorithm()));
-                    assertThat(jsUploadResponse.get("sseCustomerKeyMD5"), is(createMultipartUploadResponse.sseCustomerKeyMD5()));
+                    assertThat(jsUploadResponse.get("requestCharged"),
+                            is(createMultipartUploadResponse.requestChargedAsString()));
+                    assertThat(jsUploadResponse.get("serverSideEncryption"),
+                            is(createMultipartUploadResponse.serverSideEncryptionAsString()));
+                    assertThat(jsUploadResponse.get("sseCustomerAlgorithm"),
+                            is(createMultipartUploadResponse.sseCustomerAlgorithm()));
+                    assertThat(jsUploadResponse.get("sseCustomerKeyMD5"),
+                            is(createMultipartUploadResponse.sseCustomerKeyMD5()));
                     assertThat(jsUploadResponse.get("uploadId"), is(createMultipartUploadResponse.uploadId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -822,6 +868,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(jsUploadResponse.get("eTag"), is(completedPart.eTag()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -872,12 +919,14 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(jsCompleteResponse.get("key"), is(completeResponse.key()));
                     assertThat(jsCompleteResponse.get("expiration"), is(completeResponse.expiration()));
                     assertThat(jsCompleteResponse.get("eTag"), is(completeResponse.eTag()));
-                    assertThat(jsCompleteResponse.get("serverSideEncryption"), is(completeResponse.serverSideEncryptionAsString()));
+                    assertThat(jsCompleteResponse.get("serverSideEncryption"),
+                            is(completeResponse.serverSideEncryptionAsString()));
                     assertThat(jsCompleteResponse.get("versionId"), is(completeResponse.versionId()));
                     assertThat(jsCompleteResponse.get("ssekmsKeyId"), is(completeResponse.ssekmsKeyId()));
                     assertThat(jsCompleteResponse.get("requestCharged"), is(completeResponse.requestChargedAsString()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -901,9 +950,11 @@ public class S3ClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertThat(result.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
                     var jsUploadResponse = respToMap((String) result.get("good"));
-                    assertThat(jsUploadResponse.get("requestCharged"), is(abortMultipartUploadResponse.requestChargedAsString()));
+                    assertThat(jsUploadResponse.get("requestCharged"),
+                            is(abortMultipartUploadResponse.requestChargedAsString()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -933,6 +984,7 @@ public class S3ClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -1006,6 +1058,7 @@ public class S3ClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -1030,6 +1083,7 @@ public class S3ClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -1246,7 +1300,7 @@ public class S3ClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void putUnmodeledObjestAsBase64EncodedTest(){
+    public void putUnmodeledObjestAsBase64EncodedTest() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3Client.putUnmodeledObjectAsBase64Encoded(any(), anyString(), any(), any()))
                 .thenReturn(Single.just(putObjectResponse));
@@ -1273,6 +1327,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -1311,6 +1366,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(good.get("versionId"), is(putObjectResponse.versionId()));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -1328,7 +1384,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    System.out.println("Result==>\n"+result);
+                    System.out.println("Result==>\n" + result);
                     String goodBase64Encoded = result.get("good").toString();
                     assertThat(goodBase64Encoded, is(base64EncodedResponse));
                     assertThat(result.get("good.contentAsString"), is(getStringResponse));
@@ -1336,19 +1392,25 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("bad"), is(""));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
     @Test
     public void getPresignedObjectBase64EncodedTest() {
         String errorText = "Not found";
-        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws" +
+                ".com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment" +
+                "%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz" +
+                "-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1" +
+                "%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
         String base64String = Base64.getEncoder().encodeToString(myTestData.toString().getBytes());
 
         PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
         PowerMockito.when(s3Client.getPresignedObjectAsBase64Encoded(anyString())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
-            return url.equals(presignedUrl) ? Single.just(base64String) : Single.error(new NotFoundException(errorText));
+            return url.equals(presignedUrl) ? Single.just(base64String) :
+                    Single.error(new NotFoundException(errorText));
         });
 
         JsS3Options s3Options = createS3Options().withCustomFilenameForDownload("hello.txt");
@@ -1362,14 +1424,15 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("url"), is(presignedUrl));
                     assertTrue(result.get("url").toString().contains("response-content-disposition"));
                     String objBase64 = result.get("obj").toString();
-                    System.out.println("objBase64=>"+objBase64);
-                    byte[] objBytes =Base64.getDecoder().decode(objBase64);
+                    System.out.println("objBase64=>" + objBase64);
+                    byte[] objBytes = Base64.getDecoder().decode(objBase64);
                     var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
                     assertThat(retrievedData.name, is(myTestData.name));
                     assertThat(retrievedData.index, is(myTestData.index));
                     assertThat(retrievedData.value, is(myTestData.value));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

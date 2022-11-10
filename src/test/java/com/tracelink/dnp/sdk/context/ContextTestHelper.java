@@ -85,6 +85,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -93,6 +94,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -154,6 +157,7 @@ public class ContextTestHelper {
     @Mock
     protected TLRedisClient tlRedisClient;
 
+    protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @Before
@@ -173,11 +177,8 @@ public class ContextTestHelper {
         when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
-        PowerMockito.doAnswer(inv -> {
-            Handler<Void> handler = inv.getArgument(0);
-            handler.handle(null);
-            return null;
-        }).when(vertx).runOnContext(any());
+        timerClientExecutorService = Executors.newSingleThreadScheduledExecutor();
+        setupVertxTimerMocks(timerClientExecutorService);
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();
@@ -243,6 +244,15 @@ public class ContextTestHelper {
 
     @After
     public void afterEach() {
+        if (!timerClientExecutorService.isShutdown()) {
+            timerClientExecutorService.shutdown();
+            boolean term = Try.of(() -> timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS))
+                    .onFailure(Throwable::printStackTrace)
+                    .orElse(false);
+
+            assertThat(term, is(true));
+        }
+
         ModuleCollection.removeAll(moduleContext);
     }
 
@@ -365,7 +375,7 @@ public class ContextTestHelper {
     private final Map<Long, ScheduledFuture<?>> timerMap = Maps.newHashMap();
 
     protected void setupVertxTimerMocks(ScheduledExecutorService executorService) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -376,9 +386,9 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
 
-        PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -389,7 +399,7 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setPeriodic(anyLong(), any());
 
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -397,7 +407,7 @@ public class ContextTestHelper {
             return null;
         }).when(vertx).runOnContext(any());
 
-        PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Long timerId = inv.getArgument(0);
             if (timerMap.containsKey(timerId)) {
                 timerMap.get(timerId).cancel(true);
@@ -406,28 +416,28 @@ public class ContextTestHelper {
             } else {
                 return false;
             }
-        });
+        }).when(vertx).cancelTimer(anyLong());
     }
 
     protected void mockVertxTimer(long timerId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             handler.handle(timerId);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected void mockVertxTimerForTimedPeriodicTask(ScheduledExecutorService executorService,
                                                       long timerId,
                                                       long periodicId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),
                     inv.getArgument(0),
                     TimeUnit.MILLISECONDS);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected static void mockSolutionClient() {

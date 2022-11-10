@@ -50,8 +50,9 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     }
 
     @Override
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return makePayloadForJsHandler(mpfIntermediateMessage);
+    protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return makePayloadForJsHandler(mpfIntermediateMessage, payload);
     }
 
     @Override

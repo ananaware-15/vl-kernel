@@ -124,20 +124,23 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 "[INSIDE DECIDER PROCESSOR] messageProcessingId: "
                         + mpfIntermediateMessage.getMessage().getMessageProcessingId() + " s3ObjectId: "
                         + mpfIntermediateMessage.getMessage().determineS3MessageKey());
-        return decodeAndValidatePayload(mpfIntermediateMessage).flatMap(payload -> {
-            if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
-                    || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
-                    || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
-                if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
-                    return Single.error(new IllegalStateException("Message stack is empty for response message with id "
-                            + payload.getMessage().getMessageProcessingId() + ", something must have gone wrong."));
-                } else {
-                    return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
-                }
-            } else {
-                return Single.just(payload);
-            }
-        });
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
+                .flatMap(payload -> {
+                    if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
+                            || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
+                            || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
+                        if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
+                            return Single.error(new IllegalStateException("Message stack is empty for response message"
+                                    + " with id " + payload.getMessage().getMessageProcessingId()
+                                    + ", something must have gone wrong."));
+                        } else {
+                            return getMessageWithUpdatedHistoryAndContextVariables(mpfIntermediateMessage);
+                        }
+                    } else {
+                        return Single.just(payload);
+                    }
+                });
     }
 
     protected Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -203,13 +206,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
 
         String finalS3MessageKey = s3MessageKey;
-        return Single.zip(factList, requestMessage, timersInternal,
-                (facts, requests, timers) -> {
-                    List<MPFPayloadBase> messageList = new ArrayList<>(facts);
-                    requests.ifPresent(messageList::add);
-                    messageList.addAll(timers);
-                    return messageList;
-                }).flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+        return Single.zip(factList, requestMessage, timersInternal, (facts, requests, timers) -> {
+            List<MPFPayloadBase> messageList = new ArrayList<>(facts);
+            requests.ifPresent(messageList::add);
+            messageList.addAll(timers);
+            return messageList;
+        }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                        mpfIntermediateMessage.getContextLogger()))
+        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
                 ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn)
                 .toSingleDefault(messages) : Single.just(messages));

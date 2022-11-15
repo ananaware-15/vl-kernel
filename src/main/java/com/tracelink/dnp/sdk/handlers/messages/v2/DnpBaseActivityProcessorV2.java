@@ -77,25 +77,28 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
-                .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
                         messageV2.getMessage().getStack(), disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodeAndValidatePayload(mpfIntermediateMessage);
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
     }
 
-    private Single<Optional<Message>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                   TLActivityReturnV2 activityReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn));
+                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
+                .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
+                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                        mpfIntermediateMessage.getContextLogger()));
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

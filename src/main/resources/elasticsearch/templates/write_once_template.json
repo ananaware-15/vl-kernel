@@ -3,7 +3,8 @@
     "write_once*"
   ],
   "settings": {
-    "opendistro.index_state_management.rollover_alias": "write_once_write"
+    "opendistro.index_state_management.rollover_alias": "write_once_write",
+    "index.plugins.index_state_management.rollover_alias": "write_once_write"
   },
   "aliases": {
     "write_once_read": {}

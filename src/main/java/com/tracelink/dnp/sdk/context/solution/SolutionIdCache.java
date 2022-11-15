@@ -186,7 +186,6 @@ public class SolutionIdCache {
         } else {
             String dataspace = headers.event().dataSpace();
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
-            logger.info("Dataspace: " + dataspace);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(
@@ -293,6 +292,7 @@ public class SolutionIdCache {
                                                         String processNetworkId,
                                                         String appName,
                                                         String ownerId) {
+        // TODO https://tracelink.jira.com/browse/TLNK-66070
         logger.info("Getting solution id from redis.  "
                 + "serviceId: " + serviceId
                 + "appName+Owner: " + appName + ownerId
@@ -335,7 +335,8 @@ public class SolutionIdCache {
                                                      String processNetworkId,
                                                      String appName,
                                                      String ownerId) {
-        logger.info("Getting solution id from redis.  "
+        // TODO https://tracelink.jira.com/browse/TLNK-66070
+        logger.info("Trying to get solution id from redis.  "
                 + "serviceId: " + serviceId
                 + "appName+Owner: " + appName + ownerId
                 + "processNetworkId: " + processNetworkId
@@ -379,6 +380,8 @@ public class SolutionIdCache {
     private static Single<String> handleRedisError(Throwable err,
                                                   ContextLogger logger,
                                                   String dataspace) {
+        //TODO https://tracelink.jira.com/browse/TLNK-66070
+        logger.info("Received Error From Redis");
         // If we got a key not found exception
         if (err instanceof KeyNotFoundException) {
             // Create SolutionIdUtils instance
@@ -387,7 +390,7 @@ public class SolutionIdCache {
                 // check to see if a population was in progress
                 return solutionIdUtils.getPopulationStatus(logger, dataspace)
                         // then handle the response, see method for more comments
-                        .flatMap(SolutionIdCache::handleGetPopulationStatusResponse);
+                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger));
             });
         } else {
             // If it failed for any other reason,
@@ -398,11 +401,15 @@ public class SolutionIdCache {
         }
     }
 
-    private static Single<String> handleGetPopulationStatusResponse(String response) {
+    private static Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
+        // TODO https://tracelink.jira.com/browse/TLNK-66070
+        logger.info("Handling PopulationStatusResponse");
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
+            logger.error("Population in progress");
             return Single.error(new SolutionIdLookupException("Population in progress. Try again later"));
         } else { // Otherwise return empty string, we couldnt find your solution id
+            logger.info("No population in progress. Return empty string");
             return Single.just(EMPTY);
         }
     }
@@ -425,9 +432,13 @@ public class SolutionIdCache {
                                                    String ownerId,
                                                    String serviceId,
                                                    String solutionId) {
+
+        //TODO https://tracelink.jira.com/browse/TLNK-66070
+        logger.info("Validating the solution response");
+
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
-
+            logger.info("Solution id empty");
             // Check to see if we should fall back to using NOS get-solution-id
             // I am defaulting to true, because it is safer to assume
             // if this flag isnt set that we should use the fall back method.
@@ -435,6 +446,7 @@ public class SolutionIdCache {
             boolean getSolutionIdFallBack = featureFlagClient.check(NOS_GET_SOLUTION_ID_FALLBACK, true, headers);
             // if yes, we should fall back
             if (getSolutionIdFallBack) {
+                logger.info("Falling back to NOS for solution id");
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id
@@ -443,6 +455,7 @@ public class SolutionIdCache {
                         .toMaybe();
             }
         } else { // We got something back from Redis
+            logger.info("Received response from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             if (corruptionSolutionIds.contains(solutionId)) {
                 return Maybe.error(new SolutionIdLookupException(
@@ -476,9 +489,11 @@ public class SolutionIdCache {
                                                    String ownerId,
                                                    String serviceId,
                                                    String solutionId) {
+        //TODO https://tracelink.jira.com/browse/TLNK-66070
+        logger.info("Validating the solution response");
         // if the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
-
+            logger.info("Solution id empty");
             // Because this is coming from a non-Rx request, we cant check the feature toggle client
             // This means that we have to rely on the system properties. If that is also null, then return true
             Boolean getSolutionIdFallback =
@@ -487,6 +502,7 @@ public class SolutionIdCache {
             if (getSolutionIdFallback) {
                 // Make sure that either we have both the appName and OwnerId
                 // OR that we have a serviceId
+                logger.info("Falling back to NOS for solution id");
                 if ((isNotEmpty(appName) && isNotEmpty(ownerId))
                         || (isNotEmpty(serviceId))) {
                     return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClient, logger)
@@ -504,6 +520,7 @@ public class SolutionIdCache {
 
             }
         } else { // We got something back from Redis
+            logger.info("Received response from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             // Check to see if the solutionId is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {

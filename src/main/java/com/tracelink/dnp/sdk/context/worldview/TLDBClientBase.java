@@ -69,7 +69,7 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getLinkingOff();
 
-    protected abstract Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected abstract Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
                                 getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger);
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
@@ -401,8 +401,8 @@ public abstract class TLDBClientBase {
             return getCustomization(getSolutionId(),
                     Set.of(schemaId),
                     getContextLogger())
-                    .flatMap(customizationPair -> {
-                        var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                    .flatMap(customizationMap -> {
+                        var schemaRegistryInfo = customizationMap.values().stream()
                                 .filter(customization -> !customization.isBaseSchema())
                                 .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
                                 .collect(Collectors.toList());
@@ -435,7 +435,7 @@ public abstract class TLDBClientBase {
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
-            Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> customizationPair,
+            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,
@@ -443,10 +443,10 @@ public abstract class TLDBClientBase {
             TLDBDelegator dbRx) {
 
         ContextLogger contextLogger = packContext.getContextLogger();
-        return Single.just(customizationPair)
+        return Single.just(customizationMap)
                 .flatMap(mapPair -> {
                     // only insert custom schemas, skip any base schemas
-                    var schemaRegistryInfo = customizationPair.getLeft().values().stream()
+                    var schemaRegistryInfo = customizationMap.values().stream()
                             .filter(customization -> !customization.isBaseSchema())
                             .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
                             .collect(Collectors.toList());
@@ -455,14 +455,11 @@ public abstract class TLDBClientBase {
                             + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
                     if (!schemaRegistryInfo.isEmpty()) {
                         return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
-                                .map(writeResults -> customizationPair);
+                                .map(writeResults -> customizationMap);
                     }
                     return Single.just(mapPair);
                 })
                 .flatMap(mapPair -> {
-                    Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap =
-                            customizationPair.getLeft();
-
                     for (String schemaId : contextMap.keySet()) {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));

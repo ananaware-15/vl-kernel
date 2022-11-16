@@ -429,7 +429,7 @@ public abstract class TLDBClientBase {
                 .get()
                 .record(() ->
                         getCustomization(effectiveSolutionId, contextMap.keySet(), contextLogger)
-                                .flatMap(customizationPair -> processCustomization(customizationPair,
+                                .flatMap(customizationMap -> processCustomization(customizationMap,
                                         effectiveSolutionId, contextMap, packContext,
                                         pipelineRequestContextPack, dbRx)));
     }

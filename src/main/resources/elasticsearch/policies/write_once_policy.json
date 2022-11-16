@@ -9,7 +9,7 @@
         "actions": [
           {
             "rollover": {
-              "min_index_age": "1h"
+              "min_index_age": "10m"
             }
           }
         ],
@@ -17,7 +17,7 @@
           {
             "state_name": "warm",
             "conditions": {
-              "min_index_age": "2h"
+              "min_index_age": "20m"
             }
           }
         ]

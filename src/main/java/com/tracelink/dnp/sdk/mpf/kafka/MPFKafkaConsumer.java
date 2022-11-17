@@ -366,7 +366,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
         return kafkaConsumer.rxUnsubscribe()
-                .doOnSubscribe(x -> contextLogger.info("Subscribed to handleOffsetCommitError"))
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
                 .doFinally(shutdownLatch::countDown)

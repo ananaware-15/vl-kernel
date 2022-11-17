@@ -137,7 +137,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -563,7 +562,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
-        reset();
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());

@@ -153,7 +153,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     return Single.just(db);
                 } else {
                     defaultLogger.info("Schemas to insert {}", schemas.size());
-                    return insertSchema(db, SchemaUtils.toRegistryInfoList(schemas).get(), logger)
+                    return SchemaUtils.toRegistryInfoList(schemas).toSingle()
+                            .flatMap(infoList -> insertSchema(db, infoList, logger))
                             .map(writeResults -> {
                                 logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                         schemas.size(), appName, dataspace);

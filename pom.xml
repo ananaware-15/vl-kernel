@@ -310,7 +310,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.26.0-CB-PR-243-STAGED-SNAPSHOT</version>
+            <version>5.26.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

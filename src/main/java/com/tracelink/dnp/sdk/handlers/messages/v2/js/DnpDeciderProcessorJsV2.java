@@ -34,7 +34,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     public DnpDeciderProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                jsContextPoolSupplier);
+                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
     }
 
@@ -50,8 +50,8 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
 
     @Override
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return makePayloadForJsHandler(mpfIntermediateMessage);
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return makePayloadForJsHandler(mpfIntermediateMessage, payload);
     }
 
     @Override

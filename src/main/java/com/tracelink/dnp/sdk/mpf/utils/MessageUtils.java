@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -23,11 +24,14 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
@@ -52,6 +56,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -60,6 +65,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -85,6 +91,8 @@ public class MessageUtils {
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
+    public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
+    public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
@@ -156,13 +164,13 @@ public class MessageUtils {
     public static Single<String> getKafkaTopicForMessage(boolean isFact, String messageType, String messageService) {
         return isFact
                 ? MPFConfigRetriever.getInstance()
-                    .getConfigForMessageType(messageType)
-                    .map(MessageType::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
+                .getConfigForMessageType(messageType)
+                .map(MessageType::getDefaultTopicFqn)
+                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
-                    .getConfigForMessageService(messageService)
-                    .map(MessageService::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
+                .getConfigForMessageService(messageService)
+                .map(MessageService::getDefaultTopicFqn)
+                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
     }
 
     /**
@@ -244,7 +252,7 @@ public class MessageUtils {
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
-     * @param messageServiceAndType - handler service and type
+     * @param messageServiceAndType    - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
@@ -576,7 +584,7 @@ public class MessageUtils {
             kafkaMessageInternal.setPayload(messageInternal.getPayload());
             kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
             contextLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize,  kafkaMessageInternal.getS3ObjectId());
+                    + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
         } else {
             contextLogger.debug("Message size > {}. Storing message payload only in S3. "
                     + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
@@ -606,7 +614,7 @@ public class MessageUtils {
                                                  ModuleContext moduleContext) {
 
         return Single.fromCallable(() -> mpfIntermediateMessage.getMessageInternal()
-                .getMpfHeaderInternal().getPayloadSchemaName())
+                        .getMpfHeaderInternal().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->
@@ -649,8 +657,8 @@ public class MessageUtils {
     /**
      * Create a new Message with minimum values
      *
-     * @param stack               Stack for the new message
-     * @param header              Headers for the message being created
+     * @param stack  Stack for the new message
+     * @param header Headers for the message being created
      * @return The new Message
      */
     public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
@@ -694,7 +702,6 @@ public class MessageUtils {
     /**
      * The method to create a Message instance for sending a v2 message using payload string.
      *
-     *
      * @param messageType         - message type
      * @param messageService      - message service
      * @param payload             - payload
@@ -712,7 +719,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return ((Message) MessageUtils.createNewMessage(stack, header)
+        return MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -728,7 +735,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(payload))
+                .withPayload(payload)
                 .populateS3MessageKeyForSelf();
     }
 
@@ -759,7 +766,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return ((Message) new Message()
+        return new Message()
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
@@ -786,25 +793,25 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient)))
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .populateS3MessageKeyForSelf();
     }
 
     /**
      * The method to create a Message instance for sending a v2 response message
      *
-     * @param logger                        - contextLogger to log errors
-     * @param messageType                   - message type
-     * @param messageService                - message service
-     * @param payload                       - payload
-     * @param header                        - Header for the message being sent
-     * @param redisMessageType              - Message type from Redis
-     * @param messageProcessingId           - Message ID of the corresponding request message
-     * @param messageProcessingStartedTime  - Message processing started time from the corresponding request message
-     * @param s3MessageKey                  - Full S3 key where response message will be stored
-     * @param translateClient               - translateClient
-     * @param stack                         - message stack to persist
-     * @param messageRequestDetail          - message request details to preserve
+     * @param logger                       - contextLogger to log errors
+     * @param messageType                  - message type
+     * @param messageService               - message service
+     * @param payload                      - payload
+     * @param header                       - Header for the message being sent
+     * @param redisMessageType             - Message type from Redis
+     * @param messageProcessingId          - Message ID of the corresponding request message
+     * @param messageProcessingStartedTime - Message processing started time from the corresponding request message
+     * @param s3MessageKey                 - Full S3 key where response message will be stored
+     * @param translateClient              - translateClient
+     * @param stack                        - message stack to persist
+     * @param messageRequestDetail         - message request details to preserve
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -820,7 +827,7 @@ public class MessageUtils {
             stack = new ArrayList<>();
         }
         Message newMessage = MessageUtils.createNewMessage(stack, header);
-        return (Message) newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
+        return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
@@ -854,7 +861,7 @@ public class MessageUtils {
     /**
      * Update the processNetworkId if it has been changed via messageOptions.
      *
-     * @param header Request Headers Internal
+     * @param header         Request Headers Internal
      * @param messageOptions Message Options object
      */
     public static void updateProcessNetworkIdIfNeeded(HeadersInternalRequestHeaderV2 header,
@@ -874,5 +881,113 @@ public class MessageUtils {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
+    }
+
+    /**
+     * Get the payload to update for presigned urls for an outgoing message.
+     * This may be a nested/encoded field, such as for timers.
+     *
+     * @param message Message to get payload to update for.
+     * @return Single pair of the payload to update as a generic object and its payloadSchemaName
+     */
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
+        return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .toSingle()
+                .flatMap(timerPayload ->
+                        Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
+                                .toSingle()
+                                .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
+                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
+                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
+                                                messageType.getPayloadSchemaName())))))
+                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of timer payload to update for presigned urls.", err)))
+                : Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class)
+                .map(payload -> Pair.of(payload, message.getPayloadSchemaName()))
+                .toSingle();
+    }
+
+    /**
+     * Get the full message payload with the payload updated for the presigned urls for an outgoing message.
+     *
+     * @param message             Outgoing message to get updated payload for.
+     * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
+     * @return Updated message payload.
+     */
+    public static Try<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
+        return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .flatMap(timerPayload -> {
+                    timerPayload.getData().setPayload(updatedInnerPayload);
+                    return Json.encode(timerPayload);
+                }).mapException(err ->
+                        new MPFBadRequestException("Failed to update payload of timer for presigned urls.", err))
+                : Try.ofNullable(updatedInnerPayload);
+    }
+
+    /**
+     * Get the payload to update for presigned urls for an incoming message.
+     * This may be a nested/encoded field, such as for error messages.
+     *
+     * @param payload           Payload to update for presignedUrls.
+     * @param payloadSchemaName Paylaod schema name for payload.
+     * @return Single pair of the payload to update as a generic object and its payloadSchemaName
+     */
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForIncomingMessage(
+            String payload, String payloadSchemaName) {
+        return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                .toSingle()
+                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                errorPayload.getData().getInitiatingMessageType()))
+                        .flatMap(messageType -> getPayloadToUpdateForIncomingMessage(
+                                errorPayload.getData().getInitiatingPayload(),
+                                messageType.getPayloadSchemaName())))
+                .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
+                        + "payload and schema of error payload to update for presigned urls.", err)))
+                : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
+                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
+                .toSingle();
+    }
+
+    /**
+     * Get the full message payload with the payload updated for the presigned urls for an incoming message.
+     *
+     * @param payload             Payload to update for presignedUrls.
+     * @param payloadSchemaName   Paylaod schema name for payload.
+     * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
+     * @return Updated message payload.
+     */
+    public static Single<String> getUpdatedPayloadForIncomingMessage(String payload, String payloadSchemaName,
+                                                                     String updatedInnerPayload) {
+        return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                .toSingle()
+                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                errorPayload.getData().getInitiatingMessageType()))
+                        .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
+                                errorPayload.getData().getInitiatingPayload(),
+                                messageType.getPayloadSchemaName(), updatedInnerPayload))
+                        .flatMap(updatedInitiatingPayload -> {
+                            errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
+                            return Single.just(Json.encode(errorPayload).get());
+                        })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
+                                "Failed to update payload of error payload for presigned urls.", err)))
+                : Single.just(updatedInnerPayload);
+    }
+
+    /**
+     * Get the message type fqn for a given error payload's initiatingMessageType.
+     *
+     * @param initiatingMessageType Initiating message type to get FQN for.
+     * @return Given message type or message type appended with version suffix for error response message type.
+     */
+    private static String getInitiatingMessageTypeFqn(String initiatingMessageType) {
+        return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
+                : initiatingMessageType;
     }
 }

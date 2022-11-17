@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
@@ -25,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -86,6 +88,7 @@ public class JsVertxTestBase extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        MPFTestBaseHelper.initMetricsMocks();
 
         List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
         Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
@@ -134,6 +137,8 @@ public class JsVertxTestBase extends JsTestBase {
 
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+
+        MPFPayloadScanner.init(moduleContext);
 
         @SuppressWarnings("unchecked")
         KafkaProducer<Object, Object> kafkaProducer = mock(KafkaProducer.class);

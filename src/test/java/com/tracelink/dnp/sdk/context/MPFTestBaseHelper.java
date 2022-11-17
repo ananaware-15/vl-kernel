@@ -48,6 +48,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -112,11 +113,11 @@ public class MPFTestBaseHelper {
 
     @Before
     public void init() {
+        initMetricsMocks();
         try {
             initMocks();
         } catch (Exception ignored) {
         }
-        initMetricsMocks();
     }
 
     protected void initTranslationMocksV2(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
@@ -296,6 +297,10 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()
+                        .withPayloadSchemaName(MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType()));
 
@@ -308,14 +313,18 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()
+                        .withPayloadSchemaName(MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
@@ -329,7 +338,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1"))
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
@@ -339,6 +348,8 @@ public class MPFTestBaseHelper {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
+        MPFPayloadScanner.init(moduleContext);
+
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
@@ -347,7 +358,6 @@ public class MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
         when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());
@@ -396,6 +406,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.success");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "presignedurl.cache.removals");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");

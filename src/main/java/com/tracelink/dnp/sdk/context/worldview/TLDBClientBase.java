@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -17,13 +18,14 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
+import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
@@ -34,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
@@ -65,7 +69,7 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getLinkingOff();
 
-    protected abstract Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected abstract Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
                                 getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger);
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
@@ -94,6 +98,7 @@ public abstract class TLDBClientBase {
         return new TLDBDelegator.ReadContextPack()
                 .setReadContext(readContext)
                 .setContextLogger(getContextLogger())
+                .setSolutionId(getSolutionId())
                 .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
@@ -121,7 +126,7 @@ public abstract class TLDBClientBase {
      * This function will do the following:
      * 1. prepare PipelineRequestContext based on each request data
      * 2. get saved data from TLDB and set to PipelineRequestContext if needed
-     * 3. get customization from MDM and set to PipelineRequestContext
+     * 3. get customization from Redis and set to PipelineRequestContext
      * 4. use PipelineRequestContext to do business rule validation and fact message generation
      *    through writeRequestProcessorChain
      * 5. publish fact message
@@ -388,6 +393,29 @@ public abstract class TLDBClientBase {
                 });
     }
 
+    protected Single<ReadResult> getCustomizationAndRetryQuery(
+            Throwable exception, TLDBDelegator dbRx, Query query, TLDBDelegator.ReadContextPack contextPack,
+            BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
+        if (exception instanceof LuceneInternalIndexNameMissingException) {
+            var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
+            return getCustomization(getSolutionId(),
+                    Set.of(schemaId),
+                    getContextLogger())
+                    .flatMap(customizationMap -> {
+                        var schemaRegistryInfo = customizationMap.values().stream()
+                                .filter(customization -> !customization.isBaseSchema())
+                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                .collect(Collectors.toList());
+                        if (!schemaRegistryInfo.isEmpty()) {
+                            return dbRx.insertSchema(schemaRegistryInfo, getContextLogger())
+                                    .flatMap(writeResults -> queryFunction.apply(query, contextPack));
+                        }
+                        return Single.error(exception);
+                    });
+        }
+        return Single.error(exception);
+    }
+
     protected Single<PipelineRequestContextPack> getAndProcessCustomization(
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
@@ -401,13 +429,13 @@ public abstract class TLDBClientBase {
                 .get()
                 .record(() ->
                         getCustomization(effectiveSolutionId, contextMap.keySet(), contextLogger)
-                                .flatMap(customizationPair -> processCustomization(customizationPair,
+                                .flatMap(customizationMap -> processCustomization(customizationMap,
                                         effectiveSolutionId, contextMap, packContext,
                                         pipelineRequestContextPack, dbRx)));
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
-            Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> customizationPair,
+            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,
@@ -415,21 +443,23 @@ public abstract class TLDBClientBase {
             TLDBDelegator dbRx) {
 
         ContextLogger contextLogger = packContext.getContextLogger();
-        return Single.just(customizationPair)
+        return Single.just(customizationMap)
                 .flatMap(mapPair -> {
-                    // right of the pair is schemas that are new and need to insert to tldb
+                    // only insert custom schemas, skip any base schemas
+                    var schemaRegistryInfo = customizationMap.values().stream()
+                            .filter(customization -> !customization.isBaseSchema())
+                            .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                            .collect(Collectors.toList());
+                    // left of the pair is schemaRegistryInfo that are new and need to insert to tldb
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
-                            + "new schemas to insert to TLDB.", customizationPair.getRight().size());
-                    if (customizationPair.getRight().size() != 0) {
-                        return dbRx.insertSchema(customizationPair.getRight(), contextLogger)
-                                .map(writeResults -> customizationPair);
+                            + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
+                    if (!schemaRegistryInfo.isEmpty()) {
+                        return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
+                                .map(writeResults -> customizationMap);
                     }
                     return Single.just(mapPair);
                 })
                 .flatMap(mapPair -> {
-                    Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap =
-                            customizationPair.getLeft();
-
                     for (String schemaId : contextMap.keySet()) {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));
@@ -442,11 +472,11 @@ public abstract class TLDBClientBase {
                         if (schemaRegistryInfo != null  && !customization.isBaseSchema()) {
                             contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
                                     + "for schemaId: {}, and schemaVersion: {}, content: {}",
-                                    schemaRegistryInfo.schemaId, schemaRegistryInfo.schemaVersion,
-                                    schemaRegistryInfo.schemaContent);
+                                    schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
+                                    schemaRegistryInfo.getSchemaContent());
                             packContext.getExtendedSchemaMap()
-                                    .put(schemaId, new MutablePair<>(schemaRegistryInfo.schemaId,
-                                            schemaRegistryInfo.schemaVersion));
+                                    .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
+                                            schemaRegistryInfo.getSchemaVersion()));
                         }
                         List<PipelineRequestContext> pipelineRequestContextList = contextMap.get(schemaId);
                         for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {

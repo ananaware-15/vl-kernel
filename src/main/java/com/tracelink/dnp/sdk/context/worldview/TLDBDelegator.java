@@ -51,14 +51,17 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
+import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -91,6 +94,7 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+
 public class TLDBDelegator implements SchemaRepoObserver {
 
     private final String appName;
@@ -149,7 +153,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     return Single.just(db);
                 } else {
                     defaultLogger.info("Schemas to insert {}", schemas.size());
-                    return insertSchema(db, schemas, logger)
+                    return SchemaUtils.toRegistryInfoList(schemas).toSingle()
+                            .flatMap(infoList -> insertSchema(db, infoList, logger))
                             .map(writeResults -> {
                                 logger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                         schemas.size(), appName, dataspace);
@@ -767,7 +772,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<WriteResult> insertSchemaWithDb(
-            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db, Pair<List<SchemaRegistryInfo>,
+            com.tracelink.wv.common.model.context.WriteContext> params) {
         return db.insertSchema(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
@@ -794,6 +800,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
             dnpException = readExceptionToDnpException((WvReadException) th);
         } else if (th instanceof WvClientException) {
             dnpException = new InternalServerErrorException("unexpected client error.", th);
+        } else if (th instanceof LuceneInternalIndexNameMissingException)  {
+            return Single.error(th);
         } else {
             dnpException = new InternalServerErrorException("unexpected error.", th);
         }
@@ -922,7 +930,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .collect(Collectors.toList());
 
             defaultLogger.info("Schemas to insert {}", schemas.size());
-            insertSchema(internalDatabase, schemas, defaultLogger)
+            insertSchema(internalDatabase, SchemaUtils.toRegistryInfoList(schemas).get(), defaultLogger)
                         .subscribe(x -> defaultLogger.info("Loaded {} schemas to TLDB for app {} in dataspace {}",
                                 schemas.size(), appName, dataspace),
                                 e -> defaultLogger.error("error in loading schema for app {} in dataspace {}.",
@@ -1117,8 +1125,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertManyWithDb));
     }
 
-    private Single<WriteResult> insertSchema(TLDatabaseRx db, List<String> schemas, ContextLogger logger) {
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
+    private Single<WriteResult> insertSchema(TLDatabaseRx db, List<SchemaRegistryInfo> schemas, ContextLogger logger) {
+        Pair<List<SchemaRegistryInfo>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(schemas,
                 new com.tracelink.wv.common.model.context.WriteContext(logger));
         return insertSchemaWithDb(db, params);
     }
@@ -1128,12 +1136,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * "Admin" method, not used by users.
      *
-     * @param schemas to be inserted
+     * @param schemaRegistryInfo to be inserted
      * @param logger logger received
      * @return WriteResult from insertSchema
      */
-    public Single<WriteResult> insertSchema(List<String> schemas, ContextLogger logger) {
-        return insertSchema(internalDatabase, schemas, logger);
+    public Single<WriteResult> insertSchema(List<SchemaRegistryInfo> schemaRegistryInfo, ContextLogger logger) {
+        return insertSchema(internalDatabase, schemaRegistryInfo, logger);
     }
 
     /**
@@ -1387,6 +1395,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
+        readContext.setSolutionId(contextPack.getSolutionId());
         return readContext;
     }
 
@@ -1524,6 +1533,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public static class ReadContextPack extends ContextPackBase<ReadContextPack> {
 
         private ReadContext readContext;
+        private String solutionId;
 
         public ReadContext getReadContext() {
             return readContext;
@@ -1536,6 +1546,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         @Override
         protected ReadContextPack toChild() {
+            return this;
+        }
+
+        public String getSolutionId() {
+            return solutionId;
+        }
+
+        public ReadContextPack setSolutionId(String solutionId) {
+            this.solutionId = solutionId;
             return this;
         }
     }

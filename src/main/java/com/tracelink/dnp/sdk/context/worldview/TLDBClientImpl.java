@@ -374,7 +374,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
-    protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
         return redisClient
             .init()

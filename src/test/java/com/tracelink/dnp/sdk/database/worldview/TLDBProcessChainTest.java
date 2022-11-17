@@ -57,7 +57,6 @@ import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -161,11 +160,10 @@ public class TLDBProcessChainTest {
     }
 
     private void mockTLCustomizationCache(
-            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap,
-            List<String> schemas) {
+            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap) {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(client, "tlCustomizationCache", tlCustomizationCache);
-        doReturn(Single.just(new MutablePair<>(customizationMap, schemas)))
+        doReturn(Single.just(customizationMap))
                 .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
                 any(ContextLogger.class));
     }
@@ -209,8 +207,9 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        mockTLCustomizationCache(map, new ArrayList<>());
+        mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
@@ -251,9 +250,10 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
-        mockTLCustomizationCache(map, new ArrayList<>());
+        mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
@@ -313,8 +313,9 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        mockTLCustomizationCache(map, new ArrayList<>());
+        mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
@@ -359,9 +360,10 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
-        mockTLCustomizationCache(map, new ArrayList<>());
+        mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
@@ -422,14 +424,17 @@ public class TLDBProcessChainTest {
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
-        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        var customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), new TLCustomizationCache.Customization());
-        mockTLCustomizationCache(map, new ArrayList<>());
+        var customization2 = new TLCustomizationCache.Customization();
+        customization2.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization2);
+        mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
@@ -472,10 +477,11 @@ public class TLDBProcessChainTest {
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        customization.setBaseSchema(true);
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema-1"), customization);
-        mockTLCustomizationCache(map, new ArrayList<>());
+        mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));

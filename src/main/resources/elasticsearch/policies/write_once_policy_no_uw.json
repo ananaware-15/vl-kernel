@@ -9,7 +9,7 @@
         "actions": [
           {
             "rollover": {
-              "min_size": "30gb"
+              "min_index_age": "1h"
             }
           }
         ]

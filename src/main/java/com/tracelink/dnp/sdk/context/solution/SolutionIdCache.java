@@ -309,26 +309,29 @@ public class SolutionIdCache {
                                                         String processNetworkId,
                                                         String appName,
                                                         String ownerId) {
-        // TODO https://tracelink.jira.com/browse/TLNK-66070
-        logger.info("Getting solution id from redis.  "
-                + "serviceId: " + serviceId
-                + "appName+Owner: " + appName + ownerId
-                + "processNetworkId: " + processNetworkId
-                + "dataspace: " + dataspace
-        );
         // Create redis client instance
         return getTLRedisClient(logger).flatMap(tlRedisClient -> {
+            // TODO https://tracelink.jira.com/browse/TLNK-66070
+            logger.info("Getting solution id from redis.  "
+                    + "serviceId: " + serviceId
+                    + "appName+Owner: " + appName + ownerId
+                    + "processNetworkId: " + processNetworkId
+                    + "dataspace: " + dataspace
+            );
             // Create SolutionIdUtils instance
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
             if (StringUtils.isNotEmpty(serviceId)) {
                 // Look in redis for the solution id using the serviceId
                 return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
+            } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+                // Look in redis for the solution id using the appName + owner id
+                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
             } else if (StringUtils.isNotEmpty(processNetworkId)) {
                 // Look in redis for the solution id using the processNetwork id
                 return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
             } else {
-                // Look in redis for the solution id using the appName + owner id
-                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
+                return Single.error(
+                        new SolutionIdLookupException("No appName, ownerId, serviceId or processNetworkId given"));
             }
         });
 
@@ -352,26 +355,29 @@ public class SolutionIdCache {
                                                      String processNetworkId,
                                                      String appName,
                                                      String ownerId) {
-        // TODO https://tracelink.jira.com/browse/TLNK-66070
-        logger.info("Trying to get solution id from redis.  "
-                + "serviceId: " + serviceId
-                + "appName+Owner: " + appName + ownerId
-                + "processNetworkId: " + processNetworkId
-                + "dataspace: " + dataspace
-        );
         // Create redis client instance
         return ScheduledRxUtils.tryFromSingle(getTLRedisClient(logger).flatMap(tlRedisClient -> {
+            // TODO https://tracelink.jira.com/browse/TLNK-66070
+            logger.info("Trying to get solution id from redis.  "
+                    + "serviceId: " + serviceId
+                    + "appName+Owner: " + appName + ownerId
+                    + "processNetworkId: " + processNetworkId
+                    + "dataspace: " + dataspace
+            );
             // Create SolutionIdUtils instance
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
             if (StringUtils.isNotEmpty(serviceId)) {
                 // Look in redis for the solution id using the serviceId
                 return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
+            } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+                // Look in redis for the solution id using the appName + owner id
+                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
             } else if (StringUtils.isNotEmpty(processNetworkId)) {
                 // Look in redis for the solution id using the processNetwork id
                 return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
             } else {
-                // Look in redis for the solution id using the appName + owner id
-                return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
+                return Single.error(
+                        new SolutionIdLookupException("No appName, ownerId, serviceId or processNetworkId given"));
             }
         }));
     }

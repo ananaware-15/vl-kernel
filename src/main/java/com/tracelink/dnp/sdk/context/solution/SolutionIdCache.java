@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
@@ -147,7 +148,15 @@ public class SolutionIdCache {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
             String dataspace = headers.event().dataSpace();
-            String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
+            String generatedCacheKey = null;
+            try {
+                generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
+            } catch (BadRequestException e) {
+                return Try.failure(e);
+            }
+            // If we have not returned the error above, set the cache key as it should be
+            // effectively final if being used in lambda
+            String cacheKey = generatedCacheKey;
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     // Once we add the Try version of the below I think this will work
                     // try and get the solution id from redis
@@ -185,7 +194,15 @@ public class SolutionIdCache {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
             String dataspace = headers.event().dataSpace();
-            String cacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
+            String generatedCacheKey = null;
+            try {
+                generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
+            } catch (BadRequestException e) {
+                return Single.error(e);
+            }
+            // If we have not returned the error above, set the cache key as it should be
+            // effectively final if being used in lambda
+            String cacheKey = generatedCacheKey;
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(
@@ -560,13 +577,16 @@ public class SolutionIdCache {
     private static String generateCacheKey(String appName,
                                            String ownerId,
                                            String processNetworkId,
-                                           String serviceId) {
+                                           String serviceId) throws BadRequestException {
         if (StringUtils.isNotEmpty(serviceId)) {
             return serviceId;
+        } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+            return generateCacheKey(appName, ownerId);
         } else if (StringUtils.isNotEmpty(processNetworkId)) {
             return processNetworkId;
         } else {
-            return generateCacheKey(appName, ownerId);
+            throw new BadRequestException(
+                    "Failed to get solution id. No appName, ownerId, processNetworkId or service Id provided");
         }
     }
 

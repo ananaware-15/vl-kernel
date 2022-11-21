@@ -493,7 +493,6 @@ public class EventUtils {
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
 
-
         if (isRx) {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
             boolean disableSolutionIdLookup = MapUtils.getBoolean(

@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -68,6 +69,8 @@ public class MPFS3Helper {
     private final Vertx vertx;
     private final Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
+    private final Timer s3CopyPayloadTimer;
+    private final Timer s3GeneratePresignedUrlTimer;
 
     private static final String PAYLOAD_FIELD_NOT_FOUND = "%s was not found on payload with schema name %s";
     static final String PAYLOAD_FIELD_UPDATE_FAILED =
@@ -93,6 +96,8 @@ public class MPFS3Helper {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
+        s3CopyPayloadTimer = metricRegistry.timer(MessageClientBase.class, "s3.payload.copy");
+        s3GeneratePresignedUrlTimer = metricRegistry.timer(MessageClientBase.class, "s3.generatePresignedUrl");
     }
 
     /**
@@ -423,6 +428,7 @@ public class MPFS3Helper {
                                                            String ownerId, long messageProcessingStartedTime,
                                                            String dataspace, S3ClientRx clientRx) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
+            Timer.Sample sample = Timer.start();
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
                     messageProcessingId, payloadSchemaName);
             String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName, ownerId,
@@ -430,7 +436,8 @@ public class MPFS3Helper {
             String destinationS3Key = generateS3KeyForV2Message(destinationS3FileName, ownerId,
                     messageProcessingStartedTime, dataspace);
             return copyPresignedUrlToMPFS3Location(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                    destinationS3ClientKeyRelative, destinationS3Key, clientRx);
+                    destinationS3ClientKeyRelative, destinationS3Key, clientRx)
+                    .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 
@@ -451,13 +458,15 @@ public class MPFS3Helper {
                                                            String destinationS3MessageKey,
                                                            String ownerId,
                                                            MPFS3Client mpfS3Client) {
-        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
-                        Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
-                                        sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
-                                .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
-                                        sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                                        destinationS3Key, ownerId, mpfS3Client)))
-                .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
+        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
+                    Timer.Sample sample = Timer.start();
+                    return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
+                            sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
+                            .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
+                                    sourcePresignedUrlFieldName, payload, payloadSchemaName,
+                                    destinationS3Key, ownerId, mpfS3Client))
+                            .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
+        }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 
     /**
@@ -558,13 +567,15 @@ public class MPFS3Helper {
     private Completable generatePresignedUrlFromMPFS3Location(String sourcePresignedUrlFieldName,
                                                               HashMap<String, Object> payload, String payloadSchemaName,
                                                               MPFS3Client mpfS3Client) {
+        Timer.Sample sample = Timer.start();
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> Completable.fromAction(() ->
                                 presignedUrlAndNestedObject.getRight().put(presignedUrlAndNestedObject.getLeft(),
                                         mpfS3Client.generatePresignedUrl(presignedUrlAndNestedObject.getMiddle())))
                         .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                                 PRESIGNED_URL_GENERATE_FAILED, presignedUrlAndNestedObject.getMiddle(),
-                                sourcePresignedUrlFieldName, payloadSchemaName), err))));
+                                sourcePresignedUrlFieldName, payloadSchemaName), err))))
+                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
     }
 
     /**

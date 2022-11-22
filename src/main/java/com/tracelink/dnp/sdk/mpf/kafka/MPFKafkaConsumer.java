@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFExecutorUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -33,6 +32,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
 import java.util.Comparator;
@@ -277,7 +277,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapSingle(record ->
                                 wrapMetricInSingle(MPFController.getInstance()
                                         .processConsumerRecord(record), messageProcessingTimer)
-                                        .subscribeOn(MPFExecutorUtils.getConsumerThreadPool())
                                         .map(hasProcessed -> record))
                         // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
@@ -288,7 +287,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return Completable.complete();
+                    return th instanceof CommitFailedException
+                            ? handleOffsetCommitError(th)
+                            : Completable.complete();
                 });
     }
 

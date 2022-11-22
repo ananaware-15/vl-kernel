@@ -205,6 +205,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
             logger.debug("Message Service and Type: " + headers.getEventName());
         }
 
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return Single.just(Timer.start())
                 .flatMap(sample -> DnpContextBuilder.ofType(type)
                         .withConfig(moduleConfig)
@@ -218,6 +219,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
                         .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                         .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                         .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())
+                        .withHandlerDisableLinking(isHandlerDisableLinking)
                         .build()
                         .doOnSuccess(mpfIntermediateMessage::setContext)
                         // Throw an error if context is not built
@@ -410,6 +412,11 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
             @Override
             public boolean disableTranslation() {
                 return messageHandler.isDisableTranslation();
+            }
+
+            @Override
+            public boolean disableLinking() {
+                return messageHandler.isDisableLinking();
             }
 
             @Override

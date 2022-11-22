@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.NoOpCacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -33,10 +35,10 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
@@ -56,11 +58,13 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -74,6 +78,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 
@@ -82,8 +87,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -113,6 +118,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static S3ClientRxImpl s3ClientRx;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
+
+    public static final String PARTITION_BY_OWNER_ID = "ownerid=";
 
     @Mock
     private S3Options s3OptionsMock = Mockito.mock(S3Options.class);
@@ -146,6 +153,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpContextRxMock.headers()).thenReturn(headersMock);
         Mockito.when(headersMock.event()).thenReturn(eventHeadersMock);
         Mockito.when(dnpContextRxMock.log()).thenReturn(contextLogger);
+
+        //To mock the ConfigurationClient of DnpContextRx
+        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
+        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(false);
+        Mockito.when(dnpContextRxMock.configuration()).thenReturn(mockedConfigurationClient);
 
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
@@ -219,7 +231,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
-            return Single.just(customization);
+            return Single.just(Optional.of(customization));
         }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         // add a test modeled json object
@@ -1345,6 +1357,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 S3TypeEnum.DYNAMIC.toString().toLowerCase(),
                 dataspace,
                 appName,
+                PARTITION_BY_OWNER_ID + ownerId,
                 testKey
         );
 
@@ -1430,6 +1443,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // get previous metrics
         var previousCounterValues = getCounterValues(S3MetricsEnum.PUT_MODELED_OBJECT);
         var previousTimerValues = getTimerValues(S3MetricsEnum.PUT_MODELED_OBJECT);
+        //To turn off the cache
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -2073,7 +2091,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(err1[0]);      // expecting to fail
 
         // verify metrics
-        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 1);
+        verifyMetrics(S3MetricsEnum.UPDATE_MODELED_OBJECT, previousCounterValues, previousTimerValues, 0, 2);
     }
 
     @Test
@@ -2457,8 +2475,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             Assert.assertNull(err1[0]);
         }
 
-        // list the test objects
-        S3Options s3Options = S3Options.builder().withMaxKeysToList(10).build();
+        //To put 5 test objects on old path (without ownerId)
+        for (int i = 0; i < 5; i++) {
+            String key = "my-test-key-to-list/" + i;
+            testKeys.add(key);
+            String bucket = "devkubvir-devtest03-dnp-dynamic";
+            putUnmodeledObjectOnOldPath(bucket, key);
+        }
+
+        // list the test objects from new & old path
+        S3Options s3Options = S3Options.builder().withMaxKeysToList(15).build();
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options)
@@ -2470,7 +2496,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out2[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err2[0]);
 
         // list all objects when keyRelative is empty
@@ -2485,7 +2511,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out3[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err3[0]);
 
         // when maxKeysToList is not set in S3Options
@@ -2501,7 +2527,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out4[0]);          // expecting list objects result
-        Assert.assertEquals(((ListObjectsV2Response) out4[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertEquals( 15, ((ListObjectsV2Response) out4[0]).contents().size());  // no of objects should be 15
         Assert.assertNull(err4[0]);
 
         long previousErrorCounts = getErrorCounts(BadRequestException.class, "400");
@@ -2538,8 +2564,43 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(err6[0]);  // expecting to throw exception
         Assert.assertTrue(err6[0].getMessage().contains("Invalid maxKeysToList passed in S3Options"));
 
+
+        // Fetch all keys from new path and verify the return token should be transition token
+        S3Options s3Options7 = S3Options.builder().withMaxKeysToList(10).build();
+        final Object[] out7 = {null};
+        final Throwable[] err7 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options7)
+                .doOnSuccess(response -> {
+                    out7[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err7[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out7[0]);          // expecting list objects result
+        Assert.assertEquals( 10, ((ListObjectsV2Response) out7[0]).contents().size());  // no of objects should be 10
+        Assert.assertEquals( S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN + S3ClientRxImpl.OLD_PATH_ID,
+                ((ListObjectsV2Response) out7[0]).nextContinuationToken());
+        Assert.assertNull(err7[0]);
+
+        // list the test objects from new path only
+        S3Options s3Options8 = S3Options.builder().withMaxKeysToList(8).build();
+        final Object[] out8 = {null};
+        final Throwable[] err8 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options8)
+                .doOnSuccess(response -> {
+                    out8[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err8[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out8[0]);          // expecting list objects result
+        Assert.assertEquals( 8, ((ListObjectsV2Response) out8[0]).contents().size());  // no of objects should be 8
+        Assert.assertNull(err8[0]);
+
         // verify metrics
-        verifyMetrics(S3MetricsEnum.LIST_OBJECTS, previousCounterValues, previousTimerValues, 3, 2);
+        verifyMetrics(S3MetricsEnum.LIST_OBJECTS, previousCounterValues, previousTimerValues, 5, 2);
         verifyErrorCounts(BadRequestException.class, "400", previousErrorCounts, 2);
     }
 
@@ -2555,7 +2616,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // put 12 test objects
         final Object[] out = {null};
         final Throwable[] err = {null};
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 10; i++) {
             String key = "my-test-key-to-list-in-batches/" + i;
             testKeys.add(key);
             s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build())
@@ -2568,6 +2629,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     .test().awaitCount(1);
             Assert.assertNotNull(out[0]);
             Assert.assertNull(err[0]);
+        }
+
+        //To put 5 test objects on old path (without ownerId)
+        for (int i = 0; i < 5; i++) {
+            String key = "my-test-key-to-list-in-batches/" + i;
+            testKeys.add(key);
+            String bucket = "devkubvir-devtest03-dnp-dynamic";
+            putUnmodeledObjectOnOldPath(bucket, key);
         }
 
         // list the test objects (1st batch)
@@ -2585,11 +2654,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting 5 objects
-        Assert.assertEquals(((ListObjectsV2Response) out1[0]).contents().size(), 5);
+        Assert.assertEquals( 5, ((ListObjectsV2Response) out1[0]).contents().size());
         Assert.assertNotNull(((ListObjectsV2Response) out1[0]).nextContinuationToken());
         Assert.assertNull(err1[0]);
 
         // list the test objects (2nd batch)
+       s3Options = S3Options.builder().withMaxKeysToList(3).build();
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final String[] nextContinuationToken2 = {null};
@@ -2605,11 +2675,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting 5 more objects
-        Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 5);
+        Assert.assertEquals( 3, ((ListObjectsV2Response) out2[0]).contents().size());
         Assert.assertNotNull(((ListObjectsV2Response) out2[0]).nextContinuationToken());
         Assert.assertNull(err2[0]);
 
         // list the test objects (2nd batch)
+        s3Options = S3Options.builder().withMaxKeysToList(2).build();
         final Object[] out3 = {null};
         final Throwable[] err3 = {null};
         final String[] nextContinuationToken3 = {null};
@@ -2624,13 +2695,66 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     err3[0] = throwable;
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out3[0]);          // expecting last 2 objects
-        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 2);
-        Assert.assertNull(((ListObjectsV2Response) out3[0]).nextContinuationToken());
+        Assert.assertNotNull(out3[0]);
+        Assert.assertEquals( 2, ((ListObjectsV2Response) out3[0]).contents().size());
+        Assert.assertEquals(S3ClientRxImpl.TRANSITION_TO_OLD_PATH_TOKEN + S3ClientRxImpl.OLD_PATH_ID,
+                ((ListObjectsV2Response) out3[0]).nextContinuationToken()); // expecting transition token
         Assert.assertNull(err3[0]);
 
+        // list the test objects (3nd batch)
+        s3Options = S3Options.builder().withMaxKeysToList(15).build();
+        final Object[] out4 = {null};
+        final Throwable[] err4 = {null};
+        final String[] nextContinuationToken4 = {null};
+        s3ClientRxUnderTest.listNextBatchOfObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-batches", nextContinuationToken3[0], s3Options)
+                .doOnSuccess(response -> {
+                    out4[0] = response;
+                    nextContinuationToken3[0] = response.nextContinuationToken();
+                    response.contents().forEach(s3Object -> {
+                    });
+                })
+                .doOnError(throwable -> {
+                    err4[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out4[0]);
+        Assert.assertEquals( 5, ((ListObjectsV2Response) out4[0]).contents().size()); // expecting last 5 objects from old path
+        Assert.assertNull(((ListObjectsV2Response) out4[0]).nextContinuationToken());
+        Assert.assertNull(err4[0]);
+
         // verify metrics
-        verifyMetrics(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS, previousCounterValues, previousTimerValues, 2, 0);
+        verifyMetrics(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS, previousCounterValues, previousTimerValues, 3, 0);
+    }
+
+    /**
+     * To put unmodeled s3 object on old path (without ownerId) for testing purpose
+     *
+     * @param bucket : S3 bucket to be used
+     * @param keyRelative : S3 relative key
+     */
+    private void putUnmodeledObjectOnOldPath(String bucket, String keyRelative) {
+        String fullKey = String.join("/",
+                S3TypeEnum.DYNAMIC.toString().toLowerCase(),
+                dataspace,
+                appName,
+                keyRelative
+        );
+
+        String data = "Simple test data";
+        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .contentLength((long) data.getBytes().length)
+                .contentEncoding("application/octet-stream");
+
+        try {
+            // build and execute the request
+            PutObjectRequest request = builderRequest.build();
+            PutObjectResponse putObjectResponse = awsAsyncS3Client.putObject(request, AsyncRequestBody.fromBytes(data.getBytes())).get();
+
+        } catch (Exception e) {
+            Assert.fail("Failed to put tags to testObject in testGetTags");
+        }
     }
 
     @Test

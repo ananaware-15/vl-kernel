@@ -14,14 +14,12 @@ public class TLDBCircuitBreaker extends HttpCircuitBreaker {
     private TLDBCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
         super(builder);
 
-        /* Uncomment for TLNK-60841
         if (EnvironmentUtils.isWvEnabled()) {
             // Initialize breaker
             RequestOptions requestOptions = new RequestOptions()
                     .setHost("localhost").setPort(8888).setURI("/health-check").setTimeout(2000L);
             initCircuitBreaker("TLDB", requestOptions);
         }
-        */
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

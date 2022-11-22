@@ -1,0 +1,64 @@
+{
+  "base": {
+    "failureRateThreshold": 30,
+    "slowCallRateThreshold": 30,
+    "minimumNumberOfCalls": 50,
+    "slowCallDurationThresholdMs": 30000,
+    "permittedNumberOfCallsInHalfOpenState": 10,
+    "slidingWindowType": "COUNT_BASED",
+    "slidingWindowSize": 50,
+    "waitDurationInOpenStateMs": 5000,
+    "maxWaitDurationInHalfOpenStateMs": 120000,
+    "recordExceptions": [
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "tldb": {
+    "slowCallDurationThresholdMs": 60000,
+    "recordExceptions": [
+      "com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException",
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "opa": {
+    "recordExceptions": [
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "redis": {
+    "recordExceptions": [
+      "com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException",
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "s3": {
+    "slowCallDurationThresholdMs": 60000,
+    "recordExceptions": [
+      "software.amazon.awssdk.core.exception.ApiCallTimeoutException",
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "elasticsearch": {
+    "recordExceptions": [
+      "software.amazon.awssdk.core.exception.ApiCallTimeoutException",
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "kafka": {
+    "recordExceptions": [
+      "org.apache.kafka.common.KafkaException",
+      "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.util.concurrent.TimeoutException"
+    ]
+  },
+  "handler": {
+    "maxWaitDurationInHalfOpenStateMs": 0,
+    "optOutResourceBreakers": []
+  }
+}

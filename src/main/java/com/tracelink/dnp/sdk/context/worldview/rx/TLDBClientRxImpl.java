@@ -336,7 +336,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (bypassWorkflow) {
                         return Single.just(batch);
                     } else {
-                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), 
+                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(),
                                 batch, dbRx);
                     }
                 })
@@ -385,7 +385,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
-        return dbRx.query(query, packContext(readContext));
+        var contextPack = packContext(readContext);
+        return dbRx.query(query, contextPack)
+                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
+                        contextPack, dbRx::query));
     }
 
     @Override
@@ -395,7 +398,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
-        return dbRx.queryLatest(query, packContext(readContext));
+        var contextPack = packContext(readContext);
+        return dbRx.queryLatest(query, contextPack)
+                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
+                        contextPack, dbRx::queryLatest));
     }
 
     @Override
@@ -488,7 +494,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
         return redisClient
                 .init()

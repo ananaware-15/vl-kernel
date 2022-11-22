@@ -120,7 +120,7 @@ public class TLMessagePipeline {
     public Completable start() {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
-        MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext);
+        MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext, vertx);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(vertx, moduleContext, messageHandlerRegistry,
                     consumerConfig, contextReqs, mpfs3Client));
@@ -141,9 +141,7 @@ public class TLMessagePipeline {
                     contextLogger.info("Successfully shutdown the message pipeline.");
                     stopHealthCheckTimer();
                 })
-                .doOnError(err -> {
-                    contextLogger.error("Fail to shutdown the message pipeline", err);
-                });
+                .doOnError(err -> contextLogger.error("Fail to shutdown the message pipeline", err));
     }
 
     private Completable startPolls() {

@@ -43,12 +43,6 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected ErrorHandlingUtils errorHandlingUtils;
     protected JsonObject defaultConfig;
 
-    @Mock
-    protected Vertx vertx;
-
-    @Mock
-    protected EventBus eventBus;
-
     @Spy
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
@@ -66,10 +60,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         jsonObject.put("appName", APP_NAME);
 
         errorHandlingUtils = new ErrorHandlingUtils();
-
-        vertx = mock(Vertx.class);
-        eventBus = mock(EventBus.class);
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

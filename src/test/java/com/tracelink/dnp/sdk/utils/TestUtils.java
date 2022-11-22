@@ -4,42 +4,27 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.junit.Assert;
-import org.mockito.BDDMockito;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
 
-    private static boolean ignoreSetupThreading = false;
-
-    public static void ignoreNextSetupThreading() {
-        ignoreSetupThreading = true;
-    }
+    private static final SchedulersMock SCHEDULERS_MOCK = new SchedulersMock();
 
     public static void setupThreading() {
-        if (!ignoreSetupThreading) {
-            var trampoline = Schedulers.trampoline();
+        SCHEDULERS_MOCK.setup();
+    }
 
-            mockStatic(Schedulers.class);
-            BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
-            BDDMockito.given(Schedulers.io()).willReturn(trampoline);
-            BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
-            BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
-
-            RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
-        }
-        ignoreSetupThreading = false;
+    public static void restoreThreading() {
+        SCHEDULERS_MOCK.restore();
     }
 
     public static void sleep(long ms) {

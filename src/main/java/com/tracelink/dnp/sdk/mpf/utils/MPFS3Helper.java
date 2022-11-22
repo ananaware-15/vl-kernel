@@ -459,13 +459,13 @@ public class MPFS3Helper {
                                                            String ownerId,
                                                            MPFS3Client mpfS3Client) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
-                    Timer.Sample sample = Timer.start();
-                    return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
-                            sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
-                            .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
-                                    sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                                    destinationS3Key, ownerId, mpfS3Client))
-                            .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
+            Timer.Sample sample = Timer.start();
+            return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
+                    sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
+                    .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
+                            sourcePresignedUrlFieldName, payload, payloadSchemaName,
+                            destinationS3Key, ownerId, mpfS3Client))
+                    .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 

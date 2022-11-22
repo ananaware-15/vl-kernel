@@ -10,6 +10,7 @@ import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.Query;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
@@ -90,7 +91,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<WriteResult> insertSchema(List<String> list, WriteContext writeContext) {
+    public Single<WriteResult> insertSchema(List<SchemaRegistryInfo> list, WriteContext writeContext) {
         return null;
     }
 

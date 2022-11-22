@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
@@ -157,17 +158,28 @@ public class SolutionIdCache {
             // If we have not returned the error above, set the cache key as it should be
             // effectively final if being used in lambda
             String cacheKey = generatedCacheKey;
+            AtomicBoolean cacheMiss = new AtomicBoolean(false);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     // Once we add the Try version of the below I think this will work
                     // try and get the solution id from redis
-                    .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
-                            getSolutionIdFromRedis(logger, eventClient, dataspace, serviceId,
-                                    processNetworkId, appName, ownerId).toSingle()
-                                    .onErrorResumeNext(err -> handleRedisError(err, logger, dataspace))
-                                    .toMaybe()
-                                    .flatMap(solutionId -> validateSolutionId(logger,eventClient, appName,
-                                            ownerId, serviceId, solutionId)).toSingle()))
-                    .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id));
+                    .recoverWith(ex -> {
+                        cacheMiss.set(true);
+                        return ScheduledRxUtils.tryFromSingle(
+                                getSolutionIdFromRedis(logger, eventClient, dataspace, serviceId,
+                                        processNetworkId, appName, ownerId).toSingle()
+                                        .onErrorResumeNext(err -> handleRedisError(err, logger, dataspace))
+                                        .toMaybe()
+                                        .flatMap(solutionId -> validateSolutionId(logger,eventClient, appName,
+                                                ownerId, serviceId, solutionId)).toSingle());
+                    })
+                    .onSuccess(id -> {
+                        // We only want to write the solution id if there was a cache miss
+                        // and this is a new solution id because it went into the recoverWith
+                        // In the case this was a cache hit do nothing, as the cache entry will expire in 5 minutes
+                        if (cacheMiss.get()) {
+                            INSTANCE.solutionIdCache.put(cacheKey, id);
+                        }
+                    });
         }
     }
 
@@ -203,6 +215,7 @@ public class SolutionIdCache {
             // If we have not returned the error above, set the cache key as it should be
             // effectively final if being used in lambda
             String cacheKey = generatedCacheKey;
+            AtomicBoolean cacheMiss = new AtomicBoolean(false);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(
@@ -211,10 +224,20 @@ public class SolutionIdCache {
                                     .onErrorResumeNext(ex -> handleRedisError(ex, logger, dataspace))
                                     .toMaybe()
                                     .flatMap(solutionId -> validateSolutionId(logger, eventClientRx, appName,
-                                            ownerId, serviceId, solutionId)))
-                    .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
+                                            ownerId, serviceId, solutionId))
+                                    .map(solutionId -> {
+                                        cacheMiss.set(true);
+                                        return solutionId;
+                                    }))
+                    .doOnSuccess(id -> {
+                        // We only want to write the solution id if there was a cache miss
+                        // and this is a new solution id because it went into the switchIfEmpty
+                        // In the case this was a cache hit do nothing, as the cache entry will expire in 5 minutes
+                        if (cacheMiss.get()) {
+                            INSTANCE.solutionIdCache.put(cacheKey, id);
+                        }
+                    })
                     .toSingle();
-
         }
     }
 

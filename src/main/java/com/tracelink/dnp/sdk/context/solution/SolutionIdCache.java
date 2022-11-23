@@ -452,10 +452,10 @@ public class SolutionIdCache {
         logger.info("Handling PopulationStatusResponse");
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
-            logger.error("Population in progress");
-            return Single.error(new SolutionIdLookupException("Population in progress. Try again later"));
+            logger.error("Solution Id Population in progress");
+            return Single.error(new SolutionIdLookupException("Solution Id Population in progress. Try again later"));
         } else { // Otherwise return empty string, we couldnt find your solution id
-            logger.info("No population in progress. Return empty string");
+            logger.info("No solution id population in progress. Return empty string");
             return Single.just(EMPTY);
         }
     }

@@ -5,6 +5,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 
+import java.util.Map;
+
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
@@ -14,7 +16,7 @@ public class MessageRegistriesTest {
     @Test
     public void testInitAndGet() {
         MessageRegistries.init();
-        Pair<MPFMessagePipelineManagerRegistry, TLMessageHandlerRegistry> info = MessageRegistries.get();
+        Pair<MPFMessagePipelineManagerRegistry, Map<String, TLMessageHandlerRegistry>> info = MessageRegistries.get();
 
         assertThat(info, is(notNullValue()));
         assertThat(info.getLeft(), is(notNullValue()));

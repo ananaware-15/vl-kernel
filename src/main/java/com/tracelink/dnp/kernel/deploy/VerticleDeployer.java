@@ -39,6 +39,7 @@ import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
+import org.jetbrains.annotations.NotNull;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
@@ -258,13 +259,13 @@ public class VerticleDeployer {
 
         var registries = MessageRegistries.get();
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
-        TLMessageHandlerRegistry messageHandlerRegistry = registries.getRight();
+        TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries);
 
         return fromFuture(p.future())
                 .map(Callable::call)
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
-                        messageHandlerRegistry))
+                        messageHandlerRegistry, moduleContext.getAppName()))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
                         .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {
@@ -276,6 +277,17 @@ public class VerticleDeployer {
                 .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.getArtifactName() + "]", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
+
+    private TLMessageHandlerRegistry getTlMessageHandlerRegistry(Pair<MPFMessagePipelineManagerRegistry,
+            Map<String, TLMessageHandlerRegistry>> registries) {
+        TLMessageHandlerRegistry messageHandlerRegistry = registries.getRight().get(moduleContext.getAppName());
+        if (messageHandlerRegistry == null) {
+            messageHandlerRegistry = new TLMessageHandlerRegistry();
+            registries.getRight().put(moduleContext.getAppName(), messageHandlerRegistry);
+        }
+        return messageHandlerRegistry;
+    }
+
 
     private static ClassLoader getCurrentClassLoader() {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();

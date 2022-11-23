@@ -24,11 +24,12 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import io.vavr.control.Try;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -41,11 +42,14 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -69,6 +73,8 @@ public class JsTestBase extends ContextTestHelper {
 
     protected final String sourceCodeLocation;
 
+    private ScheduledExecutorService executorService;
+
     public JsTestBase() {
         this("");
     }
@@ -80,7 +86,9 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        TestUtils.restoreThreading();
+
+        executorService = Executors.newScheduledThreadPool(5);
+        TestUtils.setupThreading(executorService);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
@@ -147,7 +155,21 @@ public class JsTestBase extends ContextTestHelper {
     @After
     public void afterEach() {
         super.afterEach();
+
+        shutdownSchedulers();
         ContextPoolHelper.testPoolEmpty();
+    }
+
+    protected void shutdownSchedulers() {
+        TestUtils.restoreThreading();
+        if (!executorService.isShutdown()) {
+            executorService.shutdown();
+            boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
+                    .onFailure(Throwable::printStackTrace)
+                    .getOrElse(false);
+
+            assertTrue(term);
+        }
     }
 
     protected JsTestEntity createEntity() {

@@ -25,11 +25,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
-import io.vavr.control.Try;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -166,7 +166,7 @@ public class JsTestBase extends ContextTestHelper {
             executorService.shutdown();
             boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
                     .onFailure(Throwable::printStackTrace)
-                    .getOrElse(false);
+                    .orElse(false);
 
             assertTrue(term);
         }

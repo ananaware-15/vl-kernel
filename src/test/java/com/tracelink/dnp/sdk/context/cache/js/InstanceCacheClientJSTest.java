@@ -89,6 +89,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -122,6 +123,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -154,6 +156,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -187,6 +190,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -233,6 +237,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -275,6 +280,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -308,6 +314,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -340,6 +347,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -377,6 +385,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -389,6 +398,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         asyncExecute(request, jsEntity)
                 .test()
+                .awaitCount(1)
                 .assertErrorMessage("Invalid CacheExpirationPolicy 'INVALID_CACHE_EXPIRATION_POLICY', "
                         + "expecting one of [NO_EXPIRY, TIME_AFTER_LAST_ACCESS, TIME_AFTER_LAST_WRITE]");
     }
@@ -405,6 +415,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> assertThat(json.getInteger("size"), is(0))))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         // Get values from the cache
@@ -418,6 +429,7 @@ public class InstanceCacheClientJSTest extends JsTestBase {
                             assertThat(json.getString("val3"), is("Updated-ValueFor:" + message));
                         }))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);

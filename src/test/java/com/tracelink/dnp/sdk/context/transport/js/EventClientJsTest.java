@@ -78,6 +78,7 @@ public class EventClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -100,6 +101,7 @@ public class EventClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
         assertThat(complete.get(), is(true));
     }
@@ -117,6 +119,7 @@ public class EventClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertError(ex -> ex instanceof BadRequestException);
         assertThat(complete.get(), is(true));
     }
@@ -135,6 +138,7 @@ public class EventClientJsTest extends JsTestBase {
                     complete.set(true);
                 })
                 .test()
+                .awaitCount(1)
                 .assertError(ex -> ex instanceof BadRequestException);
         assertThat(complete.get(), is(true));
     }
@@ -169,6 +173,7 @@ public class EventClientJsTest extends JsTestBase {
         HelloRequest request = new HelloRequest("handleEventForApp");
         jsEntity.asyncExecute(request)
                 .test()
+                .awaitCount(1)
                 .assertError(ex -> StringUtils.startsWith(ex.getMessage(), PREFIX_ERROR));
     }
 
@@ -202,7 +207,8 @@ public class EventClientJsTest extends JsTestBase {
                     assertThat(address, is(header.getContext().getAppName() + ":" + header.getEventName()));
 
                     String reqJson = inv.getArgument(1);
-                    HelloRequest helloRequest = Json.decodeValue(reqJson, HelloRequest.class).orElse(new HelloRequest());
+                    HelloRequest helloRequest =
+                            Json.decodeValue(reqJson, HelloRequest.class).orElse(new HelloRequest());
                     HelloResponse helloResponse = new HelloResponse(helloRequest.getMessage() + RESP_MSG);
                     helloResponse.setHello(helloRequest.getHello());
 

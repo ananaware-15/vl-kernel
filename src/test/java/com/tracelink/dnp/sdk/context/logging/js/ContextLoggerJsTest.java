@@ -51,6 +51,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(contextLogger, Mockito.times(2)).isTraceEnabled();
@@ -75,7 +76,8 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(3)).trace(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(contextLogger, Mockito.times(3)).trace(msgCaptor.capture(), argCaptor1.capture(),
+                    argCaptor2.capture());
             assertThat(msgCaptor.getAllValues().get(1), is("Hello trace double format"));
             assertThat(argCaptor1.getAllValues().get(1), is("trace1"));
             assertThat(argCaptor2.getAllValues().get(1), is("trace2"));
@@ -83,9 +85,11 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("trace1", "trace2", "trace3");
-            Mockito.verify(contextLogger, Mockito.times(1)).trace(msgCaptor.capture(), varCaptor.capture());
-            assertThat(msgCaptor.getAllValues().get(0), is("Hello trace variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(expected.size()));
+            Mockito.verify(contextLogger, Mockito.atLeast(1)).trace(msgCaptor.capture(), varCaptor.capture());
+            assertThat(msgCaptor.getValue(), is("Hello trace variable format"));
+            List<Object[]> allValues = varCaptor.getAllValues().subList(3, 6);
+            assertThat(allValues.size(), is(expected.size()));
+            assertThat(allValues, is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
@@ -109,6 +113,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(contextLogger, Mockito.times(3)).isDebugEnabled();
@@ -128,7 +133,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger,Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug format"));
             assertThat(argCaptor1.getValue(), is("debug"));
 
@@ -136,7 +141,8 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture(),
+                    argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug double format"));
             assertThat(argCaptor1.getValue(), is("debug1"));
             assertThat(argCaptor2.getValue(), is("debug2"));
@@ -171,6 +177,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(contextLogger, Mockito.times(2)).isInfoEnabled();
@@ -205,9 +212,9 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("info1", "info2", "info3");
-            Mockito.verify(contextLogger).info(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello info variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(3));
+            assertThat(varCaptor.getAllValues().size(), is(expected.size()));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
@@ -232,6 +239,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(contextLogger, Mockito.times(2)).isWarnEnabled();
@@ -301,6 +309,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(contextLogger).isErrorEnabled();
@@ -382,6 +391,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         ArgumentCaptor<String> msgCaptor;

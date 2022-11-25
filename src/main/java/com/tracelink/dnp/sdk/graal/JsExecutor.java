@@ -15,9 +15,9 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -72,6 +72,7 @@ public class JsExecutor {
      * @param dnpContextJs        the DnpContextJs that will be used to evaluate java script function and its arguments.
      *                            Before executing the DnpContextJs will be initialized with a graal context
      *                            from graalContextPool.
+     * @param requestedTimeout    operation timeout.
      * @param funcName            the java script function name to be executed.
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
@@ -80,49 +81,32 @@ public class JsExecutor {
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               boolean forceReleaseContext,
                                               DnpContextJs dnpContextJs,
+                                              long requestedTimeout,
                                               String funcName,
                                               Object... funcArgs) {
-        return asyncExecute(source, contextPool, forceReleaseContext, dnpContextJs, 0L, funcName, funcArgs);
-    }
 
-    /**
-     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
-     * function of the source code of this entity asynchronously.
-     * When the execution is done the graal context is returned to the pool.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param source              the javaScript source code to be executed.
-     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
-     *                            Once the execution is done the graal context will be returned to the pool.
-     * @param forceReleaseContext forcibly release the graal context once execution completes
-     * @param dnpContextJs        the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                            Before executing the DnpContextJs will be initialized with a graal context
-     *                            from graalContextPool.
-     * @param timeoutMs           operation timeout.
-     * @param funcName            the java script function name to be executed.
-     * @param funcArgs            the java script args of the function to be executed.
-     * @return returns a Single with graal Value as a String of the execution result.
-     */
-    public static Single<String> asyncExecute(GraalSource source,
-                                              GenericReferencedObjectPool<GraalContext> contextPool,
-                                              boolean forceReleaseContext,
-                                              DnpContextJs dnpContextJs,
-                                              long timeoutMs,
-                                              String funcName,
-                                              Object... funcArgs) {
+        long timeoutMs = (requestedTimeout <= 0)
+                ? new JsConfigOptions(dnpContextJs.configuration().getConfigMap()).getExecuteTimeoutMs()
+                : requestedTimeout;
 
         ContextLogger logger = dnpContextJs.log();
+        logger.trace("JsExecutor [{}:{}] (timeout {} ms)", source.getName(), funcName, timeoutMs);
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
                 .flatMap(ctxRef ->
                         asyncExecute(logger, source, ctxRef.data(), timeoutMs, funcName, wrap(ctxRef.data(), funcArgs))
+                                .doOnDispose(() -> ctxRef.forceRelease(true))
                                 .doOnEvent((val, ex) -> {
                                     if (forceReleaseContext || (ex instanceof TimeoutException)) {
                                         ctxRef.forceRelease(ex instanceof TimeoutException);
                                     } else {
                                         ctxRef.release();
                                     }
-                                }));
+                                }))
+                .onErrorResumeNext(ex -> ex instanceof TimeoutException
+                        ? Single.error(new TimeoutException(
+                                "Timeout executing " + source.getSimpleName() + ":" + funcName))
+                        : Single.error(ex));
     }
 
     /**
@@ -143,18 +127,19 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        var execute = Single.fromCallable(() ->
-                execute(future, logger, source, context, funcName, funcArgs)
-                        .onFailure(future::completeExceptionally));
-        if (timeoutMs > 0) {
-            execute = execute.timeout(timeoutMs, TimeUnit.MILLISECONDS);
-        }
-        var singleRes = execute
+        Disposable exec = Single.just(logger)
+                .flatMap(log -> execute(future, logger, source, context, funcName, funcArgs).toSingle())
                 .subscribeOn(Schedulers.io())
                 .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
-        return SingleInterop.fromFuture(future)
-                .doOnEvent((ign, ex) -> singleRes.dispose());
+        Single<String> result = SingleInterop.fromFuture(future);
+        if (timeoutMs > 0) {
+            result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS);
+        }
+
+        return result
+                .doOnDispose(exec::dispose)
+                .doOnEvent((ign, ex) -> exec.dispose());
     }
 
     /**

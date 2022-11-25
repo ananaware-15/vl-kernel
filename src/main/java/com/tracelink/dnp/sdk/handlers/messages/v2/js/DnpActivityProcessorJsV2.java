@@ -35,7 +35,7 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     public DnpActivityProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                jsContextPoolSupplier);
+                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
     }
 
@@ -50,8 +50,9 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     }
 
     @Override
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return makePayloadForJsHandler(mpfIntermediateMessage);
+    protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return makePayloadForJsHandler(mpfIntermediateMessage, payload);
     }
 
     @Override

@@ -7,11 +7,10 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.Hello;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
@@ -26,15 +25,21 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-
 import io.micrometer.core.instrument.Timer;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -42,25 +47,16 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import io.reactivex.Completable;
-import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
-
-import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockFactMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
@@ -71,16 +67,20 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
-        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class,
         MPFKafkaProducer.class, MessageAdapterV2Impl.class})
 @SuppressWarnings("unchecked")
@@ -92,8 +92,10 @@ public class MessageClientJsTest extends JsTestBase {
 
     @Mock
     private KafkaProducer<Object, String> kafkaProducer;
-    private ProducerRegistry producerRegistry;
     private static MessageAdapterV2Impl adapter;
+
+    @Captor
+    private static ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
 
     public MessageClientJsTest() {
         super(scriptLocation);
@@ -103,7 +105,6 @@ public class MessageClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        //noinspection unchecked
         ProducerRegistry producerRegistry = PowerMockito.mock(ProducerRegistry.class);
         PowerMockito.mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
@@ -153,7 +154,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -176,7 +177,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -198,7 +199,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -223,7 +224,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -244,7 +245,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -266,7 +267,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -299,7 +300,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -328,8 +329,16 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
+                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                eq(outgoingMessage.getContext().getPublishingOwnerId()),
+                eq(outgoingMessage.getMessageProcessingStartedTime()),
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -384,6 +393,14 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
+                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                eq(outgoingMessage.getContext().getPublishingOwnerId()),
+                eq(outgoingMessage.getMessageProcessingStartedTime()),
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -408,6 +425,14 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
+                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                eq(outgoingMessage.getContext().getPublishingOwnerId()),
+                eq(outgoingMessage.getMessageProcessingStartedTime()),
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -439,6 +464,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -467,6 +493,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

@@ -21,7 +21,6 @@ import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -90,7 +89,6 @@ public class TLDBCircuitBreakerTest {
         logger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
     }
 
-    @Ignore     // Remove Ignore with TLNK-60841
     @Test
     public void testStatusCodeRetry() {
         PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
@@ -107,7 +105,6 @@ public class TLDBCircuitBreakerTest {
         assertThat(exs.get(1).getMessage(), is("Invalid response from TLDB server, statusCode [500]"));
     }
 
-    @Ignore     // Remove Ignore with TLNK-60841
     @Test
     public void testRxSendRetry() {
         Throwable expected = new ConnectionPoolTooBusyException("Expected");

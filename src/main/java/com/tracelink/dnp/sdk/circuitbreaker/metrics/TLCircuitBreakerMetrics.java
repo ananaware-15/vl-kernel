@@ -1,0 +1,48 @@
+package com.tracelink.dnp.sdk.circuitbreaker.metrics;
+
+import java.util.concurrent.TimeUnit;
+
+public interface TLCircuitBreakerMetrics {
+
+    /**
+     * Returns a snapshot for the metrics over the lifetime of the circuit breaker.
+     *
+     * @return Lifetime snapshot
+     */
+    TLSnapshot getTotalsSnapshot();
+
+    /**
+     * Returns a snapshot for the metrics for the current sliding window.
+     *
+     * @return Window snapshot
+     */
+    TLSnapshot getWindowSnapshot();
+
+    /**
+     * Get the total number of calls that were not permitted.
+     *
+     * @return Total number of not permitted calls
+     */
+    long getTotalNotPermittedCalls();
+
+    /**
+     * Records a successful call.
+     *
+     * @param duration     - Call duration
+     * @param durationUnit - Call duration units
+     */
+    void recordSuccess(long duration, TimeUnit durationUnit);
+
+    /**
+     * Records a failed call.
+     *
+     * @param duration     - Call duration
+     * @param durationUnit - Call duration units
+     */
+    void recordError(long duration, TimeUnit durationUnit);
+
+    /**
+     * Records that a call was not permitted by the circuit breaker.
+     */
+    void recordCallNotPermitted();
+}

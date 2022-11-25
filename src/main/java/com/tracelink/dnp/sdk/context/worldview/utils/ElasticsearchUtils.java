@@ -13,7 +13,14 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
+import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
+import org.elasticsearch.client.indices.GetMappingsRequest;
+import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
+import org.elasticsearch.client.indices.PutIndexTemplateRequest;
 import org.elasticsearch.client.indices.PutMappingRequest;
+import org.elasticsearch.cluster.metadata.AliasMetadata;
+import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
 
 import java.io.File;
@@ -75,7 +82,46 @@ public class ElasticsearchUtils {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
                     .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
             request.source(mapping, XContentType.JSON);
-            return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
+            var response = restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
+
+            GetMappingsRequest getMappingsRequest = new GetMappingsRequest()
+                    .indices(BaseElasticsearchClient
+                            .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+            var getMappingsResponse = restHighLevelClient.indices()
+                    .getMapping(getMappingsRequest, RequestOptions.DEFAULT);
+            var mappingMetadata = getMappingsResponse.mappings().values().stream().findFirst().get();
+            var mappingFromServer = mappingMetadata.getSourceAsMap();
+
+            var indexTemplate = BaseElasticsearchClient.getIndexByType(type) + "_template";
+            IndexTemplatesExistRequest indexTemplatesExistRequest =
+                    new IndexTemplatesExistRequest(indexTemplate);
+            boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+                    RequestOptions.DEFAULT);
+            if (indexTemplateExists) {
+                GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
+                GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
+                        .indices()
+                        .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
+
+                if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+                    var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
+                    var aliasesFromServer = templateFromServer.aliases()
+                            .get(BaseElasticsearchClient
+                                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
+                            .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
+                            .endObject();
+
+                    PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplate);
+                    putIndexTemplateRequest.settings(templateFromServer.settings());
+                    putIndexTemplateRequest.patterns(templateFromServer.patterns());
+                    putIndexTemplateRequest.aliases(aliasesFromServer);
+                    putIndexTemplateRequest.mapping(mappingFromServer);
+                    response = restHighLevelClient
+                            .indices()
+                            .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+                }
+            }
+            return response;
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
             throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");

@@ -32,6 +32,7 @@ import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
 import java.util.Comparator;
@@ -286,7 +287,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
-                    return Completable.complete();
+                    return th instanceof CommitFailedException
+                            ? handleOffsetCommitError(th)
+                            : Completable.complete();
                 });
     }
 

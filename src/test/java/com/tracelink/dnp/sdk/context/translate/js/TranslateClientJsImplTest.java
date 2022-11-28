@@ -160,6 +160,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -188,6 +189,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
     @Test
@@ -210,6 +212,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -233,6 +236,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -262,6 +266,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -286,6 +291,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -316,6 +322,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -371,6 +378,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -401,6 +409,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -437,6 +446,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -473,6 +483,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -499,7 +510,9 @@ public class TranslateClientJsImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1)))
-                .test().assertNoErrors();
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -529,6 +542,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -602,6 +616,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -625,6 +640,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -648,6 +664,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -672,6 +689,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
     @Test
@@ -694,6 +712,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -717,6 +736,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -740,6 +760,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -766,6 +787,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -809,6 +831,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -835,6 +858,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -867,6 +891,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -889,7 +914,9 @@ public class TranslateClientJsImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(x -> assertEquals(x.getString(k1), v1)))
-                .test().assertNoErrors();
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -915,6 +942,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -976,6 +1004,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

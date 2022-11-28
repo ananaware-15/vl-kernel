@@ -12,6 +12,7 @@ import org.junit.Assert;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Optional;
+import java.util.concurrent.ScheduledExecutorService;
 
 import static org.mockito.ArgumentMatchers.any;
 
@@ -21,6 +22,10 @@ public class TestUtils {
 
     public static void setupThreading() {
         SCHEDULERS_MOCK.setup();
+    }
+
+    public static void setupThreading(ScheduledExecutorService executorService) {
+        SCHEDULERS_MOCK.setup(executorService);
     }
 
     public static void restoreThreading() {

@@ -73,6 +73,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -193,6 +194,7 @@ public class TLEventBusClientTest {
         ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.hasEventRoute(any(), any())).thenCallRealMethod();
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
@@ -302,6 +304,7 @@ public class TLEventBusClientTest {
         }
 
         // Send a long event
+        System.out.println(">>> Sending event that causes CB to open");
         long sleepTime = tlCircuitBreakerConfig.getSlowCallDurationThresholdMs() * 2;
         String msg = "Slow:" + sleepTime;
         req = new HelloSchema().withMessage(msg);
@@ -309,12 +312,14 @@ public class TLEventBusClientTest {
         });
 
         // Next event should fail
+        System.out.println(">>> Sending event while CB is open");
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
 
         // Sleep a bit to let circuit breaker reset
-        TestUtils.sleep(1500);
+        TestUtils.sleep(1000);
 
         // Next event should succeed
+        System.out.println(">>> Sending event after CB transitions to HALF_OPEN");
         req = new HelloSchema().withMessage("I am fixed");
         sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
         });
@@ -334,18 +339,21 @@ public class TLEventBusClientTest {
         }
 
         // Send an event that causes an error
+        System.out.println(">>> Sending event that causes CB to open");
         req = new HelloSchema().withMessage("InternalServerErrorException: Initial error");
         sendEventFailure(context, topic, req, InternalServerErrorException.class);
-        TestUtils.sleep(100);
+        TestUtils.sleep(10);
 
-        // Send another event that causes an error, circuit should open
+        // Send another event that causes an error, circuit should be open
+        System.out.println(">>> Sending event while CB is open");
         req = new HelloSchema().withMessage("InternalServerErrorException: Second error");
         sendEventFailure(context, topic, req, ServiceTemporaryUnavailableException.class);
 
         // Sleep a bit to let circuit breaker reset
-        TestUtils.sleep(1500);
+        TestUtils.sleep(1000);
 
         // Next event should succeed
+        System.out.println(">>> Sending event after CB transitions to HALF_OPEN");
         req = new HelloSchema().withMessage("I am fixed");
         sendEventSuccess(context, topic, req, HelloResponseSchema.class, resp -> {
         });
@@ -371,9 +379,15 @@ public class TLEventBusClientTest {
                                   Class<? extends Throwable> exceptionClass) {
         context.transport().events()
                 .send(topic, req, HelloResponseSchema.class)
-                .doOnError(Throwable::printStackTrace)
+                .doOnEvent((ign, ex) -> {
+                    if (Objects.isNull(ex)) {
+                        System.out.println("ERROR expecting send event failure " + exceptionClass.getName());
+                    } else {
+                        ex.printStackTrace();
+                    }
+                })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitDone(30, TimeUnit.SECONDS)
                 .assertError(ex -> {
                     assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
                     return exceptionClass.isInstance(ex);

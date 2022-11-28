@@ -18,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -51,6 +52,27 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      */
     @Override
     public Single<String> execute(String sourceCode, String functionName, Object... functionArguments) {
+        return execute(0, TimeUnit.MILLISECONDS, sourceCode, functionName, functionArguments);
+    }
+
+    /**
+     * Executes a JavaScript function of the source code asynchronously.  If a timeout occurs a
+     * {@link java.util.concurrent.TimeoutException TimeoutException} is returned.
+     * Note : The functionArguments elements must be in same order as the arguments of the functionName signature.
+     *
+     * @param timeout           - Total execution timeout value
+     * @param unit              - Total execution timeout unit
+     * @param sourceCode        - The JavaScript source code to be executed
+     * @param functionName      - The JavaScript function name to be executed
+     * @param functionArguments - The arguments to be passed to the function
+     * @return A Single with JSON String value of the execution result
+     */
+    @Override
+    public Single<String> execute(long timeout,
+                                  TimeUnit unit,
+                                  String sourceCode,
+                                  String functionName,
+                                  Object... functionArguments) {
 
         if (StringUtils.isEmpty(sourceCode)) {
             return Single.error(new IllegalArgumentException("sourceCode cannot be null or empty"));
@@ -68,6 +90,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                 pool,
                 true,
                 parseResult.getLeft(),
+                unit.toMillis(timeout),
                 functionName,
                 parseResult.getRight().toArray());
     }
@@ -105,10 +128,28 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
      * @param functionArguments - The arguments to be passed to the function
      * @return A Single with JSON String value of the execution result
      */
-    @SuppressWarnings("unchecked")
     @Override
     public Single<String> executeFromCache(String cacheId, Object... functionArguments) {
+        return executeFromCache(0, TimeUnit.MILLISECONDS, cacheId, functionArguments);
+    }
 
+    /**
+     * Execute source code that has been previously cached.  If a timeout occurs a
+     * {@link java.util.concurrent.TimeoutException TimeoutException} is returned.
+     * Note : The functionArguments elements must be in same order as the arguments of the functionName signature.
+     *
+     * @param timeout           - Total execution timeout value
+     * @param unit              - Total execution timeout unit
+     * @param cacheId           - Cache ID
+     * @param functionArguments - The arguments to be passed to the function
+     * @return A Single with JSON String value of the execution result
+     */
+    @SuppressWarnings("unchecked")
+    @Override
+    public Single<String> executeFromCache(long timeout,
+                                           TimeUnit unit,
+                                           String cacheId,
+                                           Object... functionArguments) {
         if (StringUtils.isEmpty(cacheId)) {
             return Single.error(new IllegalArgumentException("cacheId cannot be null or empty"));
         }
@@ -126,6 +167,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                         pool,
                         true,
                         parseResult.getLeft(),
+                        unit.toMillis(timeout),
                         pair.getRight(),
                         parseResult.getRight().toArray()));
     }

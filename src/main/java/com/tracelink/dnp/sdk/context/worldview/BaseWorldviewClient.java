@@ -209,13 +209,19 @@ public abstract class BaseWorldviewClient {
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
-                        .map(resPair -> {
-                            if (resPair.getLeft().size() == 0) {
+                        .map(customizationMap -> {
+                            if (customizationMap.size() == 0) {
                                 contextLogger.debug(
                                         String.format("Redis did not return any customization for solutionId: %s "
                                                 + "and schemaIds: %s", solutionId, schemaIds));
+                            } else {
+                                schemaValidator.loadSchema(customizationMap.values().stream()
+                                        .filter(customization -> !customization.isBaseSchema())
+                                        .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                        .collect(Collectors.toList()),
+                                        contextLogger);
                             }
-                            return Optional.ofNullable(resPair.getLeft().get(Pair.of(solutionId, schemaId)));
+                            return Optional.ofNullable(customizationMap.get(Pair.of(solutionId, schemaId)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId

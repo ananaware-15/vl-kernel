@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
  * Child response details for S3/kafka.
  * Created by alyman on 18Nov2021
  */
-public class MessageChildResponseDetails extends BaseMessageDetail {
+public class MessageChildResponseDetails extends BaseMessageDetail<MessageChildResponseDetails> {
 
     private long subscribingAppConsumedTime;
     private long subscribingAppProcessedTime;
@@ -108,10 +108,12 @@ public class MessageChildResponseDetails extends BaseMessageDetail {
     /**
      * Create a MessageChildResponseDetails obj from an existing message.
      *
+     * @param <T>     BaseMessageDetail sub-type of message to convert to response details
      * @param message Message to clone
      * @return MessageChildResponseDetails
      */
-    public static MessageChildResponseDetails convertToMessageResponseDetail(BaseMessageDetail message) {
-        return (MessageChildResponseDetails) BaseMessageDetail.clone(message, new MessageChildResponseDetails());
+    public static <T extends BaseMessageDetail<T>> MessageChildResponseDetails convertToMessageResponseDetail(
+            T message) {
+        return BaseMessageDetail.clone(message, new MessageChildResponseDetails());
     }
 }

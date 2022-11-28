@@ -97,14 +97,15 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return delegateHelper
                 .createMessageProcessor(scanRecord,
                         handler -> DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(handler)
-                        .withVertx(getVertex())
-                        .withModuleConfig(config)
-                        .withModuleContext(parent.moduleContext)
-                        .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                        .withLicensePlate(defaultLogger.getLicensePlate())
-                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                        .withScanRecord(scanRecord)
-                        .buildRx());
+                                .withVertx(getVertex())
+                                .withModuleConfig(config)
+                                .withModuleContext(parent.moduleContext)
+                                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                                .withLicensePlate(defaultLogger.getLicensePlate())
+                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .withScanRecord(scanRecord)
+                                .withPipelineManager(parent.getPipelineManagerRegistry().getTlMessagePipelineManager())
+                                .buildRx());
     }
 
     @Override

@@ -126,6 +126,7 @@ public class SecretClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
     }
@@ -134,6 +135,7 @@ public class SecretClientJsTest extends JsTestBase {
         Single.just(testName)
                 .flatMap(name -> jsEntity.asyncExecute(createEvent(name, SECRET_KEY + ".foo")))
                 .test()
+                .awaitCount(1)
                 .assertError(NotFoundException.class);
     }
 

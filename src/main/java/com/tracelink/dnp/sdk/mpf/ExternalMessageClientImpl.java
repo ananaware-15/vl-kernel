@@ -5,9 +5,11 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -77,6 +79,25 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
         return client.publishFactBaseUnsafe(messageType, payload);
+    }
+
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload);
+    }
+
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
     }
 
     @Override

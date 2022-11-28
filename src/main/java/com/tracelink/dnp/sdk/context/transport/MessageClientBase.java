@@ -269,6 +269,17 @@ public class MessageClientBase {
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true)));
     }
 
+    public Completable sendRequestUnsafe(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload, false);
+    }
+
+    public Completable sendRequestUnsafe(String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false);
+    }
+
     /**
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
@@ -334,10 +345,26 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload, true);
+    }
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     *
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param validatePayload - Whether to validate the payload against the message type schema
+     * @return Completable
+     */
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
+                                          boolean validatePayload) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true));
     }
 
     /**
@@ -350,12 +377,33 @@ public class MessageClientBase {
      * @param messageOptions - MessageOptions
      * @return - Completable
      */
-    protected Completable sendRequestBase(String messageType, String messageService, TLObject payload,
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
                                           MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, true);
+    }
+
+    /**
+     * The general method to start a message processing with a specified retrial configuration, which can be used by
+     * both rx and nonRx message client.
+     *
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param messageOptions  - MessageOptions
+     * @param validatePayload - Whether to validate the payload against the message type schema
+     * @return - Completable
+     */
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
+                                          MessageOptions messageOptions,
+                                          boolean validatePayload) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true));
     }
 
     /**

@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
@@ -224,9 +225,12 @@ public class MessageUtils {
      */
     public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
                                     Optional<TranslateClient> translateClient) {
-        String payload = Json.encode(payloadObject)
-                .onFailure(error -> logger.error("Error occurred during " + method
-                        + " encoding of translated payload:", error))
+        Try<String> payloadTry = payloadObject instanceof TLJsonObject
+                ? ((TLJsonObject) payloadObject).encode()
+                : Json.encode(payloadObject);
+
+        String payload = payloadTry.onFailure(error ->
+                logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }

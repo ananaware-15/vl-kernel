@@ -76,6 +76,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(data.get("missing"), is("defaultString"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -97,6 +98,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(data.get("missing"), is(12345));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -118,6 +120,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(data.get("missing"), is(true));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -144,6 +147,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(msgCaptor.getAllValues().get(1), is("data.missing.name = NotFound"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -174,6 +178,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(msgCaptor.getAllValues().get(3), is("data.empty = "));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

@@ -140,6 +140,7 @@ public class JsWrapperTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -186,6 +187,7 @@ public class JsWrapperTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

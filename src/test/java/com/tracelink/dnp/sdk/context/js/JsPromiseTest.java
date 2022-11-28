@@ -71,6 +71,7 @@ public class JsPromiseTest extends JsTestBase {
                             startsWith(th.getClass().getSimpleName() + ": " + expectedErrorText + "\n    at testGenericError "));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -91,6 +92,7 @@ public class JsPromiseTest extends JsTestBase {
                             startsWith(th.getClass().getSimpleName() + ": " + expectedErrorText + "\n    at testBadRequestError "));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -111,6 +113,7 @@ public class JsPromiseTest extends JsTestBase {
                             startsWith(th.getClass().getSimpleName() + ": " + expectedErrorText + "\n    at testNotFoundError "));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -146,6 +149,7 @@ public class JsPromiseTest extends JsTestBase {
                             startsWith(th.getClass().getSimpleName() + ": " + expectedErrMessage + "\n    at runNoLibCommonsErrorsTest "));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -169,6 +173,7 @@ public class JsPromiseTest extends JsTestBase {
                     assertThat(map.get("stack").toString(), startsWith(expectedStack));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

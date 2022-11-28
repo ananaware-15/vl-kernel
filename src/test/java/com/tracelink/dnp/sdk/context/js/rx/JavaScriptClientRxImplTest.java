@@ -32,6 +32,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.blankOrNullString;
@@ -52,7 +54,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
             ResourceUtils.loadResource("/js/context/js/rx/javaScriptClientRxImplTest.js", getClass());
     private final String handlerFuncName = "handleEvent";
     private final String errorMsg = "Expected error";
-    private final String conversionJs = "function handleEvent(context, event) {\n" +
+    private final String conversionJs = "async function handleEvent(context, event) {\n" +
             "    console.log('***** Hello from handleEvent: ' + event);\n" +
             "    const jsonObject = {\n" +
             "        'stringValue': \"TEST\",\n" +
@@ -62,6 +64,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
             "        'doubleValue': 1603245.024456,\n" +
             "        'booleanValue': true," +
             "    };\n" +
+            "    console.log(`Sleeping for ${event.sleepTime}`);\n" +
+            "    await new Promise(resolve => setTimeout(resolve, event.sleepTime));\n" +
             //stringifying and object created from JS
             "    console.log('***** jsonObject: ' + jsonObject);\n" +
             "    const jsonObjectAsString = JSON.stringify(jsonObject);\n     " +
@@ -88,6 +92,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         execute.flatMap(res -> Json.decodeValue(res, Map.class).toSingle())
                 .map(map -> map.get("message"))
                 .test()
+                .awaitCount(1)
                 .assertValue(val -> val.equals("asyncExec-" + msg));
     }
 
@@ -96,6 +101,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String msg = "fail";
         Single<String> execute = execute(msg, handler, null);
         execute.test()
+                .awaitCount(1)
                 .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().equals(msg));
     }
@@ -110,6 +116,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnSuccess(System.out::println)
                 .map(map -> map.get("message"))
                 .test()
+                .awaitCount(1)
                 .assertValue(val -> val.equals("handleEvent-" + msg + dnpContext.log().getLicensePlate()));
     }
 
@@ -120,6 +127,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String msg = "fail";
         Single<String> execute = execute(msg, handlerWithContext, dnpContext);
         execute.test()
+                .awaitCount(1)
                 .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().equals(msg));
     }
@@ -131,8 +139,45 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         String msg = "reject";
         Single<String> execute = execute(msg, handlerWithContext, dnpContext);
         execute.test()
+                .awaitCount(1)
                 .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().equals(errorMsg));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void executeWithContextTimeout() {
+        mockEventBus(false);
+
+        String msg = "sleep";
+        int sleepTime = 3000;
+
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        Single<String> execute = jsClient.execute(sleepTime / 2,
+                TimeUnit.MILLISECONDS,
+                handlerWithContext,
+                handlerFuncName,
+                dnpContext,
+                new HelloRequest(msg, sleepTime));
+
+        execute.doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertError(TimeoutException.class)
+                .assertError(ex -> ex.getMessage().contains("Timeout executing"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void executeWithContextExternalTimeout() {
+        mockEventBus(false);
+
+        String msg = "sleep";
+        int sleepTime = 3000;
+
+        Single<String> execute = execute(msg, sleepTime, handlerWithContext, dnpContext);
+        execute.timeout(sleepTime / 2, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertError(TimeoutException.class);
     }
 
     @Test(timeout = TIMEOUT)
@@ -143,6 +188,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .doOnSuccess(res -> verifyConversionSuccess(event, res))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 // verify if JSON.parse gets serialized properly for long and float values.
                 .assertValue(res -> res.contains("1603245024456")
@@ -174,7 +220,25 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .doOnSuccess(res -> verifyConversionSuccess(event, res))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testExecuteFromCacheWithTimeout() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        String cacheId = jsClient.cacheSourceCode(uuid(), conversionJs, conversionJsFunctionName);
+        assertThat(cacheId, is(not(blankOrNullString())));
+
+        long sleepTime = 3000;
+        Map<String, Object> event = generateConversionData();
+        event.put("sleepTime", sleepTime);
+        jsClient.executeFromCache(sleepTime / 2, TimeUnit.MILLISECONDS, cacheId, dnpContext, event)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertError(TimeoutException.class)
+                .assertError(ex -> ex.getMessage().contains("Timeout executing"));
     }
 
     @Test
@@ -185,6 +249,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         JavaScriptClientRx jsClient = createJavaScriptClient();
         jsClient.executeFromCache(cacheId, dnpContext, event)
                 .test()
+                .awaitCount(1)
                 .assertError(NoSuchElementException.class);
     }
 
@@ -197,6 +262,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .doOnSuccess(res -> verifyConversionSuccess(event, res))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         // Execute the same source code again
@@ -204,6 +270,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .doOnSuccess(res -> verifyConversionSuccess(event, res))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
 
         // execute() method does not cache
@@ -222,10 +289,14 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {
+        return execute(msg, 0, sourceCode, dnpContextRx);
+    }
+
+    private Single<String> execute(String msg, int val, String sourceCode, DnpContextRx dnpContextRx) {
         JavaScriptClientRx jsClient = createJavaScriptClient();
         return Objects.isNull(dnpContextRx)
-                ? jsClient.execute(sourceCode, handlerFuncName, new HelloRequest(msg))
-                : jsClient.execute(sourceCode, handlerFuncName, dnpContextRx, new HelloRequest(msg));
+                ? jsClient.execute(sourceCode, handlerFuncName, new HelloRequest(msg, val))
+                : jsClient.execute(sourceCode, handlerFuncName, dnpContextRx, new HelloRequest(msg, val));
     }
 
     private JavaScriptClientRx createJavaScriptClient() {
@@ -266,7 +337,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 "floatValue", 16.02f,
                 "doubleValue", 1603245.024456,
                 "booleanValue", true,
-                "instantValue", now
+                "instantValue", now,
+                "sleepTime", 1
         );
 
         Map<String, Object> event = Maps.newHashMap(eventInnerObject);

@@ -14,7 +14,7 @@ import java.util.Map;
  * Base message details for S3/kafka storage.
  * Created by alyman on 18Nov2021
  */
-public abstract class BaseMessageDetail {
+public abstract class BaseMessageDetail<M extends BaseMessageDetail<M>> {
     String messageProcessingId;
     String messageType;
     String messageService;
@@ -29,6 +29,11 @@ public abstract class BaseMessageDetail {
     String payloadSchemaName;
     String payloadFile;
     String payload;
+
+    @SuppressWarnings("unchecked")
+    private M self() {
+        return (M) this;
+    }
 
     /**
      * Gets message processing id.
@@ -54,9 +59,9 @@ public abstract class BaseMessageDetail {
      * @param messageProcessingId the message processing id
      * @return the message
      */
-    public BaseMessageDetail withMessageProcessingId(String messageProcessingId) {
+    public M withMessageProcessingId(String messageProcessingId) {
         this.messageProcessingId = messageProcessingId;
-        return this;
+        return self();
     }
 
     /**
@@ -83,9 +88,9 @@ public abstract class BaseMessageDetail {
      * @param messageType the message type
      * @return the base message detail
      */
-    public BaseMessageDetail withMessageType(String messageType) {
+    public M withMessageType(String messageType) {
         this.messageType = messageType;
-        return this;
+        return self();
     }
 
     /**
@@ -112,9 +117,9 @@ public abstract class BaseMessageDetail {
      * @param messageService the message service
      * @return the base message detail
      */
-    public BaseMessageDetail withMessageService(String messageService) {
+    public M withMessageService(String messageService) {
         this.messageService = messageService;
-        return this;
+        return self();
     }
 
     /**
@@ -141,9 +146,9 @@ public abstract class BaseMessageDetail {
      * @param stepName the step name
      * @return the base message detail
      */
-    public BaseMessageDetail withStepName(String stepName) {
+    public M withStepName(String stepName) {
         this.stepName = stepName;
-        return this;
+        return self();
     }
 
     /**
@@ -170,9 +175,9 @@ public abstract class BaseMessageDetail {
      * @param messagePublishedTime the message published time
      * @return the base message detail
      */
-    public BaseMessageDetail withMessagePublishedTime(long messagePublishedTime) {
+    public M withMessagePublishedTime(long messagePublishedTime) {
         this.messagePublishedTime = messagePublishedTime;
-        return this;
+        return self();
     }
 
     /**
@@ -199,9 +204,9 @@ public abstract class BaseMessageDetail {
      * @param messageProcessingStartedTime the UTC time that message processing started
      * @return the base message detail
      */
-    public BaseMessageDetail withMessageProcessingStartedTime(long messageProcessingStartedTime) {
+    public M withMessageProcessingStartedTime(long messageProcessingStartedTime) {
         this.messageProcessingStartedTime = messageProcessingStartedTime;
-        return this;
+        return self();
     }
 
     /**
@@ -228,9 +233,9 @@ public abstract class BaseMessageDetail {
      * @param paused the paused
      * @return the base message detail
      */
-    public BaseMessageDetail withPaused(boolean paused) {
+    public M withPaused(boolean paused) {
         isPaused = paused;
-        return this;
+        return self();
     }
 
     /**
@@ -257,9 +262,9 @@ public abstract class BaseMessageDetail {
      * @param destinationTLRegion the destination tl region
      * @return the base message detail
      */
-    public BaseMessageDetail withDestinationTLRegion(String destinationTLRegion) {
+    public M withDestinationTLRegion(String destinationTLRegion) {
         this.destinationTLRegion = destinationTLRegion;
-        return this;
+        return self();
     }
 
     /**
@@ -286,9 +291,9 @@ public abstract class BaseMessageDetail {
      * @param originatingTLRegion the originating tl region
      * @return the base message detail
      */
-    public BaseMessageDetail withOriginatingTLRegion(String originatingTLRegion) {
+    public M withOriginatingTLRegion(String originatingTLRegion) {
         this.originatingTLRegion = originatingTLRegion;
-        return this;
+        return self();
     }
 
     /**
@@ -316,9 +321,9 @@ public abstract class BaseMessageDetail {
      * @param contextVariables the context variables
      * @return the base message detail
      */
-    public BaseMessageDetail withContextVariables(Map<String, String> contextVariables) {
+    public M withContextVariables(Map<String, String> contextVariables) {
         this.contextVariables = contextVariables;
-        return this;
+        return self();
     }
 
     /**
@@ -345,9 +350,9 @@ public abstract class BaseMessageDetail {
      * @param messageClass the message class
      * @return the base message detail
      */
-    public BaseMessageDetail withMessageClass(MPFMessageClass messageClass) {
+    public M withMessageClass(MPFMessageClass messageClass) {
         this.messageClass = messageClass;
-        return this;
+        return self();
     }
 
     /**
@@ -357,9 +362,9 @@ public abstract class BaseMessageDetail {
      * @param messageClass the message class
      * @return the base message detail
      */
-    public BaseMessageDetail withMessageClass(MessageType.MessageClass messageClass) {
+    public M withMessageClass(MessageType.MessageClass messageClass) {
         this.messageClass = MPFMessageClass.valueOf(messageClass.name());
-        return this;
+        return self();
     }
 
     /**
@@ -386,9 +391,9 @@ public abstract class BaseMessageDetail {
      * @param payloadSchemaName the payload schema name
      * @return the base message detail
      */
-    public BaseMessageDetail withPayloadSchemaName(String payloadSchemaName) {
+    public M withPayloadSchemaName(String payloadSchemaName) {
         this.payloadSchemaName = payloadSchemaName;
-        return this;
+        return self();
     }
 
     /**
@@ -415,9 +420,9 @@ public abstract class BaseMessageDetail {
      * @param payloadFile the payload file
      * @return the base message detail
      */
-    public BaseMessageDetail withPayloadFile(String payloadFile) {
+    public M withPayloadFile(String payloadFile) {
         this.payloadFile = payloadFile;
-        return this;
+        return self();
     }
 
     /**
@@ -444,20 +449,22 @@ public abstract class BaseMessageDetail {
      * @param payload the payload
      * @return the base message detail
      */
-    public BaseMessageDetail withPayload(String payload) {
+    public M withPayload(String payload) {
         this.payload = payload;
-        return this;
+        return self();
     }
 
     /**
      * Copies the values from one message to another.
      * Allows implementing classes to use this for copying over their values into a sub-type of BaseMessageDetail
      *
+     * @param <T> BaseMessageDetail sub-type to copy values from
+     * @param <R> BaseMessageDetail sub-type to copy values to
      * @param message The values to copy over
      * @param cloneMessage The recipient for all the values
      * @return cloneMessage with the values from message
      */
-    public static BaseMessageDetail clone(BaseMessageDetail message, BaseMessageDetail cloneMessage) {
+    public static <T extends BaseMessageDetail<T>, R extends BaseMessageDetail<R>> R clone(T message, R cloneMessage) {
         return cloneMessage
                 .withMessageProcessingId(message.getMessageProcessingId())
                 .withMessageType(message.getMessageType())

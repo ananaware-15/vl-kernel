@@ -21,12 +21,14 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -41,6 +43,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -70,6 +73,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
@@ -98,7 +102,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({
-        JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
+        JsonSchemaManager.class, DnpBaseMessageProcessorV2.class, MPFErrorHandlingUtil.class,
         DnpDeciderProcessorRxV2.class
 })
 public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
@@ -180,6 +184,13 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
+
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
+                anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+        Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
+                        anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
@@ -283,6 +294,73 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(capturedMessage.getContextVariables().size(), 2);
         assertEquals(capturedMessage.getContextVariables().get("CVKey1"), "CVValue1");
         assertEquals(capturedMessage.getContextVariables().get("CVKey2"), "CVValue2");
+    }
+
+    @Test
+    public void deciderUpdateChildListWithPresignedUrlsTest() throws Exception {
+        PresignedUrlTestClass originalPayload =
+                MPFBaseUtil.createMockTlObjectWithPresignedUrls("originalPresignedUrlValueToUpdate");
+        String updatedPayload = com.tracelink.dnp.utils.parser.Json
+                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(originalPayload))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(originalPayload))
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withTimerName("testPresignedUrlTimer1")
+                        .withMsUntilExecute(1000)
+                        .withRecurInterval(1)
+                        .withRecurIntervalType(TimeUnit.DAYS)
+                        .withPayload(originalPayload))
+                .withTimer(new TLTimerMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withTimerName("testPresignedUrlTimer2")
+                        .withMsUntilExecute(1000)
+                        .withPayload(originalPayload));
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey()),
+                any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageKey()));
+
+        PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(updatedPayload));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> ((Message) value.get(0)).getPayload().equals(updatedPayload))
+                .assertValue(value -> ((Message) value.get(1)).getPayload().equals(updatedPayload))
+                .assertValue(value -> Json.decodeValue(((Message) value.get(2)).getPayload(),
+                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(updatedPayload))
+                .assertValue(value -> Json.decodeValue(((Message) value.get(3)).getPayload(),
+                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(updatedPayload));
+
+        verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), anyString(), any(MPFS3Client.class));
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
+                .invoke("updateS3FileForOutgoingRequests", ArgumentMatchers.eq(message.getS3MessageKey()),
+                        any(MPFIntermediateMessageV2.class), anyList(), any());
+        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getChildList().size());
+        assertEquals(3, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getPayload(), updatedPayload);
+        assertEquals(capturedMessage.getS3Details().getHistory().get(0).getPayload(), updatedPayload);
+        assertEquals(Json.decodeValue(capturedMessage.getS3Details().getHistory().get(1).getPayload(),
+                MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload(), updatedPayload);
+        assertEquals(Json.decodeValue(capturedMessage.getS3Details().getHistory().get(2).getPayload(),
+                MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload(), updatedPayload);
     }
 
     @Test

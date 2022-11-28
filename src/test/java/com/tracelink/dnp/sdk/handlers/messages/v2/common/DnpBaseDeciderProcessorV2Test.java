@@ -32,6 +32,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
@@ -42,6 +43,7 @@ import io.vertx.reactivex.core.Vertx;
  * The test class for DnpBaseDeciderProcessor
  */
 @RunWith(PowerMockRunner.class)
+@PowerMockIgnore({"javax.net.ssl.*"})
 @PrepareForTest({System.class, PropertiesUtils.class, DefaultMetricRegistry.class})
 public class DnpBaseDeciderProcessorV2Test {
 
@@ -54,7 +56,7 @@ public class DnpBaseDeciderProcessorV2Test {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpBaseDeciderProcessorV2Test.class));
+        System.out.printf("**** Begin Test %s%n", DnpBaseDeciderProcessorV2Test.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -62,7 +64,7 @@ public class DnpBaseDeciderProcessorV2Test {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpBaseDeciderProcessorV2Test.class));
+        System.out.printf("**** End Test %s%n", DnpBaseDeciderProcessorV2Test.class);
         System.out.println("*************************************************************");
     }
 

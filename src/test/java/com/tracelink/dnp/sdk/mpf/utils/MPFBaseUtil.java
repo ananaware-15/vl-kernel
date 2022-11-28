@@ -33,18 +33,24 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.TestData;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 
@@ -73,6 +79,9 @@ public class MPFBaseUtil {
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
 
+    public static final String FACT_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlFact:v1";
+    public static final String DECIDER_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlDecider:v1";
+
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
 
@@ -85,6 +94,7 @@ public class MPFBaseUtil {
             "message-service-manager:submit-message-timer:v1";
 
     public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
+    public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
 
     public static final String DATASPACE = "dataspace";
     public static final String LICENSE_PLATE = "licensePlate";
@@ -188,6 +198,13 @@ public class MPFBaseUtil {
     public static MessageType getFactMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(FACT_MESSAGE_TYPE)
+                .withMessageClass(MessageType.MessageClass.FACT);
+    }
+
+    public static MessageType getTimerMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
@@ -499,6 +516,8 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
                 .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
                         .withData(new Data()
+                                .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
+                                .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get());
         message.populateS3MessageKeyForSelf()
@@ -512,6 +531,43 @@ public class MPFBaseUtil {
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2));
         message.setStack(stack);
         return message;
+    }
+
+    /**
+     * Create a mock error payload string that has the given number of nested error payloads as initiatingPaylaods.
+     *
+     * @param numNestedErrorPayloads        Number of error initiatingPayloads nested in the error payload
+     * @param finalInitiatingPayload     Payload to use as innermost initiatingPayload
+     * @param finalInitiatingMessageType Innermost initiatingMessageType FQN.
+     * @return Error payload string with specified initiating payload(s) and message types.
+     */
+    public static String createMockNestedErrorPayload(int numNestedErrorPayloads, String finalInitiatingPayload,
+                                                      String finalInitiatingMessageType) {
+        boolean isNestedErrorPayloadNext = numNestedErrorPayloads > 0;
+        return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withData(new Data()
+                        .withInitiatingMessageType(isNestedErrorPayloadNext
+                                ? MPF_DECIDER_ERROR_MESSAGE_TYPE : finalInitiatingMessageType)
+                        .withInitiatingPayload(isNestedErrorPayloadNext
+                                ? createMockNestedErrorPayload(numNestedErrorPayloads - 1, finalInitiatingPayload,
+                                finalInitiatingMessageType)
+                                : finalInitiatingPayload)))
+                .get();
+    }
+
+    /**
+     * Get the initiating payload nested in the given number of error payloads.
+     *
+     * @param numNestedErrorPayloads Number of error payloads that the initiatingPayload is nested within
+     * @param errorPayloadString  Error payload string to get initiatingPayload from.
+     * @return InitiatingPayload at the specified level of nesting in the given error payload.
+     */
+    public static String getNestedInitiatingPayload(int numNestedErrorPayloads, String errorPayloadString) {
+        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV1.class).get()
+                .getData().getInitiatingPayload();
+        return numNestedErrorPayloads > 0
+                ? getNestedInitiatingPayload(numNestedErrorPayloads - 1, initiatingPayload)
+                : initiatingPayload;
     }
 
     public static class MessagePayload implements TLObject {
@@ -585,7 +641,7 @@ public class MPFBaseUtil {
         return createMockDeciderMessage(logger, new MessagePayload());
     }
 
-    public static Message createMockDeciderMessage(ContextLogger logger, MessagePayload messagePayload) {
+    public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload) {
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("MockKey1", "MockValue1");
         contextVariables.put("MockKey2", "MockValue2");
@@ -688,6 +744,11 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
+        return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+    }
+
     /**
      * Creates a clone of the given message without any recently added fields
      *
@@ -731,5 +792,56 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID);
+    }
+
+    public static List<PresignedUrlTestClass> createMockTlObjectsWithPresignedUrls(int numObjects) {
+        List<PresignedUrlTestClass> presignedUrlObjects = new ArrayList<>();
+        for(int i = 0; i < numObjects; i++) {
+            presignedUrlObjects.add(createMockTlObjectWithPresignedUrls("presignedUrl" + i));
+        }
+        return presignedUrlObjects;
+    }
+
+    public static PresignedUrlTestClass createMockTlObjectWithPresignedUrls(String presignedUrlValue) {
+        NestedField nestedField = new NestedField()
+                .withTestPresignedurl(presignedUrlValue)
+                .withField2("value")
+                .withAnotherPresignedUrl(presignedUrlValue)
+                .withMacpresignedUrl(presignedUrlValue)
+                .withUspresignedurl(presignedUrlValue);
+        NestedField nestedField2 = new NestedField()
+                .withTestPresignedurl(presignedUrlValue)
+                .withField2("value")
+                .withAnotherPresignedUrl(presignedUrlValue)
+                .withMacpresignedUrl(presignedUrlValue)
+                .withUspresignedurl(presignedUrlValue);
+        NestedNoUrlField noUrlField = new NestedNoUrlField()
+                .withName("name")
+                .withAddress("address");
+        TestData testData = new TestData()
+                .withField1("fillerField")
+                .withTestPRESIGNEDURL(presignedUrlValue)
+                .withYourPresignedURL(presignedUrlValue)
+                .withPresignedUrlNot("shouldn't appear")
+                .withNestedField(nestedField)
+                .withNestedField2(nestedField2)
+                .withNestedNoUrlField(noUrlField);
+        return new PresignedUrlTestClass()
+                .withData(testData)
+                .withId("id")
+                .withDmPresignedURL(presignedUrlValue)
+                .withMypresignedurl(presignedUrlValue)
+                .withWfpresignedUrl(presignedUrlValue)
+                .withObjectType(PAYLOAD_SCHEMA_NAME);
+    }
+
+    public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
+        return Stream.of("|mypresignedurl", "|wfpresignedUrl", "|dmPresignedURL",
+                        "|data|testPRESIGNEDURL", "|data|yourPresignedURL",
+                        "|data|nestedField|testPresignedUrl", "|data|nestedField|anotherPresignedUrl",
+                        "|data|nestedField|macpresignedUrl", "|data|nestedField|us_presignedurl",
+                        "|data|nestedField2|testPresignedUrl", "|data|nestedField2|anotherPresignedUrl",
+                        "|data|nestedField2|macpresignedUrl", "|data|nestedField2|us_presignedurl")
+                .map(field -> payloadSchemaName + field).collect(Collectors.toList());
     }
 }

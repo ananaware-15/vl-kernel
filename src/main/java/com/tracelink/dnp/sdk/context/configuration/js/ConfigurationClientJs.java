@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -14,6 +15,7 @@ import org.graalvm.polyglot.Value;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @JsClass(displayName = "ConfigurationClient", description = "Provides access to the application module configuration")
 public class ConfigurationClientJs {
@@ -24,6 +26,15 @@ public class ConfigurationClientJs {
     public ConfigurationClientJs(ConfigurationClient delegate, JsWrapper jsWrapper) {
         this.delegate = delegate;
         this.jsWrapper = jsWrapper;
+    }
+
+    /**
+     * Get the underlying configuration as a Map.
+     *
+     * @return The underlying configuration as a Map
+     */
+    public Map<String, Object> getConfigMap() {
+        return ((ConfigurationClientImpl) delegate).getConfigMap();
     }
 
     /**

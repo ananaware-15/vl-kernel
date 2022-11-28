@@ -55,16 +55,6 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     }
 
     @Override
-    public Completable copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
-        return payloadWrapper.copyPayload(bucketType, relativeS3FileLocation);
-    }
-
-    @Override
-    public String getSignedURL() {
-        return payloadWrapper.getSignedURL();
-    }
-
-    @Override
     public PayloadWrapper<T> getPayloadWrapper() {
         return payloadWrapper;
     }

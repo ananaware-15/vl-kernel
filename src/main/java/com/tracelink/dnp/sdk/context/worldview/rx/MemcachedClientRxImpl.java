@@ -81,7 +81,8 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
                                                     RequestAccessControl.Builder requestAccessControlBuilder) {
         return wrapInMetricsSingle(
                 memcachedClientDelegate.getWithLoad(keys, loader, logger)
-                        .flatMap(result -> applyAccessControl(result, requestAccessControlBuilder)),
+                        .flatMap(result -> wrapInMetricsSingle(applyAccessControl(result, requestAccessControlBuilder),
+                                ImplicitCacheMetricsEnum.GET_WITH_LOADER_ACCESS_CONTROL_CHECK)),
                 ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
         );
     }

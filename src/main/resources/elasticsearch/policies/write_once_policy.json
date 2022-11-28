@@ -9,7 +9,7 @@
         "actions": [
           {
             "rollover": {
-              "min_size": "30gb"
+              "min_index_age": "1d"
             }
           }
         ],
@@ -17,7 +17,7 @@
           {
             "state_name": "warm",
             "conditions": {
-              "min_size": "30gb"
+              "min_index_age": "7d"
             }
           }
         ]

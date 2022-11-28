@@ -83,6 +83,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -125,6 +126,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -173,6 +175,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -195,6 +198,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                     assertThat(msgCaptor.getAllValues().get(1), is("1: topic=pre-foo-bar:v0 entry=[ app: pre-foo, eventTopic: pre-foo-bar:v0 ]"));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

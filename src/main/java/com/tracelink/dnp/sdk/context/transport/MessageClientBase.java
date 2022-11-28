@@ -269,10 +269,27 @@ public class MessageClientBase {
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true)));
     }
 
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @return Completable
+     */
     public Completable sendRequestUnsafe(String messageType, String messageService, TLObject payload) {
         return sendRequestBase(messageType, messageService, payload, false);
     }
 
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @param messageOptions - Message options
+     * @return Completable
+     */
     public Completable sendRequestUnsafe(String messageType,
                                          String messageService,
                                          TLObject payload,

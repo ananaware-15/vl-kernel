@@ -72,6 +72,14 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .flatMapSingle(ctx -> Single.just(this));
     }
 
+    /**
+     * Publish a fact, bypassing schema validation.
+     *
+     * @param header      - Internal request header
+     * @param messageType - Message type
+     * @param payload     - Message payload in JSON form
+     * @return Completable
+     */
     @Override
     public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
@@ -81,6 +89,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return client.publishFactBaseUnsafe(messageType, payload);
     }
 
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @return Completable
+     */
     public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
                                          String messageService,
@@ -90,6 +107,16 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return client.sendRequestUnsafe(messageType, messageService, payload);
     }
 
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Message options
+     * @return Completable
+     */
     public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
                                          String messageService,
@@ -100,11 +127,23 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
     }
 
+    /**
+     * Publish a timer fact.
+     *
+     * @param timerFactHolder - Fact info
+     * @return Completable
+     */
     @Override
     public Completable timerPublishFact(TimerFactHolder timerFactHolder) {
         return getMessageClient(timerFactHolder).timerPublishFact(timerFactHolder);
     }
 
+    /**
+     * Publish a timer request.
+     *
+     * @param timerRequestHolder - Request info
+     * @return Completable
+     */
     @Override
     public Completable timerPublishRequest(TimerRequestHolder timerRequestHolder) {
         return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);

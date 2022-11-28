@@ -5,6 +5,9 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import org.mockito.BDDMockito;
 
+import java.util.concurrent.ScheduledExecutorService;
+
+import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class SchedulersMock {
@@ -22,12 +25,27 @@ public class SchedulersMock {
 
     public void setup() {
         mockStatic(Schedulers.class);
+        BDDMockito.given(Schedulers.from(any())).willCallRealMethod();
         BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
         BDDMockito.given(Schedulers.io()).willReturn(trampoline);
         BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
         BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
 
         RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
+    }
+
+    public void setup(ScheduledExecutorService executorService) {
+        mockStatic(Schedulers.class);
+
+        BDDMockito.given(Schedulers.from(any())).willCallRealMethod();
+        BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
+
+        Scheduler scheduler = Schedulers.from(executorService);
+        BDDMockito.given(Schedulers.io()).willReturn(scheduler);
+        BDDMockito.given(Schedulers.computation()).willReturn(scheduler);
+        BDDMockito.given(Schedulers.newThread()).willReturn(scheduler);
+
+        RxJavaPlugins.setIoSchedulerHandler(s -> scheduler);
     }
 
     public void restore() {

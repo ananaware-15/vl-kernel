@@ -259,13 +259,13 @@ public class VerticleDeployer {
 
         var registries = MessageRegistries.get();
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
-        TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries);
+        TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries, logger);
 
         return fromFuture(p.future())
                 .map(Callable::call)
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
-                        messageHandlerRegistry, moduleContext.getAppName()))
+                        messageHandlerRegistry, moduleContext.getAppName(), logger))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
                         .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {
@@ -279,9 +279,12 @@ public class VerticleDeployer {
     }
 
     private TLMessageHandlerRegistry getTlMessageHandlerRegistry(Pair<MPFMessagePipelineManagerRegistry,
-            Map<String, TLMessageHandlerRegistry>> registries) {
+            Map<String, TLMessageHandlerRegistry>> registries, ContextLogger contextLogger) {
+        contextLogger.info("Getting registry for app {}", moduleContext.getAppName());
         TLMessageHandlerRegistry messageHandlerRegistry = registries.getRight().get(moduleContext.getAppName());
         if (messageHandlerRegistry == null) {
+            contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",
+                    moduleContext.getAppName());
             messageHandlerRegistry = new TLMessageHandlerRegistry();
             registries.getRight().put(moduleContext.getAppName(), messageHandlerRegistry);
         }

@@ -9,7 +9,7 @@
         "actions": [
           {
             "rollover": {
-              "min_index_age": "1h"
+              "min_index_age": "1d"
             }
           }
         ]

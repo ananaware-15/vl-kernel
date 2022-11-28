@@ -11,7 +11,9 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.utils.parser.Json;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
@@ -19,8 +21,9 @@ import java.util.List;
  * Message for storage in S3/kafka.
  * Created by alyman on 18Nov2021
  */
-public class Message extends BaseMessageDetail implements MPFPayloadBase {
+public class Message extends BaseMessageDetail<Message> implements MPFPayloadBase {
     private String s3MessageFile;
+    private String s3MessageKey;
     private MessageRetrialConfiguration retrialConfiguration;
     private MessageError messageError;
     private int currentRetryCount;
@@ -57,6 +60,44 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
      */
     public Message withS3MessageFile(String s3MessageFile) {
         this.s3MessageFile = s3MessageFile;
+        return this;
+    }
+
+    /**
+     * Gets s3 message key.
+     *
+     * @return the s3 message key
+     */
+    public String getS3MessageKey() {
+        return s3MessageKey;
+    }
+
+    /**
+     * Gets s3 message key. If s3 message key is blank, one will be created based on the state of this Message.
+     *
+     * @return the s3 message key
+     */
+    public String determineS3MessageKey() {
+        return StringUtils.isBlank(s3MessageKey) ? createS3MessageKeyForSelf() : s3MessageKey;
+    }
+
+    /**
+     * Sets s3 message key.
+     *
+     * @param s3MessageKey the s3 message key
+     */
+    public void setS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
+    }
+
+    /**
+     * With s3 message key.
+     *
+     * @param s3MessageKey the s3 message key
+     * @return the message
+     */
+    public Message withS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
         return this;
     }
 
@@ -343,7 +384,28 @@ public class Message extends BaseMessageDetail implements MPFPayloadBase {
                 .withRequestPayloadSchemaName(payloadSchemaName)
                 .withRequestPayload(payload)
                 .withRequestMessageClass(messageClass)
+                .withRequestMessageContext(context)
                 : s3Details.getRequestDetails();
+    }
 
+    /**
+     * Creates and returns the s3 message key where this message will be stored.
+     *
+     * @return The s3 key where this message will be stored based on current message values.
+     */
+    private String createS3MessageKeyForSelf() {
+        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
+                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getHeaders().getDataspace());
+    }
+
+    /**
+     * Populates the s3 message key where this message will be stored and returns this message object.
+     *
+     * @return This message, with s3MessageKey populated.
+     */
+    public Message populateS3MessageKeyForSelf() {
+        s3MessageKey = createS3MessageKeyForSelf();
+        return this;
     }
 }

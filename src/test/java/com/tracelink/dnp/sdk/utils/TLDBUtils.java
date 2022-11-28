@@ -24,6 +24,7 @@ import com.tracelink.wv.common.model.query.predicates.Predicate;
 import com.tracelink.wv.common.model.query.terms.Term;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.common.util.schema.SchemaUtils;
 import io.vertx.core.VertxOptions;
 import io.vertx.reactivex.core.Vertx;
 
@@ -115,7 +116,8 @@ public class TLDBUtils implements QueryBuilder {
         for (String path : schemasPath) {
             schemas.add(ResourceUtils.loadResource(path));
         }
-        databaseRx.insertSchema(schemas, new WriteContext("WriteLP")).blockingGet();
+        databaseRx.insertSchema(SchemaUtils.toRegistryInfoList(schemas).get(),
+                new WriteContext("WriteLP")).blockingGet();
         int schemasNum = databaseRx.listSchema().blockingGet().size();
         logger.info("{} schemas inserted.", schemasNum);
     }

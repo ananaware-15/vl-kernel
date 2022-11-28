@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -33,10 +32,10 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,7 +59,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
     private ContextLogger messageLogger;
-    private Vertx vertx;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
 
@@ -84,7 +82,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
-        this.vertx = vertx;
         this.contextReqs = contextReqs;
     }
 
@@ -169,24 +166,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Uploads a single message to S3.
      *
      * @param message Message to upload
-     * @return Pair of the S3 ID and the message that was uploaded
+     * @return Pair of the S3 key and the message that was uploaded
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<String> s3Id;
-
-        if (!isErrorMessageForDLQ(uploadMessage)) {
-            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
-                    uploadMessage.getContext().getHeaders());
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                    mpfs3Client);
-        } else {
-            s3Id = Single.just("");
-        }
-
-        return s3Id.map(id -> Pair.of(id, message));
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just(uploadMessage.determineS3MessageKey())
+                : Json.encode(message).toSingle().flatMap(encodedMessage ->
+                mpfS3Helper.saveMPFMessageToS3(encodedMessage, uploadMessage.determineS3MessageKey(), mpfs3Client));
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
     /**
@@ -203,19 +192,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   S3ClientRx clientRx,
                                                                   MPFS3Helper mpfS3Helper) {
         Message uploadMessage = (Message) message;
-        Single<String> s3Id;
-
-        if (!isErrorMessageForDLQ(uploadMessage)) {
-            DNPMessageHeaderInternal dnpMessageHeaderInternal = MessageUtils.createDNPMessageHeader(
-                    uploadMessage.getContext().getHeaders());
-            s3Id = mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), dnpMessageHeaderInternal,
-                    uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(), false,
-                    clientRx);
-        } else {
-            s3Id = Single.just(uploadMessage.getMessageProcessingId());
-        }
-
-        return s3Id.map(id -> Pair.of(id, message));
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just("")
+                : Json.encode(message).toSingle()
+                .flatMap(encodedMessage -> mpfS3Helper.saveMPFMessageToS3(encodedMessage,
+                        uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
+                        uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                        uploadMessage.getContext().getHeaders().getDataspace(), false, clientRx));
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
     /**
@@ -225,7 +209,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param mpfMessages map of s3 object ID and message.
      * @param config      kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @Override
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
@@ -243,7 +227,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param message    Message to be published to Kafka
      * @param config     kafka configuration. used for getting topic name. deadLetterQueueName used for error
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
-     *     message type will be used to check for an error message.
+     *      message type will be used to check for an error message.
      */
     @NotNull
     @Override
@@ -251,19 +235,22 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFKafkaConfig config) {
         return Single.fromCallable(() -> {
             Message outgoingMessage = (Message) message;
-            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
-            outgoingMessage.setS3MessageFile(s3ObjectId);
+            outgoingMessage.setS3MessageFile(outgoingMessage.getMessageProcessingId());
+            outgoingMessage.setS3MessageKey(s3ObjectId);
+
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
             int payloadSize = outgoingMessage.getPayload().length();
+            boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
             messageLogger.debug(() -> "Payload size: " + payloadSize);
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
-                        + "payload only in kafka. Object Id [" + s3ObjectId + "]");
+                        + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
                 outgoingMessage.setS3Details(null);
+                outgoingMessage.setS3MessageFile(null);
             } else if (payloadSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
@@ -376,15 +363,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.getS3MessageFile());
+        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.getS3MessageFile(),
-                        //TODO Replace MessageUtils.createDNPMessageHeader once we get rid of DNPMessageHeaderInternal
-                        MessageUtils.createDNPMessageHeader(incomingMessage.getContext().getHeaders()),
-                        incomingMessage.getMessageProcessingStartedTime(), mpfs3Client)
-                .map(responseString -> Json.decodeValue(responseString, Message.class)
-                        .map(decodedValue ->
-                                incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
+        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(), mpfs3Client, messageLogger)
+                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
+                        .map(decodedValue -> incomingMessage =
+                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
                 .map(ign -> this);
     }
 
@@ -438,7 +422,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public String getS3ObjectId() {
-        return incomingMessage.getS3MessageFile();
+        return incomingMessage.determineS3MessageKey();
     }
 
     @Override
@@ -472,6 +456,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public String getContextualOwner() {
         return incomingMessage.getContext().getHeaders().getContextualOwner();
+    }
+
+    @Override
+    public String getDefaultErrorMessageHandlerOwner() {
+        String applicationOwner = getContextualOwner();
+        if (CollectionUtils.isNotEmpty(incomingMessage.getStack())) {
+            applicationOwner = incomingMessage.getStack().get(incomingMessage.getStack().size() - 1)
+                    .getApplicationOwnerId(applicationOwner);
+        }
+        return applicationOwner;
     }
 
     /**

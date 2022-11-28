@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -68,6 +69,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetriever.getInstance().init(getVertex());
+        MPFPayloadScanner.init(parent.moduleContext);
         MPFKafkaProducer.init(getVertex(), parent.moduleContext);
         parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
                 parent.getMessageHandlerRegistry());
@@ -650,6 +652,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     moduleHolder,
                     () -> createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap())));
             ApplicationHealthCheck.register(moduleHealthCheck);
+            defaultLogger.info("Registered application health check {} [{}]",
+                    configs.getName(), moduleHealthCheck.getModuleHash());
             moduleHealthChecks.add(moduleHealthCheck);
         });
     }

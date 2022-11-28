@@ -47,8 +47,8 @@ public class AwsHub implements SchemaRepoObserver {
      */
     private AwsHub(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
         this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-        // (cache size: 50, time to live: 60 minutes)
-        this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
+        // (cache size: 50, time to live: 45 mins, need to be below the default expiry of AWS security token of 60 mins)
+        this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
         this.logger = contextLogger;
         this.vertx = vertx;
     }

@@ -337,7 +337,7 @@ public class MPFController {
                 .onErrorResumeNext(ign -> {
                     contextLogger.debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
                             + " Trying to decode for version 2 Message class.");
-                    return Json.decodeValue(recordValue, Message.class).toMaybe()
+                    return Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
                             .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
                                     moduleContext, contextLogger, contextReqs, mpfs3Client));
                 })
@@ -506,7 +506,8 @@ public class MPFController {
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
-                        messageAdapter.getMessageService(), moduleContext.getPrefix())
+                        messageAdapter.getMessageService(), moduleContext.getPrefix(),
+                        messageAdapter.getDefaultErrorMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

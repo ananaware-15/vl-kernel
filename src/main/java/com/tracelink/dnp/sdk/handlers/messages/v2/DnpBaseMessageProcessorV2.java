@@ -37,9 +37,12 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -51,6 +54,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
@@ -59,12 +63,12 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-import static com.oracle.truffle.js.builtins.RegExpBuiltins.RegExpBuiltin.input;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -109,7 +113,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
-        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext);
+        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext, vertx);
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
@@ -132,22 +136,24 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected <S extends TLObject> Single<T> handleMessageBase(MPFIntermediateMessageV2 intermediateMessage,
                                                                S payload) {
-        return Single.just(input)
+        return Single.just(intermediateMessage)
                 .doOnSuccess(in -> {
                     ContextLogger logger = intermediateMessage.getContext().log();
                     String messageType = intermediateMessage.getContext().headers().message().messageType();
                     logMessage(logger, messageType, payload);
                 })
                 .flatMap(in -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    logger.addBusinessContext("messageProcessingId", messageProcessingId);
+
                     long startTime = System.currentTimeMillis();
                     return handleMessage(intermediateMessage, payload)
                             .doOnSuccess(ign -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime);
                             })
                             .doOnError(ex -> {
-                                ContextLogger logger = intermediateMessage.getContext().log();
                                 String messageType = intermediateMessage.getContext().headers().message().messageType();
                                 logMessageResponse(logger, messageType, startTime, ex);
                             });
@@ -161,7 +167,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleEvent exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 
@@ -193,6 +199,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     "Message Service and Type: " + mpfIntermediateMessage.getUpdatedHeader().getEventName());
         }
 
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(mpfIntermediateMessage.getUpdatedHeader())
@@ -206,6 +213,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                 .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())
+                .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
                 // Throw an error if context is not built
@@ -261,14 +269,40 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         });
     }
 
+    /**
+     * Generates pre-signed urls for any non-empty presignedUrl suffixed fields in the incoming message.
+     *
+     * @param mpfIntermediateMessageV2 Intermediate message with incoming message to generate pre-signed urls for.
+     * @return Message payload updated with generated pre-signed urls
+     */
+    protected Single<String> generatePresignedUrlsForIncomingMessagePayload(
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+        Message incomingMessage = mpfIntermediateMessageV2.getMessage();
+        return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
+                        incomingMessage.getPayloadSchemaName())
+                .flatMap(payloadAndSchemaNameToUpdate -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadAndSchemaNameToUpdate.getLeft(),
+                                    payloadAndSchemaNameToUpdate.getRight(),
+                                    mpfIntermediateMessageV2.getContextLogger());
+                    return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrlFields,
+                            payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight(),
+                            mpfS3Client);
+                }).flatMap(updatedInnerPayload ->
+                        MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
+                                incomingMessage.getPayloadSchemaName(), updatedInnerPayload))
+                .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
+                        + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
+    }
+
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return decodePayload(mpfIntermediateMessage, moduleContext)
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
+        return decodePayload(payload, mpfIntermediateMessage, moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
                 .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, moduleContext.getAppName(), message.getMessage().getPayload(),
+                        .validateJson(vertx, moduleContext.getAppName(), payload,
                                 FilenameUtils.removeExtension(
-                                mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
+                                        mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                                 mpfIntermediateMessage.getContextLogger())
                         .toSingleDefault(message));
     }
@@ -276,18 +310,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     /**
      * Decodes incoming messages to be processed.
      *
+     * @param payload                message payload to process
      * @param mpfIntermediateMessage message to process
      * @param moduleContext          module context to use
      * @return single of the decoded tlobject
      */
-    Single<TLObject> decodePayload(MPFIntermediateMessageV2 mpfIntermediateMessage, ModuleContext moduleContext) {
+    Single<TLObject> decodePayload(String payload, MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                   ModuleContext moduleContext) {
         return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getPayloadSchemaName())
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
-                        payloadClazz).toSingle())
+                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle())
                 .map(TLObject.class::cast)
                 .onErrorResumeNext(err ->
                         Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
@@ -298,18 +333,18 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Convert the payload of an incoming MPF message to a GenericTLObject.
      * Avoids problems with explicitly casting the payload as a Java object in JS modules.
      *
-     * @param mpfIntermediateMessage Incoming intermediate message with payload
+     * @param mpfIntermediateMessage Incoming intermediate message to set converted payload on
+     * @param payload                Payload to convert
      * @return MPFIntermediateMessage with payload in form of GenericTLObject
      */
     protected Single<MPFIntermediateMessageV2> makePayloadForJsHandler(
-            MPFIntermediateMessageV2 mpfIntermediateMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
         return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, moduleContext.getAppName(), mpfIntermediateMessage.getMessage().getPayload(),
+                .validateJson(vertx, moduleContext.getAppName(), payload,
                         FilenameUtils.removeExtension(mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
                         mpfIntermediateMessage.getContextLogger())
                 .toSingleDefault(mpfIntermediateMessage
-                        .withDecodedPayload(Json.decodeValue(mpfIntermediateMessage.getMessage().getPayload(),
-                                GenericTLObject.class).get()));
+                        .withDecodedPayload(Json.decodeValue(payload, GenericTLObject.class).get()));
     }
 
     protected Timer createMessageHandlerTimer(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -392,6 +427,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             }
 
             @Override
+            public boolean disableLinking() {
+                return messageHandler.isDisableLinking();
+            }
+
+            @Override
             public String messageService() {
                 return messageHandler.getMessageService();
             }
@@ -428,21 +468,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                                               mpfIntermediateMessage) {
         var context = mpfIntermediateMessage.getContext();
         var coreHeaders = (CoreHeadersImpl) context.headers().event();
-        HeadersInternalRequestHeaderV2 headerInternal = mpfIntermediateMessage.getMessage().getContext().getHeaders();
+        HeadersInternalRequestHeaderV2 updatedHeader = mpfIntermediateMessage.getUpdatedHeader();
 
-        if (!StringUtils.equals(headerInternal.getContextualOwner(), coreHeaders.contextualOwner())) {
-            headerInternal.setContextualOwner(coreHeaders.contextualOwner());
+        if (!StringUtils.equals(updatedHeader.getContextualOwner(), coreHeaders.contextualOwner())) {
+            updatedHeader.setContextualOwner(coreHeaders.contextualOwner());
         }
-        if (!StringUtils.equals(headerInternal.getContext().getOwnerId(), coreHeaders.ownerId())) {
-            headerInternal.getContext().setOwnerId(context.headers().event().ownerId());
+        if (!StringUtils.equals(updatedHeader.getContext().getOwnerId(), coreHeaders.ownerId())) {
+            updatedHeader.getContext().setOwnerId(context.headers().event().ownerId());
         }
-        if (!StringUtils.equals(headerInternal.getProcessNetworkId(), coreHeaders.processNetworkId())) {
-            headerInternal.setProcessNetworkId(context.headers().event().processNetworkId());
+        if (!StringUtils.equals(updatedHeader.getProcessNetworkId(), coreHeaders.processNetworkId())) {
+            updatedHeader.setProcessNetworkId(context.headers().event().processNetworkId());
         }
-        if (!StringUtils.equals(headerInternal.getContext().getAuthzToken(),coreHeaders.getAuthZToken())) {
-            headerInternal.getContext().setAuthzToken(coreHeaders.getAuthZToken());
+        if (!StringUtils.equals(updatedHeader.getContext().getAuthzToken(), coreHeaders.getAuthZToken())) {
+            updatedHeader.getContext().setAuthzToken(coreHeaders.getAuthZToken());
         }
-        mpfIntermediateMessage.setUpdatedHeader(headerInternal);
         return Single.just(mpfIntermediateMessage);
     }
 
@@ -484,5 +523,45 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
                 .getInputMessageType()))
                 : Completable.complete();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payloads of outgoing messages.
+     *
+     * @param outgoingMessages Outgoing messages to update
+     * @param logger           logger
+     * @return Single of outgoing messages with payloads updated for copied presignedUrl MPF s3 locations
+     */
+    protected Single<List<MPFPayloadBase>> updateMessagePayloadsForOutgoingMessages(
+            List<MPFPayloadBase> outgoingMessages, ContextLogger logger) {
+        return Observable.fromIterable(outgoingMessages)
+                .flatMapSingle(outgoingMessage ->
+                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, logger)
+                                .map(updatedMessage -> (MPFPayloadBase) updatedMessage)).toList();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payload of an outgoing message.
+     *
+     * @param message Outgoing message with payload to update.
+     * @param logger  logger
+     * @return Single of updated message.
+     */
+    private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, ContextLogger logger) {
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .flatMap(payloadToUpdateAndSchemaName -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), logger);
+                    logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
+                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
+                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
+                            message.getS3MessageKey(),
+                            message.getContext().getPublishingOwnerId(), mpfS3Client);
+                }).flatMap(updatedInnerPayload ->
+                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
+                                .map(message::withPayload)
+                                .toSingle());
     }
 }

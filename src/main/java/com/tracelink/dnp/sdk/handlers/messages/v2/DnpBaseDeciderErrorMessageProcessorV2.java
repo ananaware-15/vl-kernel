@@ -8,25 +8,20 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.createMpfErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 
@@ -60,6 +55,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
@@ -71,86 +67,8 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn), postProcessingTimer))
-                .onErrorResumeNext(err -> handleError(messageV2, err));
-    }
-
-    /**
-     * Handle Error from Error handler. If there is a parent of the decider service for this handler,
-     * sent an error response message upstream to indicate the nested workflow ended in error.
-     *
-     * @param messageV2 Message processed by error handler
-     * @param err       Encountered error
-     * @return Single List of a single error response message
-     */
-    private Single<List<MPFPayloadBase>> handleError(MPFIntermediateMessageV2 messageV2, Throwable err) {
-        EnvironmentManagerMpfErrorPayloadV1 payload =
-                (EnvironmentManagerMpfErrorPayloadV1) messageV2.getDecodedPayload();
-        messageV2.getContextLogger()
-                .debug(() -> "Found messageInError with messageProcessingId "
-                + payload.getData().getMessageProcessingId());
-        if (messageV2.getMessage().getStack().size() < 1) {
-            messageV2.getContextLogger()
-                    .warn("Message with messageProcessingID {} does not have a "
-                            + "stack. Something must have gone wrong",
-                    payload.getData().getMessageProcessingId());
-            return Single.error(err);
-        } else {
-            return getAndUpdateParentMessage(messageV2, err,
-                    MessageUtils.createDNPMessageHeader(messageV2.getUpdatedHeader()));
-        }
-    }
-
-    /**
-     * Get the parent message from s3 and update its history and childList.
-     *
-     * @param messageV2 Intermediate message
-     * @param err       Encountered error
-     * @param header    Message Header
-     * @return Single List of a single error response message
-     */
-    private Single<List<MPFPayloadBase>> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
-                                                                   Throwable err,
-                                                                   DNPMessageHeaderInternal header) {
-        MessageStackEntry parentMessageEntry =
-                messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1);
-        return mpfS3Helper.getAndDecodeS3File(parentMessageEntry.getMessageProcessingId(),
-                        parentMessageEntry.getMessageProcessingStartedTime(), header, mpfS3Client,
-                        messageV2.getContextLogger())
-                .flatMap(parentMessage -> {
-                    if (!parentMessage.getStack().isEmpty()) {
-                        String messageService = parentMessage.getStack().get(parentMessage.getStack().size() - 1)
-                                .getMessageService();
-                        messageV2.getContextLogger()
-                                .info("Message with messageProcessingId: {} encountered errors with downstream "
-                                        + "requests. Notifying parent messageService: {}",
-                                parentMessage.getMessageProcessingId(), messageService);
-
-                        Single<Optional<TranslateClient>> translateClientSingle = disableTranslate
-                                ? Single.just(Optional.empty())
-                                : getTranslateClient(messageV2).flatMap(client -> Single.just(Optional.of(client)));
-                        return translateClientSingle
-                                .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
-                                        messageService,
-                                        parentMessage,
-                                        translateClient,
-                                        0,
-                                        err)
-                                        .map(message -> (MPFPayloadBase) message).map(List::of));
-                    } else {
-                        messageV2.getContextLogger()
-                                .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                                parentMessage.getMessageProcessingId());
-                        return Single.error(err);
-                    }
-                }).onErrorResumeNext(s3Err -> {
-                    if (!s3Err.equals(err)) {
-                        messageV2.getContextLogger()
-                                .error("Error encountered getting and updating the message that triggered the "
-                                        + "initial error with messageProcessingId: "
-                                        + parentMessageEntry.getMessageProcessingId(), s3Err);
-                    }
-                    return Single.error(err);
-                });
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
+                        disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
 
     /**

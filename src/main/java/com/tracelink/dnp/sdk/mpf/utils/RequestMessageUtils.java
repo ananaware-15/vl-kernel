@@ -20,7 +20,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
@@ -28,19 +27,15 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.common.util.Guid;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-
-import io.reactivex.Completable;
-import io.reactivex.Single;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
@@ -113,9 +108,9 @@ public class RequestMessageUtils {
     /**
      * Validate fields and set messageService on outgoing response message.
      *
-     * @param contextLogger                 -ContextLogger
-     * @param requestMessageV2              -Request message to serve as response
-     * @param stackEntryMessageService      -Message service of caller
+     * @param contextLogger            -ContextLogger
+     * @param requestMessageV2         -Request message to serve as response
+     * @param stackEntryMessageService -Message service of caller
      * @return Completable
      */
     public static Completable validateAndSetDeciderResponseFields(ContextLogger contextLogger,
@@ -151,11 +146,11 @@ public class RequestMessageUtils {
     public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                        .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
-                                ? Single.error(new MPFBadRequestException("Invalid messageType "
-                                + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
-                                : mpfConfigRetriever.getConfigForMessageService(messageService))
+                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
+                        && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
+                        ? Single.error(new MPFBadRequestException("Invalid messageType "
+                        + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
+                        : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));
@@ -244,7 +239,6 @@ public class RequestMessageUtils {
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder)
-                                    .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(retrialConfig);
                         }
                 );
@@ -267,17 +261,21 @@ public class RequestMessageUtils {
             return Single.just(requestMessage);
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-        DNPMessageHeaderInternal dnpMessageHeaderInternal =
-                MessageUtils.createDNPMessageHeader(requestMessage.getContext().getHeaders());
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(), dnpMessageHeaderInternal, s3Client,
-                        logger)
+                        parentMessageStackEntry.getMessageProcessingStartedTime(),
+                        parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
+                                .getContextualOwner()),
+                        s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(), dnpMessageHeaderInternal,
-                            parentMessage.getMessageProcessingId(), parentMessage.getMessageProcessingStartedTime(),
+                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
+                            parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
+                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
+                            parentMessage.getMessageProcessingStartedTime(),
+                            parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
+                                    .getDataspace()),
                             true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));
     }
@@ -320,6 +318,10 @@ public class RequestMessageUtils {
                 .withMessageService(processedMessage.getMessageService())
                 .withMessagePublishedTime(processedMessage.getMessagePublishedTime())
                 .withMessageProcessingStartedTime(processedMessage.getMessageProcessingStartedTime())
+                .withOwnerId(processedMessage.getContext().getPublishingOwnerId(processedMessage.getContext()
+                        .getHeaders().getContextualOwner()))
+                .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
+                .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName()));
     }
@@ -392,7 +394,6 @@ public class RequestMessageUtils {
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId, translateClient, stack)
-                                    .withS3MessageFile("s3-file-url")
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
@@ -430,6 +431,7 @@ public class RequestMessageUtils {
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
+     * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -438,12 +440,12 @@ public class RequestMessageUtils {
                                                         HeadersInternalRequestHeaderV2 header,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
-                                                        MessageRequestDetail messageRequestDetail) {
+                                                        MessageRequestDetail messageRequestDetail,
+                                                        String requestS3MessageKey) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                translateClient, stack, messageRequestDetail)
-                        .withS3MessageFile("s3-file-url"));
+                                requestS3MessageKey, translateClient, stack, messageRequestDetail));
     }
 
 }

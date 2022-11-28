@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -91,7 +92,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
-        DefaultMetricRegistry.class, DnpContextBuilder.class})
+        DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class})
 public class MPFKafkaProducerTest {
 
     private static ModuleContext moduleContext;
@@ -110,7 +111,7 @@ public class MPFKafkaProducerTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MPFKafkaProducerTest.class));
+        System.out.printf("**** Begin Test %s%n", MPFKafkaProducerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -118,14 +119,14 @@ public class MPFKafkaProducerTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MPFKafkaProducerTest.class));
+        System.out.printf("**** End Test %s%n", MPFKafkaProducerTest.class);
         System.out.println("*************************************************************");
     }
 
     @Before
     public void beforeEach() throws Exception {
-        MPFTestBaseHelper.initMocks(false);
         MPFTestBaseHelper.initMetricsMocks();
+        MPFTestBaseHelper.initMocks(false);
         Vertx vertx = Vertx.vertx();
 
         classLoader = mock(ClassLoader.class);

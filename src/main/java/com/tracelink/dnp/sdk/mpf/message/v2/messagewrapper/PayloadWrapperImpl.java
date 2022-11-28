@@ -62,16 +62,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     }
 
     @Override
-    public Completable copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
-        return Completable.error(new NotImplementedException("Payload copying not yet implemented"));
-    }
-
-    @Override
-    public String getSignedURL() {
-        throw new NotImplementedException("Signed URL retrieval not yet implemented");
-    }
-
-    @Override
     public String getMessageType() {
         return message.getMessageType();
     }

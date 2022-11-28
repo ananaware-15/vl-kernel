@@ -47,6 +47,11 @@ public class DnpProxyEventProcessor extends DnpEventProcessorRx<GenericTLObject,
             }
 
             @Override
+            public boolean disableLinking() {
+                return eventHandler.getDisableLinking();
+            }
+
+            @Override
             public String output() {
                 return eventHandler.getOutput();
             }

@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -39,6 +40,7 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -79,6 +81,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -86,7 +89,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
@@ -102,7 +108,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class})
+        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
@@ -143,6 +149,7 @@ public class ContextTestHelper {
     @Mock
     protected TLRedisClient tlRedisClient;
 
+    protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @Before
@@ -162,11 +169,8 @@ public class ContextTestHelper {
         when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
-        PowerMockito.doAnswer(inv -> {
-            Handler<Void> handler = inv.getArgument(0);
-            handler.handle(null);
-            return null;
-        }).when(vertx).runOnContext(any());
+        timerClientExecutorService = Executors.newSingleThreadScheduledExecutor();
+        setupVertxTimerMocks(timerClientExecutorService);
 
         TestUtils.setupThreading();
         MetricTestUtils.setupRegistry();
@@ -223,6 +227,15 @@ public class ContextTestHelper {
 
     @After
     public void afterEach() {
+        if (!timerClientExecutorService.isShutdown()) {
+            timerClientExecutorService.shutdown();
+            boolean term = Try.of(() -> timerClientExecutorService.awaitTermination(5, TimeUnit.SECONDS))
+                    .onFailure(Throwable::printStackTrace)
+                    .orElse(false);
+
+            assertThat(term, is(true));
+        }
+
         ModuleCollection.removeAll(moduleContext);
     }
 
@@ -243,7 +256,8 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContext.class));
+                    any(DnpContext.class),
+                    anyBoolean());
             PowerMockito.doReturn(elasticsearchClient).when(DnpContextImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),
@@ -252,14 +266,16 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContextImpl.class));
+                    any(DnpContextImpl.class),
+                    anyBoolean());
             PowerMockito.doReturn(memcachedClientImpl).when(DnpContextImpl.class,
                     "buildMemcachedClient",
                     any(MemcachedClientDelegate.class),
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
-                    any(DnpContextImpl.class));
+                    any(DnpContextImpl.class),
+                    anyBoolean());
         });
 
 
@@ -283,7 +299,8 @@ public class ContextTestHelper {
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
                     any(S3ClientRxCacheAdapter.class),
-                    any(DnpContextRx.class));
+                    any(DnpContextRx.class),
+                    anyBoolean());
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),
@@ -292,14 +309,16 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
-                    any(DnpContextRxImpl.class));
+                    any(DnpContextRxImpl.class),
+                    anyBoolean());
             PowerMockito.doReturn(memcachedClientRxImpl).when(DnpContextRxImpl.class,
                     "buildMemcachedClient",
                     any(MemcachedClientDelegate.class),
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
-                    any(DnpContextRxImpl.class));
+                    any(DnpContextRxImpl.class),
+                    anyBoolean());
         });
     }
 
@@ -339,7 +358,7 @@ public class ContextTestHelper {
     private final Map<Long, ScheduledFuture<?>> timerMap = Maps.newHashMap();
 
     protected void setupVertxTimerMocks(ScheduledExecutorService executorService) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -350,9 +369,9 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
 
-        PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             long timerId = RandomUtils.nextLong();
             Long delay = inv.getArgument(0);
             Handler<Long> handler = inv.getArgument(1);
@@ -363,7 +382,7 @@ public class ContextTestHelper {
 
             timerMap.put(timerId, future);
             return timerId;
-        });
+        }).when(vertx).setPeriodic(anyLong(), any());
 
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -371,7 +390,7 @@ public class ContextTestHelper {
             return null;
         }).when(vertx).runOnContext(any());
 
-        PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Long timerId = inv.getArgument(0);
             if (timerMap.containsKey(timerId)) {
                 timerMap.get(timerId).cancel(true);
@@ -380,28 +399,28 @@ public class ContextTestHelper {
             } else {
                 return false;
             }
-        });
+        }).when(vertx).cancelTimer(anyLong());
     }
 
     protected void mockVertxTimer(long timerId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             handler.handle(timerId);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected void mockVertxTimerForTimedPeriodicTask(ScheduledExecutorService executorService,
                                                       long timerId,
                                                       long periodicId) {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+        PowerMockito.doAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),
                     inv.getArgument(0),
                     TimeUnit.MILLISECONDS);
             return timerId;
-        });
+        }).when(vertx).setTimer(anyLong(), any());
     }
 
     protected static void mockSolutionClient() {
@@ -435,8 +454,10 @@ public class ContextTestHelper {
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withHandlerDisableLinking(false);
     }
 
     protected JsonObject getDefaultConfig() {

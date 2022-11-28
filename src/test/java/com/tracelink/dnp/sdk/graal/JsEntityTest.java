@@ -10,8 +10,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -20,9 +18,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -41,30 +36,8 @@ public class JsEntityTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/entity/entityTest.js";
 
-    private ScheduledExecutorService executorService;
-
     public JsEntityTest() {
         super(SCRIPT_LOCATION);
-    }
-
-    @Before
-    public void beforeEach() throws Exception {
-        super.beforeEach();
-
-        executorService = Executors.newSingleThreadScheduledExecutor();
-        setupVertxTimerMocks(executorService);
-    }
-
-    @After
-    public void afterEach() {
-        executorService.shutdown();
-        boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
-                .onFailure(Throwable::printStackTrace)
-                .orElse(false);
-
-        assertThat(term, is(true));
-
-        super.afterEach();
     }
 
     @Test(timeout = TIMEOUT)
@@ -87,7 +60,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.isEmpty(), is(true));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -103,7 +76,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.get("message"), is(prefix + msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -123,7 +96,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(BadRequestException.class);
     }
 
@@ -143,7 +116,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(BadRequestException.class);
     }
 

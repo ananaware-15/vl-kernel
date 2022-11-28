@@ -1,10 +1,11 @@
 package com.tracelink.dnp.sdk.circuitbreaker.config;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -12,11 +13,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.time.Duration;
-import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.Set;
-import java.util.concurrent.TimeoutException;
+import java.util.HashSet;
+import java.util.List;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -27,37 +25,100 @@ import static org.hamcrest.junit.MatcherAssert.assertThat;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLCircuitBreakerConfigTest {
 
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + TLCircuitBreakerConfigTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + TLCircuitBreakerConfigTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
     @Test
-    public void testFromHandlerCircuitBreakerConfigurationTypeDefinition() {
-        HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig = new HandlerCircuitBreakerConfigurationTypeDefinition()
-                .withFailureRateThreshold(50.0F)
-                .withSlowCallRateThreshold(40.0F)
-                .withMinimumNumberOfCalls(10)
-                .withRecordExceptions(Arrays.asList(InternalServerErrorException.class.getName(), TimeoutException.class.getName()))
-                .withOptOutResourceBreakers(Arrays.asList(OptOutResourceBreaker.ELASTICSEARCH, OptOutResourceBreaker.S_3));
+    public void testFromResourceConfig() {
+        float failureRateThreshold = 20.0F;
+        float slowCallRateThreshold = 25.0F;
+        int minimumNumberOfCalls = 10;
+        long slowCallDurationThresholdMs = 45000;
+        int permittedNumberOfCallsInHalfOpenState = 20;
+        int slidingWindowSize = 120;
+        long waitDurationInOpenStateMs = 6000;
+        long maxWaitDurationInHalfOpenStateMs = 130000;
+        List<String> recordExceptions = Lists.newArrayList("Exception1.class", "Exception2.class");
 
-        TLCircuitBreakerConfig tlConfig = TLCircuitBreakerConfig.fromConfig(handlerConfig);
-        assertThat(tlConfig, is(notNullValue()));
-        assertThat(tlConfig.getFailureRateThreshold(), is(handlerConfig.getFailureRateThreshold()));
-        assertThat(tlConfig.getSlowCallRateThreshold(), is(handlerConfig.getSlowCallRateThreshold()));
-        assertThat(tlConfig.getMinimumNumberOfCalls(), is(handlerConfig.getMinimumNumberOfCalls()));
-        assertThat(tlConfig.getRecordExceptions(), is(handlerConfig.getRecordExceptions()));
+        String json = new JsonObject()
+                .put("failureRateThreshold", failureRateThreshold)
+                .put("slowCallRateThreshold", slowCallRateThreshold)
+                .put("minimumNumberOfCalls", minimumNumberOfCalls)
+                .put("slowCallDurationThresholdMs", slowCallDurationThresholdMs)
+                .put("permittedNumberOfCallsInHalfOpenState", permittedNumberOfCallsInHalfOpenState)
+                .put("slidingWindowSize", slidingWindowSize)
+                .put("waitDurationInOpenStateMs", waitDurationInOpenStateMs)
+                .put("maxWaitDurationInHalfOpenStateMs", maxWaitDurationInHalfOpenStateMs)
+                .put("recordExceptions", Lists.newArrayList(recordExceptions))
+                .toString();
 
-        int numBreakerTypes = ResourceCircuitBreakerType.values().length;
-        assertThat(tlConfig.getDependsOn().size(), is(numBreakerTypes - handlerConfig.getOptOutResourceBreakers().size()));
+        JsonObject jsonObject = JsonObject.fromJson(json).orElseThrow(RuntimeException::new);
 
-        Set<String> expectedDependsOn = Sets.newHashSet(ResourceCircuitBreakerType.TLDB.name(),
-                ResourceCircuitBreakerType.OPA.name(),
+        TLCircuitBreakerConfig config = TLCircuitBreakerConfig.fromResourceConfig(jsonObject);
+        assertThat(config, is(notNullValue()));
+        assertThat(config.getFailureRateThreshold(), is(failureRateThreshold));
+        assertThat(config.getSlowCallRateThreshold(), is(slowCallRateThreshold));
+        assertThat(config.getMinimumNumberOfCalls(), is(minimumNumberOfCalls));
+        assertThat(config.getSlowCallDurationThresholdMs(), is(slowCallDurationThresholdMs));
+        assertThat(config.getPermittedNumberOfCallsInHalfOpenState(), is(permittedNumberOfCallsInHalfOpenState));
+        assertThat(config.getSlidingWindowSize(), is(slidingWindowSize));
+        assertThat(config.getWaitDurationInOpenStateMs(), is(waitDurationInOpenStateMs));
+        assertThat(config.getMaxWaitDurationInHalfOpenStateMs(), is(maxWaitDurationInHalfOpenStateMs));
+        assertThat(config.getRecordExceptions(), is(recordExceptions));
+        assertThat(config.getDependsOn(), is(new HashSet<>()));
+    }
+
+    @Test
+    public void testFromHandlerConfig() {
+        float failureRateThreshold = 20.0F;
+        float slowCallRateThreshold = 25.0F;
+        int minimumNumberOfCalls = 10;
+        long slowCallDurationThresholdMs = 45000;
+        int permittedNumberOfCallsInHalfOpenState = 20;
+        int slidingWindowSize = 120;
+        long waitDurationInOpenStateMs = 6000;
+        List<String> optOut = Lists.newArrayList("TLDB", "S3");
+
+        String json = new JsonObject()
+                .put("failureRateThreshold", failureRateThreshold)
+                .put("slowCallRateThreshold", slowCallRateThreshold)
+                .put("minimumNumberOfCalls", minimumNumberOfCalls)
+                .put("slowCallDurationThresholdMs", slowCallDurationThresholdMs)
+                .put("permittedNumberOfCallsInHalfOpenState", permittedNumberOfCallsInHalfOpenState)
+                .put("slidingWindowSize", slidingWindowSize)
+                .put("waitDurationInOpenStateMs", waitDurationInOpenStateMs)
+                .put("recordExceptions", Lists.newArrayList())
+                .put("optOutResourceBreakers", Lists.newArrayList(optOut))
+                .toString();
+
+        JsonObject jsonObject = JsonObject.fromJson(json).orElseThrow(RuntimeException::new);
+
+        TLCircuitBreakerConfig config = TLCircuitBreakerConfig.fromHandlerConfig(jsonObject);
+        assertThat(config, is(notNullValue()));
+        assertThat(config.getFailureRateThreshold(), is(failureRateThreshold));
+        assertThat(config.getSlowCallRateThreshold(), is(slowCallRateThreshold));
+        assertThat(config.getMinimumNumberOfCalls(), is(minimumNumberOfCalls));
+        assertThat(config.getSlowCallDurationThresholdMs(), is(slowCallDurationThresholdMs));
+        assertThat(config.getPermittedNumberOfCallsInHalfOpenState(), is(permittedNumberOfCallsInHalfOpenState));
+        assertThat(config.getSlidingWindowSize(), is(slidingWindowSize));
+        assertThat(config.getWaitDurationInOpenStateMs(), is(waitDurationInOpenStateMs));
+        assertThat(config.getMaxWaitDurationInHalfOpenStateMs(), is(0L));
+        assertThat(config.getRecordExceptions(), is(TLCircuitBreakerConfig.getDefaultRecordExceptions()));
+        assertThat(config.getDependsOn(), is(Sets.newHashSet(ResourceCircuitBreakerType.OPA.name(),
                 ResourceCircuitBreakerType.REDIS.name(),
-                ResourceCircuitBreakerType.KAFKA.name());
-        assertThat(tlConfig.getDependsOn(), is(expectedDependsOn));
-
-        // Check that values which are not set in the HandlerConfig are using the defaults
-        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig();
-        assertThat(tlConfig.getSlowCallDurationThresholdMs(), is(defaultConfig.getSlowCallDurationThresholdMs()));
-        assertThat(tlConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
-        assertThat(tlConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
-        assertThat(tlConfig.getWaitDurationInOpenState(), is(defaultConfig.getWaitDurationInOpenState()));
-        assertThat(tlConfig.getMaxWaitDurationInHalfOpenState(), is(Duration.of(2, ChronoUnit.MINUTES)));
+                ResourceCircuitBreakerType.ELASTICSEARCH.name(),
+                ResourceCircuitBreakerType.KAFKA.name())));
     }
 }

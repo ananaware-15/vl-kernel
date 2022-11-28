@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2022. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -7,20 +7,24 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsEnum;
+import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.Objects;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -30,7 +34,7 @@ import org.graalvm.polyglot.Value;
 public class PayloadWrapperImplJs {
     Message message;
     PayloadWrapper.ResponseType responseType;
-    MessageError messageError;
+    MessageErrorJs messageError;
     GenericTLObject jsPayload;
 
     /**
@@ -43,7 +47,9 @@ public class PayloadWrapperImplJs {
         this.message = message;
         jsPayload = (GenericTLObject) payload;
         responseType = PayloadWrapper.ResponseType.SUCCESS;
-        messageError = null;
+        messageError = Objects.nonNull(message.getMessageError())
+                ? new MessageErrorJs(message.getMessageError())
+                : new MessageErrorJs();
     }
 
     /**
@@ -59,40 +65,17 @@ public class PayloadWrapperImplJs {
         this.message = message;
         jsPayload = (GenericTLObject) payload;
         this.responseType = responseType;
-        this.messageError = messageError;
+        this.messageError = Objects.nonNull(messageError)
+                ? new MessageErrorJs(messageError)
+                : new MessageErrorJs();
     }
 
     @JsFunction(description = "Get the payload",
             parameters = {},
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
     @HostAccess.Export
-    public GenericTLObject getPayload() {
-        return jsPayload;
-    }
-
-    @JsFunction(description = "Copies a payload from one location in S3 to another",
-            parameters = {
-                    @JsParameter(type = S3TypeEnum.class,
-                            name = "bucketType",
-                            description = "Type of S3 bucket to copy to"),
-                    @JsParameter(type = String.class,
-                            name = "relativeS3FileLocation",
-                            description = "Destination to copy the payload to")
-            },
-            returnType = @JsReturnType(
-                    type = JsPromise.class,
-                    description = "Promise for copying payload"))
-    @HostAccess.Export
-    public Value copyPayload(S3TypeEnum bucketType, String relativeS3FileLocation) {
-        throw new NotImplementedException("Payload copying not yet implemented");
-    }
-
-    @JsFunction(description = "Get the presigned URL for the message in S3",
-            parameters = {},
-            returnType = @JsReturnType(type = String.class, description = "Presigned URL"))
-    @HostAccess.Export
-    public String getSignedURL() {
-        throw new NotImplementedException("Signed URL retrieval not yet implemented");
+    public Value getPayload() {
+        return new JsWrapper().wrapForJavaScript(jsPayload);
     }
 
     @JsFunction(description = "Get the message type for the message",
@@ -121,18 +104,18 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",
             parameters = {},
-            returnType = @JsReturnType(type = PayloadWrapper.ResponseType.class, description = "Response type enum"))
+            returnType = @JsReturnType(type = ResponseTypeJs.class, description = "Response type enum"))
     @HostAccess.Export
-    public PayloadWrapper.ResponseType getResponseType() {
-        return responseType;
+    public String getResponseType() {
+        return responseType.name();
     }
 
     @JsFunction(description = "Get the error details for the message, if the message is an error",
             parameters = {},
-            returnType = @JsReturnType(type = MessageError.class, description = "Error details"))
+            returnType = @JsReturnType(type = MessageErrorJs.class, description = "Error details"))
     @HostAccess.Export
-    public MessageError getMessageError() {
-        return messageError;
+    public Value getMessageError() {
+        return new JsWrapper().wrapForJavaScript(messageError);
     }
 
     @JsFunction(description = "Get the ID for the request that spawned the message. Only used in Scatter/Gather",
@@ -150,5 +133,14 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getRequestMessageType() {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
+    }
+
+    @JsEnum(displayName = "ResponseType",
+            values = {
+                    @JsEnumValue(name = "SUCCESS", value = "SUCCESS"),
+                    @JsEnumValue(name = "TIMEOUT", value = "TIMEOUT"),
+                    @JsEnumValue(name = "ERROR", value = "ERROR")
+            })
+    private static class ResponseTypeJs {
     }
 }

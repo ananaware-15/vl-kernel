@@ -281,6 +281,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String finalKeyRelative = keyRelative;
+        s3FileToBeCheckedOnOldPath.remove(finalKeyRelative);
         Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
                 .flatMap(maxKeysToList -> listObjectsInternal(
                         s3TypeEnum,
@@ -308,6 +309,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String finalKeyRelative = keyRelative;
+        s3FileToBeCheckedOnOldPath.remove(finalKeyRelative);
         Maybe<ListObjectsV2Response> action = getMaxKeysToList(s3Options)
                 .flatMap(maxKeysToList -> listObjectsInternal(
                         s3TypeEnum,
@@ -399,6 +401,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         CacheException.Code.SERVER_OTHERS,
                         CacheException.Code.UNKNOWN);
                 if (throwable instanceof CacheException && errCodes.contains(((CacheException) throwable).getCode())) {
+                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     return getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
                 } else {
                     return Maybe.error(throwable);
@@ -417,7 +420,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         var keyRelative = s3PathComponents.getMiddle();
         var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
 
-        return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+        return getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(
@@ -455,7 +458,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return Maybe.just(getObjectResponse.asByteArray());
                 })
                 .onErrorResumeNext(ex -> {
-                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, s3Options),
+                            () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
+                            Maybe.class);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
@@ -478,7 +484,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ? s3Options.getVersionId()
                 : null;
         Maybe<Map<String, String>> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
+                getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId)
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
@@ -520,7 +526,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
-                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> getTags(s3TypeEnum, keyRelative, s3Options),
+                            () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
+                            Maybe.class);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);
@@ -549,6 +558,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
                     }
+                    //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
+                    s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
                 .onErrorResumeNext(e -> {
@@ -582,7 +593,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
                             }
-
+                            //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
+                            s3FileToBeCheckedOnOldPath.remove(keyRelative);
                             // prepare metadata to store in s3
                             Map<String, String> metadata = new HashMap<>();
                             if (s3Options != null && s3Options.getMetadataForUnmodeledObject() != null) {
@@ -637,13 +649,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(objectFromStore -> {
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true, objectFromStore);
                 })
-                .onErrorResumeNext(e -> {
-                    if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
-                        return Single.error(keyRelativeNotFoundException(keyRelative));
-                    }
-                    contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
-                    return Single.error(e);
-                });
+                .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
+                        () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
+                        () -> {
+                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                                return Single.error(keyRelativeNotFoundException(keyRelative));
+                            }
+                            contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
+                            return Single.error(ex);
+                        },
+                        Single.class));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -667,7 +682,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // check if object exists
         Single<PutObjectResponse> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                getObjectMetadataInternal(s3TypeEnum, keyRelative)
                         .flatMap(metadataFromS3 -> {
                             if (metadataFromS3 == null) {
                                 throw keyRelativeNotFoundException(keyRelative);
@@ -720,7 +735,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // check if object exists
-        Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
+        Single<Boolean> action = getObjectMetadataInternal(s3TypeEnum, keyRelative)
                 .flatMap(metadata -> {
                     if (Objects.isNull(metadata)) {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -800,7 +815,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return getObjectMetadata(s3TypeEnum, keyRelative, versionId);
                     }
                 })
-                : getObjectMetadata(s3TypeEnum, keyRelative);
+                : getObjectMetadataInternal(s3TypeEnum, keyRelative);
 
         // check if object exists
         Single<DeleteObjectResponse> action = getObjectMetadataMaybe
@@ -1425,21 +1440,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             "application/octet-stream", metadataToS3,
                                                             update);
                                                 } else {
-                                                    return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                        contextLogger.error("Failed to publish fact message"
-                                                                + ", error = " + e.getMessage(), e);
-                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                            return Completable.fromSingle(putObjectInternal(
-                                                                    s3TypeEnum, keyRelative, bytes,
-                                                                    "application/octet-stream",
-                                                                    metadataToS3, update));
-                                                        } else {
-                                                            return Completable.fromSingle(Single.error(
-                                                                    failedToSendFactMessageException("Failed to "
-                                                                            + "publish fact message and hence failing "
-                                                                            + "the transaction", e)));
-                                                        }
-                                                    })
+                                                    return publishFactMessageRx(factMessage)
+                                                            .onErrorResumeNext(e -> {
+                                                                contextLogger.error("Failed to publish fact message"
+                                                                        + ", error = " + e.getMessage(), e);
+                                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                                    return Completable.fromSingle(putObjectInternal(
+                                                                            s3TypeEnum, keyRelative, bytes,
+                                                                            "application/octet-stream",
+                                                                            metadataToS3, update));
+                                                                } else {
+                                                                    return Completable.fromSingle(Single.error(
+                                                                            failedToSendFactMessageException("Failed to"
+                                                                                    + " publish fact message and hence "
+                                                                                    + "failing the transaction", e)));
+                                                                }
+                                                            })
                                                             .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                                                     "application/octet-stream",
                                                                     metadataToS3, update));
@@ -1630,19 +1646,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(request));
                                         } else {
-                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.error("Failed to publish fact message"
-                                                        + ", error = " + e.getMessage(), e);
-                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Completable.fromSingle(
-                                                            ScheduledRxUtils.singleFromFuture(
-                                                                    s3AsyncClient.deleteObject(request)));
-                                                } else {
-                                                    return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact "
-                                                                + " message and hence failing the transaction", e)));
-                                                }
-                                            })
+                                            return publishFactMessageRx(factMessage)
+                                                    .onErrorResumeNext(e -> {
+                                                        contextLogger.error("Failed to publish fact message"
+                                                                + ", error = " + e.getMessage(), e);
+                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                            return Completable.fromSingle(
+                                                                    ScheduledRxUtils.singleFromFuture(
+                                                                            s3AsyncClient.deleteObject(request)));
+                                                        } else {
+                                                            return Completable.fromSingle(Single.error(
+                                                                    failedToSendFactMessageException(
+                                                                            "Failed to publish fact "
+                                                                                    + "message and hence failing "
+                                                                                    + "the transaction", e)));
+                                                        }
+                                                    })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(
                                                             s3AsyncClient.deleteObject(request)));
                                         }
@@ -1793,19 +1812,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(builder.build()));
                                         } else {
-                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.error("Failed to publish fact message"
-                                                        + ", error = " + e.getMessage(), e);
-                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Completable.fromSingle(
-                                                            ScheduledRxUtils.singleFromFuture(
-                                                                    s3AsyncClient.deleteObject(builder.build())));
-                                                } else {
-                                                    return Completable.fromSingle(Single.error(
-                                                            failedToSendFactMessageException("Failed to publish fact "
-                                                                    + "message and hence failing the transaction", e)));
-                                                }
-                                            })
+                                            return publishFactMessageRx(factMessage)
+                                                    .onErrorResumeNext(e -> {
+                                                        contextLogger.error("Failed to publish fact message"
+                                                                + ", error = " + e.getMessage(), e);
+                                                        if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                            return Completable.fromSingle(
+                                                                    ScheduledRxUtils.singleFromFuture(
+                                                                            s3AsyncClient
+                                                                                    .deleteObject(builder.build())));
+                                                        } else {
+                                                            return Completable.fromSingle(Single.error(
+                                                                    failedToSendFactMessageException("Failed to "
+                                                                            + "publish fact message and hence failing "
+                                                                            + "the transaction", e)));
+                                                        }
+                                                    })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(
                                                             s3AsyncClient.deleteObject(builder.build())));
                                         }

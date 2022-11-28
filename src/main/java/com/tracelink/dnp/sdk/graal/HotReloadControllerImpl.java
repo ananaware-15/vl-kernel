@@ -28,6 +28,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
     private static final String NPM_DIR = "node_modules";
     private static final String TL_LIB_DIR = "@tracelink";
+    static final String DISABLED_MSG = "Hot Reload functionality is disabled";
 
     private final DnpContextJs context;
     private final JsEntitySet jsEntities;
@@ -35,6 +36,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final VerticleMessenger messenger;
     private final String subId;
+    private boolean enabled = false;
 
     private HotReloadControllerImpl(Builder builder) {
         this.context = builder.context;
@@ -43,6 +45,15 @@ public class HotReloadControllerImpl implements HotReloadController {
         this.poolSupplier = builder.poolSupplier;
         this.messenger = builder.messenger;
         this.subId = builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange);
+    }
+
+    /**
+     * Enable Hot Reload.
+     *
+     * @param enabled - True to enable, false to disable
+     */
+    public void enable(boolean enabled) {
+        this.enabled = enabled;
     }
 
     /**
@@ -55,6 +66,10 @@ public class HotReloadControllerImpl implements HotReloadController {
      */
     @Override
     public Completable writeFile(String relativeName, String contents, boolean requireExists) {
+        if (!enabled) {
+            return Completable.error(new BadRequestException(DISABLED_MSG));
+        }
+
         return Try.ofNullable(relativeName)
                 .filter(name -> StringUtils.isNoneEmpty(name, contents))
                 .recoverWith(ex -> Try.failure(new BadRequestException("File name and contents required")))
@@ -78,6 +93,10 @@ public class HotReloadControllerImpl implements HotReloadController {
                                         String relativeName,
                                         String contents,
                                         boolean requireExists) {
+        if (!enabled) {
+            return Completable.error(new BadRequestException(DISABLED_MSG));
+        }
+
         return Try.ofNullable(libraryName)
                 .filter(name -> StringUtils.isNoneEmpty(name, relativeName, contents))
                 .recoverWith(ex -> Try.failure(

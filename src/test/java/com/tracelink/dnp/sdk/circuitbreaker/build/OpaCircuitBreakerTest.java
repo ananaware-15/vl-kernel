@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -38,11 +39,13 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class})
+@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class, EnvironmentUtils.class})
 public class OpaCircuitBreakerTest {
 
     @Mock
@@ -71,6 +74,9 @@ public class OpaCircuitBreakerTest {
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyBoolean())).thenReturn(true);
 
         response = PowerMockito.mock(HttpClientResponse.class);
         request = PowerMockito.mock(HttpClientRequest.class);
@@ -115,6 +121,17 @@ public class OpaCircuitBreakerTest {
         Throwable ex = verifyWarnLogs(1).get(0);
         assertThat(ex, is(instanceOf(ConnectionPoolTooBusyException.class)));
         assertThat(ex.getMessage(), is(expected.getMessage()));
+    }
+
+    @Test
+    public void testDisabled() {
+        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyBoolean())).thenReturn(false);
+
+        createCircuitBreaker();
+
+        ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(logger, Mockito.times(0)).info(logMsg.capture(), logArg.capture());
     }
 
     private void createCircuitBreaker() {

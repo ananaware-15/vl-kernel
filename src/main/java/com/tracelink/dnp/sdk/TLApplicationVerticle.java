@@ -3,13 +3,13 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
@@ -24,10 +24,11 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sm.VaultClientBase;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -52,7 +53,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -73,8 +73,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         pipelineManagerRegistry = pipelineManagerRegis;
         messageHandlerRegistry = messageHandlerRegis;
     }
-
-    private final AtomicReference<DnpContextRx> dnpContextRxRef = new AtomicReference<>();
 
     @Override
     protected String getVerticleName() {
@@ -141,7 +139,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
-                .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -274,8 +271,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .observeOn(Schedulers.io())
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
+                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
+    }
+
+    private Completable initFeatureToggleClient() {
+        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
     }
 
     private Completable loadSdkSchemasToCacheRepo() {
@@ -310,38 +312,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         baseLogger.info("Setup secret manager");
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
-        TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
-                + (propertiesUtils.skipVaultInit() ? "ENABLED" : "DISABLED") + "]");
-        if (propertiesUtils.debugVaultInst()) {
-            TitleBanner.logAlert(baseLogger, "DEBUG VAULT INST: [ENABLED]");
-            this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
-            return vaultKeyLoader.reload()
-                    .ignoreElement();
-        } else if (!propertiesUtils.skipVaultInit()) {
-            return rxDelegate.createStartupContext(moduleContext, config)
-                    .toSingle()
-                    .map(DnpContextRx.class::cast)
-                    .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
-                    .flatMap(VaultKeyLoader::initialize)
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader initialized"))
-                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
-                    .doOnError(ex -> LivenessManager.getInstance()
-                            .setAliveStatusFalse("Initializing Secret Client failed"))
-                    .ignoreElement();
-        } else {
-            return rxDelegate.createStartupContext(moduleContext, config)
-                    .toSingle()
-                    .map(DnpContextRx.class::cast)
-                    .doOnSuccess(dnpContextRxRef::set)
-                    .map(context -> vaultKeyLoader = new VaultKeyLoaderImpl(vertx, context))
-                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader created"))
-                    .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
-                    .doOnError(ex -> LivenessManager.getInstance()
-                            .setAliveStatusFalse("Initializing Secret Client failed"))
-                    .ignoreElement();
-        }
+        return rxDelegate.createStartupContext(moduleContext, config)
+                .toSingle()
+                .map(DnpContextRx.class::cast)
+                .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
+                        .doOnSuccess(loader -> vaultKeyLoader = loader))
+                .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
+                .doOnError(ex -> LivenessManager.getInstance()
+                        .setAliveStatusFalse("Initializing Secret Client failed"))
+                .ignoreElement();
     }
 
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
@@ -392,11 +371,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    private Completable sendHealthCheckPeriodically() {
-        PeriodicHealthSender periodicHealthSender = new PeriodicHealthSender(internalDelegates, baseLogger);
-        return periodicHealthSender.schedulePeriodicHealthCheck();
     }
 
     abstract static class InternalDelegate {

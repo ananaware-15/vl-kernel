@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
  * Child list entry for S3/kafka.
  * Created by alyman on 18Nov2021
  */
-public class MessageChildListEntry extends BaseMessageDetail {
+public class MessageChildListEntry extends BaseMessageDetail<MessageChildListEntry> {
     private long responseReceivedTime;
     private long requestTimedOutTime;
     private MessageChildTimeoutDetails timeoutDetails;
@@ -137,11 +137,11 @@ public class MessageChildListEntry extends BaseMessageDetail {
     /**
      * Creates a MessageChildListEntry with all the values from the original message
      *
+     * @param <T>     BaseMessageDetail sub-type of message to convert
      * @param message The message to copy
      * @return MessageChildListEntry with the same values as the original
      */
-    public static MessageChildListEntry convertToChildListEntry(BaseMessageDetail message) {
-        return (MessageChildListEntry) BaseMessageDetail.clone(message,
-                new MessageChildListEntry());
+    public static <T extends BaseMessageDetail<T>> MessageChildListEntry convertToChildListEntry(T message) {
+        return BaseMessageDetail.clone(message, new MessageChildListEntry());
     }
 }

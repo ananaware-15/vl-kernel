@@ -35,12 +35,9 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -49,7 +46,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
 
 /**
  * TLDB rx client. This client will be created for each event.
@@ -97,7 +93,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache(new SchemaValidator(SchemaType.TLDB));
+        tlCustomizationCache = new TLCustomizationCache();
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;
@@ -340,7 +336,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     if (bypassWorkflow) {
                         return Single.just(batch);
                     } else {
-                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(), 
+                        return WorldviewWorkflowHelper.populateUpdatedWriteBatchIfExists(dnpContext, pair.getRight(),
                                 batch, dbRx);
                     }
                 })
@@ -389,7 +385,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> query(Query query, ReadContext readContext) {
-        return dbRx.query(query, packContext(readContext));
+        var contextPack = packContext(readContext);
+        return dbRx.query(query, contextPack)
+                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
+                        contextPack, dbRx::query));
     }
 
     @Override
@@ -399,7 +398,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> queryLatest(Query query, ReadContext readContext) {
-        return dbRx.queryLatest(query, packContext(readContext));
+        var contextPack = packContext(readContext);
+        return dbRx.queryLatest(query, contextPack)
+                .onErrorResumeNext(e -> getCustomizationAndRetryQuery(e, dbRx, query,
+                        contextPack, dbRx::queryLatest));
     }
 
     @Override
@@ -492,7 +494,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
-    protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
         return redisClient
                 .init()
@@ -515,9 +517,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                     .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
                                     String factId = context.getDataMeshFactMessage().getId();
+
+                                    var messageType = ProcessChainUtils.getDatameshFactMessageType(
+                                            dnpContext.transport().messages());
                                     var result = dnpContext.transport().messages()
-                                            .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                    context.getDataMeshFactMessage())
+                                            .publishFact(messageType, context.getDataMeshFactMessage())
                                             .doOnError(e -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                                                         .TOTAL_FAILED_FACT_MESSAGE).get().increment();

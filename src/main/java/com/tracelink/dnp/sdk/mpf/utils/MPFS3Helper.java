@@ -96,8 +96,8 @@ public class MPFS3Helper {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
-        s3CopyPayloadTimer = metricRegistry.timer(MessageClientBase.class, "s3.payload.copy");
-        s3GeneratePresignedUrlTimer = metricRegistry.timer(MessageClientBase.class, "s3.generatePresignedUrl");
+        s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
+        s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
     }
 
     /**

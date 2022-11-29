@@ -153,10 +153,8 @@ public class MPFPayloadScanner implements TLCache {
      */
     public List<String> findAllNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
                                                           ContextLogger logger) {
-        Timer.Sample sample = Timer.start();
-        List<String> fields = searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft();
-        sample.stop(scanPresignedUrlsTimer);
-        return fields;
+        return scanPresignedUrlsTimer.record(() ->
+                searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft());
     }
 
     /**
@@ -170,21 +168,16 @@ public class MPFPayloadScanner implements TLCache {
     private Pair<List<String>, Boolean> searchObjectForPresignedUrlFields(Map<String, Object> object,
                                                                           String parentKey,
                                                                           ContextLogger logger) {
-        Pair<List<String>, Boolean> nonEmptyPresignedUrlFieldsAndContainsUrlFields;
         Pair<List<String>, List<String>> cacheValue = presignedUrlFieldCache.getIfPresent(parentKey);
         if (Objects.nonNull(cacheValue)) {
             List<String> urlFields = cacheValue.getLeft();
             List<String> nestedFields = cacheValue.getRight();
-            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
-                    Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
+            return Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
                             CollectionUtils.isNotEmpty(urlFields) || CollectionUtils.isNotEmpty(nestedFields));
         } else {
-            Timer.Sample sample = Timer.start();
-            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
-                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger);
-            sample.stop(loadCacheItemTimer);
+            return loadCacheItemTimer.record(() ->
+                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger));
         }
-        return nonEmptyPresignedUrlFieldsAndContainsUrlFields;
     }
 
     /**

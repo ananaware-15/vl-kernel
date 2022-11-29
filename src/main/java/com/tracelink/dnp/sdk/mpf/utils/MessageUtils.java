@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
@@ -224,9 +225,12 @@ public class MessageUtils {
      */
     public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
                                     Optional<TranslateClient> translateClient) {
-        String payload = Json.encode(payloadObject)
-                .onFailure(error -> logger.error("Error occurred during " + method
-                        + " encoding of translated payload:", error))
+        Try<String> payloadTry = payloadObject instanceof TLJsonObject
+                ? ((TLJsonObject) payloadObject).encode()
+                : Json.encode(payloadObject);
+
+        String payload = payloadTry.onFailure(error ->
+                logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }
@@ -608,23 +612,34 @@ public class MessageUtils {
      *
      * @param mpfIntermediateMessage message to process
      * @param moduleContext          module context to use
-     * @return single of the decoded tlobject
+     * @return single of the decoded TLObject
      */
     public static Single<TLObject> decodePayload(MPFIntermediateMessageV1 mpfIntermediateMessage,
                                                  ModuleContext moduleContext) {
 
-        return Single.fromCallable(() -> mpfIntermediateMessage.getMessageInternal()
-                        .getMpfHeaderInternal().getPayloadSchemaName())
+        MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal();
+        String payloadSchemaName = messageInternal.getMpfHeaderInternal().getPayloadSchemaName();
+        String payload = messageInternal.getPayload();
+        return Single.just(payloadSchemaName)
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermediateMessage.getMessageInternal().getPayload(),
-                        payloadClazz).toSingle())
-                .map(TLObject.class::cast)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
-                );
+                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle()
+                        .map(TLObject.class::cast)
+                        .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Payload schema ["
+                                + payloadSchemaName + "] doesn't match configured schema", err))))
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof ClassNotFoundException) {
+                        mpfIntermediateMessage.getContextLogger().info(
+                                "Unable to find class for [{}], creating TLJsonObject instead",
+                                payloadSchemaName);
+                        return TLJsonObject.fromJson(payload)
+                                .mapException(err ->
+                                        new MPFInternalServerErrorException("Failed to load payload class", err))
+                                .toSingle();
+                    } else {
+                        return Single.error(ex);
+                    }
+                });
     }
 
     /**

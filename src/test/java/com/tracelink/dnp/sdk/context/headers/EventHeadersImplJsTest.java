@@ -167,6 +167,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getString("contextualOwner"), is("contextOwner"));
                         }))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -183,6 +184,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getString("networkNodeId2"), is(CM_2_NODE_ID));
                         }))
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -202,7 +204,9 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
                             assertThat(json.getString("permissionName"), is(PERM_NAME));
                         }))
-                .test().assertNoErrors();
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -221,7 +225,9 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
                             assertThat(json.getString("permissionName"), is(PERM_NAME));
                         }))
-                .test().assertNoErrors();
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     @Test
@@ -237,7 +243,9 @@ public class EventHeadersImplJsTest extends JsTestBase {
                             assertThat(json.getString("eventTopic"), is(STACK_EVENT_TOPIC));
                             assertThat(json.getString("type"), is(STACK_ENTRY_TYPE.toString()));
                         }))
-                .test().assertNoErrors();
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
     }
 
     private Single<String> asyncExecute(HelloRequest request) {

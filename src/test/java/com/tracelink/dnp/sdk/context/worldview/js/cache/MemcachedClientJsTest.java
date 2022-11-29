@@ -89,6 +89,7 @@ public class MemcachedClientJsTest extends JsTestBase {
                     assertThat(result.get("cacheError"), is(testErrorMessage));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -131,6 +132,7 @@ public class MemcachedClientJsTest extends JsTestBase {
                     assertThat(result.get("cacheError"), is(testErrorMessage));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -161,6 +163,7 @@ public class MemcachedClientJsTest extends JsTestBase {
                     assertThat(result.get("cacheError"), is(testErrorMessage));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -190,6 +193,7 @@ public class MemcachedClientJsTest extends JsTestBase {
                     assertThat(result.get("cacheError"), is(testErrorMessage));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -223,6 +227,7 @@ public class MemcachedClientJsTest extends JsTestBase {
                     assertThat(result.get("cacheError"), is(testErrorMessage));
                 })
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 

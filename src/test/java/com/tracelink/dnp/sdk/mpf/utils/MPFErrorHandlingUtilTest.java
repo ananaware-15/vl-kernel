@@ -124,7 +124,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key1", "val1");
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
-                        true, new MPFRetryableException(args, 500), mpfS3Helper, mpfS3Client)
+                        true, new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -170,7 +170,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
-                        true, new MPFRetryableException(args, 503), mpfS3Helper, mpfS3Client)
+                        true, new MPFRetryableException("Expected", args, 503), mpfS3Helper, mpfS3Client)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -261,7 +261,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
-                        true, new MPFRetryableException(Maps.newHashMap(), 500), mpfS3Helper, mpfS3Client)
+                        true, new MPFRetryableException("Expected", 500), mpfS3Helper, mpfS3Client)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -269,7 +269,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleResponseNullStackError() {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
-                        true, new MPFRetryableException(Maps.newHashMap(), 500), mpfS3Helper, mpfS3Client)
+                        true, new MPFRetryableException("Expected", 500), mpfS3Helper, mpfS3Client)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -279,7 +279,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         parentDeciderMessage.getStack().clear();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
-                        true, new MPFRetryableException(Maps.newHashMap(), 500), mpfS3Helper, mpfS3Client)
+                        true, new MPFRetryableException("Expected", 500), mpfS3Helper, mpfS3Client)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -288,7 +288,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQFact() {
         Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                new MPFRetryableException(Maps.newHashMap(), 500))
+                new MPFRetryableException("Expected", 500))
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
@@ -301,7 +301,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQRequestWithNoCaller() {
         Message failedMessage = MPFBaseUtil.createMockDeciderResponseMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                        new MPFException(Maps.newHashMap(), 500))
+                        new MPFException("Expected", 500))
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
@@ -314,7 +314,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQErrorResponse() {
         Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                        new MPFRetryableException(Maps.newHashMap(), 500))
+                        new MPFRetryableException("Expected", 500))
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)

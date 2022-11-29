@@ -484,6 +484,7 @@ public class MPFS3Helper {
                                                         HashMap<String, Object> payload, String payloadSchemaName,
                                                         String destinationS3ClientKeyRelative, String destinationS3Key,
                                                         S3ClientRx clientRx) {
+        Timer.Sample sample = Timer.start();
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> clientRx.copyPresignedURLObject(
                         presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
@@ -492,7 +493,8 @@ public class MPFS3Helper {
                         .ignoreElement()
                         .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                                 PRESIGNED_URL_COPY_FAILED, presignedUrlAndNestedObject.getMiddle(),
-                                sourcePresignedUrlFieldName, payloadSchemaName), err))));
+                                sourcePresignedUrlFieldName, payloadSchemaName), err))))
+                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
     }
 
     /**

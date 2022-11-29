@@ -318,15 +318,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     Single<TLObject> decodePayload(String payload, MPFIntermediateMessageV2 mpfIntermediateMessage,
                                    ModuleContext moduleContext) {
-        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getPayloadSchemaName())
+        String payloadSchemaName = mpfIntermediateMessage.getMessage().getPayloadSchemaName();
+        return Single.just(payloadSchemaName)
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle()
                         .map(TLObject.class::cast)
-                        .onErrorResumeNext(ex -> Single.error(
-                                new MPFBadRequestException("Payload schema doesn't match configured schema", ex))))
+                        .onErrorResumeNext(ex -> Single.error(new MPFBadRequestException("Payload schema ["
+                                + payloadSchemaName + "] doesn't match configured schema", ex))))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof ClassNotFoundException) {
+                        mpfIntermediateMessage.getContextLogger().info(
+                                "Unable to find class for [{}], creating TLJsonObject instead",
+                                payloadSchemaName);
                         return TLJsonObject.fromJson(payload)
                                 .mapException(err ->
                                         new MPFInternalServerErrorException("Failed to load payload class", err))

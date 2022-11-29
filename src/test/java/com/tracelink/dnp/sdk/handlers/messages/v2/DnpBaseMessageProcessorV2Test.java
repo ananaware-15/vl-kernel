@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -52,8 +53,9 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() {
-        message.setPayloadSchemaName("");
+        message.setPayloadSchemaName(TestMpfMessageV2.class.getName());
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
+        intermediateMessageV2.withContextLogger(UnitTestUtils.createUnitTestLogger(getClass()));
 
         JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))

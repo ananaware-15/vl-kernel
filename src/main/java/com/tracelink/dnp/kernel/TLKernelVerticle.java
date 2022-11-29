@@ -475,28 +475,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Completable triggerDeploymentStarted(List<String> affectedApps) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted(affectedApps)
-                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF deployment start"))
+                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF deployment start"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF deployment start", ex));
     }
 
     private Completable triggerDeploymentFinished(List<String> affectedApps) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(affectedApps)
-                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF deployment finished"))
+                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF deployment finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }
 
     private Completable triggerStartupStarted(String appName) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupStarted(appName, kernelLogger)
-                .doOnComplete(() -> kernelLogger.debug("Triggered pause for MPF startup start"))
+                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF startup start for app {}", appName))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
     }
 
     private Completable triggerStartupFinished(String appName) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupFinished(appName, kernelLogger)
-                .doOnComplete(() -> kernelLogger.debug("Triggered resume after MPF startup finished"))
+                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF startup finished for app {}",
+                        appName))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 

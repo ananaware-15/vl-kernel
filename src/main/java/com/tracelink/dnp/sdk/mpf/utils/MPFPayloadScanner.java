@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -52,6 +53,9 @@ public class MPFPayloadScanner implements TLCache {
     private static MPFPayloadScanner instance;
     private final ContextLogger contextLogger;
     private final Counter cacheRemovalSizeCounter;
+    private final Counter cacheSizeCounter;
+    private final Timer scanPresignedUrlsTimer;
+    private final Timer loadCacheItemTimer;
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
 
     /**
@@ -100,6 +104,9 @@ public class MPFPayloadScanner implements TLCache {
         MetricRegistry metricRegistry = new MetricRegistry();
         cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
+        cacheSizeCounter = metricRegistry.counter("presignedurl.cache.add");
+        scanPresignedUrlsTimer = metricRegistry.timer("presignedurl.scan");
+        loadCacheItemTimer = metricRegistry.timer("presignedurl.cache.load");
     }
 
     /**
@@ -146,7 +153,8 @@ public class MPFPayloadScanner implements TLCache {
      */
     public List<String> findAllNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
                                                           ContextLogger logger) {
-        return searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft();
+        return scanPresignedUrlsTimer.record(() ->
+                searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft());
     }
 
     /**
@@ -160,19 +168,16 @@ public class MPFPayloadScanner implements TLCache {
     private Pair<List<String>, Boolean> searchObjectForPresignedUrlFields(Map<String, Object> object,
                                                                           String parentKey,
                                                                           ContextLogger logger) {
-        Pair<List<String>, Boolean> nonEmptyPresignedUrlFieldsAndContainsUrlFields;
         Pair<List<String>, List<String>> cacheValue = presignedUrlFieldCache.getIfPresent(parentKey);
         if (Objects.nonNull(cacheValue)) {
             List<String> urlFields = cacheValue.getLeft();
             List<String> nestedFields = cacheValue.getRight();
-            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
-                    Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
+            return Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
                             CollectionUtils.isNotEmpty(urlFields) || CollectionUtils.isNotEmpty(nestedFields));
         } else {
-            nonEmptyPresignedUrlFieldsAndContainsUrlFields =
-                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger);
+            return loadCacheItemTimer.record(() ->
+                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger));
         }
-        return nonEmptyPresignedUrlFieldsAndContainsUrlFields;
     }
 
     /**
@@ -240,6 +245,7 @@ public class MPFPayloadScanner implements TLCache {
             }
         }
         presignedUrlFieldCache.put(parentKey, Pair.of(urlFields, nestedFields));
+        cacheSizeCounter.increment();
         return Pair.of(nonEmptyPresignedUrlFields, CollectionUtils.isNotEmpty(urlFields)
                 || CollectionUtils.isNotEmpty(nestedFields));
     }

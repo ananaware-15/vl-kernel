@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -133,7 +134,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Before
     public void before() throws Exception {
         init();
-        contextLogger = mock(ContextLogger.class);
+        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
         PowerMockito.mockStatic(Utils.class);
         when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
@@ -595,6 +596,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
         MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
         when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
+        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
 
         MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
                 .doOnSuccess(obj -> {
@@ -624,6 +626,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
         MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
         when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
+        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
 
         MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
                 .doOnSuccess(obj -> {

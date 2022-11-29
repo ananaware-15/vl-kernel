@@ -618,16 +618,20 @@ public class MessageUtils {
                                                  ModuleContext moduleContext) {
 
         MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal();
+        String payloadSchemaName = messageInternal.getMpfHeaderInternal().getPayloadSchemaName();
         String payload = messageInternal.getPayload();
-        return Single.fromCallable(() -> messageInternal.getMpfHeaderInternal().getPayloadSchemaName())
+        return Single.just(payloadSchemaName)
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
                 .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle()
                         .map(TLObject.class::cast)
-                        .onErrorResumeNext(err -> Single.error(
-                                new MPFBadRequestException("Payload schema doesn't match configured schema", err))))
+                        .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Payload schema ["
+                                + payloadSchemaName + "] doesn't match configured schema", err))))
                 .onErrorResumeNext(ex -> {
                     if (ex instanceof ClassNotFoundException) {
+                        mpfIntermediateMessage.getContextLogger().info(
+                                "Unable to find class for [{}], creating TLJsonObject instead",
+                                payloadSchemaName);
                         return TLJsonObject.fromJson(payload)
                                 .mapException(err ->
                                         new MPFInternalServerErrorException("Failed to load payload class", err))

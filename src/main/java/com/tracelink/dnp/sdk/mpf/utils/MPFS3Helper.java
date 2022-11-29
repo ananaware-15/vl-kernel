@@ -484,8 +484,9 @@ public class MPFS3Helper {
                                                         HashMap<String, Object> payload, String payloadSchemaName,
                                                         String destinationS3ClientKeyRelative, String destinationS3Key,
                                                         S3ClientRx clientRx) {
-        Timer.Sample sample = Timer.start();
-        return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample -> getPresignedUrlAndContainingObject(
+                        sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> clientRx.copyPresignedURLObject(
                         presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                         .map(ign -> presignedUrlAndNestedObject.getRight()
@@ -494,7 +495,7 @@ public class MPFS3Helper {
                         .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                                 PRESIGNED_URL_COPY_FAILED, presignedUrlAndNestedObject.getMiddle(),
                                 sourcePresignedUrlFieldName, payloadSchemaName), err))))
-                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
+                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer)));
     }
 
     /**
@@ -569,15 +570,16 @@ public class MPFS3Helper {
     private Completable generatePresignedUrlFromMPFS3Location(String sourcePresignedUrlFieldName,
                                                               HashMap<String, Object> payload, String payloadSchemaName,
                                                               MPFS3Client mpfS3Client) {
-        Timer.Sample sample = Timer.start();
-        return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample -> getPresignedUrlAndContainingObject(
+                        sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> Completable.fromAction(() ->
                                 presignedUrlAndNestedObject.getRight().put(presignedUrlAndNestedObject.getLeft(),
                                         mpfS3Client.generatePresignedUrl(presignedUrlAndNestedObject.getMiddle())))
                         .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                                 PRESIGNED_URL_GENERATE_FAILED, presignedUrlAndNestedObject.getMiddle(),
                                 sourcePresignedUrlFieldName, payloadSchemaName), err))))
-                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
+                .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer)));
     }
 
     /**

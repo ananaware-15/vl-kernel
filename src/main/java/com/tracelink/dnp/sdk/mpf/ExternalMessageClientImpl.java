@@ -5,9 +5,11 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -70,6 +72,14 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .flatMapSingle(ctx -> Single.just(this));
     }
 
+    /**
+     * Publish a fact, bypassing schema validation.
+     *
+     * @param header      - Internal request header
+     * @param messageType - Message type
+     * @param payload     - Message payload in JSON form
+     * @return Completable
+     */
     @Override
     public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
@@ -79,11 +89,61 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return client.publishFactBaseUnsafe(messageType, payload);
     }
 
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @return Completable
+     */
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload);
+    }
+
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Message options
+     * @return Completable
+     */
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
+    }
+
+    /**
+     * Publish a timer fact.
+     *
+     * @param timerFactHolder - Fact info
+     * @return Completable
+     */
     @Override
     public Completable timerPublishFact(TimerFactHolder timerFactHolder) {
         return getMessageClient(timerFactHolder).timerPublishFact(timerFactHolder);
     }
 
+    /**
+     * Publish a timer request.
+     *
+     * @param timerRequestHolder - Request info
+     * @return Completable
+     */
     @Override
     public Completable timerPublishRequest(TimerRequestHolder timerRequestHolder) {
         return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);

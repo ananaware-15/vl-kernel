@@ -225,9 +225,12 @@ public class MessageUtils {
      */
     public static String getPayload(ContextLogger logger, TLObject payloadObject, String method,
                                     Optional<TranslateClient> translateClient) {
-        String payload = Json.encode(payloadObject)
-                .onFailure(error -> logger.error("Error occurred during " + method
-                        + " encoding of translated payload:", error))
+        Try<String> payloadTry = payloadObject instanceof TLJsonObject
+                ? ((TLJsonObject) payloadObject).encode()
+                : Json.encode(payloadObject);
+
+        String payload = payloadTry.onFailure(error ->
+                logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }

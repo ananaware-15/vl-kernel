@@ -98,6 +98,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param payload        - Message payload
      * @return Completable
      */
+    @Override
     public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
                                          String messageService,
@@ -117,6 +118,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @param messageOptions - Message options
      * @return Completable
      */
+    @Override
     public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
                                          String messageType,
                                          String messageService,

@@ -66,6 +66,7 @@ public class MetricsClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -84,6 +85,7 @@ public class MetricsClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -102,6 +104,7 @@ public class MetricsClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -130,6 +133,7 @@ public class MetricsClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -167,6 +171,7 @@ public class MetricsClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -195,5 +200,4 @@ public class MetricsClientJsTest extends JsTestBase {
 
         return Json.encode(event).orElse("");
     }
-
 }

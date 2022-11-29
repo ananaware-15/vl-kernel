@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
@@ -313,20 +314,31 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param payload                message payload to process
      * @param mpfIntermediateMessage message to process
      * @param moduleContext          module context to use
-     * @return single of the decoded tlobject
+     * @return single of the decoded TLObject
      */
     Single<TLObject> decodePayload(String payload, MPFIntermediateMessageV2 mpfIntermediateMessage,
                                    ModuleContext moduleContext) {
-        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getPayloadSchemaName())
+        String payloadSchemaName = mpfIntermediateMessage.getMessage().getPayloadSchemaName();
+        return Single.just(payloadSchemaName)
                 .map(PojoSchemaUtils::getFullClassName)
                 .map(moduleContext.getModuleClassLoader()::loadClass)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
-                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle())
-                .map(TLObject.class::cast)
-                .onErrorResumeNext(err ->
-                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
-                );
+                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle()
+                        .map(TLObject.class::cast)
+                        .onErrorResumeNext(ex -> Single.error(new MPFBadRequestException("Payload schema ["
+                                + payloadSchemaName + "] doesn't match configured schema", ex))))
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof ClassNotFoundException) {
+                        mpfIntermediateMessage.getContextLogger().info(
+                                "Unable to find class for [{}], creating TLJsonObject instead",
+                                payloadSchemaName);
+                        return TLJsonObject.fromJson(payload)
+                                .mapException(err ->
+                                        new MPFInternalServerErrorException("Failed to load payload class", err))
+                                .toSingle();
+                    } else {
+                        return Single.error(ex);
+                    }
+                });
     }
 
     /**

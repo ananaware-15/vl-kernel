@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -31,14 +30,13 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
-
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
-
 
 /**
  * Default Message Error Handler Implementation.
@@ -155,8 +153,11 @@ public class TLDefaultMpfErrorHandler implements
         } catch (NumberFormatException nfe) {
             context.log().warn("Error parsing the error code: " + errorPayload.getData().getErrorCode(), nfe);
         }
-        return new MPFException(errorPayload.getData().getErrorArgs().stream()
-                .collect(Collectors.toMap(ErrorArguments::getKey, ErrorArguments::getValue)), errorCode);
+
+        List<String> errorArgs = errorPayload.getData().getErrorArgs().stream()
+                .map(args -> args.getKey() + ":" + args.getValue())
+                .collect(Collectors.toList());
+        return new MPFException(Json.encode(errorArgs).orElse(errorArgs.toString()), errorCode);
     }
 
     /**

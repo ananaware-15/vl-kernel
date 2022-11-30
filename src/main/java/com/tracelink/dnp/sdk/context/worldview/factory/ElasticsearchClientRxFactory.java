@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
@@ -126,7 +127,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        if (!bootstrapElasticsearchIndex.get()) {
+        if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;
         }
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
@@ -151,7 +152,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);
         }
-        bootstrapElasticsearchIndex.set(false);
+        AwsHub.setBootstrapElasticsearchIndexFlag(moduleContext);
     }
 
     /**

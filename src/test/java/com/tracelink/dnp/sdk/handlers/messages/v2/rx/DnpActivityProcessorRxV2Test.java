@@ -480,7 +480,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         try {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
             dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {
@@ -501,7 +501,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
@@ -514,7 +514,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
         try {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
             dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
         } catch (Exception e) {

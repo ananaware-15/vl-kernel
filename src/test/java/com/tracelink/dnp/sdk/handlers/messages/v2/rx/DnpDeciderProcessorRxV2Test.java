@@ -1085,7 +1085,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionFailureTest() {
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
@@ -1107,7 +1107,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
@@ -1120,7 +1120,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
@@ -1148,7 +1148,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String expectedLastMessageService = responseMessage.getStack().get(expectedStackSize - 1).getMessageService();
         try {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderProcessorRx.processMessage(responseMpfIntermediateMessage).blockingGet();
             fail();

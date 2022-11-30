@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -593,7 +594,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionUpdateParentTest() {
         MessageChildListEntry originalChildListEntry = parentMessage.getS3Details().getChildList().get(0);
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage)
                 .blockingGet();
@@ -629,7 +630,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
@@ -652,7 +653,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
@@ -677,7 +678,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
             dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).blockingGet();
             fail();
@@ -703,7 +704,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(parentMessage)));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1)
                 .assertError(err -> err instanceof MPFRetryableException);
@@ -722,7 +723,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         parentMessage.getS3Details().setChildList(Collections.emptyList());
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
@@ -745,7 +746,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RuntimeException()));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException(new HashMap<>(), 503)));
+                .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))

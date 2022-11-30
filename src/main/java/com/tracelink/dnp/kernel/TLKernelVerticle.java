@@ -466,10 +466,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                     return modules;
                 })
-                .flatMap(modules -> triggerStartupStarted(moduleContext.getAppName()).andThen(Single.just(modules)))
+                .flatMap(modules -> triggerStartupStarted().andThen(Single.just(modules)))
                 .flatMap(this::deployModules)
-                .flatMap(dd -> triggerStartupFinished(moduleContext.getAppName()).andThen(Single.just(dd)))
-                .onErrorResumeNext(ex -> triggerStartupFinished(moduleContext.getAppName()).andThen(Single.error(ex)));
+                .flatMap(dd -> triggerStartupFinished().andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
 
     private Completable triggerDeploymentStarted(List<String> affectedApps) {
@@ -486,18 +486,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }
 
-    private Completable triggerStartupStarted(String appName) {
+    private Completable triggerStartupStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.startupStarted(appName, kernelLogger)
-                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF startup start for app {}", appName))
+        return pipelineManagerRegistry.startupStarted(kernelLogger)
+                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF startup start for app"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
     }
 
-    private Completable triggerStartupFinished(String appName) {
+    private Completable triggerStartupFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.startupFinished(appName, kernelLogger)
-                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF startup finished for app {}",
-                        appName))
+        return pipelineManagerRegistry.startupFinished(kernelLogger)
+                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF startup finished for app"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 

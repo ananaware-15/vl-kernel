@@ -428,7 +428,7 @@ public class MPFS3Helper {
                                                            String dataspace, S3ClientRx clientRx) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
-                    messageProcessingId, payloadSchemaName);
+                    messageProcessingId, payloadSchemaName, false);
             String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName, ownerId,
                     getDateFromEpochTime(messageProcessingStartedTime));
             String destinationS3Key = generateS3KeyForV2Message(destinationS3FileName, ownerId,
@@ -453,11 +453,11 @@ public class MPFS3Helper {
                                                            HashMap<String, Object> payload,
                                                            String payloadSchemaName,
                                                            String destinationS3MessageKey,
-                                                           String ownerId,
+                                                           String ownerId, boolean isResponse,
                                                            MPFS3Client mpfS3Client) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
-                        Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
-                                        sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
+                        Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
+                                        destinationS3MessageKey, payloadSchemaName, isResponse))
                                 .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3LocationIfNeeded(
                                         sourcePresignedUrlFieldName, payload, payloadSchemaName,
                                         destinationS3Key, ownerId, mpfS3Client)))
@@ -561,12 +561,14 @@ public class MPFS3Helper {
      * @param presignedUrlFieldName Field name containing a presigned url. Fields separated by "|"
      * @param s3MessageKey          S3 key of message to associate presigned url with. Will prefix destination s3 file.
      * @param payloadSchemaName     Payload schema name of payload containing presignedUrl
+     * @param isResponse            True if key is being generated for pre-signed urls on a response message
      * @return S3 key of copy destination for the presignedUrl with the given field name.
      */
     public static String generateDestinationS3KeyForPresignedUrl(String presignedUrlFieldName,
                                                                  String s3MessageKey,
-                                                                 String payloadSchemaName) {
-        return String.format("%s-%s", s3MessageKey, presignedUrlFieldName
+                                                                 String payloadSchemaName,
+                                                                 boolean isResponse) {
+        return String.format("%s-%s%s", s3MessageKey, isResponse ? "response" : "", presignedUrlFieldName
                 .replace(payloadSchemaName, "")
                 .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
     }

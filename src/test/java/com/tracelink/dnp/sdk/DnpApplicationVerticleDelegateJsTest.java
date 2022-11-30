@@ -81,6 +81,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
@@ -469,7 +470,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                any(GenericTLObject.class), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }
@@ -499,7 +500,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"errorArg\":\"val1\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                any(GenericTLObject.class), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }
@@ -607,7 +608,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                any(GenericTLObject.class), anyString(), anyString(), anyString(), anyBoolean(),
+                any(MPFS3Client.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }

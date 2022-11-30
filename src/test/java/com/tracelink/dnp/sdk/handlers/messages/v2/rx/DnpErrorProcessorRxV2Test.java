@@ -94,6 +94,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -222,7 +223,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenCallRealMethod();
 
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class), anyString(), anyString(),
-                anyString(), any(MPFS3Client.class)))
+                anyString(), anyBoolean(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
         Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
                         anyString(), any(MPFS3Client.class)))
@@ -337,7 +338,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), anyString(), any(MPFS3Client.class))).thenReturn(Single.just(mpfS3Payload));
+                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class)))
+                .thenReturn(Single.just(mpfS3Payload));
         int numNestedErrorPayloads = 5;
         mpfIntermediateMessage.getMessage().setPayload(MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads,
                 mpfS3Payload, DECIDER_MESSAGE_TYPE_PRESIGNED_URL));
@@ -353,7 +355,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload));
 
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class),
                 anyString(), any(MPFS3Client.class));
         assertEquals(MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads,
@@ -778,7 +780,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                        anyString(), anyString(), anyString(), any(MPFS3Client.class)))
+                        anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class)))
                 .thenReturn(Single.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpDeciderErrorMessageProcessorRxV2
@@ -797,7 +799,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 });
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class));
         verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

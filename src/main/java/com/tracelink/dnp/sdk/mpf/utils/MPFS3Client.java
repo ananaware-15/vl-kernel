@@ -40,6 +40,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -85,6 +86,7 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
+    private final ContextLogger contextLogger;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -112,6 +114,7 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
+        this.contextLogger = contextLogger;
     }
 
     /**
@@ -451,5 +454,54 @@ public class MPFS3Client {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    public Single<Boolean> doesObjectExist(String fullS3Key, S3TypeEnum s3TypeEnum) {
+        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " in bucket "
+                + s3TypeEnum.toString());
+
+        if (isEmpty(fullS3Key)) {
+            return Single.just(false);
+        }
+
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .range("bytes=-1")
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(fullS3Key);
+
+        return ScheduledRxUtils
+                .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
+                .flatMap(response -> Single.just(true))
+                .onErrorResumeNext(ex -> {
+                            if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                                    && (ex.getMessage().contains("NoSuchKeyException")))
+                            ) {
+                                return Single.just(false);
+                            } else {
+                                return Single.error(ex);
+                            }
+                        });
+    }
+
+    /**
+     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
+     * @param s3TypeEnum bucket type
+     * @return bucket name
+     */
+    public String getBucketByType(S3TypeEnum s3TypeEnum) {
+        switch (s3TypeEnum) {
+            case EPHEMERAL:
+                return getBucketName(EphemeralS3.class);
+            case TRANSFER:
+                return getBucketName(TransferS3.class);
+            case QUARANTINE:
+                return getBucketName(QuarantineS3.class);
+            case DYNAMIC:
+                return getBucketName(DynamicS3.class);
+            default:
+                // For now we'll return the Static type for default.
+                return getBucketName(StaticS3.class);
+        }
     }
 }

@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -36,6 +37,7 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -76,6 +78,8 @@ public class MPFS3Helper {
             "Failed to copy presignedUrl %s for field %s of payload with schema name %s";
     static final String PRESIGNED_URL_GENERATE_FAILED =
             "Failed to generate presignedUrl for s3 key %s for field %s of payload with schema name %s";
+    private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Parameterized Constructor.
@@ -454,7 +458,7 @@ public class MPFS3Helper {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
                         Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(
                                         sourcePresignedUrlFieldName, destinationS3MessageKey, payloadSchemaName))
-                                .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3Location(
+                                .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3LocationIfNeeded(
                                         sourcePresignedUrlFieldName, payload, payloadSchemaName,
                                         destinationS3Key, ownerId, mpfS3Client)))
                 .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
@@ -477,7 +481,7 @@ public class MPFS3Helper {
                                                         S3ClientRx clientRx) {
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> clientRx.copyPresignedURLObject(
-                        presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
+                                presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                         .map(ign -> presignedUrlAndNestedObject.getRight()
                                 .put(presignedUrlAndNestedObject.getLeft(), destinationS3Key))
                         .ignoreElement()
@@ -497,19 +501,58 @@ public class MPFS3Helper {
      * @param mpfS3Client                 MPF S3 client
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
      */
-    private Completable copyPresignedUrlToMPFS3Location(String sourcePresignedUrlFieldName,
-                                                        HashMap<String, Object> payload,
-                                                        String payloadSchemaName, String destinationS3Key,
-                                                        String ownerId, MPFS3Client mpfS3Client) {
+    private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldName,
+                                                                HashMap<String, Object> payload,
+                                                                String payloadSchemaName, String destinationS3Key,
+                                                                String ownerId, MPFS3Client mpfS3Client) {
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject ->
-                        mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(), destinationS3Key, ownerId)
-                                .map(ign -> presignedUrlAndNestedObject.getRight()
-                                        .put(presignedUrlAndNestedObject.getLeft(), destinationS3Key))
-                                .ignoreElement()
+                        getS3URIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
+                                .onErrorReturn(err -> "")
+                                .flatMapCompletable(s3Uri -> isMPFS3Location(s3Uri, S3TypeEnum.STATIC, mpfS3Client)
+                                        .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
+                                                ? Single.just(s3Uri)
+                                                : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
+                                                        destinationS3Key, ownerId)
+                                                .map(ign -> destinationS3Key))
+                                        .flatMapCompletable(copiedS3Uri -> Completable.fromAction(() ->
+                                                presignedUrlAndNestedObject.getRight()
+                                                        .put(presignedUrlAndNestedObject.getLeft(), copiedS3Uri))))
                                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                                         PRESIGNED_URL_COPY_FAILED, presignedUrlAndNestedObject.getMiddle(),
                                         sourcePresignedUrlFieldName, payloadSchemaName), err))));
+    }
+
+    /**
+     * Get S3 URI for a given S3 URL
+     *
+     * @param s3Url S3 URL to get the URI for.
+     * @return URI for s3 object referenced by URL.
+     */
+    private Try<String> getS3URIFromURL(String s3Url) {
+        Try<String> s3Uri;
+        try {
+            URL url = new URL(s3Url);
+            s3Uri = Try.ofNullable(url.toURI().getPath().substring(1)); // strip leading '/' from path
+        } catch (Exception err) {
+            s3Uri = Try.failure(err);
+        }
+        return s3Uri;
+    }
+
+    /**
+     * Check if given uri is present in an MPF S3 location for the given bucket.
+     *
+     * @param s3Uri       URI to check
+     * @param s3TypeEnum  Bucket to check for URI in
+     * @param mpfS3Client MPF S3 client
+     * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
+     */
+    private static Single<Boolean> isMPFS3Location(String s3Uri, S3TypeEnum s3TypeEnum, MPFS3Client mpfS3Client) {
+        return Single.fromCallable(() -> MPFS3PATHPATTERN.matcher(s3Uri).find())
+                .flatMap(matchesMPFPattern -> matchesMPFPattern
+                        ? mpfS3Client.doesObjectExist(s3Uri, s3TypeEnum)
+                        : Single.just(false));
     }
 
     /**

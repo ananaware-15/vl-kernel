@@ -5,16 +5,15 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>com.tracelink.dnp.parent</groupId>
-        <artifactId>dnp-parent-pom</artifactId>
-        <version>[2.0.0,3.0.0)</version>
+        <groupId>com.tracelink</groupId>
+        <artifactId>vl-kernel-sdk</artifactId>
+        <version>4.30.0-SNAPSHOT</version>
     </parent>
 
-    <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>4.15.0-SNAPSHOT</version>
 
     <properties>
+        <moduleType>image</moduleType>
         <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>

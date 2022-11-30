@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.tracelink.dnp.parent</groupId>
+        <artifactId>dnp-parent-pom</artifactId>
+        <version>[2.0.0,3.0.0)</version>
+    </parent>
+
+    <packaging>pom</packaging>
+
+    <groupId>com.tracelink</groupId>
+    <artifactId>vl-kernel-sdk</artifactId>
+    <version>4.30.0-SNAPSHOT</version>
+
+    <!--In modules section, we define what modules to build when building this aggregate pom, making it a multi-module project-->
+
+    <modules>
+        <module>lib-dnp-javasdk</module>
+        <module>vl-kernel</module>
+    </modules>
+</project>

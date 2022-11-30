@@ -4,17 +4,16 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 
     <parent>
-        <groupId>com.tracelink.dnp.parent</groupId>
-        <artifactId>dnp-parent-pom</artifactId>
-        <version>[2.0.0,3.0.0)</version>
+        <groupId>com.tracelink</groupId>
+        <artifactId>vl-kernel-sdk</artifactId>
+        <version>4.30.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
-    <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>4.15.0-SNAPSHOT</version>
 
     <properties>
+        <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>

@@ -456,6 +456,13 @@ public class MPFS3Client {
         return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
+    /**
+     * Checks if the given key exists in the given s3 bucket
+     *
+     * @param fullS3Key  S3 Key to check if it exists
+     * @param s3TypeEnum Bucket type to look for S3 key
+     * @return Single of true if an object does exist in the given bucket type with the given key, false otherwise.
+     */
     public Single<Boolean> doesObjectExist(String fullS3Key, S3TypeEnum s3TypeEnum) {
         contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " in bucket "
                 + s3TypeEnum.toString());
@@ -473,14 +480,14 @@ public class MPFS3Client {
                 .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                 .flatMap(response -> Single.just(true))
                 .onErrorResumeNext(ex -> {
-                            if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                                    && (ex.getMessage().contains("NoSuchKeyException")))
-                            ) {
-                                return Single.just(false);
-                            } else {
-                                return Single.error(ex);
-                            }
-                        });
+                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                            && (ex.getMessage().contains("NoSuchKeyException")))
+                    ) {
+                        return Single.just(false);
+                    } else {
+                        return Single.error(ex);
+                    }
+                });
     }
 
     /**

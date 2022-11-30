@@ -446,6 +446,7 @@ public class MPFS3Helper {
      * @param payloadSchemaName            Payload schema name of payload to update
      * @param destinationS3MessageKey      Full S3 key of message containing presignedUrls to copy
      * @param ownerId                      Owner id of message containing presignedUrls to copy
+     * @param isResponse                   True if pre-signed urls are being copied for a response message, false if not
      * @param mpfS3Client                  MPF S3 client
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
      */
@@ -481,7 +482,7 @@ public class MPFS3Helper {
                                                         S3ClientRx clientRx) {
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject -> clientRx.copyPresignedURLObject(
-                                presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
+                        presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                         .map(ign -> presignedUrlAndNestedObject.getRight()
                                 .put(presignedUrlAndNestedObject.getLeft(), destinationS3Key))
                         .ignoreElement()

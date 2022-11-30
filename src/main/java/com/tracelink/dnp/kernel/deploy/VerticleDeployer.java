@@ -265,7 +265,7 @@ public class VerticleDeployer {
                 .map(Callable::call)
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
-                        messageHandlerRegistry, moduleContext.getAppName(), logger))
+                        messageHandlerRegistry, moduleContext.getAppName()))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
                         .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {

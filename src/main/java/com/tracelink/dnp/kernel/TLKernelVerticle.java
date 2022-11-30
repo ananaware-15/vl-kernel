@@ -488,14 +488,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Completable triggerStartupStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.startupStarted(kernelLogger)
+        return pipelineManagerRegistry.startupStarted()
                 .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF startup start for app"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
     }
 
     private Completable triggerStartupFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.startupFinished(kernelLogger)
+        return pipelineManagerRegistry.startupFinished()
                 .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF startup finished for app"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }

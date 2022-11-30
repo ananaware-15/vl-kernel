@@ -12,3 +12,12 @@ telepresence.log
 .vscode/
 ignite/
 node_modules/
+/checkstyle.xml
+*.sh
+.DS_Store
+examples/
+ignite/
+__MACOSX/
+/build/
+*.ipr
+*.iws

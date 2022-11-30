@@ -1,0 +1,127 @@
+{
+  "$schema" : "http://json-schema.org/draft-04/schema#",
+  "type" : "object",
+  "id" : "xde:screen:v1",
+  "schemaId" : "masterSchema",
+  "schemaVersion" : 1,
+  "dataVersion" : 1,
+  "objectType" : "xde:simple-screen-base",
+  "ownerId" : "tracelink",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "javaType" : "Screen",
+  "description": "This is a simple OPUS new style base schema for unit tests",
+  "display" : {
+    "name" : "Screen",
+    "description" : "Screen",
+    "icon" : "laptop"
+  },
+  "definitions" : {
+    "dateTimeType" : {
+      "$id" : "#dateTimeType",
+      "type" : "integer",
+      "format" : "utc-millisec",
+      "description" : "date created in Epoch time format"
+    },
+    "displayAttributesType" : {
+      "$id" : "#displayAttributesType",
+      "javaType" : "com.tracelink.metadata.model.TLDisplayAttributesV1",
+      "type" : "object",
+      "properties" : {
+        "name" : {
+          "type" : "string"
+        },
+        "description" : {
+          "type" : "string"
+        },
+        "icon" : {
+          "type" : "string"
+        }
+      },
+      "required" : [ "name" ],
+      "additionalProperties" : false
+    },
+    "data" : {
+      "javaType" : "ScreenData",
+      "type" : "object",
+      "properties" : {
+        "name" : {
+          "title" : "Name",
+          "description" : "Name",
+          "maxLength" : 256,
+          "minimum" : 1,
+          "type" : "string"
+        },
+        "route" : {
+          "title" : "Route",
+          "description" : "Route",
+          "maxLength" : 256,
+          "minimum" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ "name", "route" ]
+    }
+  },
+  "properties" : {
+    "id" : {
+      "type" : "string"
+    },
+    "schemaId" : {
+      "type" : "string",
+      "minLength" : 1
+    },
+    "schemaVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "dataVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "objectType" : {
+      "type" : "string",
+      "description" : "name of type definition"
+    },
+    "createdByUserId" : {
+      "type" : "string",
+      "description" : "userId who creates the objectType"
+    },
+    "creationDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId" : {
+      "type" : "string",
+      "description" : "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "owningModule" : {
+      "type" : "string",
+      "description" : "module that owns the data"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
+    }
+  },
+  "required" : [ "id", "schemaId", "schemaVersion", "objectType", "owningModule", "data" ],
+  "indexes" : [ {
+    "indexName" : "indexObjectType",
+    "unique" : "true",
+    "order" : "asc",
+    "fieldSeparator" : "_",
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/objectType" ]
+  }, {
+    "indexName" : "index-route",
+    "unique" : "true",
+    "order" : "desc",
+    "fieldSeparator" : "-",
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/data/route" ]
+  } ]
+}

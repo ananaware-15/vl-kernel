@@ -1,0 +1,90 @@
+package com.tracelink.dnp.sdk.context.worldview.js;
+
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
+import org.graalvm.polyglot.HostAccess;
+
+/**
+ * Worldview client for js.
+ */
+public class WorldviewClientJs {
+    private final TLDBClientJs tldbClient;
+    private final S3ClientJs s3Client;
+    private final MemcachedClientJs memcachedClient;
+    private final ElasticsearchClientJs elasticsearchClient;
+
+    /**
+     * Constructor for worldview js client.
+     *
+     * @param worldview   - The Rx worldview client instance.
+     * @param jsJava - The javascript promise transformer.
+     */
+    public WorldviewClientJs(WorldviewClientRx worldview, JsJava jsJava) {
+        this.tldbClient = new TLDBClientJs(worldview.tldb(), jsJava);
+        this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
+        this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);
+        this.elasticsearchClient = new ElasticsearchClientJs((worldview.elasticsearch()), jsJava);
+    }
+
+    /**
+     * The TLDB client.
+     *
+     * @return TLDB client instance
+     */
+    @JsFunction(description = "The TLDB client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TLDBClientJs.class,
+                    description = "The TraceLink database client instance."))
+    @HostAccess.Export
+    public TLDBClientJs tldb() {
+        return tldbClient;
+    }
+
+    /**
+     * The S3 client.
+     *
+     * @return S3 client instance
+     */
+    @JsFunction(description = "The S3 client.",
+            parameters = {},
+            returnType = @JsReturnType(type = S3ClientJs.class, description = "The S3 client instance."))
+    @HostAccess.Export
+    public S3ClientJs s3() {
+        return s3Client;
+    }
+
+    /**
+     * The Memcached client.
+     *
+     * @return Memcached client instance
+     */
+    @JsFunction(description = "The Memcached client.",
+            parameters = {},
+            returnType = @JsReturnType(type = MemcachedClientJs.class, description = "The Memcached client instance."))
+    @HostAccess.Export
+    public MemcachedClientJs memcached() {
+        return memcachedClient;
+    }
+
+    /**
+     * The Elasticsearch client.
+     *
+     * @return Elasticsearch client instance
+     */
+    @JsFunction(description = "The Elasticsearch client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ElasticsearchClientJs.class,
+                    description = "The Elasticsearch client instance."))
+    @HostAccess.Export
+    public ElasticsearchClientJs elasticsearch() {
+        return elasticsearchClient;
+    }
+}

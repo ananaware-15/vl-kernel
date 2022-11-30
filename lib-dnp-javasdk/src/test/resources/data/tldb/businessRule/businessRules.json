@@ -1,0 +1,8 @@
+{
+  "customBusinessRule": [
+    {
+      "ruleName": "valueAlwaysRequired",
+      "applicableAttribute": "username"
+    }
+  ]
+}

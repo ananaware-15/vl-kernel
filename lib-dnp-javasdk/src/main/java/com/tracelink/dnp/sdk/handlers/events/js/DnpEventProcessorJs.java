@@ -1,0 +1,152 @@
+package com.tracelink.dnp.sdk.handlers.events.js;
+
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+
+import java.util.function.Function;
+
+import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
+
+@SuppressWarnings("UnstableApiUsage")
+public class DnpEventProcessorJs
+        extends DnpBaseEventProcessor<GenericTLObject, GenericTLObject>
+        implements TLEventProcessor {
+
+    private final JsEventHandlerEntity<GenericTLObject, GenericTLObject> handler;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+
+    /**
+     * Construct DnpEventProcessorRx.
+     *
+     * @param builder - Builder
+     */
+    public DnpEventProcessorJs(DnpEventProcessorBuilder builder) {
+        super(builder);
+        var handlerInfo = builder.getJsHandlerInfo();
+        var moduleContext = builder.getModuleContext();
+        this.poolSupplier = builder.getJsContextPoolSupplier();
+
+        this.handler = new JsEventHandlerEntity<>(moduleContext, handlerInfo, poolSupplier) {
+        };
+        this.requestClass = handler.getRequestType();
+        this.responseClass = handler.getResponseType();
+
+        String moduleName = builder.getModuleContext().getModuleName();
+        String className = StringUtils.joinWith(".",
+                moduleName, "handlers", getHandlerClassNameFromTopic(handlerInfo.getInput()));
+        setupMetrics(className);
+    }
+
+    public JsEntity getEntity() {
+        return handler;
+    }
+
+    /**
+     * Register with the event bus.
+     *
+     * @param context - TL Context
+     * @return Completable
+     */
+    @Override
+    public Completable register(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(handler::preRegister)
+                .andThen(super.baseRegister());
+    }
+
+    /**
+     * Unregister from the event bus.
+     *
+     * @param context - TL Context
+     * @return Completable
+     */
+    @Override
+    public Completable unregister(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(handler::preDestroy)
+                .andThen(super.baseUnregister());
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return handler.getLoggerName();
+    }
+
+    @Override
+    protected Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger) {
+        DnpContextBuilder dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
+                .withConfig(moduleConfig)
+                .withHeader(headers)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier)
+                .withJsContextPoolSupplier(poolSupplier)
+                .withHandlerDisableLinking(isHandlerDisableLinking());
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
+    }
+
+    @Override
+    protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
+                                                                          GenericTLObject request,
+                                                                          String topic) {
+        return verifyPolicy(input, request)
+                .flatMap(x -> getContext(input.context()))
+                .flatMap(ctx -> input.startTimer()
+                        .flatMap(in -> handler.processEvent(ctx, request))
+                        .doOnEvent((ign, ex) -> input.recordTimer(handleEventTimer)))
+                .flatMap(resp -> buildResponse(input, resp));
+    }
+
+    private Single<DnpContextJs> getContext(TLContext context) {
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextJs.class::cast)
+                .toSingle()
+                .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextJs", ex));
+    }
+
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
+        JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
+        if (handlerEnforcement) {
+            return getContext(input.context())
+                    .flatMap(ctx -> ctx.policy().nativeClient()
+                            .verify(PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()),
+                                    payload))
+                    .doOnError(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex))
+                    .flatMap(this::toForbiddenExceptionIfDenied);
+        } else {
+            return Single.just(true);
+        }
+    }
+
+    private static String getHandlerClassNameFromTopic(String topic) {
+        String[] pieces = topic.split(":");
+        return pascalCase(new String[]{pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
+    }
+
+}

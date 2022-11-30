@@ -1,0 +1,302 @@
+/*
+ * Copyright (C) 2021. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.consume;
+
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+
+/**
+ * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
+ * and updating the message pipelines if there are any configuration changes
+ */
+public class TLMessagePipelineManager {
+    private final Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
+    private final TLMessageHandlerRegistry messageHandlerRegistry;
+    private final MPFConfigRetriever mpfConfigRetriever;
+    private final ModuleContext moduleContext;
+    private final ContextLogger contextLogger;
+    private final Vertx vertx;
+    private MPFContextReqsCarrier contextReqs;
+    private String deadletterQueueTopicName = "";
+    private final AtomicBoolean started = new AtomicBoolean(false);
+    private static final long CONFIG_CHECK_INTERVAL = 5000;
+    private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
+    private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
+
+    /**
+     * The constructor for TLMessagePipelineManager
+     *
+     * @param moduleContext          module context
+     * @param vertx                  vertx
+     * @param messageHandlerRegistry Registry of all the message handlers for the app
+     */
+    public TLMessagePipelineManager(ModuleContext moduleContext, Vertx vertx,
+                                    TLMessageHandlerRegistry messageHandlerRegistry) {
+        this.moduleContext = moduleContext;
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        this.vertx = vertx;
+        this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        this.messageHandlerRegistry = messageHandlerRegistry;
+    }
+
+    public boolean hasMessagePipelines() {
+        return !messagePipelines.isEmpty();
+    }
+
+    public List<TLMessagePipeline> getMessagePipelines() {
+        return Lists.newArrayList(messagePipelines.values());
+    }
+
+    /**
+     * The method to start TLMessagePipelineManager
+     *
+     * @param contextReqs - Required objects to create a context
+     * @param appName     - app used for finding configs.
+     * @return Completable
+     */
+    public synchronized Completable start(MPFContextReqsCarrier contextReqs, String appName) {
+        if (started.compareAndSet(false, true)) {
+            if (!contextReqs.allNotNull()) {
+                contextLogger.warn("Starting pipeline manager with missing items: " + contextReqs.missing());
+            }
+
+            this.contextReqs = contextReqs;
+            return getMessagePipelineConfigs(appName)
+                    .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
+                            messagePipelineList.size()))
+                    .flatMapObservable(Observable::fromIterable)
+                    .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
+                    .flatMapCompletable(this::startAndStoreMessagePipeline)
+                    .doOnError(err -> {
+                        started.set(false);
+                        contextLogger.error("Fail to init", err);
+                    })
+                    .doOnComplete(() -> {
+                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange(appName)
+                                .doOnError(err -> contextLogger.error("Fail to check and apply config"))
+                                .subscribe());
+                        contextLogger.info("Successfully started message pipeline manager.");
+                    });
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * The method to stop TLMessagePipelineManager
+     *
+     * @return a Completable
+     */
+    public Completable stop() {
+        return Observable.fromIterable(messagePipelines.values())
+                .doOnSubscribe(disposable -> contextLogger.info("Starting to close Message Pipeline"))
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown"))
+                .subscribeOn(Schedulers.io())
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+    }
+
+    private Single<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {
+        return Try.ofNullable(appName)
+                .toSingle()
+                .doOnError(err -> contextLogger.error("App name is empty", err))
+                .flatMap(applicationName -> mpfConfigRetriever.getConfigForAppMesssageInfo(applicationName, true))
+                .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
+                .doOnError(err -> contextLogger.error("Fail to get app message info", err))
+                .map(appMessageInfo -> {
+                    deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
+                    return appMessageInfo;
+                })
+                .map(AppMessageInfo::getMessagePipelineList);
+    }
+
+    private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
+        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
+                messageHandlerRegistry, contextLogger, contextReqs);
+    }
+
+    /**
+     * Starts and stores a new message pipeline. DOES NOT clear start pause by default. Initial pipeline startup
+     * should be cleared by the startup complete signal from the kernel. Should only be called directly for the initial
+     * pipeline startup. Additional pipelines should use startAndStoreMessagePipelineAfterStartup() which will check
+     * both deployment and start up statuses and add/clear appropriate pause types.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
+    private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return tlMessagePipeline.start()
+                .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
+                        tlMessagePipeline.getName()))
+                .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
+    }
+
+    /**
+     * Called to start any additional pipelines after startup. Will check deploymentInProgress boolean to determine if
+     * the new pipeline should have a deployment pause type added and add, if necessary. Will check manager's
+     * appStartupComplete boolean to determine whether start pause should be cleared or not and then clears it, if
+     * needed.
+     *
+     * @param tlMessagePipeline Pipeline to start and store
+     * @return Completable
+     */
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+        return startAndStoreMessagePipeline(tlMessagePipeline)
+                .andThen(Completable.defer(() -> deploymentInProgress.get()
+                        ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
+                        : Completable.complete()))
+                .doOnComplete(() -> {
+                    if (appStartupComplete.get()) {
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
+                    }
+                });
+    }
+
+    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return tlMessagePipeline.shutdown()
+                .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
+                        tlMessagePipeline.getName()))
+                .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
+    }
+
+    private Completable updateMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return shutdownAndDeleteMessagePipeline(tlMessagePipeline)
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Failed to stop {} for the update, "
+                                    + "will continue and delete the old instance",
+                            tlMessagePipeline.getName(), err);
+                    return Completable.complete();
+                })
+                .andThen(startAndStoreMessagePipelineAfterStartup(tlMessagePipeline));
+    }
+
+    /**
+     * Pauses all message pipelines from consuming messages, due to a deployment
+     *
+     * @return Completable
+     */
+    Completable pausePipelinesForDeployment() {
+        return Completable.fromAction(() -> deploymentInProgress.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
+    }
+
+    /**
+     * Resumes all message pipeline message consumption after a deployment.
+     *
+     * @return Completable
+     */
+    Completable resumePipelinesAfterDeployment() {
+        return Completable.fromAction(() -> deploymentInProgress.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
+                        .collect(Collectors.toList())));
+    }
+
+    /**
+     * Pauses all message pipelines from consuming messages, due to app startup
+     *
+     * @return Completable
+     */
+    Completable pausePipelinesForStartup() {
+        return Completable.fromAction(() -> appStartupComplete.set(false))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
+    }
+
+    /**
+     * Resumes all message pipeline message consumption after app startup completes.
+     *
+     * @return Completable
+     */
+    Completable resumePipelinesAfterStartup() {
+        return Completable.fromAction(() -> appStartupComplete.set(true))
+                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                        .collect(Collectors.toList())));
+    }
+
+    protected Completable checkAndConfigChange(String appName) {
+        return getMessagePipelineConfigs(appName)
+                .flatMapCompletable(messagePipeConfigs -> {
+
+                    Map<String, MessagePipeline> latestConfigs = new HashMap<>();
+                    for (MessagePipeline messagePipeline : messagePipeConfigs) {
+                        latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
+                    }
+
+                    List<TLMessagePipeline> toBeCreate = new ArrayList<>();
+                    List<TLMessagePipeline> toBeDelete = new ArrayList<>();
+                    List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
+                    // Check for delete
+                    for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
+                        if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
+                            toBeDelete.add(tlMessagePipeline);
+                        }
+                    }
+                    // Check for create
+                    for (MessagePipeline newConfig : latestConfigs.values()) {
+                        String pipelineName = newConfig.getMessagePipelineName();
+                        if (!this.messagePipelines.containsKey(pipelineName)) {
+                            TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
+                                    deadletterQueueTopicName);
+                            toBeCreate.add(messagePipelineToBeAdd);
+                        } else {
+                            MessagePipeline oldConfig = messagePipelines.get(pipelineName).getConfig();
+                            if (!oldConfig.equals(newConfig)) {
+                                toBeUpdate.add(createMessagePipeline(newConfig, deadletterQueueTopicName));
+                            }
+                        }
+                    }
+
+                    Completable deleteCompletable = Observable.fromIterable(toBeDelete)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+                    Completable createCompletable = Observable.fromIterable(toBeCreate)
+                            .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
+
+                    Completable updateCompletable = Observable.fromIterable(toBeUpdate)
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+
+                    return deleteCompletable
+                            .andThen(createCompletable)
+                            .andThen(updateCompletable);
+
+                });
+    }
+
+    /**
+     * Indicates whether or not the pipeline manager has received the startup complete signal from the kernel.
+     *
+     * @return true if app startup is complete, else false
+     */
+    protected boolean isPausedForStartup() {
+        return !appStartupComplete.get();
+    }
+}

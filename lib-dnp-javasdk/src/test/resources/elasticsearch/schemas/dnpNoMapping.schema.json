@@ -1,0 +1,165 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnp-hike-schema",
+  "javaType": "com.tracelink.dnp.hike",
+  "id": "dnpNoMapping",
+  "schemaId": "masterSchema",
+  "schemaType": "es",
+  "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dnpNoMapping",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
+    "ownerId": {
+      "es_type": "keyword"
+    },
+    "schemaId": {
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
+    },
+    "objectType": {
+      "es_type": "keyword"
+    },
+    "schemaVersion": {
+      "es_type": "integer"
+    },
+    "dataVersion": {
+      "es_type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "es_type": "long",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "es_type": "long",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "es_type": "text"
+    },
+    "dnpNoMapping": {
+      "es_type": "object",
+      "properties": {
+        "name": {
+          "es_type": "object",
+          "properties": {
+            "local": {
+              "es_type": "text"
+            },
+            "translations": {
+              "es_type": "array",
+              "items": {
+                "es_type": "object",
+                "properties": {
+                  "language": {
+                    "es_type": "text"
+                  },
+                  "value": {
+                    "es_type": "text"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "address": {"es_type": "text"},
+        "notes": {
+          "es_type": "object",
+          "properties": {
+            "level": {"es_type": "text"},
+            "height": {
+              "es_type": "object",
+              "properties": {
+                "conversion": {"es_type": "text"},
+                "value": {"es_type": "text"}
+              }
+            },
+            "safetyMeasures": {"es_type": "text"}
+          }
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-schemaId",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "schemaId"
+      ]
+    },
+    {
+      "indexName": "index-schemaVersion",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "schemaVersion"
+      ]
+    },
+    {
+      "indexName": "index-language",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpNoMapping/name/translations/*/language"
+      ]
+    },
+    {
+      "indexName": "index-fts-localname",
+      "category": "ELASTICSEARCH_FTS",
+      "dataType": "string",
+      "fields": [
+        "/dnpNoMapping/name/local"
+      ]
+    },
+    {
+      "indexName": "index-translations",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpNoMapping/name/translations/*/value"
+      ]
+    },
+    {
+      "indexName": "index-keyword-notes",
+      "category": "ELASTICSEARCH_KEYWORD",
+      "dataType": "string",
+      "fields": [
+        "/dnpNoMapping/notes/level",
+        "/dnpNoMapping/notes/height/value",
+        "/dnpNoMapping/notes/safetyMeasures"
+      ]
+    },
+    {
+      "indexName": "index-stored-address",
+      "category": "ELASTICSEARCH_STORED_FIELDS",
+      "dataType": "string",
+      "fields": [
+        "/dnpNoMapping/address"
+      ]
+    }
+  ]
+}

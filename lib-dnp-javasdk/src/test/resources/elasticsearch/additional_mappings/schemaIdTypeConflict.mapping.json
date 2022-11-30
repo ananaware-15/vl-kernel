@@ -1,0 +1,9 @@
+{
+  "properties": {
+    "schemaId": {
+      "type": "integer",
+      "index": true,
+      "store": true
+    }
+  }
+}

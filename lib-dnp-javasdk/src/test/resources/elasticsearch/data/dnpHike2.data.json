@@ -1,0 +1,29 @@
+{
+  "id": "456",
+  "schemaId": "tlqe:dnpHike",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "objectType": "tlqe:dnpHike",
+  "tlqe:dnpHike": {
+    "name": {
+      "local": "Cinque Terre",
+      "translations":[
+        {
+          "language": "English",
+          "value": "Five Lands"
+        }
+      ]
+    },
+    "address": "Liguria, Italy",
+    "notes": {
+      "level": "medium",
+      "height": {
+        "conversion": "metric",
+        "value": "3002"
+      },
+      "safetyMeasures": "false"
+    },
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1",
+    "fkProcessNetworkId": "processNetworkId1"
+  }
+}

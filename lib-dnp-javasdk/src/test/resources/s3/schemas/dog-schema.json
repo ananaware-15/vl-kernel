@@ -1,0 +1,92 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dog-schema",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "user-schema.json",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dog-schema",
+  "objectTypeSchemaVersion": 1,
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject"
+  ],
+  "additionalProperties": false,
+  "definitions" : {
+    "dateTimeType": {
+      "$id": "#dateTimeType",
+      "type": "integer",
+      "format": "utc-millisec",
+      "description": "date created in Epoch time format"
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dataVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "objectType": {
+      "type": "string",
+      "description": "name of type definition"
+    },
+    "createdByUserId": {
+      "type": "string",
+      "description": "userId who creates the objectType"
+    },
+    "creationDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId": {
+      "type": "string",
+      "description": "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime": {
+      "$ref": "#/definitions/dateTimeType"
+    },
+    "currentBaseState": {
+      "type": "string",
+      "description": "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState": {
+      "type": "string",
+      "description": "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName": {
+      "type": "string",
+      "description": "SubWorkFlow name used by Workflow API"
+    },
+    "contextualOwnerId": {
+      "type": "string",
+      "description": "Contextual Owning company of application"
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Owning company of application"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "breed": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

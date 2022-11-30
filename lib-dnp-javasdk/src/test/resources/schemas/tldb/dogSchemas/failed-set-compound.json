@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dogSchemaFailSetCompound",
+  "javaType": "object",
+  "id": "dogSchemaFailSetCompound",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dogSchemaFailSetCompound",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "dogName": {
+          "type": "string"
+        },
+        "ownerName": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        },
+        "breed": {
+          "type": "string"
+        },
+        "hobbies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-dogName",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "false",
+      "order": "asc",
+      "fields": [
+        "/data/dogName"
+      ]
+    },
+    {
+      "indexName": "index-weight",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "long",
+      "unique": "false",
+      "order": "asc",
+      "fields": [
+        "/data/weight"
+      ]
+    },
+    {
+      "indexName": "index-breed",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "false",
+      "order": "asc",
+      "fields": [
+        "/data/breed"
+      ]
+    },
+    {
+      "indexName": "index-dogNameAndHobbies",
+      "style": "DNP",
+      "fieldSeparator" : "_",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": "true",
+      "order": "asc",
+      "fields": [
+        "/data/dogName",
+        "/data/hobbies"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+package com.tracelink.dnp.sdk.context.worldview.common;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.factory.CoreClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.InternalElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+public class AwsHub implements SchemaRepoObserver {
+
+    private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
+    private final AwsClientConfiguration clientConfig;
+    private final CoreClientsCache clientsCache;
+    private final ContextLogger logger;
+    private final Vertx vertx;
+
+    // supported client classes
+    private static final List<Class<?>> SUPPORTED_CLASSES = Arrays.asList(
+            io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class,
+            org.elasticsearch.client.RestHighLevelClient.class
+    );
+
+    /**
+     * AwsHub Constructor
+     *
+     * @param vertx         Vertx vertx
+     * @param moduleContext Module context
+     * @param contextLogger Shared Logger {@link ContextLogger}
+     */
+    private AwsHub(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
+        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        // (cache size: 50, time to live: 45 mins, need to be below the default expiry of AWS security token of 60 mins)
+        this.clientsCache = new CoreClientsCache(50, 45, TimeUnit.MINUTES, SUPPORTED_CLASSES, contextLogger);
+        this.logger = contextLogger;
+        this.vertx = vertx;
+    }
+
+    /**
+     * Initialization method to pass self in as a SchemasRepo listener after construction.
+     */
+    private AwsHub initialize(ModuleContext moduleContext) {
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
+        logger.info("Adding AwsHub schema listener...");
+        schemasRepo.addListener(this);
+        logger.info("Adding schemas to SchemaValidator...");
+        refreshSchemas(schemasRepo, moduleContext.getAppName());
+        return this;
+    }
+
+    /**
+     * Static Factory for AwsHub.
+     *
+     * @param vertx         Vertx instance
+     * @param moduleContext Module context
+     * @param contextLogger context logger {@link ContextLogger}
+     * @return AwsHub. This is just a control container to manage AWS clients.
+     */
+    public static AwsHub getInstance(Vertx vertx, ModuleContext moduleContext, ContextLogger contextLogger) {
+        String module = moduleContext.getModuleName();
+        return CONCURRENT_HUBMAP.computeIfAbsent(module, name ->
+                new AwsHub(vertx, moduleContext, contextLogger).initialize(moduleContext));
+    }
+
+    /**
+     * Getter
+     *
+     * @param schemaType Schema type e.g. S3, Elasticsearch
+     * @return SchemaValidator
+     */
+    public SchemaValidator getSchemaValidator(SchemaType schemaType) {
+        return SCHEMA_VALIDATOR_MAP.computeIfAbsent(schemaType, validator -> new SchemaValidator(schemaType));
+    }
+
+    /**
+     * Returns S3ClientRx if exists in the clients
+     * Creates, stores and returns S3ClientRx w/ preconfigured DnpContext attributes if it does not exists in cache
+     *
+     * @param dataspace     dataspace
+     * @param coreClientFactory Factory class that has details on how to build the client
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
+     * @param contextLogger context logger {@link ContextLogger}
+     * @param awsClientConfiguration AWS Client configuration object
+     * @return Client client
+     */
+    public <T> T getClient(String dataspace,
+                           CoreClientFactory coreClientFactory,
+                           Class<T> clientClass,
+                           ContextLogger contextLogger,
+                           AwsClientConfiguration awsClientConfiguration) {
+        // try to get from cache
+        T clientFromCache = getClient(
+                clientConfig.getRegion(),
+                dataspace,
+                clientClass,
+                contextLogger);
+
+        if (clientClass.isInstance(clientFromCache)) {
+            return clientFromCache;
+        } else {
+            // if not found in cache, or not an instance of S3Client create a new one and add it to cache
+            synchronized (clientsCache) {
+                // try to get from cache again
+                // (in case of any other thread has already put the client to the cache during synchronization)
+                T clientFromCache2 =
+                        getClient(
+                                clientConfig.getRegion(),
+                                dataspace,
+                                clientClass,
+                                contextLogger);
+
+                if (clientClass.isInstance(clientFromCache2)) {
+                    return clientFromCache2;
+                } else {
+                    T genericClient = coreClientFactory.createCoreClient(clientClass, vertx, awsClientConfiguration);
+                    clientsCache.putClient(clientConfig.getRegion(), dataspace,
+                            clientClass, genericClient);
+                    return genericClient;
+                }
+            }
+        }
+    }
+
+    /**
+     * Get client from cache
+     *
+     * @param region        AwsRegion
+     * @param dataspace     dataspace
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
+     * @param contextLogger context logger {@link ContextLogger}
+     * @return Client instance
+     */
+    private <T> T getClient(Region region, String dataspace, Class<T> clientClass, ContextLogger contextLogger) {
+        // construct cache key -> region::dataspace::clientClass
+        String key = String.format("%s::%s::%s", region, dataspace, clientClass.getName());
+
+        // try to find client in cache
+        T clientFromCache = clientsCache.getClient(key, clientClass);
+        if (clientFromCache != null) {
+            if (clientClass.isInstance(clientFromCache)) {
+                return clientClass.cast(clientFromCache);
+            } else {
+                // found an invalid client instance, log and evict the client
+                contextLogger.error(String.format(
+                        "Found invalid client instance in cache for key %s, expected instance of %s, but found %s",
+                        key, clientClass, clientFromCache.getClass())
+                );
+                clientsCache.evictClientWithKey(key);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+        logger.info("New schemas detected, refreshing SchemaValidator...");
+        refreshSchemas(repo, appName);
+        loadElasticsearchMappings(repo, appName);
+    }
+
+    @Override
+    public void remove(SchemasRepo repo, String appName) {
+    }
+
+    private void loadElasticsearchMappings(SchemasRepo repo, String appName) {
+
+        var awsHubMapIterator = CONCURRENT_HUBMAP.keySet().iterator();
+        // Load Elasticsearch mappings when they have been loaded into SchemaRepo
+        if (awsHubMapIterator.hasNext() && repo.getESMappingsForApp(appName).size() > 0) {
+            // User whatever key of the first instance AwsHub cached in the map
+            var moduleName = awsHubMapIterator.next();
+            var client = new InternalElasticsearchClientFactory(logger, vertx,
+                    ModuleContext.builder().withModuleName(moduleName).build()).getClient();
+            ElasticsearchUtils.loadElasticsearchMapping(client, vertx, appName, logger);
+        }
+    }
+
+    private void refreshSchemas(SchemasRepo schemasRepo, String appName) {
+        for (var schemaType: SchemaType.values()) {
+            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
+
+            // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
+            //  that takes two params: appName and schemaType
+            //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
+            //  validation to consume the sdk SchemaValidator.
+            List<String> schemas = Collections.EMPTY_LIST;
+            if (schemaType == SchemaType.S3) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
+            } else if (schemaType == SchemaType.TLDB) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(appName);
+            } else if (schemaType == SchemaType.ELASTICSEARCH) {
+                schemas = schemasRepo.getListOfESSchemasForAppNonRx(appName);
+            }
+
+            if (schemas.size() > 0) {
+                List<String> finalSchemas = schemas;
+                schemaValidator.toRegistryInfoList(schemas)
+                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+                        .onSuccess(() -> {
+                            logger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
+                            schemaValidator.getAllSchemas()
+                                    .forEach(schema -> logger.info("id:" + schema.getSchemaId()
+                                            + ", version:" + schema.getSchemaVersion()));
+                        })
+                        .onFailure(throwable -> logger.error("Failed to initialize SchemaValidator", throwable))
+                        .get();
+                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+                //Normally is should be chained with other Trys.
+            } else {
+                logger.warn("No app schemas found to validate. Skipping registry.");
+            }
+        }
+    }
+}

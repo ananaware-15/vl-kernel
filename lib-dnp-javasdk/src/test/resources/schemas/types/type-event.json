@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "id": "tl:event:v1",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "tl:event:v1",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "display" : {
+    "name" : "Demo MOTD",
+    "description" : "Demo MOTD",
+    "icon" : "laptop"
+  },
+  "definitions": {
+    "dateTimeType" : {
+      "$id" : "#dateTimeType",
+      "type" : "integer",
+      "format" : "utc-millisec",
+      "description" : "date created in Epoch time format"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "testId": {
+          "type": "string",
+          "description": "Id of the object. If left blank, new id will be created",
+          "example": "8f996821-fd3f-402a-b3cd-8c5cd32f4e1d"
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "dataVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "objectType" : {
+      "type" : "string",
+      "description" : "name of type definition"
+    },
+    "createdByUserId" : {
+      "type" : "string",
+      "description" : "userId who creates the objectType"
+    },
+    "creationDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId" : {
+      "type" : "string",
+      "description" : "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "owningModule" : {
+      "type" : "string",
+      "description" : "module that owns the data"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
+    }
+  },
+  "required" : [ "id", "schemaId", "schemaVersion", "objectType", "owningModule", "data" ]
+}

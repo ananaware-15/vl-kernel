@@ -1,0 +1,38 @@
+{
+  "schemaId": "wv:dnp-user-schema",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "id":"RANDOMUUID",
+  "ownerId": "owner1",
+  "data": {
+    "username": "Jay",
+    "age": 5,
+    "high-school": "no3",
+    "description": "user for access control testing",
+    "college": "UML",
+    "address": {
+      "country": "US",
+      "state": "MA",
+      "city": "Boston"
+    },
+    "birthday": {
+      "year": 2021,
+      "month": 1,
+      "day": 1
+    },
+    "phones": [
+      {
+        "phoneNumberType": "cell",
+        "phoneNumberValue": "123-456-7890"
+      },
+      {
+        "phoneNumberType": "home",
+        "phoneNumberValue": "234-5678-901"
+      }
+    ],
+    "hobbies": [
+      "basketball",
+      "ski"
+    ]
+  }
+}

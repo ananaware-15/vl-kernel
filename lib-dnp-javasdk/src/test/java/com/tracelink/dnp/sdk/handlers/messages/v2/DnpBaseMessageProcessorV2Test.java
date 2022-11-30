@@ -1,0 +1,133 @@
+package com.tracelink.dnp.sdk.handlers.messages.v2;
+
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
+import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class})
+public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
+
+    @Mock
+    private Vertx vertx;
+
+    private final Message message = new Message();
+    private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message);
+    private ModuleContext moduleContext;
+
+    @Before
+    public void beforeEach() {
+        message.setPayloadSchemaName(TestMpfMessageV2.class.getName());
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
+        intermediateMessageV2.withContextLogger(UnitTestUtils.createUnitTestLogger(getClass()));
+
+        JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        PowerMockito.when(JsonSchemaManager.getInstance(any())).thenReturn(schemaManager);
+    }
+
+    @Test
+    public void testDecodePayloadPojo() {
+        PowerMockito.mockStatic(PojoSchemaUtils.class);
+        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
+
+        String name = "testDecodePayloadPojo";
+        String payload = String.format("{\"name\":\"%s\"}", name);
+
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        processor.decodeAndValidatePayload(intermediateMessageV2, payload)
+                .doOnSuccess(msg -> {
+                    assertThat(msg.getDecodedPayload(), is(instanceOf(TestMpfMessageV2.class)));
+                    TestMpfMessageV2 mpfMessageV2 = (TestMpfMessageV2) msg.getDecodedPayload();
+                    assertThat(mpfMessageV2.getName(), is(name));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testDecodePayloadJson() {
+        PowerMockito.mockStatic(PojoSchemaUtils.class);
+        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn("not.a.real.classname");
+
+        String name = "testDecodePayloadJson";
+        String payload = String.format("{\"name\":\"%s\"}", name);
+
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        processor.decodeAndValidatePayload(intermediateMessageV2, payload)
+                .doOnSuccess(msg -> {
+                    assertThat(msg.getDecodedPayload(), is(instanceOf(TLJsonObject.class)));
+                    TLJsonObject mpfMessageV2 = (TLJsonObject) msg.getDecodedPayload();
+                    assertThat(mpfMessageV2.getString("name"), is(name));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(messageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(new JsonObject())
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(messageHandler));
+
+        return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
+    }
+
+    @TLMessageHandler(
+            messageType = "foo:message-type:v1",
+            messageService = "foo:message-service:v1"
+    )
+    private static class MessageHandlerV2 implements TLNotificationMessageHandlerRxV2<TLObject> {
+
+        @Override
+        public Single<TLNotificationReturnV2> processMessage(DnpContextRx context,
+                                                             SingleMessage<TLObject> message) {
+            return Single.just(new TLNotificationReturnV2());
+        }
+    }
+}

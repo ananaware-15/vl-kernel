@@ -1,0 +1,5 @@
+handlersInformation:
+  eventHandlers:
+    - input: "qe:hello-request:v1"
+      output: "qe:hello-response:v1"
+      handler: event-handlers/qa-js-operations-v1-handler.js

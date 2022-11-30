@@ -1,0 +1,55 @@
+version: '3.5'
+
+# It is much easier to set this up if you install the embedded docker plugin for Intellij
+# Set up a runtime config and point it to the docker-compose.yml file
+# This way you can just click the "run" icon in the compose file to get it running
+#
+#  its also a good idea to run brew install zookeeper on your mac so you can get the zkCli client to interact
+#  with the container
+#
+#  https://zookeeper.apache.org/doc/r3.3.3/zookeeperStarted.html#sc_ConnectingToZooKeeper
+#  Doc to connect and play
+#
+
+services:
+  zoo1:
+    image: zookeeper
+    restart: always
+    hostname: zoo1
+    ports:
+      - 127.0.0.1:2181:2181
+  memcached1:
+    image: memcached:1.6.6
+    restart: always
+    hostname: memcached1
+    ports:
+      - 127.0.0.1:11211:11211
+    depends_on:
+      - zoo1
+  redis1:
+    image: redis
+    restart: always
+    hostname: redis1
+    ports:
+      - 127.0.0.1:6379:6379
+    command: [ "redis-server", "--appendonly", "yes" ]
+#  kafka:
+#    image: 'bitnami/kafka:2.3.0'
+#    ports:
+#      - '9092:9092'
+#    environment:
+#      - KAFKA_BROKER_ID=1
+#      - KAFKA_LISTENERS=PLAINTEXT://:9092
+#      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://127.0.0.1:9092
+#      - KAFKA_ZOOKEEPER_CONNECT=zoo1:2181
+#      - ALLOW_PLAINTEXT_LISTENER=yes
+#    depends_on:
+#      - zoo1
+#  redis:
+#    image: "redis:latest"
+#    ports:
+#      - "6379:6379"
+#    volumes:
+#      - ./config/redis.conf:/redis.conf
+#    command: [ "redis-server", "/redis.conf" ]
+

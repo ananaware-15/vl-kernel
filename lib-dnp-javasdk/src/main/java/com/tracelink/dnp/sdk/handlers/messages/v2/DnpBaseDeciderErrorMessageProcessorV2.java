@@ -1,0 +1,88 @@
+/*
+ * Copyright (C) 2022. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.handlers.messages.v2;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+
+
+/**
+ * The class for DnpBaseErrorProcessorRxV2 for base processing of decider error messages.
+ * Created by astucki 29MAR2022
+ */
+public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDeciderProcessorV2 {
+
+    protected static final String MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE = "error";
+
+    protected DnpBaseDeciderErrorMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
+        super(builder);
+    }
+
+    @Override
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable
+                .fromRunnable(() -> messageHandlerRegistry.getErrorHandlers().addErrorHandler(this));
+    }
+
+    @Override
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable
+                .fromRunnable(() -> messageHandlerRegistry.getErrorHandlers().removeErrorHandler(this));
+    }
+
+    protected abstract <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
+            MPFIntermediateMessageV2 intermediateMessage, T payload);
+
+    @Override
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+        MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        List<MessageStackEntry> originalMessageStack = new ArrayList<>(messageV2.getMessage().getStack());
+        return Single.just(messageV2)
+                .flatMap(this::updateHeaders)
+                .flatMap(this::populateLogger)
+                .flatMap(this::pushMessageToCallStack)
+                .flatMap(im -> buildTlContext(getBuilderType(), im))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
+                .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
+                        ? messageV2.getContextLogger() : defaultLogger))
+                .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
+                        deciderMessageReturn), postProcessingTimer))
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
+                        disableTranslate, err, mpfS3Helper, mpfS3Client));
+    }
+
+    /**
+     * Get FQN for error message handlers
+     *
+     * @return FQN(fullyQualifiedName)
+     */
+    @Override
+    public String getFQN() {
+        return disableRouting() ? messageService : getPrefix() + messageService;
+    }
+
+    @Override
+    public String getName() {
+        return String.format("%s:%s", messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
+    }
+}

@@ -36,6 +36,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.net.URL;
@@ -520,11 +521,12 @@ public class MPFS3Helper {
                                                                 String ownerId, MPFS3Client mpfS3Client) {
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject ->
-                        getS3URIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
-                                .onErrorReturn(err -> "")
-                                .flatMapCompletable(s3Uri -> isMPFS3Location(s3Uri, S3TypeEnum.STATIC, mpfS3Client)
+                        getS3HostAndURIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
+                                .onErrorReturn(err -> Pair.of("",""))
+                                .flatMapCompletable(s3HostAndUri -> isMPFS3Location(s3HostAndUri.getLeft(),
+                                        s3HostAndUri.getRight(), mpfS3Client)
                                         .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
-                                                ? Single.just(s3Uri)
+                                                ? Single.just(s3HostAndUri.getRight())
                                                 : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
                                                         destinationS3Key, ownerId)
                                                 .map(ign -> destinationS3Key))
@@ -540,13 +542,13 @@ public class MPFS3Helper {
      * Get S3 URI for a given S3 URL
      *
      * @param s3Url S3 URL to get the URI for.
-     * @return URI for s3 object referenced by URL.
+     * @return Host and URI for s3 object referenced by URL.
      */
-    private Try<String> getS3URIFromURL(String s3Url) {
-        Try<String> s3Uri;
+    private Try<Pair<String, String>> getS3HostAndURIFromURL(String s3Url) {
+        Try<Pair<String, String>> s3Uri;
         try {
             URL url = new URL(s3Url);
-            s3Uri = Try.ofNullable(url.toURI().getPath().substring(1)); // strip leading '/' from path
+            s3Uri = Try.ofNullable(Pair.of(url.toURI().getHost(),url.toURI().getPath().substring(1))); // strip leading '/' from path
         } catch (Exception err) {
             s3Uri = Try.failure(err);
         }
@@ -554,17 +556,17 @@ public class MPFS3Helper {
     }
 
     /**
-     * Check if given uri is present in an MPF S3 location for the given bucket.
+     * Check if given uri is present in the expected MPF S3 location based on the url's uri and host
      *
+     * @param s3Host      Host to
      * @param s3Uri       URI to check
-     * @param s3TypeEnum  Bucket to check for URI in
      * @param mpfS3Client MPF S3 client
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Single<Boolean> isMPFS3Location(String s3Uri, S3TypeEnum s3TypeEnum, MPFS3Client mpfS3Client) {
+    private static Single<Boolean> isMPFS3Location(String s3Host, String s3Uri, MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> MPFS3PATHPATTERN.matcher(s3Uri).find())
                 .flatMap(matchesMPFPattern -> matchesMPFPattern
-                        ? mpfS3Client.doesObjectExist(s3Uri, s3TypeEnum)
+                        ? mpfS3Client.doesObjectExistInMpfS3(s3Host, s3Uri)
                         : Single.just(false));
     }
 

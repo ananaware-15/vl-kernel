@@ -86,6 +86,7 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
+    private final String transferBucketName;
     private final ContextLogger contextLogger;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
@@ -114,6 +115,7 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
+        this.transferBucketName = getBucketName(TransferS3.class);
         this.contextLogger = contextLogger;
     }
 
@@ -457,23 +459,26 @@ public class MPFS3Client {
     }
 
     /**
-     * Checks if the given key exists in the given s3 bucket
+     * Checks if the given key exists in the s3 bucket expected for the given host and key
      *
+     * @param s3Host     S3 host where object should exist
      * @param fullS3Key  S3 Key to check if it exists
-     * @param s3TypeEnum Bucket type to look for S3 key
-     * @return Single of true if an object does exist in the given bucket type with the given key, false otherwise.
+     * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
      */
-    public Single<Boolean> doesObjectExist(String fullS3Key, S3TypeEnum s3TypeEnum) {
-        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " in bucket "
-                + s3TypeEnum.toString());
+    public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
+        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
 
         if (isEmpty(fullS3Key)) {
+            return Single.just(false);
+        }
+        String bucketNameExpectedForPath = fullS3Key.startsWith("transfer") ? transferBucketName : staticBucketName;
+        if (!s3Host.equals(String.format("%s.s3.amazonaws.com", bucketNameExpectedForPath))) {
             return Single.just(false);
         }
 
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .range("bytes=-1")
-                .bucket(getBucketByType(s3TypeEnum))
+                .bucket(bucketNameExpectedForPath)
                 .key(fullS3Key);
 
         return ScheduledRxUtils
@@ -488,27 +493,5 @@ public class MPFS3Client {
                         return Single.error(ex);
                     }
                 });
-    }
-
-    /**
-     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
-     *
-     * @param s3TypeEnum bucket type
-     * @return bucket name
-     */
-    public String getBucketByType(S3TypeEnum s3TypeEnum) {
-        switch (s3TypeEnum) {
-            case EPHEMERAL:
-                return getBucketName(EphemeralS3.class);
-            case TRANSFER:
-                return getBucketName(TransferS3.class);
-            case QUARANTINE:
-                return getBucketName(QuarantineS3.class);
-            case DYNAMIC:
-                return getBucketName(DynamicS3.class);
-            default:
-                // For now we'll return the Static type for default.
-                return getBucketName(StaticS3.class);
-        }
     }
 }

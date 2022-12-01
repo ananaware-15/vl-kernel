@@ -340,7 +340,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
-        when(mpfs3Client.doesObjectExist(anyString(), any(S3TypeEnum.class)))
+        when(mpfs3Client.doesObjectExistInMpfS3(anyString(), anyString()))
                 .thenReturn(Single.just(true));
 
         spiedMpfs3Helper
@@ -361,7 +361,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
-        when(mpfs3Client.doesObjectExist(anyString(), any(S3TypeEnum.class)))
+        when(mpfs3Client.doesObjectExistInMpfS3(anyString(), anyString()))
                 .thenReturn(Single.just(false))
                 .thenReturn(Single.just(true));
 

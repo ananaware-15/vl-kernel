@@ -103,9 +103,5 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
-
-        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("appVersionId")).findFirst();
-        assertThat(optionalTag.isPresent(), is(true));
-        assertThat(optionalTag.get().getValue(), is("-"));
     }
 }

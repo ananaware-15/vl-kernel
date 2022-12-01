@@ -18,7 +18,6 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleManifestTypeDefinition;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleVersionTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
@@ -709,30 +708,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
             }
 
             List<RuntimeModuleInformationTypeDefinition> moduleInformationList;
-            if (StringUtils.isNotEmpty(moduleContext.getAppversionId())) {
-                var modVersionOpt = appDef.getVersions().stream()
-                        .filter(mod -> mod.getApplicationVersionIdentifier().equals(moduleContext.getAppversionId()))
-                        .findFirst();
-                if (modVersionOpt.isPresent()) {
-                    moduleInformationList = modVersionOpt.get().getModuleInformation();
-                } else {
-                    RuntimeModuleVersionTypeDefinition moduleVersion = new RuntimeModuleVersionTypeDefinition()
-                            .withApplicationVersionIdentifier(moduleContext.getAppversionId());
-                    appDef.getVersions().add(moduleVersion);
-                    moduleInformationList = moduleVersion.getModuleInformation();
-                }
-            } else {
-                var modManifestOpt = appDef.getManifests().stream()
+            var modManifestOpt = appDef.getManifests().stream()
                         .filter(mod -> mod.getManifestIdentifier().equals(moduleContext.getManifestId()))
                         .findFirst();
-                if (modManifestOpt.isPresent()) {
-                    moduleInformationList = modManifestOpt.get().getModuleInformation();
-                } else {
-                    RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
+            if (modManifestOpt.isPresent()) {
+                moduleInformationList = modManifestOpt.get().getModuleInformation();
+            } else {
+                RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
                             .withManifestIdentifier(moduleContext.getManifestId());
-                    appDef.getManifests().add(moduleManifest);
-                    moduleInformationList = moduleManifest.getModuleInformation();
-                }
+                appDef.getManifests().add(moduleManifest);
+                moduleInformationList = moduleManifest.getModuleInformation();
             }
 
             RuntimeModuleInformationTypeDefinition moduleInfo = new RuntimeModuleInformationTypeDefinition()

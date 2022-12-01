@@ -31,14 +31,12 @@ public class HotReloadRegistry {
      * Find a HotReloadController.
      *
      * @param moduleName   - Module name
-     * @param manifestId   - Manifest ID (one of manifestId & appVersionId is required)
-     * @param appVersionId - AppVersion ID (one of manifestId & appVersionId is required)
+     * @param manifestId   - Manifest ID
      * @return Optional.of(controller) if found; otherwise Optional.emtpy()
      */
     public static Optional<HotReloadController> getController(String moduleName,
-                                                              String manifestId,
-                                                              String appVersionId) {
-        return Optional.ofNullable(INSTANCE.controllerMap.get(key(moduleName, manifestId, appVersionId)));
+                                                              String manifestId) {
+        return Optional.ofNullable(INSTANCE.controllerMap.get(key(moduleName, manifestId)));
     }
 
     /**
@@ -58,10 +56,10 @@ public class HotReloadRegistry {
     }
 
     private static String key(ModuleContext context) {
-        return key(context.getModuleName(), context.getManifestId(), context.getAppversionId());
+        return key(context.getModuleName(), context.getManifestId());
     }
 
-    private static String key(String moduleName, String manifestId, String appVersionId) {
-        return moduleName + defaultString(manifestId) + defaultString(appVersionId);
+    private static String key(String moduleName, String manifestId) {
+        return moduleName + defaultString(manifestId);
     }
 }

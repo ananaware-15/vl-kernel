@@ -28,7 +28,6 @@ public class ModuleContext {
     private final String appName;
     private final String applicationId;
     private final String manifestId;
-    private final String appversionId;
     private final String jar;
     private final String jsFile;
     private final String deployedAt;
@@ -49,7 +48,6 @@ public class ModuleContext {
         String appName = StringUtils.defaultString(moduleContextBuilder.appName);
         String applicationId = StringUtils.defaultString(moduleContextBuilder.applicationId);
         String manifestId = StringUtils.defaultString(moduleContextBuilder.manifestId);
-        String appversionId = StringUtils.defaultString(moduleContextBuilder.appversionId);
 
         Map<String, Object> configMap = Optional.ofNullable(moduleContextBuilder.configMap)
                 .map(Maps::newHashMap)
@@ -57,7 +55,6 @@ public class ModuleContext {
         configMap.put("appName", appName);
         configMap.put("applicationId", applicationId);
         configMap.put("manifestId", manifestId);
-        configMap.put("appversionId", appversionId);
 
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
@@ -67,7 +64,6 @@ public class ModuleContext {
         this.appName = appName;
         this.applicationId = applicationId;
         this.manifestId = manifestId;
-        this.appversionId = appversionId;
         this.jar = moduleContextBuilder.jar;
         this.jsFile = moduleContextBuilder.jsFile;
         this.deployedAt = moduleContextBuilder.deployedAt;
@@ -109,7 +105,6 @@ public class ModuleContext {
                 .withAppName(config.getString("appName"))
                 .withApplicationId(config.getString("applicationId"))
                 .withManifestId(config.getString("manifestId"))
-                .withAppversionId(config.getString("appversionId"))
                 .withJar(config.getString("jar"))
                 .withJsFile(config.getString("jsFile"))
                 .withDeployedAt(config.getString("deployedAt"))
@@ -136,7 +131,6 @@ public class ModuleContext {
                 .withAppName(context.appName)
                 .withApplicationId(context.applicationId)
                 .withManifestId(context.manifestId)
-                .withAppversionId(context.appversionId)
                 .withJar(context.jar)
                 .withJsFile(context.jsFile)
                 .withDeployedAt(context.deployedAt)
@@ -177,10 +171,6 @@ public class ModuleContext {
 
     public String getManifestId() {
         return manifestId;
-    }
-
-    public String getAppversionId() {
-        return appversionId;
     }
 
     public String getJar() {
@@ -255,11 +245,10 @@ public class ModuleContext {
      */
     public String getPrefix() {
         // Note: Event FQN format
-        // depId:manifestId/appversionId:provider:moduleName:moduleBuild:app:
-        String id = StringUtils.isNotEmpty(this.appversionId) ? this.appversionId : this.manifestId;
+        // depId:manifestId:provider:moduleName:moduleBuild:app:
         return String.format("%s:%s:%s:%s:%s:%s:",
                 this.deploymentName,
-                id,
+                this.manifestId,
                 this.provider,
                 this.moduleName,
                 this.buildName,
@@ -277,7 +266,6 @@ public class ModuleContext {
                 .append(appName)
                 .append(applicationId)
                 .append(manifestId)
-                .append(appversionId)
                 .toHashCode();
     }
 
@@ -291,7 +279,6 @@ public class ModuleContext {
         private String appName;
         private String applicationId;
         private String manifestId;
-        private String appversionId;
         private String jar;
         private String jsFile;
         private String deployedAt;
@@ -341,11 +328,6 @@ public class ModuleContext {
 
         public ModuleContextBuilder withManifestId(String manifestId) {
             this.manifestId = manifestId;
-            return this;
-        }
-
-        public ModuleContextBuilder withAppversionId(String appversionId) {
-            this.appversionId = appversionId;
             return this;
         }
 
@@ -420,10 +402,6 @@ public class ModuleContext {
 
         public String getManifestId() {
             return manifestId;
-        }
-
-        public String getAppversionId() {
-            return appversionId;
         }
 
         public String getJar() {

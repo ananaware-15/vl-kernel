@@ -10,6 +10,7 @@
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
+    <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>

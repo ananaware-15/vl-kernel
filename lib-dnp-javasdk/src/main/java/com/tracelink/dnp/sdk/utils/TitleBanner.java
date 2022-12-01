@@ -45,7 +45,6 @@ public class TitleBanner {
                 .append("***   applicationName: ").append(moduleContext.getAppName()).append("\n")
                 .append("***   applicationId: ").append(moduleContext.getApplicationId()).append("\n")
                 .append("***   manifestId: ").append(moduleContext.getManifestId()).append("\n")
-                .append("***   appversionId: ").append(moduleContext.getAppversionId()).append("\n")
                 .append("***   deploymentName: ").append(moduleContext.getDeploymentName()).append("\n")
                 .append(BAR)
                 .append("\n");

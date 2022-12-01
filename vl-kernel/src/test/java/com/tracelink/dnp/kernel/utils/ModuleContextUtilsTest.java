@@ -34,7 +34,6 @@ public class ModuleContextUtilsTest {
                 .withConfigs(configs)
                 .withAppName("app")
                 .withApplicationId(uuid())
-                .withAppversionId(uuid())
                 .withManifestId(uuid())
                 .build();
 
@@ -43,7 +42,6 @@ public class ModuleContextUtilsTest {
         assertThat(moduleConigMap.size(), is(configMap.size() + configs.size() + 4));
         assertThat(moduleConigMap.get("appName"), is(moduleContext.getAppName()));
         assertThat(moduleConigMap.get("applicationId"), is(moduleContext.getApplicationId()));
-        assertThat(moduleConigMap.get("appversionId"), is(moduleContext.getAppversionId()));
         assertThat(moduleConigMap.get("manifestId"), is(moduleContext.getManifestId()));
 
         configMap.forEach((key, value) -> {
@@ -101,18 +99,16 @@ public class ModuleContextUtilsTest {
                 .withAppName("app")
                 .withApplicationId(uuid())
                 .withManifestId("")
-                .withAppversionId(uuid())
                 .build();
 
         String key = ModuleContextUtils.getModuleKey(moduleContext);
         assertThat(key, is(not(blankOrNullString())));
 
         String[] parts = key.split("/");
-        assertThat(parts.length, is(4));
+        assertThat(parts.length, is(3));
         assertThat(parts[0], is(moduleContext.getAppName()));
         assertThat(parts[1], is(moduleContext.getApplicationId()));
         assertThat(parts[2], is(moduleContext.getManifestId()));
-        assertThat(parts[3], is(moduleContext.getAppversionId()));
     }
 
     private ModuleContext.ModuleVerticleConfig genConfig() {

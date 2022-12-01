@@ -50,7 +50,7 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Inform the pipeline manager registry that a manifest/appversion deployment has started
+     * Inform the pipeline manager registry that a manifest deployment has started
      *
      * @return Completable
      */
@@ -61,7 +61,7 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Inform the pipeline manager registry that a manifest/appversion deployment has finished
+     * Inform the pipeline manager registry that a manifest deployment has finished
      *
      * @return Completable
      */

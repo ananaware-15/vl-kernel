@@ -116,7 +116,7 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorRx processor = processorRef.get();
         assertThat(processor, is(not(nullValue())));
-        assertThat(processor.getPrefix(), is("dep1:appversion1:tracelink:module-unit-test:build1:app1:"));
+        assertThat(processor.getPrefix(), is("dep1:manifest1:tracelink:module-unit-test:build1:app1:"));
     }
 
     @Test
@@ -139,7 +139,7 @@ public class DnpEventProcessorBuilderTest {
         TLEventProcessor processor = processorRef.get();
         assertThat(processor, is(not(nullValue())));
         assertThat(processor, is(instanceOf(DnpEventProcessorRx.class)));
-        assertThat(processor.getPrefix(), is("dep1:appversion1:tracelink:module-unit-test:build1:app1:"));
+        assertThat(processor.getPrefix(), is("dep1:manifest1:tracelink:module-unit-test:build1:app1:"));
     }
 
     @Test
@@ -164,7 +164,7 @@ public class DnpEventProcessorBuilderTest {
         TLEventProcessor processor = processorRef.get();
         assertThat(processor, is(not(nullValue())));
         assertThat(processor, is(instanceOf(DnpEventProcessorRx.class)));
-        assertThat(processor.getPrefix(), is("dep1:appversion1:tracelink:module-unit-test:build1:app1:"));
+        assertThat(processor.getPrefix(), is("dep1:manifest1:tracelink:module-unit-test:build1:app1:"));
     }
 
     private ModuleContext genModuleContext(boolean rx) {
@@ -174,11 +174,7 @@ public class DnpEventProcessorBuilderTest {
         jsonObject.put("moduleName", "module-unit-test");
         jsonObject.put("buildName", "build1");
         jsonObject.put("appName", "app1");
-        if (rx) {
-            jsonObject.put("appversionId", "appversion1");
-        } else {
-            jsonObject.put("manifestId", "manifest1");
-        }
+        jsonObject.put("manifestId", "manifest1");
 
         return ModuleContext.builder(jsonObject).build();
     }

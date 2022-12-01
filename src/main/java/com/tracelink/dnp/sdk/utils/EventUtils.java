@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -377,8 +378,8 @@ public class EventUtils {
         return Single.just(internalHeader.getContext())
                 .map(HeaderContextV2::getAppName)
                 .onErrorResumeNext(event -> Single.just(internalHeader.getEventName().split(":")[0]))
-                .onErrorResumeNext(err -> Single.error(new NotFoundException(
-                        Map.of("NotFound","Invalid topic, doesn't include appName"))));
+                .onErrorResumeNext(err -> Single.error(
+                        new BadRequestException("Invalid topic, doesn't include appName")));
     }
 
     public JsonSchemaManager getSchemaManager() {

@@ -42,11 +42,14 @@ public class ConfigUtilsForTest {
                 "  }\n" +
                 "}";
 
-        JsonObject config = new JsonObject(generalConfig);
-        return  config;
+        return new JsonObject(generalConfig);
     }
 
     public static ModuleContext getGeneralModuleContext() {
+        return getGeneralModuleContext(ConfigUtilsForTest.class);
+    }
+
+    public static ModuleContext getGeneralModuleContext(Class<?> ownerClass) {
 
         Map<String, Object> cofigMap = new HashMap<>();
         cofigMap.put("s3bucket", "default-s3bucket");
@@ -64,6 +67,7 @@ public class ConfigUtilsForTest {
                 .withModuleName("module1")
                 .withAppName("app1")
                 .withConfigMap(cofigMap)
+                .withModuleClassLoader(ownerClass.getClassLoader())
                 .build();
     }
 

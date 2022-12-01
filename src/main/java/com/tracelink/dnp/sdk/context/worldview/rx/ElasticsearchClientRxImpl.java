@@ -31,6 +31,7 @@ import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
+import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
@@ -43,6 +44,7 @@ import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -161,7 +163,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
-        }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
+        }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT))
+                .map(multiGetResponse -> {
+                    var filtered = Arrays.stream(multiGetResponse.getResponses())
+                            .filter(multiGetItemResponse -> multiGetItemResponse.getResponse().isExists())
+                            .toArray(MultiGetItemResponse[]::new);
+                    return new MultiGetResponse(filtered);
+                });
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }

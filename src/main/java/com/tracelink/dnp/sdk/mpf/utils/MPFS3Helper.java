@@ -548,7 +548,8 @@ public class MPFS3Helper {
         Try<Pair<String, String>> s3Uri;
         try {
             URL url = new URL(s3Url);
-            s3Uri = Try.ofNullable(Pair.of(url.toURI().getHost(),url.toURI().getPath().substring(1))); // strip leading '/' from path
+            // strip leading '/' from path
+            s3Uri = Try.ofNullable(Pair.of(url.toURI().getHost(), url.toURI().getPath().substring(1)));
         } catch (Exception err) {
             s3Uri = Try.failure(err);
         }

@@ -15,7 +15,6 @@ lib-dnp-javasdk/__MACOSX/
 lib-dnp-javasdk/build/
 lib-dnp-javasdk/*.ipr
 lib-dnp-javasdk/*.iws
-lib-dnp-javasdk/node_modules/
 
 # vl-kernel
 vl-kernel/.settings/
@@ -31,4 +30,3 @@ vl-kernel/telepresence.log
 vl-kernel/.classpath
 vl-kernel/.vscode/
 vl-kernel/ignite/
-vl-kernel/node_modules/

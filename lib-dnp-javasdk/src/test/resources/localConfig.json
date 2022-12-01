@@ -1,0 +1,40 @@
+{
+  "deploymentName": "dep1",
+  "provider": "tracelink",
+  "moduleName": "module1",
+  "buildName": "build1",
+  "appName": "app1",
+  "applicationId": "default-app-id",
+  "moduleConfigMap": {
+    "s3bucket": "default-s3bucket",
+    "initialOutboundDataSpace": "default",
+    "initialInternalDataSpace": "default",
+    "initialOwner": "00000000-0000-0000-0000-000000000000",
+    "deploymentId": "dep1",
+    "moduleName": "module1",
+    "provider": "tracelink",
+    "buildName": "build1",
+    "applicationName": "app1",
+    "circuitBreakers": {
+      "default": {
+        "failureRateThreshold": 1,
+        "slowCallRateThreshold": 1,
+        "minimumNumberOfCalls": 5,
+        "slowCallDurationThresholdMs": 1000,
+        "permittedNumberOfCallsInHalfOpenState": 1,
+        "slidingWindowSize": 5,
+        "waitDurationInOpenStateMs": 1000
+      }
+    },
+    "logging": {
+      "logging": {
+        "loggingLevel": [
+          {
+            "packageName": "root",
+            "logLevel": "DEBUG"
+          }
+        ]
+      }
+    }
+  }
+}

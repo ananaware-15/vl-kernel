@@ -472,7 +472,7 @@ public class MPFS3Client {
             return Single.just(false);
         }
         String bucketNameExpectedForPath = fullS3Key.startsWith("transfer") ? transferBucketName : staticBucketName;
-        if (!s3Host.equals(String.format("%s.s3.amazonaws.com", bucketNameExpectedForPath))) {
+        if (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(".amazonaws.com"))) {
             return Single.just(false);
         }
 

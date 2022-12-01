@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -506,6 +505,7 @@ public class MPFS3Helper {
 
     /**
      * Copy a presignedUrl to its MPF S3 location and update the payload's presigned url field with the new location
+     * If the presignedUrl already exists in an MPF S3 location, the URI will be parsed from the URL and used.
      *
      * @param sourcePresignedUrlFieldName Field name containing presigned url to copy
      * @param payload                     Message payload to update with destination MPF S3 location
@@ -521,7 +521,7 @@ public class MPFS3Helper {
                                                                 String ownerId, MPFS3Client mpfS3Client) {
         return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
                 .flatMapCompletable(presignedUrlAndNestedObject ->
-                        getS3HostAndURIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
+                        getHostAndURIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
                                 .onErrorReturn(err -> Pair.of("",""))
                                 .flatMapCompletable(s3HostAndUri -> isMPFS3Location(s3HostAndUri.getLeft(),
                                         s3HostAndUri.getRight(), mpfS3Client)
@@ -539,35 +539,35 @@ public class MPFS3Helper {
     }
 
     /**
-     * Get S3 URI for a given S3 URL
+     * Get host and URI for a given pre-signed URL
      *
-     * @param s3Url S3 URL to get the URI for.
-     * @return Host and URI for s3 object referenced by URL.
+     * @param presignedUrl Pre-signed URL to get the URI for.
+     * @return Host and URI for object referenced by URL.
      */
-    private Try<Pair<String, String>> getS3HostAndURIFromURL(String s3Url) {
-        Try<Pair<String, String>> s3Uri;
+    private Try<Pair<String, String>> getHostAndURIFromURL(String presignedUrl) {
+        Try<Pair<String, String>> hostAndUri;
         try {
-            URL url = new URL(s3Url);
+            URL url = new URL(presignedUrl);
             // strip leading '/' from path
-            s3Uri = Try.ofNullable(Pair.of(url.toURI().getHost(), url.toURI().getPath().substring(1)));
+            hostAndUri = Try.ofNullable(Pair.of(url.toURI().getHost(), url.toURI().getPath().substring(1)));
         } catch (Exception err) {
-            s3Uri = Try.failure(err);
+            hostAndUri = Try.failure(err);
         }
-        return s3Uri;
+        return hostAndUri;
     }
 
     /**
      * Check if given uri is present in the expected MPF S3 location based on the url's uri and host
      *
-     * @param s3Host      Host to
-     * @param s3Uri       URI to check
+     * @param host        Host to
+     * @param uri         URI to check
      * @param mpfS3Client MPF S3 client
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Single<Boolean> isMPFS3Location(String s3Host, String s3Uri, MPFS3Client mpfS3Client) {
-        return Single.fromCallable(() -> MPFS3PATHPATTERN.matcher(s3Uri).find())
+    private static Single<Boolean> isMPFS3Location(String host, String uri, MPFS3Client mpfS3Client) {
+        return Single.fromCallable(() -> MPFS3PATHPATTERN.matcher(uri).find())
                 .flatMap(matchesMPFPattern -> matchesMPFPattern
-                        ? mpfS3Client.doesObjectExistInMpfS3(s3Host, s3Uri)
+                        ? mpfS3Client.doesObjectExistInMpfS3(host, uri)
                         : Single.just(false));
     }
 

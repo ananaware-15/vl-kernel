@@ -332,8 +332,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testReuseMPFS3PresignedUrls() {
-        String mockPresignedUrlUri = "static/default/mpf-system/20221130/00000000-0000-0000-0000-000000000000/mpf-test:"
-                + "simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd--data-testPresignedUrl";
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
@@ -350,7 +348,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get()
-                        .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(mockPresignedUrlUri)));
+                        .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI)));
     }
 
     @Test

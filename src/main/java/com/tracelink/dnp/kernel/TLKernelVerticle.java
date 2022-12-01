@@ -374,7 +374,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .stream()
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
 
-        List<String> affectedApps = new ArrayList<>();
+        List<String> affectedApps = new ArrayList<>(); //List of apps affected by undeployment/deployment
         List<String> undeployList = new ArrayList<>();
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToAppName.containsKey(deploymentId)) {
@@ -472,6 +472,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .onErrorResumeNext(ex -> triggerStartupFinished().andThen(Single.error(ex)));
     }
 
+    /**
+     * Trigger Pipeline Registry that deployment has started for given apps.
+     *
+     * @param affectedApps  Apps which need to be paused for deployment
+     * @return Completable
+     */
     private Completable triggerDeploymentStarted(List<String> affectedApps) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted(affectedApps)
@@ -479,6 +485,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF deployment start", ex));
     }
 
+    /**
+     * Trigger Pipeline Registry that deployment has finished for given apps.
+     *
+     * @param affectedApps  Apps which need to be resumed after deployment
+     * @return Completable
+     */
     private Completable triggerDeploymentFinished(List<String> affectedApps) {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(affectedApps)

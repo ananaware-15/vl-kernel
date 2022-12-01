@@ -39,7 +39,6 @@ import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import org.jetbrains.annotations.NotNull;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
@@ -278,9 +277,15 @@ public class VerticleDeployer {
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
+    /**
+     * Get the Message Handler Registry for an app. Creates a new one if one does not exist.
+     *
+     * @param registries        Map of appName to Message Handler Registries
+     * @param contextLogger     ContextLogger
+     * @return TLMessageHandlerRegistry instance for that app
+     */
     private TLMessageHandlerRegistry getTlMessageHandlerRegistry(Pair<MPFMessagePipelineManagerRegistry,
             Map<String, TLMessageHandlerRegistry>> registries, ContextLogger contextLogger) {
-        contextLogger.info("Getting registry for app {}", moduleContext.getAppName());
         TLMessageHandlerRegistry messageHandlerRegistry = registries.getRight().get(moduleContext.getAppName());
         if (messageHandlerRegistry == null) {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",

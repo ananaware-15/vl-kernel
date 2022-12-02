@@ -182,8 +182,8 @@ public class FileMonitorTest {
         }
 
         @Override
-        public boolean onFileChange(String name) {
-            if (name.equals(sourceCodeLocation)) {
+        public boolean onFileChange(String filename, ContextLogger logger) {
+            if (filename.equals(sourceCodeLocation)) {
                 triggerCount.incrementAndGet();
             }
 

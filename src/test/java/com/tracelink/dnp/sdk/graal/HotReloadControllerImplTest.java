@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -207,9 +208,9 @@ public class HotReloadControllerImplTest {
         }
 
         @Override
-        public boolean onFileChange(String name) {
+        public boolean onFileChange(String filename, ContextLogger logger) {
             onChangeCount.incrementAndGet();
-            return name.equals(this.name);
+            return filename.equals(this.name);
         }
 
         @Override
@@ -220,7 +221,7 @@ public class HotReloadControllerImplTest {
         }
 
         @Override
-        void reloadSourceFile() {
+        void reloadSourceFile(ContextLogger logger) {
             // Do nothing
         }
     }

@@ -378,7 +378,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         Map<String, String> artifactToAppName = moduleContextList
                 .stream()
-                .peek(mc -> kernelLogger.info("MC app name: {}", mc.getAppName()))
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
 
         Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
@@ -388,8 +387,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 undeployList.add(deploymentId);
                 String appName = previousArtifactToAppName.get(deploymentId);
                 if (!StringUtils.isBlank(appName)) {
-                    kernelLogger.info("Adding {} to list of affected apps for undeployment", appName);
+                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for undeployment");
                     affectedApps.add(appName);
+                } else {
+                    kernelLogger.warn("App name is blank for artifact {}", deploymentId);
                 }
             }
         });
@@ -399,8 +400,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
             if (!mapArtifactToDeployIdAndIsoGroup.containsKey(deploymentId)) {
                 deployArtifactList.add(deploymentId);
                 String appName = artifactToAppName.get(deploymentId);
-                kernelLogger.info("Add {} to list of affected apps for deployment", appName);
-                affectedApps.add(appName);
+                if (!StringUtils.isBlank(appName)) {
+                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for deployment");
+                    affectedApps.add(appName);
+                } else {
+                    kernelLogger.warn("App name is blank for artifact {}", deploymentId);
+                }
             }
         });
 
@@ -493,13 +498,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
      */
     private Completable triggerDeploymentStarted(Set<String> affectedApps) {
         if (affectedApps.isEmpty()) {
-            kernelLogger.info("No affected apps to trigger for deployment started");
+            kernelLogger.debug(() -> "No affected apps to trigger for deployment started");
             return Completable.complete();
         }
-        kernelLogger.info("Triggering deployment started for {} apps", affectedApps.size());
+        kernelLogger.debug(() -> "Triggering deployment started for " + affectedApps.size() + " apps");
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted(affectedApps)
-                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF deployment start"))
+                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered pause for MPF deployment start"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF deployment start", ex));
     }
 
@@ -511,27 +516,27 @@ public class TLKernelVerticle extends TLBaseVerticle {
      */
     private Completable triggerDeploymentFinished(Set<String> affectedApps) {
         if (affectedApps.isEmpty()) {
-            kernelLogger.info("No affected apps to trigger for deployment finished");
+            kernelLogger.debug(() -> "No affected apps to trigger for deployment finished");
             return Completable.complete();
         }
-        kernelLogger.info("Triggering deployment finished for {} apps", affectedApps.size());
+        kernelLogger.debug(() -> "Triggering deployment finished for " + affectedApps.size() + " apps");
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(affectedApps)
-                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF deployment finished"))
+                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }
 
     private Completable triggerStartupStarted() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupStarted()
-                .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF startup start for app"))
+                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered pause for MPF startup start"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger pause for MPF startup start", ex));
     }
 
     private Completable triggerStartupFinished() {
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.startupFinished()
-                .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF startup finished for app"))
+                .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF startup finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF startup finished", ex));
     }
 

@@ -461,37 +461,30 @@ public class MPFS3Client {
     /**
      * Checks if the given key exists in the s3 bucket expected for the given host and key
      *
-     * @param s3Host     S3 host where object should exist
-     * @param fullS3Key  S3 Key to check if it exists
+     * @param s3Host    S3 host where object should exist
+     * @param fullS3Key S3 Key to check if it exists
      * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
      */
     public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
         contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
-
-        if (isEmpty(fullS3Key)) {
-            return Single.just(false);
-        }
-        String bucketNameExpectedForPath = fullS3Key.startsWith("transfer") ? transferBucketName : staticBucketName;
-        if (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(".amazonaws.com"))) {
-            return Single.just(false);
-        }
-
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .range("bytes=-1")
-                .bucket(bucketNameExpectedForPath)
-                .key(fullS3Key);
-
-        return ScheduledRxUtils
-                .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
-                .flatMap(response -> Single.just(true))
-                .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                            && (ex.getMessage().contains("NoSuchKeyException")))
-                    ) {
-                        return Single.just(false);
-                    } else {
-                        return Single.error(ex);
-                    }
-                });
+        return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
+                ? Single.just(false)
+                : Single.fromCallable(() -> fullS3Key.startsWith("transfer") ? transferBucketName : staticBucketName)
+                .flatMap(bucketNameExpectedForPath ->
+                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(".amazonaws.com")))
+                                ? Single.just(false)
+                                : ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(GetObjectRequest.builder()
+                                        .range("bytes=-1").bucket(bucketNameExpectedForPath).key(fullS3Key).build(),
+                                        AsyncResponseTransformer.toBytes()))
+                                .flatMap(response -> Single.just(true))
+                                .onErrorResumeNext(ex -> {
+                                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
+                                            && (ex.getMessage().contains("NoSuchKeyException")))
+                                    ) {
+                                        return Single.just(false);
+                                    } else {
+                                        return Single.error(ex);
+                                    }
+                                })));
     }
 }

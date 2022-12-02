@@ -98,7 +98,7 @@ public class ModuleContextUtilsTest {
                 .withJar("jarfile")
                 .withAppName("app")
                 .withApplicationId(uuid())
-                .withManifestId("")
+                .withManifestId(uuid())
                 .build();
 
         String key = ModuleContextUtils.getModuleKey(moduleContext);

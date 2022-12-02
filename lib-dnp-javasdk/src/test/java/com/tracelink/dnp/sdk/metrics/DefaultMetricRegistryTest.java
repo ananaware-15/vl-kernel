@@ -74,7 +74,7 @@ public class DefaultMetricRegistryTest {
 
         Tags tags = tagsCaptor.getValue();
         assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(8L));
+        assertThat(tags.stream().count(), is(7L));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));

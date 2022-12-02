@@ -379,7 +379,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToAppName.containsKey(deploymentId)) {
                 undeployList.add(deploymentId);
-                affectedApps.add(artifactToAppName.get(deploymentId));
+                String appName = artifactToAppName.get(deploymentId);
+                kernelLogger.info("Adding {} to list of affected apps for undeployment", appName);
+                affectedApps.add(appName);
             }
         });
 
@@ -387,7 +389,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         artifactToAppName.keySet().forEach(deploymentId -> {
             if (!mapArtifactToDeployIdAndIsoGroup.containsKey(deploymentId)) {
                 deployArtifactList.add(deploymentId);
-                affectedApps.add(artifactToAppName.get(deploymentId));
+                String appName = artifactToAppName.get(deploymentId);
+                kernelLogger.info("Add {} to list of affected apps for deployment", appName);
+                affectedApps.add(appName);
             }
         });
 
@@ -479,6 +483,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Completable
      */
     private Completable triggerDeploymentStarted(List<String> affectedApps) {
+        if (affectedApps.isEmpty()) {
+            kernelLogger.info("No affected apps to trigger for deployment started");
+            return Completable.complete();
+        }
+        kernelLogger.info("Triggering deployment started for {} apps", affectedApps.size());
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentStarted(affectedApps)
                 .doOnComplete(() -> kernelLogger.info("Triggered pause for MPF deployment start"))
@@ -492,6 +501,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Completable
      */
     private Completable triggerDeploymentFinished(List<String> affectedApps) {
+        if (affectedApps.isEmpty()) {
+            kernelLogger.info("No affected apps to trigger for deployment finished");
+            return Completable.complete();
+        }
+        kernelLogger.info("Triggering deployment finished for {} apps", affectedApps.size());
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(affectedApps)
                 .doOnComplete(() -> kernelLogger.info("Triggered resume after MPF deployment finished"))

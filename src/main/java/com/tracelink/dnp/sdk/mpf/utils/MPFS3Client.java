@@ -97,6 +97,10 @@ public class MPFS3Client {
             TransferS3.class,
             QuarantineS3.class);
 
+    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
+    private static final String AWS_HOST = ".amazonaws.com";
+    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
+
     /**
      * Constructor for MPFS3Client
      *
@@ -469,17 +473,19 @@ public class MPFS3Client {
         contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
         return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
                 ? Single.just(false)
-                : Single.fromCallable(() -> fullS3Key.startsWith("transfer") ? transferBucketName : staticBucketName)
+                : Single.fromCallable(() ->
+                        fullS3Key.startsWith(TRANSFER_BUCKET_PREFIX) ? transferBucketName : staticBucketName)
                 .flatMap(bucketNameExpectedForPath ->
-                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(".amazonaws.com")))
+                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(AWS_HOST)))
                                 ? Single.just(false)
                                 : ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(GetObjectRequest.builder()
-                                        .range("bytes=-1").bucket(bucketNameExpectedForPath).key(fullS3Key).build(),
+                                                .range(RANGE_HEADER_FOR_EXIST_CHECK)
+                                                .bucket(bucketNameExpectedForPath).key(fullS3Key).build(),
                                         AsyncResponseTransformer.toBytes()))
                                 .flatMap(response -> Single.just(true))
                                 .onErrorResumeNext(ex -> {
                                     if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                                            && (ex.getMessage().contains("NoSuchKeyException")))
+                                            && (ex.getMessage().contains(NoSuchKeyException.class.getSimpleName())))
                                     ) {
                                         return Single.just(false);
                                     } else {

@@ -372,6 +372,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         Map<String, String> artifactToAppName = moduleContextList
                 .stream()
+                .peek(mc -> kernelLogger.info("MC app name: {}", mc.getAppName()))
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
 
         Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment

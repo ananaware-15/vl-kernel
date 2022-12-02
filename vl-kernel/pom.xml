@@ -45,7 +45,6 @@
         <docker.helm.version>v3.8.2</docker.helm.version>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>4.15.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -73,7 +72,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-dnp-javasdk</artifactId>
-            <version>${lib-dnp-javasdk.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.puppycrawl.tools</groupId>

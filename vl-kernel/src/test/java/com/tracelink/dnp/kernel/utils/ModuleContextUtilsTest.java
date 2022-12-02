@@ -39,7 +39,7 @@ public class ModuleContextUtilsTest {
 
         Map<String, Object> moduleConigMap = ModuleContextUtils.getModuleConfigMap(moduleContext);
         assertThat(moduleConigMap, is(notNullValue()));
-        assertThat(moduleConigMap.size(), is(configMap.size() + configs.size() + 4));
+        assertThat(moduleConigMap.size(), is(configMap.size() + configs.size() + 3));
         assertThat(moduleConigMap.get("appName"), is(moduleContext.getAppName()));
         assertThat(moduleConigMap.get("applicationId"), is(moduleContext.getApplicationId()));
         assertThat(moduleConigMap.get("manifestId"), is(moduleContext.getManifestId()));

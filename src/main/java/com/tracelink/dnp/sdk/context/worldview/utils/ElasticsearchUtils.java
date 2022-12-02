@@ -91,18 +91,23 @@ public class ElasticsearchUtils {
                     .getMapping(getMappingsRequest, RequestOptions.DEFAULT);
             var mappingMetadata = getMappingsResponse.mappings().values().stream().findFirst().get();
             var mappingFromServer = mappingMetadata.getSourceAsMap();
+            contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
+                    + " TLNK-66847 Mapping from server:" + mappingFromServer);
 
             var indexTemplate = BaseElasticsearchClient.getIndexByType(type) + "_template";
             IndexTemplatesExistRequest indexTemplatesExistRequest =
                     new IndexTemplatesExistRequest(indexTemplate);
             boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
+            contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
+                    + " TLNK-66847 About to update mapping in a template");
             if (indexTemplateExists) {
                 GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
                         .indices()
                         .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
-
+                contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
+                        + "TLNK-66847 index template existed");
                 if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                     var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
                     var aliasesFromServer = templateFromServer.aliases()
@@ -119,6 +124,9 @@ public class ElasticsearchUtils {
                     response = restHighLevelClient
                             .indices()
                             .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+                    contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
+                            + "TLNK-66847 response from template update" + response);
+
                 }
             }
             return response;

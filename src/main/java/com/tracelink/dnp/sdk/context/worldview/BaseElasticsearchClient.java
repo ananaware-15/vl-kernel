@@ -774,7 +774,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             parser.nextToken();
             var sortBuilders = SortBuilder.fromXContent(parser);
             sortBuilders.forEach(searchSourceBuilder::sort);
-            searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
+            searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID + ".keyword").order(SortOrder.ASC));
         } else {
             searchSourceBuilder.parseXContent(parser);
         }

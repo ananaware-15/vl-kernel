@@ -10,6 +10,7 @@
         <version>4.30.0-SNAPSHOT</version>
     </parent>
 
+    <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
 
     <properties>

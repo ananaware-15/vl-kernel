@@ -100,7 +100,7 @@ public class ElasticsearchUtils {
             boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
             contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
-                    + " TLNK-66847 About to update mapping in a template");
+                    + " TLNK-66847 Template exists" + indexTemplateExists);
             if (indexTemplateExists) {
                 GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient

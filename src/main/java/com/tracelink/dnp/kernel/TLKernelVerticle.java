@@ -370,6 +370,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
+        Map<String, String> previousArtifactToAppName = Optional.ofNullable(configChange.getPreviousConfiguration())
+                .map(this::getModuleContextList)
+                .orElse(Lists.newArrayList())
+                .stream()
+                .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
+
         Map<String, String> artifactToAppName = moduleContextList
                 .stream()
                 .peek(mc -> kernelLogger.info("MC app name: {}", mc.getAppName()))
@@ -380,9 +386,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToAppName.containsKey(deploymentId)) {
                 undeployList.add(deploymentId);
-                String appName = artifactToAppName.get(deploymentId);
-                kernelLogger.info("Adding {} to list of affected apps for undeployment", appName);
-                affectedApps.add(appName);
+                String appName = previousArtifactToAppName.get(deploymentId);
+                if (!StringUtils.isBlank(appName)) {
+                    kernelLogger.info("Adding {} to list of affected apps for undeployment", appName);
+                    affectedApps.add(appName);
+                }
             }
         });
 

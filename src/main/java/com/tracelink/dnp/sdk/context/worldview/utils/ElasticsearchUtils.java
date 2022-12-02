@@ -100,7 +100,16 @@ public class ElasticsearchUtils {
             boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
             contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
-                    + " TLNK-66847 Template exists" + indexTemplateExists);
+                    + " TLNK-66847 Template exists " + indexTemplateExists);
+
+            IndexTemplatesExistRequest indexTemplatesExistRequest2 =
+                    new IndexTemplatesExistRequest(BaseElasticsearchClient.getIndexByType(type));
+            boolean indexTemplateExists2 = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest2,
+                    RequestOptions.DEFAULT);
+
+            contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
+                    + " TLNK-66847 Template exists 2 " + indexTemplateExists2);
+
             if (indexTemplateExists) {
                 GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient

@@ -374,7 +374,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .stream()
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
 
-        List<String> affectedApps = new ArrayList<>(); //List of apps affected by undeployment/deployment
+        Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
         List<String> undeployList = new ArrayList<>();
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToAppName.containsKey(deploymentId)) {
@@ -482,7 +482,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @param affectedApps  Apps which need to be paused for deployment
      * @return Completable
      */
-    private Completable triggerDeploymentStarted(List<String> affectedApps) {
+    private Completable triggerDeploymentStarted(Set<String> affectedApps) {
         if (affectedApps.isEmpty()) {
             kernelLogger.info("No affected apps to trigger for deployment started");
             return Completable.complete();
@@ -500,7 +500,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @param affectedApps  Apps which need to be resumed after deployment
      * @return Completable
      */
-    private Completable triggerDeploymentFinished(List<String> affectedApps) {
+    private Completable triggerDeploymentFinished(Set<String> affectedApps) {
         if (affectedApps.isEmpty()) {
             kernelLogger.info("No affected apps to trigger for deployment finished");
             return Completable.complete();

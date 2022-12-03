@@ -116,7 +116,7 @@ public class ElasticsearchUtils {
                         .indices()
                         .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
                 contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
-                        + "TLNK-66847 index template existed");
+                        + " TLNK-66847 index template existed");
                 if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                     var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
                     var aliasesFromServer = templateFromServer.aliases()
@@ -134,7 +134,7 @@ public class ElasticsearchUtils {
                             .indices()
                             .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
                     contextLogger.info(BaseElasticsearchClient.getIndexByType(type)
-                            + "TLNK-66847 response from template update" + response);
+                            + " TLNK-66847 response from template update" + response);
 
                 }
             }

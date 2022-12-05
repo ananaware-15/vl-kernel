@@ -107,7 +107,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-utils</artifactId>
-            <version>1.17.0</version>
+            <version>1.18.0-integration-TLNK-66351-jsonobject-SNAPSHOT</version>
         </dependency>
 
         <dependency>

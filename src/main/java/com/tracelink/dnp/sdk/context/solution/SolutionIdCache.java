@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.FAILED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
@@ -435,10 +436,13 @@ public class SolutionIdCache {
                 SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
                 // check to see if a population was in progress
                 return solutionIdUtils.getPopulationStatus(logger, dataspace)
+                        // if there was an issue trying to get the population status return failed
+                        // as this will treat the solution id as empty
+                        .onErrorResumeNext(ex -> Single.just(FAILED.value()))
                         // then handle the response, see method for more comments
-                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
-                        // if there was an issue trying to get the population status return empty string
-                        .onErrorResumeNext(ex -> Single.just(EMPTY));
+                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger));
+
+
             });
         } else {
             // If it failed for any other reason,

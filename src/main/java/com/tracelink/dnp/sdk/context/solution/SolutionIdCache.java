@@ -436,7 +436,9 @@ public class SolutionIdCache {
                 // check to see if a population was in progress
                 return solutionIdUtils.getPopulationStatus(logger, dataspace)
                         // then handle the response, see method for more comments
-                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger));
+                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
+                        // if there was an issue trying to get the population status return empty string
+                        .onErrorResumeNext(ex -> Single.just(EMPTY));
             });
         } else {
             // If it failed for any other reason,

@@ -109,7 +109,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param mpfs3Client            s3 client to use
      */
     MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
+                     MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
@@ -228,10 +228,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
-            if (isProcessing()) {
-                stop();
-                Try.run(shutdownLatch::await);
-            }
+            stop();
+            Try.run(shutdownLatch::await);
         });
     }
 
@@ -241,12 +239,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return disposable
      */
     private Disposable stop() {
-        return kafkaConsumer.rxUnsubscribe()
-                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
-                .andThen(Completable.defer(() -> kafkaConsumer.rxClose())
-                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
+        return kafkaConsumer.rxClose()
+                .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to close", err))
                 .doFinally(shutdownLatch::countDown)
                 .subscribe();
     }
@@ -295,7 +290,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * The partitions for which the records polled are paused. The processing flag is set to true
-     *
      */
     private void pausePartitions() {
         if (isConsumerPaused.get()) {
@@ -308,7 +302,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * The partitions that were paused as part of the batch processing are resumed here.
-     *
      */
     private void resumePartition() {
         if (isProcessing.get() < 1) {
@@ -494,7 +487,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * are consumed. If the committed offset is unavailable for a given partition, then the kafka offset will be set to
      * the beginning of that partition instead of the committed offset os that no messages are skipped.
      *
-     * @param partition The TopicPartition to set the Kafka offset for.
+     * @param partition               The TopicPartition to set the Kafka offset for.
      * @param numPartitionsLeftToSeek Number of partitions that need to try seeking to their respective offsets before
      *                                resuming message consumption for the Kafka consumer.
      */
@@ -531,8 +524,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * This is to prevent any messages from being skipped if the consumer is resumed before some of its partitions are
      * set to the correct offsets.
      *
-     * @param partition The TopicPartition to set the Kafka offset for.
-     * @param offset The offset for the partition to seek to.
+     * @param partition               The TopicPartition to set the Kafka offset for.
+     * @param offset                  The offset for the partition to seek to.
      * @param numPartitionsLeftToSeek Number of partitions that need to try seeking to their respective offsets before
      *                                resuming message consumption for the Kafka consumer.
      */
@@ -567,7 +560,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * set to the correct offsets. Seeking to the beginning of the partition will cause all messages in the partition's
      * logs to be consumed even if they have already been processed.
      *
-     * @param partition The TopicPartition to set the Kafka offset for.
+     * @param partition               The TopicPartition to set the Kafka offset for.
      * @param numPartitionsLeftToSeek Number of partitions that need to try seeking to their respective offsets before
      *                                resuming message consumption for the Kafka consumer.
      */

@@ -270,7 +270,7 @@ public class TLMessagePipelineManager {
                         } else {
                             MessagePipeline oldConfig = messagePipelines.get(pipelineName).getConfig();
                             if (!oldConfig.equals(newConfig)) {
-                                toBeUpdate.add(createMessagePipeline(newConfig, deadletterQueueTopicName));
+                                toBeUpdate.add(messagePipelines.get(pipelineName));
                             }
                         }
                     }

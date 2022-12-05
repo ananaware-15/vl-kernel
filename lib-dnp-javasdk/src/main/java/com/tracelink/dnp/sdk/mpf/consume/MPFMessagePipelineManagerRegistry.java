@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
@@ -63,10 +64,22 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentStarted(Set<String> appNames) {
-        return appNames.isEmpty()
-                ? Completable.complete()
-                : Observable.fromIterable(appNames)
-                .flatMapCompletable(appName -> tlMessagePipelineManagers.get(appName).pausePipelinesForDeployment());
+        return Single.fromCallable(appNames::isEmpty)
+                .flatMapCompletable(appNamesIsEmpty -> appNamesIsEmpty
+                        ? Completable.complete()
+                        : Observable.fromIterable(appNames).flatMapCompletable(this::pausePipelinesForDeployment));
+    }
+
+    /**
+     * Signal the pipeline managers to pause their pipelines for deployment if the manager exists.
+     *
+     * @param appName App name to pause manager for
+     * @return Completable
+     */
+    private Completable pausePipelinesForDeployment(String appName) {
+        return Single.fromCallable(() -> tlMessagePipelineManagers.get(appName))
+                .flatMapCompletable(manager -> manager == null
+                        ? Completable.complete() : manager.pausePipelinesForDeployment());
     }
 
     /**
@@ -76,10 +89,22 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentFinished(Set<String> appNames) {
-        return appNames.isEmpty()
-                ? Completable.complete()
-                : Observable.fromIterable(appNames)
-                .flatMapCompletable(appName -> tlMessagePipelineManagers.get(appName).resumePipelinesAfterDeployment());
+        return Single.fromCallable(appNames::isEmpty)
+                .flatMapCompletable(appNamesIsEmpty -> appNamesIsEmpty
+                        ? Completable.complete()
+                        : Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment));
+    }
+
+    /**
+     * Signal the pipeline managers to resume pipelines after deployment if the manager exists
+     *
+     * @param appName App name to resume manager for
+     * @return Completable
+     */
+    private Completable resumePipelinesAfterDeployment(String appName) {
+        return Single.fromCallable(() -> tlMessagePipelineManagers.get(appName))
+                .flatMapCompletable(manager -> manager == null
+                        ? Completable.complete() : manager.resumePipelinesAfterDeployment());
     }
 
     /**

@@ -113,10 +113,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
-        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry(),
-                moduleContext.getAppName()));
+        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx,
+                new TLMessageHandlerRegistry()));
         powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx,
-                new TLMessageHandlerRegistry(), moduleContext.getAppName()));
+                new TLMessageHandlerRegistry()));
 
         MPFKafkaConsumer mpfConsumer = mock(MPFKafkaConsumer.class);
         PowerMockito.whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfConsumer);

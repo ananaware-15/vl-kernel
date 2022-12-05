@@ -258,7 +258,7 @@ public class VerticleDeployer {
 
         var registries = MessageRegistries.get();
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
-        TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries, logger);
+        TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries.getRight(), logger);
 
         return fromFuture(p.future())
                 .map(Callable::call)
@@ -279,18 +279,18 @@ public class VerticleDeployer {
     /**
      * Get the Message Handler Registry for an app. Creates a new one if one does not exist.
      *
-     * @param registries        Map of appName to Message Handler Registries
-     * @param contextLogger     ContextLogger
+     * @param msgHandlerRegistries  Map of appName to Message Handler Registries
+     * @param contextLogger         ContextLogger
      * @return TLMessageHandlerRegistry instance for that app
      */
-    private TLMessageHandlerRegistry getTlMessageHandlerRegistry(Pair<MPFMessagePipelineManagerRegistry,
-            Map<String, TLMessageHandlerRegistry>> registries, ContextLogger contextLogger) {
-        TLMessageHandlerRegistry messageHandlerRegistry = registries.getRight().get(moduleContext.getAppName());
+    private TLMessageHandlerRegistry getTlMessageHandlerRegistry(
+            Map<String, TLMessageHandlerRegistry> msgHandlerRegistries, ContextLogger contextLogger) {
+        TLMessageHandlerRegistry messageHandlerRegistry = msgHandlerRegistries.get(moduleContext.getAppName());
         if (messageHandlerRegistry == null) {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",
                     moduleContext.getAppName());
             messageHandlerRegistry = new TLMessageHandlerRegistry();
-            registries.getRight().put(moduleContext.getAppName(), messageHandlerRegistry);
+            msgHandlerRegistries.put(moduleContext.getAppName(), messageHandlerRegistry);
         }
         return messageHandlerRegistry;
     }

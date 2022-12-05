@@ -264,6 +264,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
+                        .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
+                                records.size()))
                         .doOnEvent(throwable -> {
                             resumePartition();
                         }))

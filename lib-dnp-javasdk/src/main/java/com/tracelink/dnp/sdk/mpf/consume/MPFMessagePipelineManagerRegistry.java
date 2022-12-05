@@ -51,7 +51,7 @@ public class MPFMessagePipelineManagerRegistry {
                                                       Vertx vertx, TLMessageHandlerRegistry messageHandlerRegistry) {
         if (tlMessagePipelineManagers.get(moduleContext.getAppName()) == null) {
             tlMessagePipelineManagers.put(moduleContext.getAppName(), new TLMessagePipelineManager(moduleContext,
-                    vertx, messageHandlerRegistry, moduleContext.getAppName()));
+                    vertx, messageHandlerRegistry));
             contextLogger.info("tlMessagePipelineManagers is now size {}", tlMessagePipelineManagers.size());
         }
     }

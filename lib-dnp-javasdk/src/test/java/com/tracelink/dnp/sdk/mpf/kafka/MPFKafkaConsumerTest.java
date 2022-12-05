@@ -189,24 +189,21 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private MPFKafkaConsumer spiedMpfKafkaConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
-    private static MPFController controller;
-    private static MPFS3Client mpfs3Client;
+    private MPFController controller;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
-
-    private static Timer.Sample timerSample;
     private static ClassLoader classLoader;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
             ArgumentCaptor.forClass(Handler.class);
-    private static AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> assignmentSuccessResponse;
-    private static Set<io.vertx.kafka.client.common.TopicPartition> assignmentSuccessResult;
+    private AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> assignmentSuccessResponse;
+    private Set<io.vertx.kafka.client.common.TopicPartition> assignmentSuccessResult;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<OffsetAndMetadata>>> committedCallbackCaptor =
             ArgumentCaptor.forClass(Handler.class);
-    private static AsyncResult<OffsetAndMetadata> committedSuccessResponse;
-    private static OffsetAndMetadata committedSuccessResult;
+    private AsyncResult<OffsetAndMetadata> committedSuccessResponse;
+    private OffsetAndMetadata committedSuccessResult;
     private static final long COMMITTED_OFFSET = 2;
 
     @Captor

@@ -137,7 +137,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -183,11 +182,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static EventClientRxImpl eventClientRx;
     private static VaultClient vaultClient;
 
-    private static KafkaConsumer kafkaConsumer;
-    private static io.vertx.kafka.client.consumer.KafkaConsumer kafkaConsumerDelegate;
-    private static io.vertx.kafka.client.consumer.KafkaConsumer vertxKafkaConsumer;
-    private static MPFKafkaConsumer mpfKafkaConsumer;
-    private static MPFKafkaConsumer spiedMpfKafkaConsumer;
+    private KafkaConsumer kafkaConsumer;
+    private io.vertx.kafka.client.consumer.KafkaConsumer kafkaConsumerDelegate;
+    private io.vertx.kafka.client.consumer.KafkaConsumer vertxKafkaConsumer;
+    private MPFKafkaConsumer mpfKafkaConsumer;
+    private MPFKafkaConsumer spiedMpfKafkaConsumer;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
     private static MPFController controller;
@@ -389,10 +388,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mockStatic(MPFController.class);
         controller = mock(MPFController.class);
-        Mockito.when(MPFController.getInstance()).thenReturn(controller);
-        PowerMockito.doNothing().when(MPFController.class, "init", any(Vertx.class), any(ModuleContext.class),
-                any(MPFContextReqsCarrier.class), any(TLMessageHandlerRegistry.class), any(MPFKafkaConfig.class),
-                any(MPFS3Client.class));
 
         kafkaConsumer = mock(KafkaConsumer.class);
 
@@ -432,8 +427,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(vertx, moduleContext, handlerRegistry, consumerConfig,
-                contextReqs, mpfs3Client);
+        mpfKafkaConsumer = new MPFKafkaConsumer(vertx, moduleContext, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
     }
 
@@ -563,7 +557,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
-        reset();
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class))).thenReturn(Single.just(false));
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());

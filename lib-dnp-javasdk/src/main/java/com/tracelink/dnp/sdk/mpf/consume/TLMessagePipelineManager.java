@@ -54,11 +54,13 @@ public class TLMessagePipelineManager {
      * @param moduleContext          module context
      * @param vertx                  vertx
      * @param messageHandlerRegistry Registry of all the message handlers for the app
+     * @param appName                App Name
      */
     public TLMessagePipelineManager(ModuleContext moduleContext, Vertx vertx,
-                                    TLMessageHandlerRegistry messageHandlerRegistry) {
+                                    TLMessageHandlerRegistry messageHandlerRegistry, String appName) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        this.contextLogger.info("Creating TLMessagePipelineManager for app {}", appName);
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
@@ -80,30 +82,41 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public synchronized Completable start(MPFContextReqsCarrier contextReqs, String appName) {
-        if (started.compareAndSet(false, true)) {
-            if (!contextReqs.allNotNull()) {
-                contextLogger.warn("Starting pipeline manager with missing items: " + contextReqs.missing());
-            }
-
-            this.contextReqs = contextReqs;
-            return getMessagePipelineConfigs(appName)
-                    .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
-                            messagePipelineList.size()))
-                    .flatMapObservable(Observable::fromIterable)
-                    .map(messagePipeline -> createMessagePipeline(messagePipeline, deadletterQueueTopicName))
-                    .flatMapCompletable(this::startAndStoreMessagePipeline)
-                    .doOnError(err -> {
-                        started.set(false);
-                        contextLogger.error("Fail to init", err);
-                    })
-                    .doOnComplete(() -> {
-                        vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId -> checkAndConfigChange(appName)
-                                .doOnError(err -> contextLogger.error("Fail to check and apply config"))
-                                .subscribe());
-                        contextLogger.info("Successfully started message pipeline manager.");
-                    });
-        }
-        return Completable.complete();
+        return Single.fromCallable(() -> started.compareAndSet(false, true))
+                .flatMapCompletable(pipelineNotStarted -> {
+                    if (pipelineNotStarted) {
+                        contextLogger.debug(() -> "Starting message pipeline for app " +  appName);
+                        if (!contextReqs.allNotNull()) {
+                            contextLogger.warn(() -> "Starting pipeline manager with missing items: "
+                                    + contextReqs.missing());
+                        }
+                        this.contextReqs = contextReqs;
+                        return getMessagePipelineConfigs(appName)
+                                .doOnSuccess(messagePipelineList ->
+                                        contextLogger.debug(() -> "messagePipelineList size is "
+                                                + messagePipelineList.size()))
+                                .flatMapObservable(Observable::fromIterable)
+                                .map(messagePipeline ->
+                                        createMessagePipeline(messagePipeline, deadletterQueueTopicName))
+                                .flatMapCompletable(pipeline -> startAndStoreMessagePipeline(pipeline)
+                                        .doOnError(err -> {
+                                            started.set(false);
+                                            contextLogger.error("Fail to start message pipeline", err);
+                                        })
+                                        .doOnComplete(() -> {
+                                            vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
+                                                    checkAndConfigChange(appName)
+                                                            .doOnError(err ->
+                                                                    contextLogger.error("Fail to check and apply "
+                                                                            + "config"))
+                                                            .subscribe());
+                                            contextLogger.info("Successfully started message pipeline manager for "
+                                                    + "app {}", appName);
+                                        }));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
     }
 
     /**
@@ -224,10 +237,13 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable pausePipelinesForStartup() {
-        return Completable.fromAction(() -> appStartupComplete.set(false))
-                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
-                        .collect(Collectors.toList())));
+        return Completable.fromAction(() -> {
+            contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for startup");
+            appStartupComplete.set(false);
+        })
+        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
+                .collect(Collectors.toList())));
     }
 
     /**
@@ -236,10 +252,13 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterStartup() {
-        return Completable.fromAction(() -> appStartupComplete.set(true))
-                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                        .collect(Collectors.toList())));
+        return Completable.fromAction(() -> {
+            contextLogger.debug(() -> "Resuming " + messagePipelines.size() + " pipelines after startup");
+            appStartupComplete.set(true);
+        })
+        .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
+                .collect(Collectors.toList())));
     }
 
     protected Completable checkAndConfigChange(String appName) {

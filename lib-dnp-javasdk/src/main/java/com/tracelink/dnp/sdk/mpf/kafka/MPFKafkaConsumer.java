@@ -7,14 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -71,6 +68,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
+    private final MPFController mpfController;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
@@ -80,21 +78,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @param vertx                  vertx
      * @param moduleContext          module context
-     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param config                 MPFConsumerConfig
-     * @param contextReqs            Required objects to create a context
-     * @param mpfs3Client            s3 client to use
+     * @param mpfController          MPFController instance
      * @return New TLKafkaConsumer
      */
     public static TLKafkaConsumer createConsumer(Vertx vertx,
                                                  ModuleContext moduleContext,
-                                                 TLMessageHandlerRegistry messageHandlerRegistry,
                                                  MPFKafkaConfig config,
-                                                 MPFContextReqsCarrier contextReqs,
-                                                 MPFS3Client mpfs3Client) {
-        MPFKafkaConsumer consumer = new MPFKafkaConsumer(vertx, moduleContext, messageHandlerRegistry,
-                config, contextReqs, mpfs3Client);
-
+                                                 MPFController mpfController) {
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(vertx, moduleContext, config, mpfController);
         return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class);
     }
 
@@ -103,21 +95,18 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @param vertx                  vertx
      * @param moduleContext          module context
-     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param config                 MPFConsumerConfig
-     * @param contextReqs            Required objects to create a context
-     * @param mpfs3Client            s3 client to use
+     * @param mpfController          MPFController instance
      */
-    MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                            MPFKafkaConfig config, MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
+    MPFKafkaConsumer(Vertx vertx, ModuleContext moduleContext, MPFKafkaConfig config, MPFController mpfController) {
         this.vertx = vertx;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
+        this.mpfController = mpfController;
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
-        MPFController.init(vertx, moduleContext, contextReqs, messageHandlerRegistry, config, mpfs3Client);
     }
 
     /**
@@ -132,8 +121,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
-                                .andThen(MPFKafkaProducer.getInstance().createKafkaProducer(bootstrapServerAddress))
-                );
+                                .andThen(MPFKafkaProducer.getInstance().createKafkaProducer(bootstrapServerAddress)));
     }
 
     /**
@@ -167,7 +155,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
-                contextLogger.debug("Kafka consumer paused on init for either a health check or deployment.");
+                contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
 
             pollWhileConsumerIsPausedTimerId = vertx.setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
@@ -202,20 +190,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable startPoll(boolean isAppStarted) {
-        return isAppStarted || PropertiesUtils.isLocal()
-                ? init()
-                .doOnComplete(() ->
-                        poll().subscribe(
-                                () -> {
-                                    if (shuttingDown) {
-                                        stop();
-                                    }
-                                }
-                        )
-                )
-                .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
-                : Completable.complete();
+        return Single.fromCallable(() -> isAppStarted || PropertiesUtils.isLocal())
+                .flatMapCompletable(doInit -> doInit
+                        ? init().doOnComplete(() -> poll().subscribe(() -> {
+                            if (shuttingDown) {
+                                stop();
+                            }
+                        }))
+                        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
+                        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
+                        : Completable.complete());
     }
 
     /**
@@ -274,16 +258,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record ->
-                                wrapMetricInSingle(MPFController.getInstance()
-                                        .processConsumerRecord(record), messageProcessingTimer)
-                                        .map(hasProcessed -> record))
+                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record),
+                                messageProcessingTimer)
+                                .map(hasProcessed -> record))
                         // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
                         .doOnEvent(throwable -> {
                             resumePartition();
-                            contextLogger.info("Completed processing {}", records.size());
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
@@ -403,7 +385,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
                 kafkaConsumer.pause();
-                contextLogger.debug("Kafka consumer paused for either a health check or deployment.");
+                contextLogger.debug(() -> "Kafka consumer paused for either a health check or deployment.");
             }
         });
     }
@@ -425,17 +407,31 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable resumeMessageConsumption() {
-        if (kafkaConsumer == null) {
-            return startPoll(true);
-        }
+        return Single.fromCallable(() -> kafkaConsumer == null)
+                .flatMapCompletable(consumerIsNull -> {
+                    if (consumerIsNull) {
+                        return startPoll(true);
+                    } else {
+                        return setOffsetAndResumeConsumer();
+                    }
+                });
+    }
+
+    /**
+     * Makes call to set offset and resume consumer and resumes the consumer in case of exception.
+     *
+     * @return Completable
+     */
+    private Completable setOffsetAndResumeConsumer() {
         return Completable.fromAction(() -> {
             if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {
                     contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
-                            + "consumption without seeking to the last committed offset. Messages sent while message "
-                            + "consumption was paused might not be consumed after resuming message consumption",
+                                    + "consumption without seeking to the last committed offset. Messages sent while "
+                                    + "message consumption was paused might not be consumed after resuming message "
+                                    + "consumption",
                             exception);
                     resumeKafkaConsumer();
                 }
@@ -450,10 +446,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Single<Boolean> isMessageConsumptionPaused() {
-        if (kafkaConsumer == null) {
-            return Single.just(false);
-        }
-        return Single.just(!(kafkaConsumer.demand() > 0 || isProcessing()));
+        return Single.fromCallable(() -> {
+            if (kafkaConsumer == null) {
+                return false;
+            } else {
+                return !(kafkaConsumer.demand() > 0 || isProcessing());
+            }
+        });
     }
 
     /**
@@ -476,8 +475,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             } else {
                 if (partitionResponse.failed() && Objects.nonNull(partitionResponse.cause())) {
                     contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume "
-                            + "message consumption without seeking to the last committed offset. Messages sent while "
-                            + "message consumption was paused might not be consumed after resuming message consumption",
+                                    + "message consumption without seeking to the last committed offset. Messages sent"
+                                    + " while message consumption was paused might not be consumed after resuming "
+                                    + "message consumption",
                             partitionResponse.cause());
                 }
                 resumeKafkaConsumer();
@@ -510,7 +510,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                      * the partition instead of the committed offset before resuming. */
                     if (responseOffset.failed() && Objects.nonNull(responseOffset.cause())) {
                         contextLogger.warn("Failed to get the committed offset for partition " + partition + ". "
-                                + "Will try seeking to the partition's beginning instead of its last committed offset.",
+                                        + "Will try seeking to the partition's beginning instead of its last committed"
+                                        + " offset.",
                                 responseOffset.cause());
                     }
                     seekToBeginningAndResume(partition, numPartitionsLeftToSeek);
@@ -597,6 +598,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
-        contextLogger.debug("Kafka consumer resumed.");
+        contextLogger.debug(() -> "Kafka consumer resumed.");
     }
 }

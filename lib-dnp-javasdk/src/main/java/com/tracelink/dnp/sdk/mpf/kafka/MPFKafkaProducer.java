@@ -120,7 +120,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         })
-                .doOnComplete(() -> contextLogger.debug("Successfully initialized kafka producer."))
+                .doOnComplete(() -> contextLogger.debug(() -> "Successfully initialized kafka producer."))
                 .doOnError(err -> contextLogger.error("Fail to create kafka producer", err));
     }
 

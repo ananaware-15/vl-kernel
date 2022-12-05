@@ -59,8 +59,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_
 
 /**
  * MPF Controller handles all business logic for processing messages.
- * This is a Singleton class and should be accessed by calling getInstance()
- * after calling init().
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
@@ -69,8 +67,6 @@ public class MPFController {
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFContextReqsCarrier contextReqs;
-    private static MPFController controllerInstance;
-    private static volatile boolean initialized = false;
     private final Vertx vertx;
     private final MPFKafkaConfig config;
     private final MPFS3Client mpfs3Client;
@@ -78,39 +74,6 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
-
-    /**
-     * Initialization for MPF controller.
-     *
-     * @param vertx                  vertx instance
-     * @param moduleContext          module context
-     * @param contextReqs            required objects for context
-     * @param messageHandlerRegistry registry of all the app's message handlers
-     * @param config                 kafka configuration
-     * @param mpfs3Client            s3 client for mpf processing
-     */
-    public static synchronized void init(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
-                                         MPFS3Client mpfs3Client) {
-        if (!initialized) {
-            controllerInstance = new MPFController(vertx, moduleContext, contextReqs, messageHandlerRegistry, config,
-                    mpfs3Client);
-            initialized = true;
-        }
-    }
-
-    /**
-     * Retrieve the instance of MPF Controller.
-     * If it has not been initialized yet, throw an exception.
-     *
-     * @return initialized instance of MPF Controller
-     */
-    public static MPFController getInstance() {
-        if (!initialized) {
-            throw new IllegalStateException("MPFController not initialized");
-        }
-        return controllerInstance;
-    }
 
     /**
      * Private constructor for creating MPF Controller.
@@ -123,9 +86,9 @@ public class MPFController {
      * @param config                 kafka configuration
      * @param mpfs3Client            the mpf s3 client
      */
-    private MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
-                          MPFS3Client mpfs3Client) {
+    public MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
+                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
+                         MPFS3Client mpfs3Client) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.prefixLookupManager = contextReqs.getPrefixLookupManager();

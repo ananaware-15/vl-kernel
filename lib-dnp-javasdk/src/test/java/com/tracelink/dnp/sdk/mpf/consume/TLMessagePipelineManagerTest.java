@@ -113,8 +113,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
-        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
-        powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+        tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry(),
+                moduleContext.getAppName()));
+        powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx,
+                new TLMessageHandlerRegistry(), moduleContext.getAppName()));
 
         MPFKafkaConsumer mpfConsumer = mock(MPFKafkaConsumer.class);
         PowerMockito.whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
@@ -131,7 +133,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void startPipelineManagerTest() {
         Completable[] completables = new Completable[5];
         for (int i = 0; i < 5; i++) {
-            completables[i] = tlMessagePipelineManager.start(contextReqs, "app");
+            completables[i] = tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName());
         }
 
         Completable.mergeArray(completables).blockingAwait();
@@ -144,7 +146,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseResumeForStartupTest() {
-        tlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
         tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
         assertFalse(tlMessagePipelineManager.isPausedForStartup());
@@ -160,7 +162,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Single.just(newAppMsgInfo));
 
-        tlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
         verify(mockPipeline, never()).pauseAllConsumers(any());
         tlMessagePipelineManager.pausePipelinesForDeployment()
@@ -176,7 +178,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void stopPipelineManagerTest() throws Exception {
-        powerMockTlMessagePipelineManager.start(contextReqs, "app").blockingAwait();
+        powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
                 .invoke("startAndStoreMessagePipeline", any());
         verifyPrivate(powerMockTlMessagePipelineManager, never())
@@ -201,4 +203,3 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
     }
 }
-

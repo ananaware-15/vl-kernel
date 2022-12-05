@@ -364,7 +364,8 @@ public class MPFTestBaseHelper {
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
-        when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
+        when(msgPipelineManagerRegistry.getTlMessagePipelineManager(moduleContext.getAppName()))
+                .thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),

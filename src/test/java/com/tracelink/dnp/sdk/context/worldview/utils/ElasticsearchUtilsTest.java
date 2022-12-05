@@ -45,7 +45,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
-import java.util.Arrays;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;

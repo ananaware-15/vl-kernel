@@ -847,6 +847,7 @@
                                     <exclude>${exclude.service.tests}</exclude>
                                     <exclude>${exclude.resources.tests}</exclude>
                                 </excludes>
+                                <skipTests>true</skipTests>
                             </configuration>
                         </execution>
                     </executions>

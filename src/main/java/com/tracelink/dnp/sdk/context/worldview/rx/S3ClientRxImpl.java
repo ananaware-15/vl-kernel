@@ -461,7 +461,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
-                            Maybe.class);
+                            Maybe.class, initialSettings.getEnableS3BackwardCompatibility());
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
@@ -529,7 +529,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> getTags(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
-                            Maybe.class);
+                            Maybe.class, initialSettings.getEnableS3BackwardCompatibility());
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);
@@ -658,7 +658,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
                             return Single.error(ex);
                         },
-                        Single.class));
+                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }

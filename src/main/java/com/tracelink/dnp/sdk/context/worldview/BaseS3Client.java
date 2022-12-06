@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -155,6 +156,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected WvFactGenerationConfig wvFactGenerationConfig;
     protected TLAuthzTokenClient tokenClient;
     protected RedisClient redisClient;
+    protected InitialSettings initialSettings;
 
     // It acts as local cache to keep track of, whether s3 files should be checked on old path or not
     // while processing the request.
@@ -218,6 +220,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Try.run(this::initialize)
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+        initialSettings = new InitialSettings(moduleContext.getConfigMap(),moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
@@ -449,7 +452,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> headObjectInternal(s3TypeEnum, keyRelative, versionId),
                             () -> Maybe.error(ex),
-                            Maybe.class);
+                            Maybe.class,initialSettings.getEnableS3BackwardCompatibility());
                 });
     }
 
@@ -506,7 +509,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                       InputStream inputStream, long contentLength,
                                                                       Map<String, String> metadata) {
         //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
-        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        if (initialSettings.getEnableS3BackwardCompatibility()) {
+            s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        }
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
@@ -758,7 +763,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         application));
         //In case of cache key - OwnerId must be part of key.
         //In case of s3 key, OwnerId should be added conditionally.
-        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+        if (initialSettings.getEnableS3BackwardCompatibility()
+                && (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative))) {
             if (!application.equals(MPF_SYSTEM_NAME)) {
                 s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
             }
@@ -860,7 +866,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return Single.error(ex);
                             }
                         },
-                        Single.class));
+                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -959,7 +965,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> getObjectMetadataInternal(s3TypeEnum, keyRelative),
                         () -> Single.error(ex),
-                        Single.class));
+                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
     }
 
     /**
@@ -978,7 +984,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId),
                         () -> Single.error(ex),
-                        Single.class));
+                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
     }
 
     /**
@@ -1197,7 +1203,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         // Check for old path identifier to fetch record directly from old path
-        if (pathIdentifier.equals(OLD_PATH_ID)) {
+        if (initialSettings.getEnableS3BackwardCompatibility() && pathIdentifier.equals(OLD_PATH_ID)) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
         }
 
@@ -1227,7 +1233,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     ArrayList<S3Object> keyList = new ArrayList<>(items);
                     finalResp.set(resp);
                     s3ContinuationToken.set(resp.continuationToken());
-                    if (!s3FileToBeCheckedOnOldPath.containsKey(keyRelative) && resp.nextContinuationToken() == null) {
+                    if (initialSettings.getEnableS3BackwardCompatibility()
+                            && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
+                            && resp.nextContinuationToken() == null) {
                         s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
                         // 1. if requested number of keys is more than number of returned keys from new path,
                         // fetch further keys from old path
@@ -1305,7 +1313,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return String : path identifier
      */
     private String getPathIdentifier(String keyRelative) {
-        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+        if (initialSettings.getEnableS3BackwardCompatibility() && s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
             return OLD_PATH_ID;
         }
         return NEW_PATH_ID;
@@ -1324,7 +1332,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Boolean : Repeated or not
      */
     private Boolean isAlreadyVisitedKey(String keyRelative, String fullKey) {
-        if (s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
+        if (initialSettings.getEnableS3BackwardCompatibility()
+                && s3FileToBeCheckedOnOldPath.containsKey(keyRelative)
                 && StringUtils.isEmpty(keyRelative)
                 && fullKey.substring(StringUtils.ordinalIndexOf(fullKey, "/", 3) + 1)
                 .startsWith(PARTITION_BY_OWNER_ID + ownerId)) {
@@ -1376,7 +1385,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             })
                             .collect(Collectors.toList());
                     //To trigger the fallback to old s3 path
-                    if (versions.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
+                    if (initialSettings.getEnableS3BackwardCompatibility()
+                            && versions.isEmpty() && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
                         throw new S3ClientInternalException("S3 Object Version is not found");
                     }
                     List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
@@ -1396,7 +1406,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             () -> listObjectVersionsInternal(s3TypeEnum, keyRelative,  keyMarker, versionIdMarker,
                                     maxKeys),
                             () -> Maybe.error(ex),
-                            Maybe.class);
+                            Maybe.class,initialSettings.getEnableS3BackwardCompatibility());
                 });
     }
 
@@ -1960,13 +1970,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return T
      */
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
-                                                  Supplier<T> errorExec, Class<T> resType) {
+                                                  Supplier<T> errorExec, Class<T> resType,
+                                                  Boolean enableS3BackwardCompatibility) {
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
                 || ex.getCause() instanceof NoSuchKeyException
                 || ex instanceof S3ClientInternalException
                 || ex.getMessage().contains("The specified version does not exist"))
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
-        if (isS3FileToBeCheckedOnOldPath) {
+        if (isS3FileToBeCheckedOnOldPath && enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
             return resType.cast(fallbackExec.get());
         }

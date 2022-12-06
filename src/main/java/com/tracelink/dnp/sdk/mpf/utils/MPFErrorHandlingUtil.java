@@ -363,7 +363,7 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         messageV2.getContext().log().info("Handling error from message with id: {}",
-                messageV2.getMessage().getMessageProcessingId());
+                messageV2.getMessage().getMessageProcessingId(), err);
         Message messageInError = messageV2.getMessage().withStack(messageInErrorMessageStack);
         int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
         if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {

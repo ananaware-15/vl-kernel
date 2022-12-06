@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
@@ -126,9 +128,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
     }
 
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
-        if (!bootstrapElasticsearchIndex.get()) {
+        if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;
         }
+        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
+                .getBootstrapElasticsearchIndexFlag(moduleContext) + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
@@ -151,7 +155,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);
         }
-        bootstrapElasticsearchIndex.set(false);
+        AwsHub.setBootstrapElasticsearchIndexFlag(moduleContext);
     }
 
     /**

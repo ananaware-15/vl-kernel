@@ -16,8 +16,10 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Class to provide a TLMessagePipelineManager per application,
@@ -25,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
+    private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
 
     /**
      * To get the message pipeline manager.
@@ -71,15 +74,15 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Signal the pipeline managers to pause their pipelines for deployment if the manager exists.
+     * Signal the pipeline manager to pause their pipelines for deployment if the manager exists.
      *
      * @param appName App name to pause manager for
      * @return Completable
      */
     private Completable pausePipelinesForDeployment(String appName) {
-        return Single.fromCallable(() -> tlMessagePipelineManagers.get(appName))
-                .flatMapCompletable(manager -> manager == null
-                        ? Completable.complete() : manager.pausePipelinesForDeployment());
+        return Single.fromCallable(() -> Optional.ofNullable(tlMessagePipelineManagers.get(appName)))
+                .flatMapCompletable(manager -> manager.isEmpty()
+                        ? Completable.complete() : manager.get().pausePipelinesForDeployment());
     }
 
     /**
@@ -96,15 +99,16 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Signal the pipeline managers to resume pipelines after deployment if the manager exists
+     * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
      * @param appName App name to resume manager for
      * @return Completable
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
-        return Single.fromCallable(() -> tlMessagePipelineManagers.get(appName))
-                .flatMapCompletable(manager -> manager == null
-                        ? Completable.complete() : manager.resumePipelinesAfterDeployment());
+        return Single.fromCallable(() -> Optional.ofNullable(tlMessagePipelineManagers.get(appName)))
+                .flatMapCompletable(manager -> manager.isEmpty()
+                        ? Completable.complete() : manager.get()
+                        .resumePipelinesAfterDeployment(appStartupComplete.get()));
     }
 
     /**
@@ -113,10 +117,13 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable startupStarted() {
-        return tlMessagePipelineManagers.isEmpty()
+        return Single.fromCallable(() -> {
+            appStartupComplete.set(false);
+            return tlMessagePipelineManagers.isEmpty();
+        }).flatMapCompletable(isEmpty -> isEmpty
                 ? Completable.complete()
                 : Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup);
+                .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup));
     }
 
     /**
@@ -125,9 +132,12 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable startupFinished() {
-        return tlMessagePipelineManagers.isEmpty()
+        return Single.fromCallable(() -> {
+            appStartupComplete.set(true);
+            return tlMessagePipelineManagers.isEmpty();
+        }).flatMapCompletable(isEmpty -> isEmpty
                 ? Completable.complete()
                 : Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
+                .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup));
     }
 }

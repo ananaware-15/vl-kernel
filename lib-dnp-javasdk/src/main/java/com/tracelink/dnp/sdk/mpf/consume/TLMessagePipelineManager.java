@@ -221,13 +221,18 @@ public class TLMessagePipelineManager {
     /**
      * Resumes all message pipeline message consumption after a deployment.
      *
+     * @param   isAppStarted Flag to indicate whether the app has finished startup or not
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment() {
-        return Completable.fromAction(() -> deploymentInProgress.set(false))
-                .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT))
-                        .collect(Collectors.toList())));
+    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
+        return Single.fromCallable(() -> {
+            deploymentInProgress.set(false);
+            return appStartupComplete.compareAndSet(false, isAppStarted) && isAppStarted;
+        }).flatMapCompletable(resumeForStartup -> Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
+                        .andThen(resumeForStartup
+                                ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
+                                : Completable.complete())).collect(Collectors.toList())));
     }
 
     /**

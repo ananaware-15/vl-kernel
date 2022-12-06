@@ -171,7 +171,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         verify(mockPipeline, times(2)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment().blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
 
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
     }

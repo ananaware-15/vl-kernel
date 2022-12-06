@@ -174,6 +174,51 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
 
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
+    }
+
+    @Test
+    public void pauseResumeForDeploymentAppAlreadyStartedTest() {
+        AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Single.just(newAppMsgInfo));
+
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        verify(mockPipeline, never()).pauseAllConsumers(any());
+        tlMessagePipelineManager.pausePipelinesForDeployment()
+                .mergeWith(tlMessagePipelineManager.checkAndConfigChange("app"))
+                .blockingAwait();
+
+        verify(mockPipeline, times(2)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
+
+        verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
+    }
+
+    @Test
+    public void pauseResumeForDeploymentAppNotStartedTest() {
+        AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Single.just(newAppMsgInfo));
+
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        verify(mockPipeline, never()).pauseAllConsumers(any());
+        tlMessagePipelineManager.pausePipelinesForDeployment()
+                .mergeWith(tlMessagePipelineManager.checkAndConfigChange("app"))
+                .blockingAwait();
+
+        verify(mockPipeline, times(2)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(false).blockingAwait();
+
+        verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline, never()).resumeAllConsumers(TLMessagePipeline.PauseType.START);
     }
 
     @Test

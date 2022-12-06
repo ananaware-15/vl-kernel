@@ -131,8 +131,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
         if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;
         }
-        contextLogger.debug("Bootstrap method getting called with flag value "
-                + AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext) + " " + moduleContext.getManifestId());
+        contextLogger.debug("Bootstrap method getting called with flag value: " + AwsHub
+                .getBootstrapElasticsearchIndexFlag(moduleContext) + " for manifest: " + moduleContext.getManifestId());
         String esEndpoint = ElasticsearchCoreClientFactory.getElasticsearchEndpoint(awsClientConfiguration);
         if (!esEndpoint.equals("disabled")) {
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud

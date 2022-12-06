@@ -50,7 +50,7 @@ public class ModuleContextUtils {
      * @return Unique artifact name
      */
     public static String getArtifactNameUnique(ModuleContext moduleContext) {
-        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
+        String id = "_" + moduleContext.getManifestId();
         String artifactName = getArtifactName(moduleContext);
         return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
     }
@@ -59,13 +59,12 @@ public class ModuleContextUtils {
      * construct a unique module string for the supplied moduleContext
      *
      * @param moduleContext the module context
-     * @return a unique string consisting of appName/appId/manifestId/appVersionId
+     * @return a unique string consisting of appName/appId/manifestId
      */
     public static String getModuleKey(ModuleContext moduleContext) {
-        return String.format("%s/%s/%s/%s",
+        return String.format("%s/%s/%s",
                 moduleContext.getAppName(),
                 moduleContext.getApplicationId(),
-                moduleContext.getManifestId(),
-                moduleContext.getAppversionId());
+                moduleContext.getManifestId());
     }
 }

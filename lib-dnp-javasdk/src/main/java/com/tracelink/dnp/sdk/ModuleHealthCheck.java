@@ -49,7 +49,6 @@ class ModuleHealthCheck extends HealthCheck<Void> {
         JsonObject healthStatus = super.getHealthCheckStatus();
 
         healthStatus.put("manifestId", this.moduleContext.getManifestId());
-        healthStatus.put("appversionId", this.moduleContext.getAppversionId());
         healthStatus.put("appName", this.moduleContext.getAppName());
         healthStatus.put("applicationId", this.moduleContext.getApplicationId());
         healthStatus.put("moduleName", this.moduleContext.getModuleName());

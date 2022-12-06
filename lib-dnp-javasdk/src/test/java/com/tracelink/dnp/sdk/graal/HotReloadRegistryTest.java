@@ -49,15 +49,13 @@ public class HotReloadRegistryTest {
         // Get with context, should find it
         Optional<HotReloadController> ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                context.getManifestId(),
-                context.getAppversionId());
+                context.getManifestId());
         assertThat(ctrlOpt.isPresent(), is(true));
 
         // Get with different manifest ID, shouldn't find it
         ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                uuid(),
-                context.getAppversionId());
+                uuid());
         assertThat(ctrlOpt.isPresent(), is(false));
 
         // Remove
@@ -66,8 +64,7 @@ public class HotReloadRegistryTest {
         // Should no longer find it
         ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                context.getManifestId(),
-                context.getAppversionId());
+                context.getManifestId());
         assertThat(ctrlOpt.isPresent(), is(false));
     }
 

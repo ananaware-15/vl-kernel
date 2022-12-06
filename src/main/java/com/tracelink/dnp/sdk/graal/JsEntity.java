@@ -51,7 +51,7 @@ public class JsEntity {
                             : "application/javascript";
 
                     Optional.ofNullable(logger).ifPresent(log ->
-                            log.info("JsEntity [{}] reloadSourceFile:{}", name, result.getName()));
+                            log.info("JS Entity [{}] reloading source file: {}", name, result.getName()));
 
                     return GraalSource.builder()
                             .withName(result.getName())
@@ -72,7 +72,6 @@ public class JsEntity {
      */
     public boolean onFileChange(String filename, ContextLogger logger) {
         boolean requiresReload = false;
-        logger.info(() -> String.format("JsEntity [%s] onFileChange:%s %s", name, filename, sourceCode.getFiles()));
         if (sourceCode.getFiles().contains(filename)) {
             reloadSourceFile(logger);
             requiresReload = true;
@@ -143,7 +142,7 @@ public class JsEntity {
      */
     public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
                                    DnpContextJs dnpContextJs) {
-        dnpContextJs.log().info("JsEntity [{}] performNOOP", name);
+        dnpContextJs.log().debug("JsEntity [{}] performNOOP", name);
         return asyncExecute(contextPool, dnpContextJs, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();

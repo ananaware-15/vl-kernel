@@ -25,7 +25,7 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import io.reactivex.Single;
 
-import org.apache.commons.lang3.StringUtils;
+
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -51,7 +51,6 @@ import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolution
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -700,5 +699,4 @@ public class SolutionIdCacheTest {
                 .assertNoErrors();
     }
 
-    //TODO add a new test case for the error condition on service id. More than one doc. Also query should change to solutionAssembly or whatever object
 }

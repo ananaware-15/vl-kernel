@@ -29,7 +29,7 @@ public class HotReloadControllerImpl implements HotReloadController {
 
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
     private static final String NPM_DIR = "node_modules";
-    private static final String TL_LIB_DIR = "@tracelink";
+    private static final List<String> ALLOWED_LIBRARIES = List.of("@tracelink");
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
 
     private final DnpContextJs context;
@@ -103,11 +103,11 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .filter(name -> StringUtils.isNoneEmpty(name, relativeName, contents))
                 .recoverWith(ex -> Try.failure(
                         new BadRequestException("Library name, file name, and contents required")))
-                .map(name -> Path.of(rootDirectory, NPM_DIR, TL_LIB_DIR, name))
+                .mapTry(this::createLibraryPath)
                 .flatMap(libPath -> Try.of(() -> libPath)
                         .filter(path -> path.toFile().exists())
                         .recoverWith(ex -> Try.failure(
-                                new BadRequestException("TraceLink library [" + libraryName + "] not found")))
+                                new BadRequestException("Library [" + libraryName + "] not found")))
                         .map(path -> path.resolve(relativeName))
                         .mapTry(path -> checkPath(path, relativeName, requireExists))
                         .mapTry(path -> writeString(path, contents)))
@@ -142,6 +142,15 @@ public class HotReloadControllerImpl implements HotReloadController {
         return Flowable.fromIterable(jsEntities)
                 .filter(entity -> entity.onFileChange(filename, logger))
                 .flatMapCompletable(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context));
+    }
+
+    private Path createLibraryPath(String libraryName) throws BadRequestException {
+        String[] parts = libraryName.split("/");
+        if (!ALLOWED_LIBRARIES.contains(parts[0])) {
+            throw new BadRequestException("Unsupported library vendor");
+        }
+
+        return Path.of(rootDirectory, NPM_DIR, libraryName);
     }
 
     private static Path checkPath(Path path, String relativeName, boolean requireExists) throws Exception {

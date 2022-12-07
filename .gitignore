@@ -1,4 +1,6 @@
 # multi module
+.idea/
+*.iml
 
 # lib-dnp-javasdk
 lib-dnp-javasdk/.settings/

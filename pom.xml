@@ -220,7 +220,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.10.0</version>
+            <version>1.11.0-integration-CMCP-30755-vulnerable-library-jackson-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

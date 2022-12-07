@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -10,6 +11,7 @@ import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -130,15 +132,16 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .map(FileContentsChangeMessage::fromData)
                 .map(FileContentsChangeMessage::getFilename)
                 .switchIfEmpty(Maybe.error(new IllegalArgumentException("Missing 'filename' from message data")))
-                .map(this::performNOOPs)
-                .flatMapCompletable(Completable::mergeArray);
+                .flatMapCompletable(this::performNOOPs)
+                .doOnError(ex -> context.log().error("HotReloadController failed to process onFileChange", ex));
     }
 
-    private Completable[] performNOOPs(String name) {
-        return jsEntities.stream()
-                .filter(entity -> entity.onFileChange(name))
-                .map(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context))
-                .toArray(Completable[]::new);
+    private Completable performNOOPs(String filename) {
+        ContextLogger logger = context.log();
+        logger.info("HotReloadController notified of change to {}", filename);
+        return Flowable.fromIterable(jsEntities)
+                .filter(entity -> entity.onFileChange(filename, logger))
+                .flatMapCompletable(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context));
     }
 
     private static Path checkPath(Path path, String relativeName, boolean requireExists) throws Exception {

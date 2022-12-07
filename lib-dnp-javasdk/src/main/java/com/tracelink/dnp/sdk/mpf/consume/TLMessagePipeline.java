@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
@@ -121,9 +122,11 @@ public class TLMessagePipeline {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext, vertx);
+        MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs,
+                messageHandlerRegistry, consumerConfig, mpfs3Client);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(vertx, moduleContext, messageHandlerRegistry,
-                    consumerConfig, contextReqs, mpfs3Client));
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(vertx, moduleContext,
+                    consumerConfig, mpfController));
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
@@ -145,22 +148,24 @@ public class TLMessagePipeline {
     }
 
     private Completable startPolls() {
+        return Completable.defer(() -> {
+            List<Completable> consumerStarts = mpfKafkaConsumers.stream()
+                    .map(consumer -> consumer.startPoll(false))
+                    .collect(Collectors.toList());
 
-        List<Completable> consumerStarts = mpfKafkaConsumers.stream()
-                .map(consumer -> consumer.startPoll(false))
-                .collect(Collectors.toList());
-
-        return Completable.merge(consumerStarts);
+            return Completable.merge(consumerStarts);
+        });
     }
 
 
     private Completable stopPolls() {
+        return Completable.defer(() -> {
+            List<Completable> consumerStops = mpfKafkaConsumers.stream()
+                    .map(TLKafkaConsumer::stopPoll)
+                    .collect(Collectors.toList());
 
-        List<Completable> consumerStops = mpfKafkaConsumers.stream()
-                .map(TLKafkaConsumer::stopPoll)
-                .collect(Collectors.toList());
-
-        return Completable.merge(consumerStops);
+            return Completable.merge(consumerStops);
+        });
     }
 
     /**
@@ -195,7 +200,7 @@ public class TLMessagePipeline {
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt == pauseType) {
-                        contextLogger.debug("Resuming message consumption for app " + moduleContext.getAppName()
+                        contextLogger.debug(() -> "Resuming message consumption for app " + moduleContext.getAppName()
                                 + " after pause for " + pauseType.name());
                     }
                 });
@@ -259,7 +264,8 @@ public class TLMessagePipeline {
                                         + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
                                         : "not bypassed.")),
                                 err -> contextLogger.error("Failed to check application health checks for whether "
-                                        + "to pause/resume message consumption for app " + moduleContext.getAppName(),
+                                                + "to pause/resume message consumption for app "
+                                                + moduleContext.getAppName(),
                                         err)));
         contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
                 healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());

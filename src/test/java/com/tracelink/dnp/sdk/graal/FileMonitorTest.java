@@ -98,8 +98,12 @@ public class FileMonitorTest {
         JsEntitySet jsEntities = new JsEntitySet();
         jsEntities.add(jsEntity);
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.log()).thenReturn(logger);
+
         controller = HotReloadControllerImpl.builder()
-                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(".")
@@ -109,7 +113,6 @@ public class FileMonitorTest {
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         fileMonitor = FileMonitor.builder()
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())

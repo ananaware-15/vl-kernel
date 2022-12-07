@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -75,8 +76,12 @@ public class HotReloadControllerImplTest {
                 .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
                 .forEach(jsEntities::add);
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.log()).thenReturn(logger);
+
         controller = HotReloadControllerImpl.builder()
-                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(TARGET_DIRECTORY)

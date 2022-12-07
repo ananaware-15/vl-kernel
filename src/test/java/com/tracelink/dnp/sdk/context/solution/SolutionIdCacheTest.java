@@ -48,7 +48,7 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConsta
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.COMPLETED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolutionId;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.NOS_GET_SOLUTION_ID_FALLBACK;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -142,13 +142,13 @@ public class SolutionIdCacheTest {
         
         featureFlagClient = Mockito.mock(FeatureFlagClientImpl.class);
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(false);
+                .thenReturn(true);
         
         SolutionIdCache.initialize(headers, featureFlagClient);
 
         mockStatic(System.class);
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.FALSE.toString());
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.TRUE.toString());
 
 
         // Mock NOS get solution id calls
@@ -442,41 +442,11 @@ public class SolutionIdCacheTest {
                 .assertError(SolutionIdLookupException.class);
     }
 
-    @Test
-    public void redisNoKeyFoundNoPopulationInProgressNoFallbackNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClient, mockedContextLogger)
-                .onSuccess(solutionId -> {
-                    assertTrue(StringUtils.isEmpty(solutionId));
-                }).toSingle()
-                .test()
-                .assertNoErrors();
-    }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressNoFallbackRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        getSolutionId(APP_NAME_1, OWNER_ID, "", mockedEventClientRx, mockedContextLogger)
-                .doOnSuccess(solutionId -> {
-                    assertTrue(StringUtils.isEmpty(solutionId)); })
-                .test()
-                .assertNoErrors();
-    }
-
-    @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSAppNameNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_APPNAME_OWNER));
 
@@ -493,13 +463,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSAppNameRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
 
@@ -516,13 +482,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdNonRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSServiceIdNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_SERVICE));
 
@@ -553,13 +515,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSServiceIdRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
 
@@ -592,13 +550,10 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameErrorNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSAppNameErrorNonRx() {
+
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
 
@@ -608,13 +563,13 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameErrorRx() {
+    public void NoRedisNOSAppNameErrorRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
 
@@ -624,13 +579,13 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameEmptyNonRx() {
+    public void NoRedisNOSAppNameEmptyNonRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
@@ -640,13 +595,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameEmptyRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSAppNameEmptyRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
 
@@ -656,13 +607,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameSolutionIdExceptionNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSAppNameSolutionIdExceptionNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
@@ -672,13 +619,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackAppNameSolutionIdExceptionRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSAppNameSolutionIdExceptionRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
 
@@ -688,29 +631,20 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdErrorNonRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSServiceIdErrorNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
-
         getSolutionId(SERVICE_ID, mockedEventClient, mockedContextLogger).toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdErrorRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSServiceIdErrorRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
 
@@ -720,13 +654,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdEmptyNonRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSServiceIdEmptyNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
@@ -736,13 +666,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdEmptyRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSServiceIdEmptyRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
 
@@ -752,13 +678,9 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdSolutionIdExceptionNonRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
-        PowerMockito.when(System.getProperty(NOS_GET_SOLUTION_ID_FALLBACK))
-                .thenReturn(Boolean.TRUE.toString());
+    public void NoRedisNOSServiceIdSolutionIdExceptionNonRx() {
+        PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
+                .thenReturn(Boolean.FALSE.toString());
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
@@ -768,18 +690,15 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void redisNoKeyFoundNoPopulationInProgressFallbackServiceIdSolutionIdExceptionRx() {
-        when(solutionIdUtils.getSolutionIdFromServiceId(any(), anyString(), anyString()))
-                .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
-        when(solutionIdUtils.getPopulationStatus(any(), anyString()))
-                .thenReturn(Single.just(COMPLETED.value()));
+    public void NoRedisNOSServiceIdSolutionIdExceptionRx() {
         when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
-                .thenReturn(true);
+                .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
-
         getSolutionId(SERVICE_ID, mockedEventClientRx, mockedContextLogger)
                 .test()
                 .assertNoErrors();
     }
+
+    //TODO add a new test case for the error condition on service id. More than one doc. Also query should change to solutionAssembly or whatever object
 }

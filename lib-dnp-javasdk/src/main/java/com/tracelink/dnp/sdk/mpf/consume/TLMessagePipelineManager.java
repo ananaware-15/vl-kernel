@@ -59,7 +59,6 @@ public class TLMessagePipelineManager {
                                     TLMessageHandlerRegistry messageHandlerRegistry) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-        this.contextLogger.info("Creating TLMessagePipelineManager for app {}", moduleContext.getAppName());
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;

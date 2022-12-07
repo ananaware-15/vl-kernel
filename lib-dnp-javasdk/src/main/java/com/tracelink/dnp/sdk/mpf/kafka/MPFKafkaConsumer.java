@@ -191,15 +191,17 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Completable startPoll(boolean isAppStarted) {
         return Single.fromCallable(() -> isAppStarted || PropertiesUtils.isLocal())
-                .flatMapCompletable(doInit -> doInit
-                        ? init().doOnComplete(() -> poll().subscribe(() -> {
-                            if (shuttingDown) {
-                                stop();
-                            }
-                        }))
-                        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-                        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"))
-                        : Completable.complete());
+                .flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete());
+    }
+
+    private Completable initAndPoll() {
+        return init().doOnComplete(() -> poll().subscribe(() -> {
+            if (shuttingDown) {
+                stop();
+            }
+        }))
+        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
+        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"));
     }
 
     /**

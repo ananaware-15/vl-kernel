@@ -53,11 +53,12 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public synchronized void addPipelineManagerForApp(ModuleContext moduleContext, ContextLogger contextLogger,
                                                       Vertx vertx, TLMessageHandlerRegistry messageHandlerRegistry) {
-        if (tlMessagePipelineManagers.get(moduleContext.getAppName()) == null) {
-            tlMessagePipelineManagers.put(moduleContext.getAppName(), new TLMessagePipelineManager(moduleContext,
-                    vertx, messageHandlerRegistry));
-            contextLogger.info("tlMessagePipelineManagers is now size {}", tlMessagePipelineManagers.size());
-        }
+        tlMessagePipelineManagers.computeIfAbsent(moduleContext.getAppName(), name -> {
+            contextLogger.info("Creating TLMessagePipelineManager for app [{}]", moduleContext.getAppName());
+            return new TLMessagePipelineManager(moduleContext, vertx, messageHandlerRegistry);
+        });
+        contextLogger.info("MPFMessagePipelineManagerRegistry's tlMessagePipelineManagers map is now size {}",
+                tlMessagePipelineManagers.size());
     }
 
     /**
@@ -67,10 +68,7 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentStarted(Set<String> appNames) {
-        return Single.fromCallable(appNames::isEmpty)
-                .flatMapCompletable(appNamesIsEmpty -> appNamesIsEmpty
-                        ? Completable.complete()
-                        : Observable.fromIterable(appNames).flatMapCompletable(this::pausePipelinesForDeployment));
+        return Observable.fromIterable(appNames).flatMapCompletable(this::pausePipelinesForDeployment);
     }
 
     /**
@@ -80,9 +78,9 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     private Completable pausePipelinesForDeployment(String appName) {
-        return Single.fromCallable(() -> Optional.ofNullable(tlMessagePipelineManagers.get(appName)))
-                .flatMapCompletable(manager -> manager.isEmpty()
-                        ? Completable.complete() : manager.get().pausePipelinesForDeployment());
+        return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
+                .map(TLMessagePipelineManager::pausePipelinesForDeployment)
+                .orElse(Completable.complete());
     }
 
     /**
@@ -92,10 +90,7 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable deploymentFinished(Set<String> appNames) {
-        return Single.fromCallable(appNames::isEmpty)
-                .flatMapCompletable(appNamesIsEmpty -> appNamesIsEmpty
-                        ? Completable.complete()
-                        : Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment));
+        return Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment);
     }
 
     /**
@@ -105,10 +100,9 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     private Completable resumePipelinesAfterDeployment(String appName) {
-        return Single.fromCallable(() -> Optional.ofNullable(tlMessagePipelineManagers.get(appName)))
-                .flatMapCompletable(manager -> manager.isEmpty()
-                        ? Completable.complete() : manager.get()
-                        .resumePipelinesAfterDeployment(appStartupComplete.get()));
+        return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
+                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+                .orElse(Completable.complete());
     }
 
     /**
@@ -117,13 +111,11 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable startupStarted() {
-        return Single.fromCallable(() -> {
+        return Completable.defer(() -> {
             appStartupComplete.set(false);
-            return tlMessagePipelineManagers.isEmpty();
-        }).flatMapCompletable(isEmpty -> isEmpty
-                ? Completable.complete()
-                : Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup));
+            return Observable.fromIterable(tlMessagePipelineManagers.values())
+                    .flatMapCompletable(TLMessagePipelineManager::pausePipelinesForStartup);
+        });
     }
 
     /**
@@ -132,12 +124,10 @@ public class MPFMessagePipelineManagerRegistry {
      * @return Completable
      */
     public Completable startupFinished() {
-        return Single.fromCallable(() -> {
+        return Completable.defer(() -> {
             appStartupComplete.set(true);
-            return tlMessagePipelineManagers.isEmpty();
-        }).flatMapCompletable(isEmpty -> isEmpty
-                ? Completable.complete()
-                : Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup));
+            return Observable.fromIterable(tlMessagePipelineManagers.values())
+                    .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
+        });
     }
 }

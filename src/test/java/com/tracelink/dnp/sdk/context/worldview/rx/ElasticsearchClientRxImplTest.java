@@ -145,7 +145,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
-    private final String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
+    private String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
     private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
             compartmentPrefix + "dnpPlayer_00002",
             compartmentPrefix + "dnpPlayer_00003");
@@ -1068,9 +1068,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayerDummy_1", compartmentPrefix + "dnpPlayerDummy_2"))
                 .blockingGet();
-        Assert.assertEquals(2, getResponse.getResponses().length);
-        assertFalse(getResponse.getResponses()[0].getResponse().isExists());
-        assertFalse(getResponse.getResponses()[1].getResponse().isExists());
+        Assert.assertEquals(0, getResponse.getResponses().length);
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
@@ -1090,7 +1088,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Try<MultiGetResponse> getResponse = Try.of(() -> defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
                 .blockingGet());
-        assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+        assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <ownerId>_<appName>_<dataspace>_<schemaId>_<id>");
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 0, 1);
@@ -1109,7 +1107,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Try<BulkResponse> deleteResponse = Try.of(() -> defaultElasticsearchClientRx
                 .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
                 .blockingGet());
-        assertException(deleteResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
+        assertException(deleteResponse, BadRequestException.class, "Key needs to be in the format of <ownerId>_<appName>_<dataspace>_<schemaId>_<id>");
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.DELETE, previousCounterValues, previousTimerValues, 0, 1);
@@ -1962,6 +1960,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testDeleteByApp() throws Exception {
 
         String appName = "deleteByApp";
+        String dataspace = "deleteByApp";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
@@ -1971,7 +1970,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         );
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
-                "deleteByApp",
+                dataspace,
                 defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
@@ -1980,6 +1979,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(elasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json",
                 "/elasticsearch/data/dnpHike2.data.json"));
 
+        compartmentPrefix = defaultOwnerId + "_" + appName + "_" + dataspace + "_";
         MultiGetResponse getResponse = elasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE,
                         List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
@@ -2004,6 +2004,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testDeleteByDataspace() throws Exception {
 
         String appName = "deleteByDataspace";
+        String dataspace = "deleteByDataspace";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
@@ -2013,7 +2014,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         );
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
-                "deleteByDataspace",
+                dataspace,
                 defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
@@ -2022,6 +2023,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(elasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json",
                 "/elasticsearch/data/dnpHike2.data.json"));
 
+        compartmentPrefix = defaultOwnerId + "_" + appName + "_" + dataspace + "_";
         MultiGetResponse getResponse = elasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);

@@ -97,6 +97,7 @@ public class ElasticsearchUtils {
                     new IndexTemplatesExistRequest(indexTemplate);
             boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
+
             if (indexTemplateExists) {
                 GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
@@ -119,12 +120,13 @@ public class ElasticsearchUtils {
                     response = restHighLevelClient
                             .indices()
                             .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+
                 }
             }
             return response;
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
         });
     }
 

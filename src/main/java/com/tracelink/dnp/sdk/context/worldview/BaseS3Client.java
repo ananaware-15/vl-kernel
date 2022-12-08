@@ -221,7 +221,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
         initialSettings = new InitialSettings(moduleContext.getConfigMap(),moduleContext);
-        contextLogger.info("EnableS3BackwardCompatibility" + initialSettings.getEnableS3BackwardCompatibility());
+        contextLogger.debug("EnableS3BackwardCompatibility: " + initialSettings.getEnableS3BackwardCompatibility());
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
@@ -1977,7 +1977,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 || ex instanceof S3ClientInternalException
                 || ex.getMessage().contains("The specified version does not exist"))
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
-        if (isS3FileToBeCheckedOnOldPath && enableS3BackwardCompatibility) {
+        if (enableS3BackwardCompatibility && isS3FileToBeCheckedOnOldPath) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
             return resType.cast(fallbackExec.get());
         }

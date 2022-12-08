@@ -764,8 +764,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         application));
         //In case of cache key - OwnerId must be part of key.
         //In case of s3 key, OwnerId should be added conditionally.
-        if (initialSettings.getEnableS3BackwardCompatibility()
-                && (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative))) {
+        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
             if (!application.equals(MPF_SYSTEM_NAME)) {
                 s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
             }
@@ -1273,7 +1272,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     } else {
                         //To append the path identifier to next continuation token if it's not null
                         String nextContinuationToken = resp.nextContinuationToken() != null
-                                ? resp.nextContinuationToken() + getPathIdentifier(keyRelative)
+                                    ? resp.nextContinuationToken() + getPathIdentifier(keyRelative)
                                 : null;
                         s3NextContinuationToken.set(nextContinuationToken);
                     }

@@ -250,7 +250,6 @@ public class SolutionIdCache {
                 .orElse(false);
         // if true, then first try to get the solution id from redis
         if (useRedisForSolutionIdLookup) {
-            logger.info("Using redis for solution id lookup");
             return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
                     .onErrorResumeNext(ex -> handleRedisError(ex, logger, dataspace))
                     .toMaybe()
@@ -347,13 +346,10 @@ public class SolutionIdCache {
                                                         String ownerId) {
         // Create redis client instance
         return getTLRedisClient(logger).flatMap(tlRedisClient -> {
-            // TODO https://tracelink.jira.com/browse/TLNK-66070
-            logger.info("Getting solution id from redis.  "
-                    + "serviceId: " + serviceId
-                    + "appName+Owner: " + appName + ownerId
-                    + "processNetworkId: " + processNetworkId
-                    + "dataspace: " + dataspace
-            );
+            logger.debug("Getting solution id from redis with serviceId: " + serviceId
+                    + ", appName+Owner: " + appName + ownerId
+                    + ", processNetworkId: " + processNetworkId
+                    + ", dataspace: " + dataspace);
             // Create SolutionIdUtils instance
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
             if (StringUtils.isNotEmpty(serviceId)) {
@@ -394,8 +390,7 @@ public class SolutionIdCache {
     private static Single<String> handleRedisError(Throwable err,
                                                   ContextLogger logger,
                                                   String dataspace) {
-        //TODO https://tracelink.jira.com/browse/TLNK-66070
-        logger.info("Received Error From Redis");
+        logger.debug("Received Error From Redis");
         // If we got a key not found exception
         if (err instanceof KeyNotFoundException) {
             // Create SolutionIdUtils instance
@@ -421,13 +416,12 @@ public class SolutionIdCache {
     }
 
     private static Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
-        // TODO https://tracelink.jira.com/browse/TLNK-66070
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
             logger.error("Solution Id Population in progress");
             return Single.error(new SolutionIdLookupException("Solution Id Population in progress"));
         } else { // Otherwise return empty string, we couldnt find your solution id
-            logger.info("No solution id population in progress. Return empty string");
+            logger.debug("No solution id population in progress. Return empty string");
             return Single.just(EMPTY);
         }
     }
@@ -507,7 +501,7 @@ public class SolutionIdCache {
                         "Failed to get solution id from NOS. Reason: " + ex.getMessage() , ex)))
                 .toMaybe();
         } else { // We got something back from Redis
-            logger.info("Received response from redis: " + solutionId);
+            logger.info("Received solution id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             // Check to see if the solutionId is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {

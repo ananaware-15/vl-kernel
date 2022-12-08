@@ -220,7 +220,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Try.run(this::initialize)
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
-        initialSettings = new InitialSettings(moduleContext.getConfigMap(),moduleContext);
+        initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
         contextLogger.debug("EnableS3BackwardCompatibility: " + initialSettings.getEnableS3BackwardCompatibility());
     }
 
@@ -453,7 +453,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     return fallbackWithExceptionHandling(ex, keyRelative,
                             () -> headObjectInternal(s3TypeEnum, keyRelative, versionId),
                             () -> Maybe.error(ex),
-                            Maybe.class,initialSettings.getEnableS3BackwardCompatibility());
+                            Maybe.class);
                 });
     }
 
@@ -866,7 +866,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 return Single.error(ex);
                             }
                         },
-                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
+                        Single.class));
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
@@ -965,7 +965,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> getObjectMetadataInternal(s3TypeEnum, keyRelative),
                         () -> Single.error(ex),
-                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
+                        Single.class));
     }
 
     /**
@@ -984,7 +984,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> getObjectMetadataInternal(s3TypeEnum, keyRelative, versionId),
                         () -> Single.error(ex),
-                        Single.class,initialSettings.getEnableS3BackwardCompatibility()));
+                        Single.class));
     }
 
     /**
@@ -1406,7 +1406,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             () -> listObjectVersionsInternal(s3TypeEnum, keyRelative,  keyMarker, versionIdMarker,
                                     maxKeys),
                             () -> Maybe.error(ex),
-                            Maybe.class,initialSettings.getEnableS3BackwardCompatibility());
+                            Maybe.class);
                 });
     }
 
@@ -1970,14 +1970,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return T
      */
     protected <T> T fallbackWithExceptionHandling(Throwable ex, String keyRelative, Supplier<T> fallbackExec,
-                                                  Supplier<T> errorExec, Class<T> resType,
-                                                  Boolean enableS3BackwardCompatibility) {
+                                                  Supplier<T> errorExec, Class<T> resType) {
         Boolean isS3FileToBeCheckedOnOldPath = (ex instanceof NoSuchKeyException
                 || ex.getCause() instanceof NoSuchKeyException
                 || ex instanceof S3ClientInternalException
                 || ex.getMessage().contains("The specified version does not exist"))
                 && !s3FileToBeCheckedOnOldPath.containsKey(keyRelative) ? Boolean.TRUE : Boolean.FALSE;
-        if (enableS3BackwardCompatibility && isS3FileToBeCheckedOnOldPath) {
+        if (this.initialSettings.getEnableS3BackwardCompatibility() && isS3FileToBeCheckedOnOldPath) {
             s3FileToBeCheckedOnOldPath.put(keyRelative, Boolean.TRUE);
             return resType.cast(fallbackExec.get());
         }

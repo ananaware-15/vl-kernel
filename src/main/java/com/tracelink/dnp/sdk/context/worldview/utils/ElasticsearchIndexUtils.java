@@ -324,9 +324,9 @@ public class ElasticsearchIndexUtils {
         createIndexAndAliases(restHighLevelClient, indexType, true);
     }
 
-    private static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
-                                                        String componentType,
-                                                        String componentUrl) {
+    protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
+                                                          String componentType,
+                                                          String componentUrl) {
         getElasticsearchFile(indexType, componentType)
                 .map(componentDef ->
                         Try.of(() -> HttpRequest.newBuilder()

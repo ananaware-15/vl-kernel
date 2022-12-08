@@ -506,6 +506,7 @@ public class SolutionIdCache {
             // Check to see if the solutionId is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {
                 // if it is return a solution id lookup exception with the corruption value
+                return Maybe.error(new SolutionIdLookupException(
                         appName + " with owner id " + ownerId + " solution id corrupted: " + solutionId));
             } else if (! solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is not NO_SOLUTION_FOUND
                 // This means that we found a valid solution id, use it to create the Solution Client Impl

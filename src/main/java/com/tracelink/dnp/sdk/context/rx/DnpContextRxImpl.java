@@ -197,6 +197,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+        this.translateClient = context.translateClient;
         this.isLinking = context.isLinking;
         // Grouped Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);

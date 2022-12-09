@@ -139,10 +139,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         clientSample.stop(instanceCacheClientTimer);
         // Redis Client
-        Timer redisClientTimer = metricRegistry.timer(this.getClass(), "redisClientConstructor");
-        clientSample = Timer.start();
         this.redisClient = builder.getRedisClient();
-        clientSample.stop(redisClientTimer);
         // is Linking
         this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
         // Grouped Metrics

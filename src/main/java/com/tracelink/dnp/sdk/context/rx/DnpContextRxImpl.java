@@ -106,8 +106,6 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
     private final boolean isLinking;
-    private final Timer contextConstructorTimer;
-    private final Timer contextInitializeTimer;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -148,10 +146,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         // is Linking
         this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
         // Grouped Metrics
-        contextConstructorTimer = metricRegistry.timer(this.getClass(),
+        Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
                 "constructor");
-        contextInitializeTimer = metricRegistry.timer(this.getClass(),
-                "initialize");
         // Init Metrics
         sample.stop(contextConstructorTimer);
     }
@@ -183,10 +179,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.isLinking = context.isLinking;
         // Grouped Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        contextConstructorTimer = metricRegistry.timer(this.getClass(),
+        Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
                 "constructor");
-        contextInitializeTimer = metricRegistry.timer(this.getClass(),
-                "initialize");
         validateFields(this);
         sample.stop(contextConstructorTimer);
     }
@@ -208,6 +202,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         Timer secretClientInitTimer = metricRegistry.timer(this.getClass(), "secretClientInit");
         Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
         Timer tokenClientInitTimer = metricRegistry.timer(this.getClass(), "tokenClientInit");
+        Timer contextInitializeTimer = metricRegistry.timer(this.getClass(),
+                "initialize");
         return Maybe.fromCallable(Timer::start).flatMap(sample -> {
             jsClientInitTimer.record(() ->
                     this.javaScriptClient = new JavaScriptClientRxImpl(builder, this));
@@ -290,8 +286,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
-        return TLAuthzTokenFactory.getInstance()
-                .getTokenClient(builder);
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

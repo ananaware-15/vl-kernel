@@ -488,7 +488,6 @@ public class EventUtils {
                                                                  Boolean isRx) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
-        String serviceId = header.getServiceId();
 
         HeaderContextV2 headerContext = header.getContext();
         String appName = headerContext.getAppName();
@@ -506,8 +505,8 @@ public class EventUtils {
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                        serviceId, eventClientRx, logger).toMaybe()
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
+                        .toMaybe()
                         .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
                         .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
             }
@@ -523,8 +522,7 @@ public class EventUtils {
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClient, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                        serviceId, eventClient, logger).toMaybe()
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).toMaybe()
                         .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
                         .map(solutionId -> new SolutionClientImpl(solutionId, eventClient, logger));
             }

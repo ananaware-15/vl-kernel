@@ -79,7 +79,7 @@ public class SolutionIdCache {
                                             String processNetworkId,
                                             EventClient eventClient,
                                             ContextLogger logger) {
-        return getSolutionId(appName, ownerId, processNetworkId, "", eventClient, logger);
+        return getSolutionId(appName, ownerId, processNetworkId, StringUtils.EMPTY, eventClient, logger);
     }
 
     /**
@@ -97,7 +97,7 @@ public class SolutionIdCache {
                                                String processNetworkId,
                                                EventClientRx eventClientRx,
                                                ContextLogger logger) {
-        return getSolutionId(appName, ownerId, processNetworkId, "", eventClientRx, logger);
+        return getSolutionId(appName, ownerId, processNetworkId, StringUtils.EMPTY, eventClientRx, logger);
     }
 
     /**
@@ -110,7 +110,7 @@ public class SolutionIdCache {
     public static Single<String> getSolutionId(String serviceId,
                                                EventClientRx eventClientRx,
                                                ContextLogger logger) {
-        return getSolutionId("", "", "", serviceId, eventClientRx, logger);
+        return getSolutionId(StringUtils.EMPTY, StringUtils.EMPTY, StringUtils.EMPTY, serviceId, eventClientRx, logger);
     }
 
     /**
@@ -123,7 +123,7 @@ public class SolutionIdCache {
     public static Try<String> getSolutionId(String serviceId,
                                             EventClient eventClient,
                                             ContextLogger logger) {
-        return getSolutionId("", "", "", serviceId, eventClient, logger);
+        return getSolutionId(StringUtils.EMPTY, StringUtils.EMPTY, StringUtils.EMPTY, serviceId, eventClient, logger);
     }
 
     /**

@@ -487,15 +487,6 @@ public class EventUtilsTest extends JavaTestBase {
     }
 
     @Test
-    public void testGetSolutionIdFromServiceId() {
-        dnpContextBuilder.getHeader().setServiceId("serviceId");
-        dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
-                .test()
-                .assertNoErrors();
-    }
-
-    @Test
     public void testGetSolutionIdFromAppNameOwnerId() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");

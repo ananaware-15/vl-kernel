@@ -18,6 +18,8 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.List;
 
+import io.micrometer.core.instrument.Timer;
+
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertEquals;
@@ -46,7 +48,8 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         assertThat(source, is(notNullValue()));
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        DnpContextRxImpl copy = new DnpContextRxImpl(source, logger);
+        Timer.Sample sample = Timer.start();
+        DnpContextRxImpl copy = new DnpContextRxImpl(source, logger, sample);
         assertThat(copy.log(), is(logger));
     }
 
@@ -61,8 +64,9 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         fieldsToNull.forEach(field -> Whitebox.setInternalState(source, field, (Object) null));
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        Timer.Sample sample = Timer.start();
         try {
-            new DnpContextRxImpl(source, logger);
+            new DnpContextRxImpl(source, logger, sample);
         } catch (IllegalArgumentException ex) {
             assertThat(ex.getMessage(), is("Context missing fields: " + fieldsToNull));
             throw ex;

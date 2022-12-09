@@ -444,8 +444,11 @@ public class SolutionIdCache {
                                                    String ownerId,
                                                    String serviceId,
                                                    String solutionId) {
-
-        // if the solution id is empty
+        // if the solution id is empty that means either
+        // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is false, and so we want to go to NOS or,
+        // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is true, and we got an empty string back from redis flow
+        //      which means that we should go to NOS as a fallback option.
+        // So in either case call NOS to get the solution id when the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
             return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                     // if there was an error, return this to the user. This error is with getting
@@ -456,18 +459,20 @@ public class SolutionIdCache {
         } else { // We got something back from Redis
             logger.info("Solution Id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
+            // If the solution id is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {
+                // if it is return a solution id lookup exception with the corruption value
                 return Maybe.error(new SolutionIdLookupException(
                         appName + " with owner id " + ownerId + " solution id corrupted: " + solutionId));
-            } else if (! solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is not NO_SOLUTION_FOUND
+            } else if (solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is NO_SOLUTION_FOUND
+                // return an empty string this was put into redis on purpose from NOS and is a valid use case
+                return Maybe.just(EMPTY);
+            } else {
                 // This means that we found a valid solution id, use it to create the Solution Client Impl
                 return Maybe.just(solutionId);
             }
+
         }
-        // Otherwise return a solution client impl with an empty solution id
-        // This is because if we havent returned yet that means that either
-        // the solution id is either empty or is NO_SOLUTION_FOUND
-        return Maybe.just(EMPTY);
     }
 
     /**
@@ -492,7 +497,7 @@ public class SolutionIdCache {
         // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is false, and so we want to go to NOS or,
         // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is true, and we got an empty string back from redis flow
         //      which means that we should go to NOS as a fallback option.
-        // So in either case call NOS to get the solution id
+        // So in either case call NOS to get the solution id when the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
             return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClient, logger)
                 // if there was an error, return this to the user. This error is with getting
@@ -503,22 +508,19 @@ public class SolutionIdCache {
         } else { // We got something back from Redis
             logger.info("Received solution id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
-            // Check to see if the solutionId is corrupted
+            // If the solution id is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {
                 // if it is return a solution id lookup exception with the corruption value
                 return Maybe.error(new SolutionIdLookupException(
                         appName + " with owner id " + ownerId + " solution id corrupted: " + solutionId));
-            } else if (! solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is not NO_SOLUTION_FOUND
+            } else if (solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is NO_SOLUTION_FOUND
+                // return an empty string this was put into redis on purpose from NOS and is a valid use case
+                return Maybe.just(EMPTY);
+            } else {
                 // This means that we found a valid solution id, use it to create the Solution Client Impl
                 return Maybe.just(solutionId);
             }
-            // if we are here that means that the solution id was NO_SOLUTION_FOUND.
-            // Therefore, just return an empty string below
         }
-        // Otherwise return a solution client impl with an empty solution id
-        // This is because if we havent returned yet that means that either
-        // the solution id is either empty or is NO_SOLUTION_FOUND
-        return Maybe.just(EMPTY);
     }
 
     private static Single<TLRedisClient> getTLRedisClient(ContextLogger logger) {

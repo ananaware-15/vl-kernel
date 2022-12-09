@@ -68,9 +68,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.is;
@@ -83,10 +85,11 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
-
 
 @Ignore
 @RunWith(PowerMockRunner.class)
@@ -120,6 +123,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static final String defaultSolutionId = "defaultSolutionId";
 
     private JsTestEntity jsEntity;
+    private JsTestEntity jsEntity2;
 
     public ElasticsearchClientJsTest() {
         super(scriptLocation);
@@ -232,9 +236,11 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(timer);
         Mockito.when(worldviewMetricRegistry.getSuccessTimer(Mockito.any())).thenReturn(timer);
         Mockito.when(worldviewMetricRegistry.getFailureTimer(Mockito.any())).thenReturn(timer);
+        Mockito.when(worldviewMetricRegistry.getFailureTimer(Mockito.any(), Mockito.any())).thenReturn(timer);
         Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(counter);
         Mockito.when(worldviewMetricRegistry.getSuccessCounter(Mockito.any())).thenReturn(counter);
         Mockito.when(worldviewMetricRegistry.getFailureCounter(Mockito.any())).thenReturn(counter);
+        Mockito.when(worldviewMetricRegistry.getFailureCounter(Mockito.any(), Mockito.any())).thenReturn(counter);
 
         solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id())
@@ -261,6 +267,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldviewClientRx);
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
+        jsEntity2 = createEntity(new DnpContextJs(contextSpy, moduleContext));
 
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
@@ -412,9 +419,10 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertEquals(nonExistingDocId, result.get("queryDocId"));
-                    assertEquals("N/A", result.get("sourceAsMapKey"));
-                    assertEquals(false, result.get("found"));
+                    assertEquals(new ArrayList<>(),
+                            JsonObject.fromJson((String) result.get("good")).get()
+                                    .getMap().get("jsMultiGetItemResponses"));
+
                 })
                 .blockingGet();
     }
@@ -429,7 +437,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertEquals("NOT_FOUND", result.get("responseResult"));
+                    assertTrue(Set.of("NOT_FOUND", "DELETED").contains(result.get("responseResult")));
                 })
                 .blockingGet();
     }
@@ -447,7 +455,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
 
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -455,7 +463,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 Pair.of("indexType", "MUTABLE"),
                 Pair.of("queryObject", createQueryObject("dnpPlayer",
                         "Carlos"))));
-        jsEntity.asyncExecute(event)
+        jsEntity2.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
@@ -516,7 +524,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
 
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -553,7 +561,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpUserPayloadKey, result.get("firstDocId"));
 
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -564,7 +572,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                         "john",
                         Map.of("dnpUser.hobbies", "basketball",
                                 "dnpUser.hobbies.organization", "NBA")))));
-        jsEntity.asyncExecute(event)
+        jsEntity2.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
@@ -575,7 +583,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         deleteDoc(dnpUserPayloadKey);
     }
 
-    @Test
+    @Test(expected = RuntimeException.class)
     public void indexAndSearchNestedQueryWithInvalidPathTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
@@ -587,7 +595,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(dnpUserPayloadKey, result.get("firstDocId"));
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -598,14 +606,14 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                         "john",
                         Map.of("dnpUser.hobbies", "basketball", "dnpUser.hobbies.organization.name", "NBA")))));
 
-        jsEntity.asyncExecute(event)
+        jsEntity2.asyncExecute(event)
                 .doOnError(ex -> {
                     assertThat(ex, is(not(nullValue())));
                     assertThat(ex.getMessage(), is("Elasticsearch exception [type=search_phase_execution_exception, reason=all shards failed]"));
                     assertThat(ex.getStackTrace().length, is(greaterThan(0)));
                     assertThat(ex, instanceOf(BadRequestException.class));
                 })
-                .test();
+                .blockingGet();
         deleteDoc(dnpUserPayloadKey);
     }
 
@@ -623,7 +631,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
 
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -668,7 +676,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
 
                 })
-                .test().assertNoErrors();
+                .blockingGet();
         Thread.sleep(1000);
 
         String searchPageOneEvent = createEvent(List.of(
@@ -682,7 +690,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                         0,
                         1,
                         null))));
-        jsEntity.asyncExecute(searchPageOneEvent)
+        jsEntity2.asyncExecute(searchPageOneEvent)
                 .doOnSuccess(pageOneResp -> {
                     assertThat(pageOneResp, is(not(emptyOrNullString())));
                     var pageOneResult = respToMap(pageOneResp);
@@ -703,15 +711,15 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                                     0,
                                     1,
                                     sortValues))));
-                    jsEntity.asyncExecute(searchPageTwoEvent)
+                    jsEntity2.asyncExecute(searchPageTwoEvent)
                             .doOnSuccess(pageTwoResp -> {
                                 assertThat(pageTwoResp, is(not(emptyOrNullString())));
                                 var pageTwoResult = respToMap(pageTwoResp);
                                 assertEquals("41.0", pageTwoResult.get("avgAge"));
                                 assertEquals(38, pageTwoResult.get("firstDnpPlayerAge"));
                                 assertEquals(dnpPlayer2PayloadKey, pageTwoResult.get("firstDocId"));
-                            }).test().assertNoErrors();
-                }).test().assertNoErrors();
+                            }).blockingGet();
+                }).blockingGet();
         deleteDoc(dnpPlayerPayloadKey);
         deleteDoc(dnpPlayer2PayloadKey);
     }
@@ -729,7 +737,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
 
                 })
-                .test();
+                .blockingGet();
         Thread.sleep(1000);
 
         String event = createEvent(List.of(
@@ -746,7 +754,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                                 QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f,
                                         "dnpPlayer.address.city", 1.0f)),
                         0, 20, null))));
-        jsEntity.asyncExecute(event)
+        jsEntity2.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
@@ -759,7 +767,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         deleteDoc(dnpPlayer2PayloadKey);
     }
 
-    @Test
+    @Test(expected = RuntimeException.class)
     public void searchWithNoQueriesTest() {
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -773,7 +781,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertThat(ex.getStackTrace().length, is(greaterThan(0)));
                     assertThat(ex, instanceOf(BadRequestException.class));
                 })
-                .test();
+                .blockingGet();
     }
 
     private void deleteDoc(String dnpKey) {

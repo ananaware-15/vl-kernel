@@ -25,6 +25,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.functions.Function;
@@ -286,11 +288,11 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> buildRx() {
         verify();
-        return new DnpContextRxImpl(this)
+        return Maybe.fromCallable(Timer::start).flatMap(sample -> new DnpContextRxImpl(this, sample)
                 .initialize(this)
                 .map(TLContext.class::cast)
                 .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
-                        Maybe.error(new DnpContextInitializationException(BuilderType.RX, ex)));
+                        Maybe.error(new DnpContextInitializationException(BuilderType.RX, ex))));
     }
 
     /**
@@ -314,12 +316,12 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> buildJs() {
         verify();
-        return new DnpContextRxImpl(this)
+        return Maybe.fromCallable(Timer::start).flatMap(sample -> new DnpContextRxImpl(this, sample)
                 .initialize(this)
                 .map(ctx -> new DnpContextJs(ctx, moduleContext))
                 .map(TLContext.class::cast)
                 .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
-                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex)));
+                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex))));
     }
 
     /**

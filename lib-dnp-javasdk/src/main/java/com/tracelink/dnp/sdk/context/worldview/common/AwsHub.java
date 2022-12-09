@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
@@ -15,18 +16,19 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public class AwsHub implements SchemaRepoObserver {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
     private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
+    private static final Set<Integer> BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG = Sets.newConcurrentHashSet();
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private final ContextLogger logger;
@@ -229,5 +231,13 @@ public class AwsHub implements SchemaRepoObserver {
                 logger.warn("No app schemas found to validate. Skipping registry.");
             }
         }
+    }
+
+    public static void setBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
+        BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.add(moduleContext.moduleHash());
+    }
+
+    public static boolean getBootstrapElasticsearchIndexFlag(ModuleContext moduleContext) {
+        return BOOTSTRAP_ELASTICSEARCH_INDEX_FLAG.contains(moduleContext.moduleHash());
     }
 }

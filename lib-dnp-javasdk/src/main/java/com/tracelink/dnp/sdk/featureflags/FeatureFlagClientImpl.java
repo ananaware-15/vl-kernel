@@ -6,6 +6,7 @@ import com.launchdarkly.sdk.server.LDClient;
 import com.launchdarkly.sdk.server.LDConfig;
 import com.launchdarkly.sdk.server.integrations.Redis;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -81,6 +82,22 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
         LDUser ldUser = new LDUser
                 .Builder(context.headers().event().ownerId())
                 .name(context.headers().event().ownerId())
+                .build();
+        return this.ldClient.boolVariation(key, ldUser, defaultValue);
+    }
+
+    /**
+     * Check if provided feature flag is enabled or disabled
+     *
+     * @param key          – The unique key of the feature flag.
+     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
+     * @param headers      - headers which has the eventHeaders set up
+     * @return variation value
+     */
+    public boolean check(String key, boolean defaultValue, Headers headers) {
+        LDUser ldUser = new LDUser
+                .Builder(headers.event().ownerId())
+                .name(headers.event().ownerId())
                 .build();
         return this.ldClient.boolVariation(key, ldUser, defaultValue);
     }

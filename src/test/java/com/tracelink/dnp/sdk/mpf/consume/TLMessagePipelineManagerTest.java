@@ -120,7 +120,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         PowerMockito.whenNew(MPFKafkaConsumer.class).withAnyArguments().thenReturn(mpfConsumer);
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
-        when(mockPipeline.shutdown()).thenReturn(Completable.complete());
+        when(mockPipeline.shutdown(anyBoolean())).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
@@ -183,7 +183,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .invoke("startAndStoreMessagePipelineAfterStartup", any());
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
-                .invoke("shutdownAndDeleteMessagePipeline", any());
+                .invoke("shutdownAndDeleteMessagePipeline", any(), anyBoolean());
     }
 
     @Test

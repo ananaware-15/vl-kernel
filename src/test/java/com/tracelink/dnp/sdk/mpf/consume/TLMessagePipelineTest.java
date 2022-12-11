@@ -253,7 +253,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
         when(mpfKafkaConsumer.startPoll(anyBoolean())).thenReturn(Completable.complete());
-        when(mpfKafkaConsumer.stopPoll()).thenReturn(Completable.complete());
+        when(mpfKafkaConsumer.stopPoll(anyBoolean())).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
@@ -283,7 +283,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -305,7 +305,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -340,7 +340,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -373,7 +373,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
         verify(mpfKafkaConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
     }
 
     @Test
@@ -385,7 +385,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -407,7 +407,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         // Ensure that at least one polling cycle occurs after bypass is enabled.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
         ApplicationHealthCheck.isHealthy();
@@ -433,7 +433,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
@@ -449,7 +449,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
@@ -473,7 +473,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers * 2)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.HEALTH_CHECK).subscribe();
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers * 2)).pauseMessageConsumption();
     }
@@ -486,7 +486,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.shutdown().subscribe();
+        spiedMessagePipeline.shutdown(false).subscribe();
 
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();

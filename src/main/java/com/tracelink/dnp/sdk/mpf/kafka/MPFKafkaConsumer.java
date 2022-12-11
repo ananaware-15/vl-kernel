@@ -24,7 +24,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -62,6 +61,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingDown = false;
+    private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
 
     private final Timer messageProcessingTimer;
@@ -165,6 +165,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
+            isConsumerClosed.set(false);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug("Kafka consumer paused on init for either a health check or deployment.");
@@ -207,6 +208,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnComplete(() ->
                         poll().subscribe(
                                 () -> {
+                                    contextLogger.info("MPF consumer polling has completed. The consumer is {}"
+                                            + "shutting down", shuttingDown ? "" : "not ");
                                     if (shuttingDown) {
                                         stop();
                                     }
@@ -221,29 +224,32 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * The method to stop poll.
      *
+     * @param processPolledMessages True to process polled messages before closing consumer. False to close immediately.
      * @return Completable
      */
     @Override
-    public Completable stopPoll() {
+    public Completable stopPoll(boolean processPolledMessages) {
         return Completable.fromRunnable(() -> {
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
-            stop();
-            Try.run(shutdownLatch::await);
+            if (!processPolledMessages || !isProcessing()) {
+                stop();
+            }
         });
     }
 
     /**
-     * Stops polling on the consumer.
-     *
-     * @return disposable
+     * Stops polling and closes the consumer.
      */
-    private Disposable stop() {
-        return kafkaConsumer.rxClose()
-                .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to close", err))
-                .doFinally(shutdownLatch::countDown)
-                .subscribe();
+    private void stop() {
+        if (!isConsumerClosed.getAndSet(true)) {
+            kafkaConsumer.rxClose()
+                    .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                    .doOnError(err -> contextLogger.info("Consumer failed to close", err))
+                    .doFinally(shutdownLatch::countDown)
+                    .subscribe();
+            Try.run(shutdownLatch::await);
+        }
     }
 
     /**
@@ -266,6 +272,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
                         config.getConsumerMaxPollRecords())
+                .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
@@ -335,34 +342,39 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * Commits the records processed from the list of KafkaConsumerRecord.
-     * The commit is asynchronous hence the subscribe method is called instead of waiting for the
-     * commit to complete.
      *
      * @param records list of KafkaConsumerRecords
      * @return a Completable
      */
     private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
-                        kafkaOffsetMetricTimer)
-                        .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
-                        .onErrorResumeNext(this::handleOffsetCommitError))
-                .onErrorResumeNext(this::handleOffsetCommitError);
+        return Single.fromCallable(isConsumerClosed::get)
+                .flatMapCompletable(consumerIsClosed -> consumerIsClosed
+                        ? Completable.fromAction(() -> contextLogger.info("{} messages were processed, but will not"
+                        + " be committed because the consumer was closed. These messages will be processed again at a"
+                        + " later point", records.size()))
+                        : Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
+                                        kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                                kafkaOffsetMetricTimer)
+                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
+                                .onErrorResumeNext(this::handleOffsetCommitError))
+                        .onErrorResumeNext(this::handleOffsetCommitError));
     }
 
     /**
-     * Recreates the kafka consumer when the call to commit offset fails
+     * Recreates the kafka consumer when the call to commit offset fails if the consumer is not shutting down
      *
      * @param throwable the throwable
      * @return Completable of complete
      */
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
-        return kafkaConsumer.rxUnsubscribe()
-                .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
-                .doFinally(shutdownLatch::countDown)
-                .andThen(Completable.defer(() -> startPoll(true)));
+        return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
+                .flatMapCompletable(consumerIsClosed -> consumerIsClosed
+                        ? Completable.complete()
+                        : kafkaConsumer.rxClose()
+                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
+                .andThen(Completable.defer(() -> shuttingDown ? Completable.complete() : startPoll(true)));
     }
 
     /**

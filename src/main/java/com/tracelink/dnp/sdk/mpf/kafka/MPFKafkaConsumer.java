@@ -353,7 +353,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         + " be committed because the consumer was closed. These messages will be processed again at a"
                         + " later point", records.size()))
                         : Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
-                                        kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
+                                kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                                 kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
                                 .onErrorResumeNext(this::handleOffsetCommitError))

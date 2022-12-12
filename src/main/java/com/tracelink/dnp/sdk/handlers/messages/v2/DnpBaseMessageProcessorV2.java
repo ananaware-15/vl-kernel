@@ -331,7 +331,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         mpfIntermediateMessage.getContextLogger().info(
                                 "Unable to find class for [{}], creating TLJsonObject instead",
                                 payloadSchemaName);
-                        return TLJsonObject.fromJson(payload)
+                        return TLJsonObject.tlFromJson(payload)
                                 .mapException(err ->
                                         new MPFInternalServerErrorException("Failed to load payload class", err))
                                 .toSingle();

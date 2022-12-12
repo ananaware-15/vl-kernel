@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import io.reactivex.Completable;
@@ -41,7 +42,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class})
-public class ExternalMessageClientImplTest {
+public class ExternalMessageClientImplTest extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
@@ -63,7 +64,8 @@ public class ExternalMessageClientImplTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
+        super.beforeEach();
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));

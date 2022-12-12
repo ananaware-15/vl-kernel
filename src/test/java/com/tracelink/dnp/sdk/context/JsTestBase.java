@@ -165,7 +165,7 @@ public class JsTestBase extends ContextTestHelper {
         TestUtils.restoreThreading();
         if (!executorService.isShutdown()) {
             executorService.shutdown();
-            boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
+            boolean term = Try.of(() -> executorService.awaitTermination(10, TimeUnit.SECONDS))
                     .onFailure(Throwable::printStackTrace)
                     .orElse(false);
 

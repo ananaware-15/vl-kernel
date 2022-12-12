@@ -8,11 +8,13 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -24,6 +26,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -474,11 +477,15 @@ public class EventUtils {
     /**
      * Create a Solution Client.
      *
-     * @param builder - DNP context builder
-     * @param logger  - Context logger
+     * @param builder   - DNP context builder
+     * @param logger    - Context logger
+     * @param isRx      - true if this is coming from DnpContextRxImpl, otherwise false (coming from DnpContextImpl)
+     *
      * @return New SolutionClientImpl
      */
-    public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder, ContextLogger logger) {
+    public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
+                                                                 ContextLogger logger,
+                                                                 Boolean isRx) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -486,19 +493,39 @@ public class EventUtils {
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
 
-        EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        boolean disableSolutionIdLookup =
-                MapUtils.getBoolean(builder.getModuleContext().getConfigMap(), DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
-        logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-        if (disableSolutionIdLookup) {
-            String solutionId = StringUtils.defaultString(
-                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
+        if (isRx) {
+            EventClientRx eventClientRx = new EventClientRxImpl(builder);
+            boolean disableSolutionIdLookup = MapUtils.getBoolean(
+                    builder.getModuleContext().getConfigMap(),
+                    DISABLE_SOLUTION_ID_LOOKUP_KEY,
+                    false);
+            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+            if (disableSolutionIdLookup) {
+                String solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+                return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
+            } else {
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
+                        .toMaybe()
+                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+            }
         } else {
-            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
-                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
-                    .toMaybe()
-                    .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+            EventClient eventClient = new EventClientImpl(builder);
+            boolean disableSolutionIdLookup = MapUtils.getBoolean(
+                    builder.getModuleContext().getConfigMap(),
+                    DISABLE_SOLUTION_ID_LOOKUP_KEY,
+                    false);
+            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+            if (disableSolutionIdLookup) {
+                String solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+                return Maybe.just(new SolutionClientImpl(solutionId, eventClient, logger));
+            } else {
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).toMaybe()
+                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClient, logger));
+            }
         }
     }
     

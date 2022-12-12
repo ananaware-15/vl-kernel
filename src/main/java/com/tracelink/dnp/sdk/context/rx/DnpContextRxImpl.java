@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -230,14 +231,16 @@ public class DnpContextRxImpl implements DnpContextRx {
                         this.secretClient = smClient;
                         return this;
                     })
-                    .flatMap(dnpContextRx ->
-                            FeatureFlags.getProvider(true).createRx(this)
-                    )
-                    .map(featureFlagClient -> {
-                        // We have to initialize the SolutionIdCaches headers and featureFlagClient objects
-                        // BEFORE we call EventUtils.createSolutionClient
-                        SolutionIdCache.initialize(this, featureFlagClient);
-                        return this;
+                    .flatMap(dnpContextRx -> {
+                        if (PropertiesUtils.isLocal()) {
+                            return Single.just(this);
+                        }
+                        return FeatureFlags.getProvider(true).createRx(this)
+                                .map(featureFlagClient -> {
+                                            SolutionIdCache.initialize(this, featureFlagClient);
+                                            return this;
+                                        }
+                                );
                     })
                     .flatMapMaybe(dnpContextRx -> solutionClientInitTimer.record(() ->
                             EventUtils.createSolutionClient(builder, logger, true)))

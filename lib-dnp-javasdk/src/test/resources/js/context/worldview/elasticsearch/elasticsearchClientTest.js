@@ -80,14 +80,20 @@ async function handleEvent(context, event) {
 
     async function get(elasticsearch, event) {
         let result = await elasticsearch.get(event.indexType, event.keys);
-        return {
-            'good': JSON.stringify(result),
-            'queryDocId': result.jsMultiGetItemResponses[0].id,
-            'sourceAsMapKey': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
-                result.jsMultiGetItemResponses[0].sourceAsMap.schemaId + "_" +
-                result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A',
-            'found': result.jsMultiGetItemResponses[0].found
-        };
+        if (result.jsMultiGetItemResponses.length > 0) {
+            return {
+                'good': JSON.stringify(result),
+                'queryDocId': result.jsMultiGetItemResponses[0].id,
+                'sourceAsMapKey': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
+                    result.jsMultiGetItemResponses[0].sourceAsMap.schemaId + "_" +
+                    result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A',
+                'found': result.jsMultiGetItemResponses[0].found
+            };
+        } else {
+            return {
+                'good': JSON.stringify(result)
+            };
+        }
     }
 
     async function search(elasticsearch, event) {

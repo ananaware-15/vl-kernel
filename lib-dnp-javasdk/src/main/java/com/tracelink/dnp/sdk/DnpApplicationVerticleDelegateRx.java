@@ -104,7 +104,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                                 .withScanRecord(scanRecord)
-                                .withPipelineManager(parent.getPipelineManagerRegistry().getTlMessagePipelineManager())
+                                .withPipelineManager(parent.getPipelineManagerRegistry()
+                                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                                 .buildRx());
     }
 

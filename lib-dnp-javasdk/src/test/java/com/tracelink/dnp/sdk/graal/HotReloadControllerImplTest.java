@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -42,7 +44,7 @@ import static org.junit.Assert.assertThat;
 public class HotReloadControllerImplTest {
 
     private static final String TARGET_FOLDER = "target/unit-test/FileMonitorTest";
-    private static final String LIBRARY_NAME = "unittest";
+    private static final String LIBRARY_NAME = "@tracelink/unittest";
     private static final String TARGET_DIRECTORY = Path.of(TARGET_FOLDER).toAbsolutePath().toString();
     private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
     private static final int ENTITY_COUNT = 3;
@@ -55,7 +57,7 @@ public class HotReloadControllerImplTest {
 
     @BeforeClass
     public static void beforeAll() throws IOException {
-        Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", "@tracelink", LIBRARY_NAME).toAbsolutePath());
+        Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
     }
 
     @AfterClass
@@ -74,8 +76,12 @@ public class HotReloadControllerImplTest {
                 .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
                 .forEach(jsEntities::add);
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.log()).thenReturn(logger);
+
         controller = HotReloadControllerImpl.builder()
-                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(TARGET_DIRECTORY)
@@ -134,7 +140,7 @@ public class HotReloadControllerImplTest {
     }
 
     @Test
-    public void testWriteLibraryFile() throws Exception {
+    public void testWriteLibraryFile() throws IOException {
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(SCRIPT_LOCATION);
 
@@ -144,12 +150,12 @@ public class HotReloadControllerImplTest {
                 .assertNoErrors();
 
         // Read it back
-        String read = Files.readString(Path.of(TARGET_DIRECTORY, "node_modules", "@tracelink", LIBRARY_NAME, relativeName));
+        String read = Files.readString(Path.of(TARGET_DIRECTORY, "node_modules", LIBRARY_NAME, relativeName));
         assertThat(read, is(contents));
     }
 
     @Test
-    public void testWriteLibraryInvalidLibrary() throws Exception {
+    public void testWriteLibraryInvalidLibrary() throws IOException {
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(SCRIPT_LOCATION);
         String libName = LIBRARY_NAME + "foo";
@@ -168,6 +174,18 @@ public class HotReloadControllerImplTest {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().equals("Library name, file name, and contents required"));
+    }
+
+    @Test
+    public void testWriteLibraryInvalidVendor() throws IOException {
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeLibraryFile("@badvendor/sneakylib", relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("Unsupported library vendor"));
     }
 
     @Test
@@ -207,9 +225,9 @@ public class HotReloadControllerImplTest {
         }
 
         @Override
-        public boolean onFileChange(String name) {
+        public boolean onFileChange(String filename, ContextLogger logger) {
             onChangeCount.incrementAndGet();
-            return name.equals(this.name);
+            return filename.equals(this.name);
         }
 
         @Override
@@ -220,7 +238,7 @@ public class HotReloadControllerImplTest {
         }
 
         @Override
-        void reloadSourceFile() {
+        void reloadSourceFile(ContextLogger logger) {
             // Do nothing
         }
     }

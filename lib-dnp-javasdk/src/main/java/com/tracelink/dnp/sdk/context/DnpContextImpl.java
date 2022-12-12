@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.secret.SecretClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
@@ -48,6 +50,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
@@ -144,14 +147,17 @@ public class DnpContextImpl implements DnpContext {
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         this.timerClient = new TimerClientImpl(builder.getVertx(), this);
         ((TransportClientImpl) transportClient).initialize(this);
-        return createTokenClient(builder).map(tc -> {
-            this.tokenClient = tc;
-            return this;
-        }).map(dnpContext -> {
-            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                    builder.getMpfContext(), builder.getLogger());
-            return this;
-        }).flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger))
+        return createTokenClient(builder)
+                .map(tc -> {
+                    this.tokenClient = tc;
+                    return this;
+                })
+                .map(dnpContext -> {
+                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
+                    return this;
+                })
+                .flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger, false))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);

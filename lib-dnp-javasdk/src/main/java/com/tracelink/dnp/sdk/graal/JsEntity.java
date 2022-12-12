@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.ImmutableList;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
@@ -13,6 +14,7 @@ import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.List;
+import java.util.Optional;
 
 public class JsEntity {
     private static final String NOOP_FUNCTION = "__noop";
@@ -32,13 +34,13 @@ public class JsEntity {
     public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
         this.sourceCodeLocation = sourceCodeLocation;
         this.defaultExports = ImmutableList.copyOf(defaultExports);
-        reloadSourceFile();
+        reloadSourceFile(null);
     }
 
     /**
      * Reload JavaScript source file from disk.
      */
-    void reloadSourceFile() {
+    void reloadSourceFile(ContextLogger logger) {
         Try.success(sourceCodeLocation)
                 .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
                 .mapTry(result -> {
@@ -47,6 +49,9 @@ public class JsEntity {
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"
                             : "application/javascript";
+
+                    Optional.ofNullable(logger).ifPresent(log ->
+                            log.info("JS Entity [{}] reloading source file: {}", name, result.getName()));
 
                     return GraalSource.builder()
                             .withName(result.getName())
@@ -61,13 +66,14 @@ public class JsEntity {
     /**
      * Notification that a file on disk has changed.
      *
-     * @param name - Name of the file which has changed
+     * @param filename - Name of the file which has changed
+     * @param logger   - Context logger
      * @return True if the entity requires reload; false otherwise
      */
-    public boolean onFileChange(String name) {
+    public boolean onFileChange(String filename, ContextLogger logger) {
         boolean requiresReload = false;
-        if (sourceCode.getFiles().contains(name)) {
-            reloadSourceFile();
+        if (sourceCode.getFiles().contains(filename)) {
+            reloadSourceFile(logger);
             requiresReload = true;
         }
 
@@ -136,6 +142,7 @@ public class JsEntity {
      */
     public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
                                    DnpContextJs dnpContextJs) {
+        dnpContextJs.log().debug("JsEntity [{}] performNOOP", name);
         return asyncExecute(contextPool, dnpContextJs, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();

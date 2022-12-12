@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -116,6 +117,28 @@ public class ContextPoolConductorTest {
         // Verify pools were created with correct values
         verifyStandardPool(standardPool, jsPoolOptions);
         verifyDebugPool(debugPool);
+    }
+
+    @Test
+    public void testHotReloadConfigChange() {
+        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, Maps.newHashMap());
+        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
+
+        // Enable
+        HotReloadConfigMessage message = new HotReloadConfigMessage(true);
+        messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+
+        Map<String, String> buildOptions = conductor.getBuildOptions();
+        assertThat(buildOptions, is(notNullValue()));
+        assertThat(buildOptions.get(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD), is("true"));
+
+        // Disable
+        message = new HotReloadConfigMessage(false);
+        messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+
+        buildOptions = conductor.getBuildOptions();
+        assertThat(buildOptions, is(notNullValue()));
+        assertThat(buildOptions.get(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD), is("false"));
     }
 
     private Map<String, Object> buildConfigMap(JsContextOptions jsContextOptions, JsPoolOptions jsPoolOptions) {

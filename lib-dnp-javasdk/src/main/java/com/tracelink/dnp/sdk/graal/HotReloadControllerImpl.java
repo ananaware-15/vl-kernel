@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -54,6 +55,16 @@ public class HotReloadControllerImpl implements HotReloadController {
      */
     public void enable(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    @Override
+    public Completable configure(boolean enabled) {
+        return Completable.fromAction(() -> {
+            this.enabled = enabled;
+
+            HotReloadConfigMessage message = new HotReloadConfigMessage(enabled);
+            messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        });
     }
 
     /**

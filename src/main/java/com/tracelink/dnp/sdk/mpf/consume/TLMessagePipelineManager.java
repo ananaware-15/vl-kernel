@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2022. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -116,7 +116,7 @@ public class TLMessagePipelineManager {
                 .doOnSubscribe(disposable -> contextLogger.info("Starting to close Message Pipeline"))
                 .doOnComplete(() -> contextLogger.info("Completed Message Pipeline shutdown"))
                 .subscribeOn(Schedulers.io())
-                .flatMapCompletable(pipeline -> shutdownAndDeleteMessagePipeline(pipeline, false));
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
     }
 
@@ -176,16 +176,15 @@ public class TLMessagePipelineManager {
                 });
     }
 
-    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline,
-                                                         boolean finishInProgressMessages) {
-        return tlMessagePipeline.shutdown(finishInProgressMessages)
+    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+        return tlMessagePipeline.shutdown()
                 .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
     }
 
     private Completable updateMessagePipeline(TLMessagePipeline tlMessagePipeline) {
-        return shutdownAndDeleteMessagePipeline(tlMessagePipeline, true)
+        return shutdownAndDeleteMessagePipeline(tlMessagePipeline)
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Failed to stop {} for the update, "
                                     + "will continue and delete the old instance",
@@ -277,15 +276,13 @@ public class TLMessagePipelineManager {
                     }
 
                     Completable deleteCompletable = Observable.fromIterable(toBeDelete)
-                            .flatMapCompletable(pipelineToDelete ->
-                                    shutdownAndDeleteMessagePipeline(pipelineToDelete, true));
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                     Completable createCompletable = Observable.fromIterable(toBeCreate)
                             .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
 
                     Completable updateCompletable = Observable.fromIterable(toBeUpdate)
-                            .flatMapCompletable(pipelineToUpdate ->
-                                    shutdownAndDeleteMessagePipeline(pipelineToUpdate, true));
+                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                     return deleteCompletable
                             .andThen(createCompletable)

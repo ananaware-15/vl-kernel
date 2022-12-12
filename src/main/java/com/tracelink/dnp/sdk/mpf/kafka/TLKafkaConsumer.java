@@ -26,10 +26,9 @@ public interface TLKafkaConsumer {
     /**
      * The method to stop poll.
      *
-     * @param processPolledMessages True to process polled messages before closing consumer. False to close immediately.
      * @return Completable
      */
-    Completable stopPoll(boolean processPolledMessages);
+    Completable stopPoll();
 
     /**
      * Checks whether polling is shutting down for this MPFConsumer.

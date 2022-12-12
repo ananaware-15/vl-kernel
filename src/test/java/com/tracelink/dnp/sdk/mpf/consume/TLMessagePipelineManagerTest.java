@@ -116,13 +116,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
-        when(mockPipeline.shutdown(anyBoolean())).thenReturn(Completable.complete());
+        when(mockPipeline.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
         when(mockPipeline2.start()).thenReturn(Completable.complete());
-        when(mockPipeline2.shutdown(anyBoolean())).thenReturn(Completable.complete());
+        when(mockPipeline2.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline2.getName()).thenReturn("Pipeline-two");
         when(mockPipeline2.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline2.pauseAllConsumers(any())).thenReturn(Completable.complete());
@@ -173,7 +173,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         tlMessagePipelineManager.resumePipelinesAfterDeployment().blockingAwait();
 
-        verify(mockPipeline, times(1)).shutdown(true);
+        verify(mockPipeline, times(1)).shutdown();
         verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
 
@@ -186,7 +186,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .invoke("startAndStoreMessagePipelineAfterStartup", any());
         powerMockTlMessagePipelineManager.stop().blockingAwait(5, TimeUnit.SECONDS);
         verifyPrivate(powerMockTlMessagePipelineManager, times(1))
-                .invoke("shutdownAndDeleteMessagePipeline", any(), eq(false));
+                .invoke("shutdownAndDeleteMessagePipeline", any());
     }
 
     @Test
@@ -208,9 +208,9 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline2, times(1)).start();
-        verify(mockPipeline, times(1)).shutdown(true);
+        verify(mockPipeline, times(1)).shutdown();
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
-        verify(mockPipeline2, times(1)).shutdown(true);
+        verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
     }
 }

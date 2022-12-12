@@ -132,11 +132,10 @@ public class TLMessagePipeline {
     /**
      * The method to shut down message pipeline
      *
-     * @param processPolledMessages True to finish processing polled messages. False to close consumers immediately.
      * @return Completable
      */
-    public Completable shutdown(boolean processPolledMessages) {
-        return stopPolls(processPolledMessages)
+    public Completable shutdown() {
+        return stopPolls()
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
                     contextLogger.info("Successfully shutdown the message pipeline.");
@@ -157,13 +156,12 @@ public class TLMessagePipeline {
     /**
      * Stop this pipeline's consumers from polling any more messages.
      *
-     * @param processPolledMessages True to finish processing polled messages. False to immediately close consumers.
      * @return Completable
      */
-    private Completable stopPolls(boolean processPolledMessages) {
+    private Completable stopPolls() {
 
         List<Completable> consumerStops = mpfKafkaConsumers.stream()
-                .map(consumer -> consumer.stopPoll(processPolledMessages))
+                .map(TLKafkaConsumer::stopPoll)
                 .collect(Collectors.toList());
 
         return Completable.merge(consumerStops);

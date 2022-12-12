@@ -8,9 +8,11 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -224,15 +226,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * The method to stop poll.
      *
-     * @param processPolledMessages True to process polled messages before closing consumer. False to close immediately.
      * @return Completable
      */
     @Override
-    public Completable stopPoll(boolean processPolledMessages) {
+    public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
+            boolean isPodShuttingDown = TLLauncher.isShutdownInProgress()
+                    || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
             vertx.cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
-            if (!processPolledMessages || !isProcessing()) {
+            if (isPodShuttingDown || !isProcessing()) {
                 stop();
             }
         });
@@ -242,7 +245,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Stops polling and closes the consumer.
      */
     private void stop() {
-        if (!isConsumerClosed.getAndSet(true)) {
+        if (isConsumerClosed.compareAndSet(false, true)) {
             kafkaConsumer.rxClose()
                     .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
                     .doOnError(err -> contextLogger.info("Consumer failed to close", err))

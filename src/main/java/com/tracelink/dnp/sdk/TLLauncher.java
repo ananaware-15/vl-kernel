@@ -37,6 +37,15 @@ public class TLLauncher extends TLLauncherInternal {
         new TLLauncher().dispatch(argsList.toArray(new String[0]));
     }
 
+    /**
+     * Returns true if the program is being shutdown. False otherwise.
+     *
+     * @return true if the program is being shutdown. False otherwise.
+     */
+    public static boolean isShutdownInProgress() {
+        return SHUTDOWN_IN_PROGRESS.get();
+    }
+
     public static void setShutdownInProgress() {
         SHUTDOWN_IN_PROGRESS.set(true);
     }

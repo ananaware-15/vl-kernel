@@ -30,7 +30,6 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -163,7 +162,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
-            <version>1.3.0-integration-TLNK-66477-config-hot-reload-SNAPSHOT</version>
+            <version>1.3.0</version>
         </dependency>
 
         <dependency>

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.mpf;
 import com.tracelink.dnp.adminutils.mpf.MessageClientProvider;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -28,7 +29,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({VaultKeyLoaderFactory.class})
-public class MessageClientProviderImplTest {
+public class MessageClientProviderImplTest extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
@@ -50,7 +51,8 @@ public class MessageClientProviderImplTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
+        super.beforeEach();
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));

@@ -868,8 +868,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (hasAccess(keyRelative.get(), metadata)) {
                                 return deleteObjectInternalV2(s3TypeEnum, keyRelative.get(), metadata, versionId.get())
                                         .flatMap(deleteObjectResponse -> Single.just(Pair.of(DeletedObject.builder()
-                                                .key(keyRelative.get())
-                                                .versionId(versionId.get())
+                                                .key(metadataInternal.getKeyRelative())
+                                                .versionId(metadataInternal.getVersionId())
                                                 .deleteMarker(deleteObjectResponse.deleteMarker())
                                                 .build(), (S3Error) null)))
                                         .onErrorReturn(e -> {

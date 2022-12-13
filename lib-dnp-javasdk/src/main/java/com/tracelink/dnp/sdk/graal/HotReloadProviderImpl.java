@@ -10,6 +10,13 @@ import java.util.Optional;
 
 public class HotReloadProviderImpl implements HotReloadProvider {
 
+    /**
+     * Find a HotReloadController.
+     *
+     * @param context    - DNP context
+     * @param moduleName - Module name
+     * @return Optional.of(controller) if found; otherwise Optional.emtpy()
+     */
     @Override
     public Optional<HotReloadController> getController(DnpContextRx context, String moduleName) {
         return Try.ofNullable(context)

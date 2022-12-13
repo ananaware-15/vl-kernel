@@ -1297,7 +1297,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .encodingType(finalResp.get().encodingType())
                             .isTruncated(finalResp.get().isTruncated())
                             .keyCount(filteredS3Objects.size())     // adding only filtered objects size
-                            .maxKeys(finalResp.get().maxKeys())
+                            .maxKeys(maxKeys)
                             .name(finalResp.get().name())
                             .nextContinuationToken(s3NextContinuationToken.get())
                             .prefix(finalResp.get().prefix())

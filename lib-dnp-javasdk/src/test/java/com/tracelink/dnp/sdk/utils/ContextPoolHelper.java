@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.ContextBuildOptions;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
@@ -74,10 +75,9 @@ public class ContextPoolHelper {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(1000);
 
-        Map<String, String> buildOptions =
-                Map.of(GraalEngine.ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY,
-                        Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString(),
-                        GraalEngine.ContextBuildOption.SKIP_FILE_WRITE, "true");
+        ContextBuildOptions buildOptions = new ContextBuildOptions()
+                .withSkipFileWrite(true)
+                .withAdditionalModuleLoadDirectory(Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString());
 
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class))
                 .withBuildOptions(buildOptions);

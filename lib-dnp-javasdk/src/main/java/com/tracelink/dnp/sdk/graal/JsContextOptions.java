@@ -158,19 +158,6 @@ public class JsContextOptions {
     }
 
     /**
-     * Construct map of Graal Context build options.
-     *
-     * @return Map with build options.
-     */
-    @JsonIgnore
-    public Map<String, String> getBuildOptions() {
-        return additionalProperties.entrySet().stream()
-                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
-                .filter(entry -> !entry.getKey().startsWith("inspect."))
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().toString()));
-    }
-
-    /**
      * Get the list of all handlers configured for debugging.
      *
      * @return List of handlers

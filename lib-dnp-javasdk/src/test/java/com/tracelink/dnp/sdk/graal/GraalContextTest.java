@@ -42,8 +42,7 @@ public class GraalContextTest extends JsTestBase {
 
     private static final String scriptLocationBase = "src/test/resources/js/pool/";
 
-    private final Map<String, String> buildOptions =
-            Map.of(GraalEngine.ContextBuildOption.SKIP_FILE_WRITE, "true");
+    private final ContextBuildOptions buildOptions = new ContextBuildOptions().withSkipFileWrite(true);
     private ContextLogger contextLogger;
     private GraalEngine graalEngine;
 

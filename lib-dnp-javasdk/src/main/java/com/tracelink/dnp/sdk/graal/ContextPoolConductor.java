@@ -21,8 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.graal.GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD;
-
 public class ContextPoolConductor {
 
     public static final String JAVASCRIPT_CLIENT_EXECUTE = "JS_CLIENT";
@@ -42,7 +40,7 @@ public class ContextPoolConductor {
     private final Map<String, GraalEngine> engines = Maps.newConcurrentMap();
     private JsPoolOptions jsPoolOptions = null;
     private List<String> debugHandlers = List.of();
-    private final Map<String, String> buildOptions = Maps.newHashMap();
+    private final ContextBuildOptions buildOptions = new ContextBuildOptions();
     private GenericReferencedObjectPool<GraalContext> standardPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
 
@@ -118,7 +116,7 @@ public class ContextPoolConductor {
      *
      * @return Build options map
      */
-    Map<String, String> getBuildOptions() {
+    ContextBuildOptions getBuildOptions() {
         return buildOptions;
     }
 
@@ -134,10 +132,7 @@ public class ContextPoolConductor {
 
     private void processConfigChange(JsonObject data) {
         JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
-        var options = configOptions.getContextOptions().getBuildOptions();
-        buildOptions.clear();
-        buildOptions.putAll(options);
-        buildOptions.put(ENABLE_HOT_RELOAD, Boolean.toString(configOptions.isEnableHotReload()));
+        buildOptions.setEnableHotReload(configOptions.isEnableHotReload());
 
         JsPoolOptions poolOptions = configOptions.getPoolOptions();
         if (!poolOptions.equals(jsPoolOptions)) {
@@ -160,7 +155,7 @@ public class ContextPoolConductor {
         return Maybe.just(data)
                 .map(HotReloadConfigMessage::fromData)
                 .map(HotReloadConfigMessage::isEnable)
-                .doOnSuccess(enable -> buildOptions.put(ENABLE_HOT_RELOAD, Boolean.toString(enable)))
+                .doOnSuccess(buildOptions::setEnableHotReload)
                 .ignoreElement();
     }
 

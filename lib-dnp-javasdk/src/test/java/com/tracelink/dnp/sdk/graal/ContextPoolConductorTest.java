@@ -128,9 +128,9 @@ public class ContextPoolConductorTest {
         HotReloadConfigMessage message = new HotReloadConfigMessage(true);
         messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
 
-        Map<String, String> buildOptions = conductor.getBuildOptions();
+        ContextBuildOptions buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));
-        assertThat(buildOptions.get(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD), is("true"));
+        assertThat(buildOptions.isEnableHotReload(), is(true));
 
         // Disable
         message = new HotReloadConfigMessage(false);
@@ -138,7 +138,7 @@ public class ContextPoolConductorTest {
 
         buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));
-        assertThat(buildOptions.get(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD), is("false"));
+        assertThat(buildOptions.isEnableHotReload(), is(false));
     }
 
     private Map<String, Object> buildConfigMap(JsContextOptions jsContextOptions, JsPoolOptions jsPoolOptions) {

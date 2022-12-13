@@ -1152,6 +1152,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        // handle empty key relative
+        if (StringUtils.isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
         CompletableFuture<CreateMultipartUploadResponse> response =
                 s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
                         .bucket(getBucketByType(s3TypeEnum))
@@ -1175,6 +1180,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 "Invoked uploadPart on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, partNumber:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, partNumber, uploadId);
+
+        // handle empty key relative
+        if (StringUtils.isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
 
         CompletableFuture<CompletedPart> part =
                 s3AsyncClient.uploadPart(UploadPartRequest.builder()
@@ -1205,6 +1215,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 "Invoked completeMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
 
+        // handle empty key relative
+        if (StringUtils.isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
+
         CompleteMultipartUploadRequest completeMultipartUploadRequest =
                 CompleteMultipartUploadRequest.builder()
                         .bucket(getBucketByType(s3TypeEnum))
@@ -1231,6 +1246,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 "Invoked abortMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
+
+        // handle empty key relative
+        if (StringUtils.isEmpty(keyRelative)) {
+            return Single.error(emptyKeyRelativeException());
+        }
 
         AbortMultipartUploadRequest abortMultipartUploadRequest =
                 AbortMultipartUploadRequest.builder()

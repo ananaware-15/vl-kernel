@@ -37,7 +37,7 @@ public class ContextPoolConductor {
     private final Map<String, GraalEngine> engines = Maps.newConcurrentMap();
     private JsPoolOptions jsPoolOptions = null;
     private List<String> debugHandlers = List.of();
-    private Map<String, String> buildOptions = null;
+    private final Map<String, String> buildOptions = Maps.newHashMap();
     private GenericReferencedObjectPool<GraalContext> standardPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
 
@@ -118,7 +118,9 @@ public class ContextPoolConductor {
 
     private void processConfigChange(JsonObject data) {
         JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
-        buildOptions = configOptions.getContextOptions().getBuildOptions();
+        var options = configOptions.getContextOptions().getBuildOptions();
+        buildOptions.clear();
+        buildOptions.putAll(options);
         buildOptions.put(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
                 Boolean.toString(configOptions.isEnableHotReload()));
 

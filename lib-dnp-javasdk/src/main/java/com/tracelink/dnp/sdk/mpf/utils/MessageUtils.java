@@ -1005,4 +1005,14 @@ public class MessageUtils {
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : initiatingMessageType;
     }
+
+    /**
+     * Returns true if the message class is for a response message, including error responses. False, otherwise.
+     *
+     * @param messageClass Message class to determine if it's for a response message.
+     * @return true if the message class is for a response message, including error responses. False, otherwise.
+     */
+    public static boolean isResponseMessageClass(MPFMessageClass messageClass) {
+        return messageClass.isResponse || messageClass == MPFMessageClass.ERROR_RESPONSE;
+    }
 }

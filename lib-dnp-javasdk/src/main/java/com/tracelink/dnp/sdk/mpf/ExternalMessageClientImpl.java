@@ -8,6 +8,7 @@ import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -18,11 +19,13 @@ import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -127,6 +130,25 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
         return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
+    }
+
+    /**
+     * Send a message object, bypassing schema validation.
+     *
+     * @param messageFileJson Message object to send, in JSON form
+     * @return Completable
+     */
+    @Override
+    public Completable sendMessageUnsafe(String messageFileJson) {
+        return Json.IMPL.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
+                .flatMapCompletable(message -> {
+                    HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
+                    ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+                    MessageClientRxImpl client =
+                            new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+                    return client.sendMessageUnsafe(message);
+                })
+                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
     }
 
     /**

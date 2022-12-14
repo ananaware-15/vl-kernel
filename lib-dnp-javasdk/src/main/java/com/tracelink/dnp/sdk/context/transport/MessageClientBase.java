@@ -298,6 +298,16 @@ public class MessageClientBase {
     }
 
     /**
+     * Send a message object, bypassing schema validation.
+     *
+     * @param message Message object to send
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(Message message) {
+        return sendKafkaMessage(message, false, true);
+    }
+
+    /**
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *

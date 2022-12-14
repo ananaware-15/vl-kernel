@@ -198,7 +198,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 .flatMap(encodedMessage -> mpfS3Helper.saveMPFMessageToS3(encodedMessage,
                         uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
                         uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                        uploadMessage.getContext().getHeaders().getDataspace(), false, clientRx));
+                        uploadMessage.getContext().getHeaders().getDataspace(),
+                        MessageUtils.isResponseMessageClass(uploadMessage.getMessageClass()), clientRx));
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 

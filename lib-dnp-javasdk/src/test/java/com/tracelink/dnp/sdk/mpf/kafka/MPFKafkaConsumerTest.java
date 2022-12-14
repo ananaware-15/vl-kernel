@@ -170,7 +170,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private LivenessStatus livenessStatus;
     private static Observable<KafkaConsumerRecord> consumerRecordObservable;
     private static MPFContextReqsCarrier contextReqs;
-    private MPFController controller;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private static ClassLoader classLoader;
 

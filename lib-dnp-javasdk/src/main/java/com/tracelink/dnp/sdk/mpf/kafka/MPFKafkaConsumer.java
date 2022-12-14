@@ -200,7 +200,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private Completable initAndPoll() {
         return init().doOnComplete(() -> poll().subscribe(() -> {
-                    contextLogger.info("MPF consumer polling has completed. The consumer is {}"
+            contextLogger.info("MPF consumer polling has completed. The consumer is {}"
                             + "shutting down", shuttingDown ? "" : "not ");
             if (shuttingDown) {
                 stop();

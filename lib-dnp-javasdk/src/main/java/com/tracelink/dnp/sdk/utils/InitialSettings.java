@@ -25,7 +25,6 @@ public class InitialSettings {
     private final Boolean enableAuthz;
     private final Integer opaClientPort;
     private final Long policyLoaderIntervalMs;
-    private final Boolean enableS3BackwardCompatibility;
     private final String initialInternalDataSpace;
     private final String initialOutboundDataSpace;
     private final String initialOwner;
@@ -66,11 +65,6 @@ public class InitialSettings {
                 .map(moduleConfig -> Long.valueOf(moduleConfig.getOrDefault("policyLoaderIntervalMs",
                         DEFAULT_POLICY_LOADER_INTERVAL_MS)
                         .toString())).orElse(60000L);
-
-        enableS3BackwardCompatibility = Try.ofNullable(this.moduleConfigMap)
-                .map(moduleConfig -> Boolean.valueOf(moduleConfig.getOrDefault("enableS3BackwardCompatibility",
-                        true)
-                        .toString())).orElse(true);
 
         opaClientPort = Try.ofNullable(this.moduleConfigMap)
                 .map(moduleConfig -> Integer.valueOf(moduleConfig.getOrDefault("opaClientPort",
@@ -137,9 +131,5 @@ public class InitialSettings {
 
     public HeadersInternalRequestHeaderV2 getInternalHeader() {
         return internalHeader;
-    }
-
-    public Boolean getEnableS3BackwardCompatibility() {
-        return enableS3BackwardCompatibility;
     }
 }

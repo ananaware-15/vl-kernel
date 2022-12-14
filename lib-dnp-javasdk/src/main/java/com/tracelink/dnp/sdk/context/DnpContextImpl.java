@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
@@ -155,6 +154,12 @@ public class DnpContextImpl implements DnpContext {
                 .map(dnpContext -> {
                     this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                             builder.getMpfContext(), builder.getLogger());
+                    return this;
+                })
+                .map(featureFlagClient -> {
+                    // We have to initialize the SolutionIdCaches headers and featureFlagClient objects
+                    // BEFORE we call EventUtils.createSolutionClient
+                    SolutionIdCache.initialize(this);
                     return this;
                 })
                 .flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger, false))

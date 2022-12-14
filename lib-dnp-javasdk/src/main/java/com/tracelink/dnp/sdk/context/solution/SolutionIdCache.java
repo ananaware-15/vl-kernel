@@ -8,13 +8,14 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
-import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
-import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
+import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -45,8 +46,9 @@ public class SolutionIdCache {
     private static final String DELIMITER = ".";
     private static final long MAX_SIZE = 2000;
     private static final long TIME_TO_LIVE = 5;
-    private static FeatureFlagClientImpl featureFlagClient;
-    private static Headers headers;
+    private static FeatureFlagClient featureFlagClient;
+    private static DnpContextRx dnpContextRx;
+    private static DnpContext dnpContext;
 
 
     private final Cache<String, String> solutionIdCache;
@@ -59,9 +61,13 @@ public class SolutionIdCache {
                 .build();
     }
 
-    public static void initialize(Headers headers1, FeatureFlagClientImpl featureFlagClient1) {
-        headers = headers1;
+    public static void initialize(DnpContextRx dnpContextRx1, FeatureFlagClient featureFlagClient1) {
+        dnpContextRx = dnpContextRx1;
         featureFlagClient = featureFlagClient1;
+    }
+
+    public static void initialize(DnpContext dnpContext1) {
+        dnpContext = dnpContext1;
     }
 
     /**
@@ -148,7 +154,7 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String dataspace = headers.event().dataSpace();
+            String dataspace = dnpContext.headers().event().dataSpace();
             String generatedCacheKey = null;
             try {
                 generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
@@ -191,7 +197,7 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String dataspace = headers.event().dataSpace();
+            String dataspace = dnpContextRx.headers().event().dataSpace();
             String generatedCacheKey = null;
             try {
                 generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
@@ -222,7 +228,7 @@ public class SolutionIdCache {
                                                         String appName,
                                                         String ownerId) {
         boolean useRedisForSolutionIdLookup =
-                featureFlagClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, headers);
+                featureFlagClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, dnpContextRx);
         // if true, then first try to get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)

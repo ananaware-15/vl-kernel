@@ -1,0 +1,88 @@
+{
+  "region": "us-east-1",
+  "maxErrorRetry": 3,
+  "connectionTimeout": 5000,
+  "baseDelay": 100,
+  "throttledBaseDelay": 500,
+  "maxBackoff": 20000,
+  "s3Configuration": {
+    "s3Category2BucketMappings": [
+      {
+        "bucketList": [
+          "ephemeral"
+        ],
+        "s3Category": "EphemeralS3"
+      },
+      {
+        "bucketList": [
+          "dynamic"
+        ],
+        "s3Category": "DynamicS3"
+      },
+      {
+        "bucketList": [
+          "static"
+        ],
+        "s3Category": "StaticS3"
+      },
+      {
+        "bucketList": [
+          "transfer"
+        ],
+        "s3Category": "TransferS3"
+      },
+      {
+        "bucketList": [
+          "quarantine"
+        ],
+        "s3Category": "QuarantineS3"
+      }
+    ],
+    "configuredBuckets": [
+      {
+        "bucket": "devkubvir-devtest03-dnp-dynamic",
+        "bucketName": "dynamic",
+        "clientSideEncryption": true,
+        "defaultBucket": true,
+        "serverSideEncryption": false
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-ephemeral",
+        "bucketName": "ephemeral",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-archive",
+        "bucketName": "archive",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "archiveBucket": true,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-static",
+        "bucketName": "static",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-transfer",
+        "bucketName": "transfer",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-quarantine",
+        "bucketName": "quarantine",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      }
+    ],
+    "failOnClassNotMapped": true
+  }
+}

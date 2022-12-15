@@ -1,0 +1,50 @@
+handlersInformation:
+  eventHandlers:
+    - input: "qe:hello-request:v1"
+      output: "qe:hello-response:v1"
+      handler: /handlers/hello-world-handler.js
+    - input: "qe:hello-request2:v1"
+      output: "qe:hello-response2:v1"
+      handler: /handlers/hello-world-handler-2.js
+  proxyHandlers:
+    - input: "foo:bar:v1"
+      output: "foo:bar-response:v1"
+      targetEvent: "demo:hello-request:v1"
+      targetAppName: "demo"
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/deciderMessageHandler.js
+      handlerType: 'decider'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/activityMessageHandler.js
+      handlerType: 'activity'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/notificationMessageHandler.js
+      handlerType: 'notification'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/notificationMessageHandlerV2.js
+      handlerType: 'notification'
+      handlerVersion: 2
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/deciderMessageHandlerV2.js
+      handlerType: 'decider'
+      handlerVersion: 2
+    - messageService: 'applicationId:name:messagePipelineId:errorMessageServiceType'
+      handler: /handlers/deciderErrorMessageHandlerV2.js
+      handlerType: decider
+      handlerVersion: 2
+moduleInformation:
+  dataObjects:
+    types:
+      - 'demo:world:v1'
+  customActions:
+    - 'demo:bye-world:v1'
+  linking: true
+  linkingOff:
+    - 'demo:universe:v1'
+    - 'demo:multiverse:v1'

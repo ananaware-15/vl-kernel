@@ -1,0 +1,68 @@
+handlersInformation:
+  eventHandlers:
+    - input: 'demo:hello-world:v1'
+      output: 'demo:hello-world-response:v1'
+      handler: /handlers/handler1.js
+      disableTranslation: true
+      disableLinking: true
+    - input: 'demo:bye-world:v1'
+      output: 'demo:bye-world-response:v1'
+      handler: /handlers/handler2.js
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handler/messageHandler.js
+      disableTranslation: true
+      disableLinking: true
+      handlerType: 'notification'
+      transitions:
+        - fromState: "Begin"
+          toState: "Original"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+        - fromState: "Original"
+          toState: "draft"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+  conditionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType: 'demo:hello:v2'
+      handler: /handler/condition.js
+  transitionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType: 'demo:hello:v2'
+      handler: /handler/transition.js
+  errorMessageHandlers:
+    - handler: /error/errorHandler.js
+      messageService: "mpf-test:create-compliance-report-messageService"
+      disableTranslation: false
+moduleInformation:
+  moduleFileName: mod.js
+  dataObjects:
+    types:
+      - "demo:hello:v1"
+      - "test-workflow:testDocument:v1"
+    relationships:
+      - 'demo:wnvContainsWorld:v1'
+  uses:
+    types:
+      - 'application-manager:create-application:v1'
+    relationships:
+      - 'application-manager:projectImplementsApplication:v1'
+    actions:
+      - 'environment-manager:read-deployment-information:v1'
+      - 'application-manager:read-application:v1'
+      - 'environment-manager:get-deployment-info:v1'
+  customActions:
+    - 'tde:start-build:v1'
+    - 'tde:read-build:v1'
+    - 'metadata-manager:get-schema:v1'
+  enforcementPoints:
+    - "createApplicationPolicy"
+    - "applicationManagerPolicy"
+    - "readProjectPolicy"
+  permissions:
+    - "canCreatePolicy"
+    - "canDeletePolicy"

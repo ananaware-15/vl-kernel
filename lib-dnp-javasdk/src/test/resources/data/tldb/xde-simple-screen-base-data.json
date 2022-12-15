@@ -1,0 +1,12 @@
+{
+  "id": "xde:simple-screen-test-id",
+  "schemaId": "xde:simple-screen-base",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "objectType": "xde:simple-screen-base-data",
+  "owningModule": "xde",
+  "data": {
+    "name": "test screen",
+    "route": "test route"
+  }
+}

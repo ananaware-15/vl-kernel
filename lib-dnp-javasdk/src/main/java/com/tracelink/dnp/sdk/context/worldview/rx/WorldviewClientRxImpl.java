@@ -1,0 +1,171 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.tracelink.dnp.api.context.worldview.rx.AthenaClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.DynamoClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.GlueClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.RedisClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.RedshiftClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+
+import java.util.Optional;
+import java.util.function.Consumer;
+
+public class WorldviewClientRxImpl implements WorldviewClientRx {
+
+    private final AthenaClientRx athenaClient;
+    private final DynamoClientRx dynamoClient;
+    private final ElasticsearchClientRx esClient;
+    private final GlueClientRx glueClient;
+    private final MemcachedClientRx memcachedClient;
+    private final RedisClientRx redisClient;
+    private final RedshiftClientRx redshiftClient;
+    private final S3ClientRx s3Client;
+    private final TLDBClientRx tldbClient;
+    private final Consumer<String> changeOwnerId;
+
+    private WorldviewClientRxImpl(WALRxClientBuilder builder) {
+        this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
+        this.dynamoClient = getProxy(builder.dynamoClient, DynamoClientRx.class);
+        this.esClient = getProxy(builder.esClient, ElasticsearchClientRx.class);
+        this.glueClient = getProxy(builder.glueClient, GlueClientRx.class);
+        this.memcachedClient = getProxy(builder.memcachedClient, MemcachedClientRx.class);
+        this.redisClient = getProxy(builder.redisClient, RedisClientRx.class);
+        this.redshiftClient = getProxy(builder.redshiftClient, RedshiftClientRx.class);
+        this.s3Client = getProxy(builder.s3Client, S3ClientRx.class);
+        this.tldbClient = getProxy(builder.tldbClient, TLDBClientRx.class);
+
+        changeOwnerId = (ownerToBe) -> {
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
+            s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+    }
+
+    @Override
+    public AthenaClientRx athena() {
+        return athenaClient;
+    }
+
+    @Override
+    public DynamoClientRx dynamo() {
+        return dynamoClient;
+    }
+
+    @Override
+    public ElasticsearchClientRx elasticsearch() {
+        return esClient;
+    }
+
+    @Override
+    public GlueClientRx glue() {
+        return glueClient;
+    }
+
+    @Override
+    public MemcachedClientRx memcached() {
+        return memcachedClient;
+    }
+
+    @Override
+    public RedisClientRx redis() {
+        return redisClient;
+    }
+
+    @Override
+    public RedshiftClientRx redshift() {
+        return redshiftClient;
+    }
+
+    @Override
+    public S3ClientRx s3() {
+        return s3Client;
+    }
+
+    @Override
+    public TLDBClientRx tldb() {
+        return tldbClient;
+    }
+
+    public void changeOwnerId(String ownerToBe) {
+        changeOwnerId.accept(ownerToBe);
+    }
+
+    private <T> T getProxy(T target, Class<T> interfaceType) {
+        return Optional.ofNullable(target)
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
+                .orElse(target);
+    }
+
+    public static WALRxClientBuilder builder() {
+        return new WALRxClientBuilder();
+    }
+
+    public static final class WALRxClientBuilder {
+
+        private AthenaClientRx athenaClient;
+        private DynamoClientRx dynamoClient;
+        private ElasticsearchClientRx esClient;
+        private GlueClientRx glueClient;
+        private MemcachedClientRx memcachedClient;
+        private RedisClientRx redisClient;
+        private RedshiftClientRx redshiftClient;
+        private S3ClientRx s3Client;
+        private TLDBClientRx tldbClient;
+
+        private WALRxClientBuilder() {
+        }
+
+        public WALRxClientBuilder withAthena(AthenaClientRx athena) {
+            this.athenaClient = athena;
+            return this;
+        }
+
+        public WALRxClientBuilder withDynamo(DynamoClientRx dynamo) {
+            this.dynamoClient = dynamo;
+            return this;
+        }
+
+        public WALRxClientBuilder withGlue(GlueClientRx glue) {
+            this.glueClient = glue;
+            return this;
+        }
+
+        public WALRxClientBuilder withMemcached(MemcachedClientRx memcached) {
+            this.memcachedClient = memcached;
+            return this;
+        }
+
+        public WALRxClientBuilder withRedis(RedisClientRx redis) {
+            this.redisClient = redis;
+            return this;
+        }
+
+        public WALRxClientBuilder withRedshift(RedshiftClientRx redshift) {
+            this.redshiftClient = redshift;
+            return this;
+        }
+
+        public WALRxClientBuilder withS3(S3ClientRx s3) {
+            this.s3Client = s3;
+            return this;
+        }
+
+        public WALRxClientBuilder withElasticsearch(ElasticsearchClientRx esClient) {
+            this.esClient = esClient;
+            return this;
+        }
+
+        public WALRxClientBuilder withTLDB(TLDBClientRx tldb) {
+            this.tldbClient = tldb;
+            return this;
+        }
+
+        public WorldviewClientRx build() {
+            return new WorldviewClientRxImpl(this);
+        }
+    }
+}

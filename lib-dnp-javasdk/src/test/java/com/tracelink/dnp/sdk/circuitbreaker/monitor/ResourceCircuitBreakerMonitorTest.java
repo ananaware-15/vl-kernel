@@ -1,0 +1,97 @@
+package com.tracelink.dnp.sdk.circuitbreaker.monitor;
+
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.reactivex.schedulers.Schedulers;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Schedulers.class})
+public class ResourceCircuitBreakerMonitorTest {
+
+    private VerticleMessenger verticleMessenger;
+
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + ResourceCircuitBreakerMonitorTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + ResourceCircuitBreakerMonitorTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        TestUtils.setupThreading();
+
+        // Reset initialization back to false
+        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
+        AtomicBoolean initialized = Try.of(() -> Whitebox.getInternalState(monitor, AtomicBoolean.class)).get();
+        initialized.set(false);
+
+        // Use our own messenger instead of the one created by the monitor
+        verticleMessenger = new VerticleMessenger();
+        Try.run(() -> Whitebox.setInternalState(monitor, VerticleMessenger.class, verticleMessenger))
+                .orElseThrow(RuntimeException::new);
+
+        // Initialize the singleton
+        monitor.init();
+    }
+
+    @Test
+    public void testIsHealthy() {
+        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
+
+        // Should initialize to healthy
+        assertTrue(monitor.isHealthy());
+
+        // Send a breaker open event
+        CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
+        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+
+        // State should now be unhealthy
+        assertFalse(monitor.isHealthy());
+
+        // Transition the breaker to HALF_OPEN
+        message = generateMessage(CircuitBreaker.State.HALF_OPEN);
+        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+
+        // Should be healthy again
+        assertTrue(monitor.isHealthy());
+    }
+
+    private CircuitBreakerTransitionMessage generateMessage(CircuitBreaker.State newState) {
+        return new CircuitBreakerTransitionMessage("TestBreaker",
+                TLCircuitBreakerType.RESOURCE,
+                CircuitBreaker.State.DISABLED,
+                newState);
+    }
+}

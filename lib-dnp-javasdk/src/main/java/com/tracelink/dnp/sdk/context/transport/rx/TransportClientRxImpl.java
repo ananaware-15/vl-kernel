@@ -1,0 +1,59 @@
+package com.tracelink.dnp.sdk.context.transport.rx;
+
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.SQSSubscriberClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+
+public class TransportClientRxImpl implements TransportClientRx {
+
+    private final EventClientRx eventClient;
+    private final MessageClientRx messageClient;
+    private final SQSSubscriberClientRx sqsSubscriberClient;
+
+    /**
+     * Construct the TransportClientRxImpl.
+     *
+     * @param builder Context builder
+     */
+    public TransportClientRxImpl(DnpContextBuilder builder) {
+        this.eventClient = createEventClient(builder);
+        this.messageClient = new MessageClientRxImpl(builder.getLogger(), builder.getHeader(),
+                builder.getModuleContext(), builder.getVertx(), eventClient,
+                MPFContextReqsCarrier.createContextReqsCarrier(builder));
+        this.sqsSubscriberClient = null;    // TODO
+    }
+
+    /**
+     * Init the transport client.
+     *
+     * @param context DnpContextRx
+     */
+    public void initialize(DnpContextRx context) {
+        ((MessageClientBase) messageClient).initialize(context);
+    }
+
+    @Override
+    public EventClientRx events() {
+        return eventClient;
+    }
+
+    @Override
+    public MessageClientRx messages() {
+        return messageClient;
+    }
+
+    @Override
+    public SQSSubscriberClientRx sqsSubscriber() {
+        return sqsSubscriberClient;
+    }
+
+    private EventClientRx createEventClient(DnpContextBuilder builder) {
+        return new EventClientRxImpl(builder);
+    }
+}

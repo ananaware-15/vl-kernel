@@ -1,0 +1,35 @@
+package com.tracelink.dnp.sdk.utils;
+
+import java.util.UUID;
+
+/**
+ * Class to hold global constants.
+ * Created on 07JUL2020
+ *
+ * @author jlaske
+ */
+public class GlobalConstants {
+    public static final String CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED = "Cross Region has not been implemented";
+    public static final String MPF_SYSTEM_NAME = "mpf-system";
+    public static final String OPUS_MODULE_DEF_YML = "opus-module-def.yml";
+    public static final String OPUS_MODULE_DEF_JSON = "opus-module-def.json";
+    public static final String PAYLOAD_KEY = "PAYLOAD";
+    public static final String STARTUP_DATASPACE = "default";
+    public static final String STARTUP_EVENTNAME = "startup";
+    public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
+    public static final String LOGGER_OWNER_ID = "prometheus";
+    public static final String COLON_DELIMITER = ":";
+    public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
+    public static final String SOLUTION_ID_KEY = "solutionId";
+    public static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
+    public static final String INITIAL_LP = null;
+    public static final String DNP_RUNTIME_APP_NAME = "opus";
+    public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
+
+    public static final String ENV_MANAGER_APP_NAME = "environment-manager";
+    public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
+    public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+    public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
+    public static final String MPF_V2_FEATURE_FLAG = "TLNK_59244_MPFv2";
+    public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TLNK_59830_REDIS_SOLUTION_ID";
+}

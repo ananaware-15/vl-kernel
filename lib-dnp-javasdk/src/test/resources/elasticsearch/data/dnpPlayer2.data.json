@@ -1,0 +1,22 @@
+{
+  "id": "00002",
+  "schemaId": "dnpPlayer",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dnpPlayer",
+  "dnpPlayer": {
+    "firstName": "Andy",
+    "lastName": "Roddick",
+    "phone": "1234567890",
+    "age": 38,
+    "address": {
+      "addressLine1": "100 new street",
+      "addressLine2": "",
+      "city": "Somerville",
+      "state": "MA",
+      "country": "US",
+      "zip": 12345
+    },
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1"
+  }
+}

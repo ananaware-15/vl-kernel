@@ -1,0 +1,168 @@
+{
+  "$schema" : "http://json-schema.org/draft-04/schema#",
+  "type" : "object",
+  "schemaType" : "TLDB",
+  "id" : "wv:qeSimpleTest",
+  "schemaId" : "masterSchema",
+  "schemaVersion" : 1,
+  "dataVersion" : 1,
+  "objectTypeSchemaVersion" : 1,
+  "objectTypeSchemaSubversion" : 1601476846066,
+  "objectType" : "wv:qeSimpleTest",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "display" : {
+    "name" : "qeSimpleTest",
+    "description" : "qe SimpleTest",
+    "icon" : ""
+  },
+  "definitions" : {
+    "dateTimeType" : {
+      "$id" : "#dateTimeType",
+      "type" : "integer",
+      "format" : "utc-millisec",
+      "description" : "date created in Epoch time format"
+    },
+    "displayAttributesType" : {
+      "$id" : "#displayAttributesType",
+      "javaType" : "com.tracelink.metadata.model.TLDisplayAttributesV1",
+      "type" : "object",
+      "properties" : {
+        "name" : {
+          "type" : "string"
+        },
+        "description" : {
+          "type" : "string"
+        },
+        "icon" : {
+          "type" : "string"
+        }
+      },
+      "required" : [ "name" ],
+      "additionalProperties" : false
+    },
+    "data" : {
+      "type" : "object",
+      "properties" : {
+        "qeBooleanAttribute" : {
+          "title" : "qeBooleanAttribute",
+          "description" : "qeBooleanAttribute",
+          "type" : "boolean"
+        },
+        "qeName" : {
+          "title" : "qeName",
+          "description" : "qeName",
+          "type" : "string"
+        },
+        "qeArrayOfStringAttribute" : {
+          "title" : "qeArrayOfStringAttribute",
+          "description" : "qeArrayOfStringAttribute",
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "qeIntAttribute" : {
+          "title" : "qeIntAttribute",
+          "description" : "qeIntAttribute",
+          "type" : "integer"
+        }
+      }
+    }
+  },
+  "properties" : {
+    "id" : {
+      "type" : "string"
+    },
+    "schemaId" : {
+      "type" : "string",
+      "minLength" : 1
+    },
+    "schemaVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "dataVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "objectType" : {
+      "type" : "string",
+      "description" : "name of type definition"
+    },
+    "createdByUserId" : {
+      "type" : "string",
+      "description" : "userId who creates the objectType"
+    },
+    "creationDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId" : {
+      "type" : "string",
+      "description" : "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "currentBaseState" : {
+      "type" : "string",
+      "description" : "Workflow BaseState used by Workflow API"
+    },
+    "currentSubState" : {
+      "type" : "string",
+      "description" : "WorkFlow SubState used by Workflow API"
+    },
+    "subWorkflowName" : {
+      "type" : "string",
+      "description" : "SubWorkFlow name used by Workflow API"
+    },
+    "ownerId" : {
+      "type" : "string",
+      "description" : "Owning company of application"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
+    }
+  },
+  "required" : [ "id", "schemaId", "schemaVersion", "objectType", "data" ],
+  "indexes" : [ {
+    "indexName" : "indexObjectType",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/objectType" ]
+  }, {
+    "indexName" : "indexOwnerId",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/ownerId" ]
+  }, {
+    "indexName" : "index-qeName",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "indexValues" : [ ],
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "WVFTS",
+    "fields" : [ "/data/qeName" ]
+  }, {
+    "indexName" : "index-qeIntAttribute",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "indexValues" : [ ],
+    "dataType" : "long",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/data/qeIntAttribute" ]
+  } ]
+}

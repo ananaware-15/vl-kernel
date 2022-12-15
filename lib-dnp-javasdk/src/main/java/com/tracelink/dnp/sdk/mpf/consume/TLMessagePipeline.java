@@ -157,7 +157,11 @@ public class TLMessagePipeline {
         });
     }
 
-
+    /**
+     * Stop this pipeline's consumers from polling any more messages.
+     *
+     * @return Completable
+     */
     private Completable stopPolls() {
         return Completable.defer(() -> {
             List<Completable> consumerStops = mpfKafkaConsumers.stream()

@@ -69,8 +69,10 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
+import javax.validation.constraints.AssertTrue;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -80,6 +82,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -1467,6 +1470,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(deleteObjectsResponse);
                     Assert.assertEquals(2, deleteObjectsResponse.deleted().size());
                     Assert.assertEquals(0, deleteObjectsResponse.errors().size());
+                    Assert.assertTrue(deleteObjectsResponse.deleted().stream().map(DeletedObject::key).collect(Collectors.toList()).containsAll(Set.of(testKey1, testKey2)));
                     return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.STATIC, testKey1).blockingGet();
                 })
                 .map(listObjectVersionsResponse -> {

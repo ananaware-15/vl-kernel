@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -27,9 +26,8 @@ public class GraalSourceLoadFunction implements GraalFunction<Object, Value> {
     private final ESModuleIO io;
     private final Map<String, Object> writeFileLock;
     private final Map<String, Source> builtSources;
-    private final Map<String, String> buildOptions;
+    private final ContextBuildOptions buildOptions;
     private final ContextLogger logger;
-    private final boolean skipFileWrite;
     private final String deployedAtDir;
     private final String deployedAtCacheDir;
 
@@ -37,7 +35,7 @@ public class GraalSourceLoadFunction implements GraalFunction<Object, Value> {
                             ESModuleIO io,
                             Map<String, Object> writeFileLock,
                             Map<String, Source> builtSources,
-                            Map<String, String> buildOptions,
+                            ContextBuildOptions buildOptions,
                             String deployedAt,
                             ContextLogger logger) {
 
@@ -47,10 +45,6 @@ public class GraalSourceLoadFunction implements GraalFunction<Object, Value> {
         this.builtSources = builtSources;
         this.buildOptions = buildOptions;
         this.logger = logger;
-
-        this.skipFileWrite = MapUtils.getBoolean(buildOptions,
-                GraalEngine.ContextBuildOption.SKIP_FILE_WRITE,
-                false);
 
         String[] deployedAtParts = deployedAt.split("/");
         this.deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
@@ -85,7 +79,7 @@ public class GraalSourceLoadFunction implements GraalFunction<Object, Value> {
                 // might be optional
                 final String name = (String) ((Map) value).get("name");
 
-                if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || skipFileWrite) {
+                if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || buildOptions.isSkipFileWrite()) {
                     String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
                     source = Source.newBuilder(JsUtils.LANG, script, sourceName).cached(false).build();
                 } else {
@@ -111,9 +105,7 @@ public class GraalSourceLoadFunction implements GraalFunction<Object, Value> {
 
                     // If hot reload is enabled we want to disable hot reload for anything in
                     // node_modules unless it is a TraceLink module
-                    boolean hotReload = MapUtils.getBoolean(buildOptions,
-                            GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
-                            false)
+                    boolean hotReload = buildOptions.isEnableHotReload()
                             && (!tempFilePathStr.contains("/node_modules/")
                             || tempFilePathStr.contains("/node_modules/@tracelink/"));
 

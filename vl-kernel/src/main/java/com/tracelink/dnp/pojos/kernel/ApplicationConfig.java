@@ -14,8 +14,7 @@ import java.util.List;
 @JsonPropertyOrder({
         "name",
         "applicationId",
-        "manifests",
-        "versions"})
+        "manifests"})
 public class ApplicationConfig {
     @JsonProperty("name")
     private String name;
@@ -23,8 +22,6 @@ public class ApplicationConfig {
     private String applicationId;
     @JsonProperty("manifests")
     private List<ManifestConfig> manifests = new ArrayList<>();
-    @JsonProperty("versions")
-    private List<VersionConfig> versions = new ArrayList<>();
 
     @JsonProperty("name")
     public String getName() {
@@ -71,28 +68,12 @@ public class ApplicationConfig {
         return this;
     }
 
-    @JsonProperty("versions")
-    public List<VersionConfig> getVersions() {
-        return versions;
-    }
-
-    @JsonProperty("versions")
-    public void setVersions(List<VersionConfig> versions) {
-        this.versions = versions;
-    }
-
-    public ApplicationConfig withVersions(List<VersionConfig> versions) {
-        this.versions = versions;
-        return this;
-    }
-
     @Override
     public String toString() {
         return new ToStringBuilder(this)
                 .append("name", name)
                 .append("applicationId", applicationId)
                 .append("manifests", manifests)
-                .append("versions", versions)
                 .toString();
     }
 
@@ -102,7 +83,6 @@ public class ApplicationConfig {
                 .append(name)
                 .append(manifests)
                 .append(applicationId)
-                .append(versions)
                 .toHashCode();
     }
 
@@ -119,7 +99,6 @@ public class ApplicationConfig {
                 .append(name, rhs.name)
                 .append(manifests, rhs.manifests)
                 .append(applicationId, rhs.applicationId)
-                .append(versions, rhs.versions)
                 .isEquals();
     }
 

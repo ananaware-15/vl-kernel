@@ -78,13 +78,13 @@ public class SolutionClientImpl implements SolutionClient {
     public String id(String serviceId) {
         if (Objects.nonNull(eventClientRx)) {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
-                            .getSolutionIdForServiceId(serviceId, eventClientRx, logger))
+                            .getSolutionId(serviceId, eventClientRx, logger))
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
-            return SolutionIdCache.getSolutionIdForServiceId(serviceId, eventClient, logger)
+            return SolutionIdCache.getSolutionId(serviceId, eventClient, logger)
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))

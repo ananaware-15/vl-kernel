@@ -92,42 +92,6 @@ public class ConfigParseTest {
     }
 
     @Test
-    public void oneAppMultipleModulesTest() {
-        String deploymentConfigStr = "{\n" +
-                "\t\"deploymentName\": \"dep1\",\n" +
-                "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  versions:\\n  - appversionId: vid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\"\n" +
-                "}";
-
-        JsonObject config = new JsonObject(deploymentConfigStr);
-        DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
-        AppsConfig appsConfig = deploymentConfig.getAppsConfig();
-
-
-        assertEquals(deploymentConfig.getDeploymentName(), "dep1");
-        assertEquals(deploymentConfig.getDeploymentTag(), "tag1");
-        assertEquals(appsConfig.getApps().size(), 1);
-
-        ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
-        assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getVersions().size(), 1);
-        assertEquals(applicationConfig.getVersions().get(0).getApplicationVersionIdentifier(), "vid1");
-        assertEquals(applicationConfig.getVersions().get(0).getModules().size(), 2);
-
-        ModuleConfig moduleConfig1 = applicationConfig.getVersions().get(0).getModules().get(0);
-        assertEquals(moduleConfig1.getName(), "module1");
-        assertEquals(moduleConfig1.getBuildName(), "build1");
-        assertEquals(moduleConfig1.getJarfile(), "jar1");
-        assertEquals(moduleConfig1.getProvider(), "tl");
-
-        ModuleConfig moduleConfig2 = applicationConfig.getVersions().get(0).getModules().get(1);
-        assertEquals(moduleConfig2.getName(), "module2");
-        assertEquals(moduleConfig2.getBuildName(), "build2");
-        assertEquals(moduleConfig2.getJarfile(), "jar2");
-        assertEquals(moduleConfig2.getProvider(), "tl");
-    }
-
-    @Test
     public void oneAppMultipleModuleTypeTest() {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -538,7 +502,7 @@ public class ConfigParseTest {
 
         Map<String, Object> configMap = moduleContext.getConfigMap();
         assertThat(configMap, is(not(nullValue())));
-        assertThat(configMap.size(), is(5));
+        assertThat(configMap.size(), is(4));
         assertTrue(configMap.containsKey("logging"));
 
         com.tracelink.dnp.utils.parser.JsonObject jsonObject = new com.tracelink.dnp.utils.parser.JsonObject(configMap);

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -33,6 +34,12 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.spy;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -92,6 +99,49 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 })
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateMessageHandlerRegistry() {
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        var metricRegistry = new MetricRegistry(moduleContext);
+
+        ModuleCollection.addItems(moduleContext,
+                metricRegistry,
+                verticle.getMessenger(),
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
+        Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
+        DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
+        delegateRx.initialize(moduleContext)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testFailToStartNoPipelineManagerForApp() {
+        MPFMessagePipelineManagerRegistry registry = spy(MPFMessagePipelineManagerRegistry.class);
+        doNothing().when(registry).addPipelineManagerForApp(isA(ModuleContext.class), isA(ContextLogger.class),
+                isA(io.vertx.reactivex.core.Vertx.class), isNull());
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        verticle.setMessageRegistries(registry, new TLMessageHandlerRegistry());
+        var metricRegistry = new MetricRegistry(moduleContext);
+
+        ModuleCollection.addItems(moduleContext,
+                metricRegistry,
+                verticle.getMessenger(),
+                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
+        Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
+        try {
+            DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
+            fail();
+        } catch (IllegalStateException e) {
+            assertTrue("No TLMessagePipelineManager found for app: qe".equals(e.getMessage()));
+        }
     }
 
     private ModuleContext createModuleContext(String deployedAt) {

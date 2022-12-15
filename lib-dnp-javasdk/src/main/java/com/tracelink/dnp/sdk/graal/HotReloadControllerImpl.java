@@ -1,15 +1,18 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -27,7 +30,7 @@ public class HotReloadControllerImpl implements HotReloadController {
 
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
     private static final String NPM_DIR = "node_modules";
-    private static final String TL_LIB_DIR = "@tracelink";
+    private static final List<String> ALLOWED_LIBRARIES = List.of("@tracelink");
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
 
     private final DnpContextJs context;
@@ -54,6 +57,16 @@ public class HotReloadControllerImpl implements HotReloadController {
      */
     public void enable(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    @Override
+    public Completable configure(boolean enabled) {
+        return Completable.fromAction(() -> {
+            this.enabled = enabled;
+
+            HotReloadConfigMessage message = new HotReloadConfigMessage(enabled);
+            messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        });
     }
 
     /**
@@ -101,11 +114,11 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .filter(name -> StringUtils.isNoneEmpty(name, relativeName, contents))
                 .recoverWith(ex -> Try.failure(
                         new BadRequestException("Library name, file name, and contents required")))
-                .map(name -> Path.of(rootDirectory, NPM_DIR, TL_LIB_DIR, name))
+                .mapTry(this::createLibraryPath)
                 .flatMap(libPath -> Try.of(() -> libPath)
                         .filter(path -> path.toFile().exists())
                         .recoverWith(ex -> Try.failure(
-                                new BadRequestException("TraceLink library [" + libraryName + "] not found")))
+                                new BadRequestException("Library [" + libraryName + "] not found")))
                         .map(path -> path.resolve(relativeName))
                         .mapTry(path -> checkPath(path, relativeName, requireExists))
                         .mapTry(path -> writeString(path, contents)))
@@ -130,15 +143,25 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .map(FileContentsChangeMessage::fromData)
                 .map(FileContentsChangeMessage::getFilename)
                 .switchIfEmpty(Maybe.error(new IllegalArgumentException("Missing 'filename' from message data")))
-                .map(this::performNOOPs)
-                .flatMapCompletable(Completable::mergeArray);
+                .flatMapCompletable(this::performNOOPs)
+                .doOnError(ex -> context.log().error("HotReloadController failed to process onFileChange", ex));
     }
 
-    private Completable[] performNOOPs(String name) {
-        return jsEntities.stream()
-                .filter(entity -> entity.onFileChange(name))
-                .map(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context))
-                .toArray(Completable[]::new);
+    private Completable performNOOPs(String filename) {
+        ContextLogger logger = context.log();
+        logger.info("HotReloadController notified of change to {}", filename);
+        return Flowable.fromIterable(jsEntities)
+                .filter(entity -> entity.onFileChange(filename, logger))
+                .flatMapCompletable(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context));
+    }
+
+    private Path createLibraryPath(String libraryName) throws BadRequestException {
+        String[] parts = libraryName.split("/");
+        if (!ALLOWED_LIBRARIES.contains(parts[0])) {
+            throw new BadRequestException("Unsupported library vendor");
+        }
+
+        return Path.of(rootDirectory, NPM_DIR, libraryName);
     }
 
     private static Path checkPath(Path path, String relativeName, boolean requireExists) throws Exception {

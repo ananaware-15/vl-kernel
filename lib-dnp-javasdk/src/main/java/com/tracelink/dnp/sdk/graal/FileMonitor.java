@@ -4,8 +4,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.monitor.FileAlterationListener;
@@ -20,12 +23,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FileMonitor {
 
-    private static final long INVALID_TASK_ID = -1;
+    static final long INVALID_TASK_ID = -1;
     private final Vertx vertx;
     private final ContextLogger logger;
     private final String rootDirectory;
     private final FileAlterationObserver fileAlterationObserver;
     private final AtomicBoolean polling = new AtomicBoolean(false);
+    private final VerticleMessenger messenger;
+    private final String subId;
     private long taskId = INVALID_TASK_ID;
 
     /**
@@ -37,6 +42,8 @@ public class FileMonitor {
         this.vertx = builder.vertx;
         this.logger = builder.logger;
         this.rootDirectory = builder.rootDirectory;
+        this.messenger = builder.messenger;
+        this.subId = builder.messenger.subscribe(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, this::onHotReloadChange);
 
         // Initialize watcher
         FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.messenger, logger);
@@ -67,6 +74,7 @@ public class FileMonitor {
      */
     public void shutdown() {
         Try.run(() -> {
+            messenger.unsubscribe(subId);
             enable(false);
             fileAlterationObserver.destroy();
         });
@@ -92,6 +100,29 @@ public class FileMonitor {
                 logger.info("DISABLED file monitoring of {}", rootDirectory);
             }
         }
+    }
+
+    /**
+     * Get the polling task ID.  Called by the unit tests.
+     *
+     * @return Polling task ID
+     */
+    long getTaskId() {
+        return taskId;
+    }
+
+    /**
+     * Notification that the hot reload config has changed.
+     *
+     * @param data - New configuration
+     * @return Completable
+     */
+    private Completable onHotReloadChange(JsonObject data) {
+        return Maybe.just(data)
+                .map(HotReloadConfigMessage::fromData)
+                .map(HotReloadConfigMessage::isEnable)
+                .doOnSuccess(this::enable)
+                .ignoreElement();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")

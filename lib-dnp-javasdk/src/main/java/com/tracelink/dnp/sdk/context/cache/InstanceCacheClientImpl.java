@@ -31,7 +31,7 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
         cacheRepo = ModuleCollection.getItem(moduleContext, ContextCacheRepo.class);
         cacheName = String.join("_",
                 moduleContext.getModuleName(),
-                StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId()));
+                moduleContext.getManifestId());
     }
 
     @Override

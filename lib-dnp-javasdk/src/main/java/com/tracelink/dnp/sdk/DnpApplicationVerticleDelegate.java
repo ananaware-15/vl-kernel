@@ -95,7 +95,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withScanRecord(scanRecord)
-                        .withPipelineManager(parent.getPipelineManagerRegistry().getTlMessagePipelineManager())
+                        .withPipelineManager(parent.getPipelineManagerRegistry()
+                                .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                         .buildNonRx());
     }
 

@@ -7,7 +7,6 @@ import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.pojos.kernel.ManifestConfig;
 import com.tracelink.dnp.pojos.kernel.ModuleConfig;
-import com.tracelink.dnp.pojos.kernel.VersionConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -16,7 +15,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -118,13 +116,8 @@ public class DeployConfigUtil {
                 .map(ManifestConfig::getModules)
                 .allMatch(CollectionUtils::isNotEmpty);
 
-        boolean doesEachVersionHaveAModule = CollectionUtils.isNotEmpty(applicationConfig.getVersions())
-                && applicationConfig.getVersions().stream()
-                .map(VersionConfig::getModules)
-                .allMatch(CollectionUtils::isNotEmpty);
-
         boolean isValid = StringUtils.isNotEmpty(applicationConfig.getName())
-                && (doesEachManifestsHaveAModule || doesEachVersionHaveAModule);
+                && doesEachManifestsHaveAModule;
 
         if (!isValid) {
             logger.error("invalid AppsConfig: " + Json.encode(applicationConfig).orElse(applicationConfig.toString()));
@@ -160,40 +153,12 @@ public class DeployConfigUtil {
      */
     public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig) {
 
-        List<ModuleContext> moduleContextList = ListUtils.union(
-                createModuleContextsFromManifests(applicationConfig),
-                createModuleContextsFromVersions(applicationConfig));
+        List<ModuleContext> moduleContextList = createModuleContextsFromManifests(applicationConfig);
 
         if (moduleContextList.isEmpty()) {
             logger.warn("moduleContextList is empty, something wrong?");
         }
         return moduleContextList;
-    }
-
-    static List<ModuleContext> createModuleContextsFromVersions(ApplicationConfig applicationConfig) {
-        return applicationConfig.getVersions()
-                .stream()
-                .map(versionConfig ->
-                        versionConfig.getModules()
-                                .stream()
-                                .filter(DeployConfigUtil::moduleConfigCheckNull)
-                                .map(moduleConfig -> ModuleContext.builder()
-                                        .withAppName(applicationConfig.getName())
-                                        .withApplicationId(applicationConfig.getApplicationId())
-                                        .withAppversionId(versionConfig.getApplicationVersionIdentifier())
-                                        .withModuleName(moduleConfig.getName())
-                                        .withModuleType(moduleConfig.getModuleType())
-                                        .withBuildName(moduleConfig.getBuildName())
-                                        .withJar(moduleConfig.getJarfile())
-                                        .withJsFile(moduleConfig.getJsFile())
-                                        .withProvider(moduleConfig.getProvider())
-                                        .withAws(moduleConfig.getAws())
-                                        .withConfigs(moduleConfig.getConfigs())
-                                        .withConfigMap(moduleConfig.getConfigMap())
-                                        .build()
-                                ).collect(Collectors.toList())
-                ).flatMap(List::stream)
-                .collect(Collectors.toList());
     }
 
     static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig applicationConfig) {

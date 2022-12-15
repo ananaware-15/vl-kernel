@@ -277,7 +277,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
-                anyString(), anyString(), anyString(), any(MPFS3Client.class));
+                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class));
     }
 
     @Test
@@ -325,6 +325,32 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(List.of(outgoingMessage));
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+    }
+
+    @Test
+    public void testCreateKafkaMessageLarge() {
+        StringBuilder stepName = new StringBuilder();
+        stepName.append("a".repeat(10000));
+        outgoingMessage.setStepName(stepName.toString());
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration());
+    }
+    @Test
+    public void testCreateKafkaMessageSmall() {
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()));
     }
 
     @Test

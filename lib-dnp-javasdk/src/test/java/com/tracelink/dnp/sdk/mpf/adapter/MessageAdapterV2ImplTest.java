@@ -328,6 +328,32 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateKafkaMessageLarge() {
+        StringBuilder stepName = new StringBuilder();
+        stepName.append("a".repeat(10000));
+        outgoingMessage.setStepName(stepName.toString());
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> !expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration());
+    }
+    @Test
+    public void testCreateKafkaMessageSmall() {
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()));
+    }
+
+    @Test
     public void testCreateErrorKafkaMessage() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         String appDLQName = "app-name:dead-letter-queue";

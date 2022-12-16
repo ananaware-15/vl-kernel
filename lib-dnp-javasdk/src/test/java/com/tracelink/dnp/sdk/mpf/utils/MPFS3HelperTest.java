@@ -287,7 +287,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
@@ -314,7 +314,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), true, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
@@ -343,7 +343,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> Json.decodeValue(updatedPayloadString,
@@ -365,7 +365,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> Json.decodeValue(updatedPayloadString,
@@ -417,7 +417,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         originalPayload.getMypresignedurl(), presignedUrls.get(0), message.getPayloadSchemaName()));
@@ -453,7 +453,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PAYLOAD_FIELD_UPDATE_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));
@@ -486,7 +486,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client)
+                        message, mpfs3Client)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PAYLOAD_FIELD_UPDATE_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));

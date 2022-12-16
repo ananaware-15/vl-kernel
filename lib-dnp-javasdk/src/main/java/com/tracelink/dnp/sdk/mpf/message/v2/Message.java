@@ -33,6 +33,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private MessageContext context;
     private List<MessageStackEntry> stack;
     private String schemaVersion;
+    private Long totalMessageSize;
 
     /**
      * Gets s3 message file.
@@ -349,6 +350,35 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
 
     public Message withMessageDelay(long messageDelay) {
         this.messageDelay = messageDelay;
+        return this;
+    }
+
+    /**
+     * Gets total message size.
+     *
+     * @return the total message size
+     */
+    public Long getTotalMessageSize() {
+        return null != totalMessageSize ? totalMessageSize : 0L;
+    }
+
+    /**
+     * Sets total message size.
+     *
+     * @param totalMessageSize the total message size
+     */
+    public void setTotalMessageSize(Long totalMessageSize) {
+        this.totalMessageSize = totalMessageSize;
+    }
+
+    /**
+     * With total message size message.
+     *
+     * @param totalMessageSize the total message size
+     * @return the message
+     */
+    public Message withTotalMessageSize(Long totalMessageSize) {
+        this.totalMessageSize = totalMessageSize;
         return this;
     }
 

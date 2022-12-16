@@ -62,6 +62,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -76,6 +77,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PAYLOAD_FIELD_UPDATE_FAILED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAILED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -196,6 +198,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
+        when(mpfs3Client.getObjectAttributes(anyString())).thenReturn(getMockSingleGetObjectAttributesResponse());
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -301,6 +304,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                             && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
                             message.getS3MessageKey(), false);
                 });
+        assertEquals(message.getTotalMessageSize(), Long.valueOf(65));
     }
 
     @Test
@@ -758,6 +762,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .eTag("123")
                 .build();
         return Single.just(putObjectResponse);
+    }
+
+    private static Single<GetObjectAttributesResponse> getMockSingleGetObjectAttributesResponse() {
+        GetObjectAttributesResponse response = GetObjectAttributesResponse.builder()
+                .objectSize(5L).build();
+        return Single.just(response);
     }
 
     private static Maybe<byte[]> getMockMaybeBytes() {

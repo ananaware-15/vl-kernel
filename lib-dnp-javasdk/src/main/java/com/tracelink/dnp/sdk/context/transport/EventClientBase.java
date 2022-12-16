@@ -64,6 +64,11 @@ public class EventClientBase {
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
     private static final String REGION_CONFIG_KEY = "region";
     private static final String FAILED_TO_RESOLVE_PREFIX = "Failed to resolve prefix";
+    private static final String SYSTEM_DEBUG_MODULE_NAME = "system-debug";
+    public static final String LIBRARY_SOURCE_EVENT_NAME = SYSTEM_DEBUG_MODULE_NAME + ":modify-librarySource:v1";
+    public static final String MODULE_SOURCE_EVENT_NAME = SYSTEM_DEBUG_MODULE_NAME + ":modify-moduleSource:v1";
+    public static final String MODULE_CONFIGURE_HOT_RELOAD = SYSTEM_DEBUG_MODULE_NAME + ":configure-hot-reload:v1";
+    public static final String ENV_MANAGER_APP_NAME = "environment-manager";
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;

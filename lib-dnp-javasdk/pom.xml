@@ -788,10 +788,10 @@
                         <phase>prepare-package</phase>
                         <configuration>
                             <sources>
-                                src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/models,src/main/java/com/tracelink/dnp/sdk/mpf
+                                lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/context,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/models,lib-dnp-javasdk/src/main/java/com/tracelink/dnp/sdk/mpf
                             </sources>
-                            <targetFile>target/index.d.ts</targetFile>
-                            <intermediatePath>target/intermediate-jsdoc-files/</intermediatePath>
+                            <targetFile>lib-dnp-javasdk/target/index.d.ts</targetFile>
+                            <intermediatePath>lib-dnp-javasdk/target/intermediate-jsdoc-files/</intermediatePath>
                         </configuration>
                         <goals>
                             <goal>generate-typescript-definition-file</goal>

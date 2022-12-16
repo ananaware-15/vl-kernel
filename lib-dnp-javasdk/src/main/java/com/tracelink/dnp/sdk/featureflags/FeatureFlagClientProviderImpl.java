@@ -1,9 +1,7 @@
 package com.tracelink.dnp.sdk.featureflags;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
 import com.tracelink.dnp.utils.functional.Try;

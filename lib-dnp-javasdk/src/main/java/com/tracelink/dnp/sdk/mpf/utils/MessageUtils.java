@@ -87,7 +87,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
-    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 1024;
+    public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";

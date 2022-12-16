@@ -91,22 +91,6 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
      *
      * @param key          – The unique key of the feature flag.
      * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
-     * @param headers      - headers which has the eventHeaders set up
-     * @return variation value
-     */
-    public boolean check(String key, boolean defaultValue, Headers headers) {
-        LDUser ldUser = new LDUser
-                .Builder(headers.event().ownerId())
-                .name(headers.event().ownerId())
-                .build();
-        return this.ldClient.boolVariation(key, ldUser, defaultValue);
-    }
-
-    /**
-     * Check if provided feature flag is enabled or disabled
-     *
-     * @param key          – The unique key of the feature flag.
-     * @param defaultValue – The default value of the flag, to be used if the value is not available from LaunchDarkly.
      * @param context      - java dnp context
      * @return variation value
      */

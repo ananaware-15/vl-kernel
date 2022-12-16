@@ -241,10 +241,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
             int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
                     MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-            int payloadSize = outgoingMessage.getPayload().length();
+            int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
-            messageLogger.debug(() -> "Payload size: " + payloadSize);
+            messageLogger.debug(() -> "Message size: " + messageSize);
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
@@ -252,7 +252,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setRetrialConfiguration(null);
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setS3MessageFile(null);
-            } else if (payloadSize < kafkaStoragePayloadSize) {
+            } else if (messageSize < kafkaStoragePayloadSize) {
                 messageLogger.debug("Message size < {}. Storing message payload in kafka and S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             } else {

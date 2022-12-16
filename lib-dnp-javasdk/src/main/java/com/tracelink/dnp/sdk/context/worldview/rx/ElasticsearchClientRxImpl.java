@@ -226,7 +226,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
 
             var nestedQueries = queryObject.getNestedQueries();
-            if (null != nestedQueries && !nestedQueries.isEmpty()) {
+            var nestedQueryObject = queryObject.getNestedQuery();
+            var nestedQueriesPresent = (null != nestedQueries);
+            var nestedQueryPresent = (null != nestedQueryObject);
+
+            if (nestedQueryPresent && nestedQueryPresent) {
+                throw new BadRequestException("Both nestedQuery and nestedQueries cannot be present at the same time");
+            }
+
+            if (nestedQueriesPresent && !nestedQueries.isEmpty()) {
                 for (var nestedQuery : nestedQueries.entrySet()) {
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                             QueryBuilders.queryStringQuery(nestedQuery.getValue()),
@@ -235,6 +243,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     boolQueryBuilder.must(nestedQueryBuilder);
                 }
 
+            } else if (nestedQueryPresent) {
+                contextLogger.info("Found json object for nested query");
+                var path = nestedQueryObject.getString("path");
+                var query =  QueryBuilders.queryStringQuery(nestedQueryObject.getString("query"));
+                var scoreMode = ScoreMode.valueOf(nestedQueryObject.getString("score_mode"));
+                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",path,query,scoreMode);
+                var nestedQueryBuilder = QueryBuilders.nestedQuery(path,query,scoreMode);
+                boolQueryBuilder.must(nestedQueryBuilder);
             }
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)

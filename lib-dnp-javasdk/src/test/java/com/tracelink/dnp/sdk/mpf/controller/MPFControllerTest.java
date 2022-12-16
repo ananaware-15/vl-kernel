@@ -417,8 +417,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         mpfs3Client = mock(MPFS3Client.class);
 
-        MPFController.init(vertx, moduleContext, contextReqs, handlerRegistry, consumerConfig, mpfs3Client);
-        MPFController mpfController = MPFController.getInstance();
+        MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs, handlerRegistry,
+                consumerConfig, mpfs3Client);
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactoryTest;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtilsTest;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtilsTest;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJsTest;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import org.junit.runner.RunWith;
@@ -12,6 +14,7 @@ import org.junit.runners.Suite;
  */
 @RunWith(Suite.class)
 @Suite.SuiteClasses({BaseElasticsearchClientTest.class, ElasticsearchClientRxImplTest.class,
-        ElasticsearchClientImplTest.class, ClientFactoryTest.class, ElasticsearchClientJsTest.class})
+        ElasticsearchClientImplTest.class, ElasticsearchUtilsTest.class, ElasticsearchClientJsTest.class,
+        ClientFactoryTest.class, ElasticsearchIndexUtilsTest.class})
 public class ElasticsearchClientTestSuite {
 }

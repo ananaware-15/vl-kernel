@@ -107,17 +107,12 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
 
-    private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLMessageHandlerRegistry handlerRegistry;
 
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static int numberOfConsumers;
     private static TLMessagePipeline spiedMessagePipeline;
-    private static ApplicationHealthCheck applicationHealthCheck;
-    private static VertxUtils vertxUtils;
     private static MPFContextReqsCarrier contextReqs;
-
-    private static ClassLoader classLoader;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -193,7 +188,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
 
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
@@ -209,12 +204,12 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
 
-        vertxUtils = mock(VertxUtils.class);
+        VertxUtils vertxUtils = mock(VertxUtils.class);
         mockStatic(VertxUtils.class);
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        applicationHealthCheck = mock(ApplicationHealthCheck.class);
+        ApplicationHealthCheck applicationHealthCheck = mock(ApplicationHealthCheck.class);
         mockStatic(ApplicationHealthCheck.class);
         whenNew(ApplicationHealthCheck.class).withAnyArguments().thenReturn(applicationHealthCheck);
         Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
@@ -243,7 +238,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));

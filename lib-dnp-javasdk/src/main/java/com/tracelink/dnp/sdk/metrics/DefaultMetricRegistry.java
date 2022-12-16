@@ -33,7 +33,6 @@ public class DefaultMetricRegistry implements MetricClient {
         addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("moduleName", moduleContext.getModuleName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
-        addDefaultTag("appVersionId", moduleContext.getAppversionId());
     }
 
     private void addDefaultTag(String tagName, String value) {

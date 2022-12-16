@@ -4,11 +4,14 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class MessageRegistries {
 
     private static final MessageRegistries INSTANCE = new MessageRegistries();
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private Map<String, TLMessageHandlerRegistry> messageHandlerRegistries;
 
     private MessageRegistries() {
     }
@@ -18,7 +21,7 @@ public class MessageRegistries {
      */
     public static void init() {
         INSTANCE.pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
-        INSTANCE.messageHandlerRegistry = new TLMessageHandlerRegistry();
+        INSTANCE.messageHandlerRegistries = new ConcurrentHashMap<>();
     }
 
     /**
@@ -26,7 +29,7 @@ public class MessageRegistries {
      *
      * @return Registries
      */
-    public static Pair<MPFMessagePipelineManagerRegistry, TLMessageHandlerRegistry> get() {
-        return Pair.of(INSTANCE.pipelineManagerRegistry, INSTANCE.messageHandlerRegistry);
+    public static Pair<MPFMessagePipelineManagerRegistry, Map<String, TLMessageHandlerRegistry>> get() {
+        return Pair.of(INSTANCE.pipelineManagerRegistry, INSTANCE.messageHandlerRegistries);
     }
 }

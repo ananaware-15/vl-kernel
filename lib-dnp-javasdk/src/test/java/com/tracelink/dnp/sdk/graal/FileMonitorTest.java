@@ -6,6 +6,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -36,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -98,8 +101,12 @@ public class FileMonitorTest {
         JsEntitySet jsEntities = new JsEntitySet();
         jsEntities.add(jsEntity);
 
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.log()).thenReturn(logger);
+
         controller = HotReloadControllerImpl.builder()
-                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(".")
@@ -109,7 +116,6 @@ public class FileMonitorTest {
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         fileMonitor = FileMonitor.builder()
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
@@ -161,6 +167,17 @@ public class FileMonitorTest {
         assertThat(noopCount.get(), is(2));
     }
 
+    @Test
+    public void testHotReloadConfigChange() {
+        HotReloadConfigMessage message = new HotReloadConfigMessage(false);
+        MESSENGER.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        assertThat(fileMonitor.getTaskId(), is(FileMonitor.INVALID_TASK_ID));
+
+        message = new HotReloadConfigMessage(true);
+        MESSENGER.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        assertThat(fileMonitor.getTaskId(), is(not(FileMonitor.INVALID_TASK_ID)));
+    }
+
     private void triggerVertxPeriodic() {
         Optional.ofNullable(fileMonitorPoller)
                 .ifPresent(poller -> poller.handle(0L));
@@ -182,8 +199,8 @@ public class FileMonitorTest {
         }
 
         @Override
-        public boolean onFileChange(String name) {
-            if (name.equals(sourceCodeLocation)) {
+        public boolean onFileChange(String filename, ContextLogger logger) {
+            if (filename.equals(sourceCodeLocation)) {
                 triggerCount.incrementAndGet();
             }
 

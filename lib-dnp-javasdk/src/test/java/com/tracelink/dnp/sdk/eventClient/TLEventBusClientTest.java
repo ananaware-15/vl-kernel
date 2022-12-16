@@ -7,6 +7,7 @@ import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -86,6 +88,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -184,10 +187,15 @@ public class TLEventBusClientTest {
         ApplicationContext.init(moduleContext);
         contextLogger = Utils.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
 
+        SecretClientRx secretClientRx = mock(SecretClientRx.class);
+        when(secretClientRx.getGlobalSecret(anyString(), anyString()))
+                .thenReturn(Single.just("good"));
+
         //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetriever.class, "INSTANCE", new MPFConfigRetriever(), true));
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(SMClientRxFactory.class, "secretClientRx", secretClientRx, true));
 
         MPFConfigRetriever.getInstance().init(vertx);
         ProducerRegistry.getInstance().init(vertx);

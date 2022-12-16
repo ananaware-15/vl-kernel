@@ -7,9 +7,11 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
@@ -33,11 +35,12 @@ public class ContextPoolConductor {
     private final ContextLogger logger;
     private final String name;
     private final String appConfigSubId;
+    private final String hotReloadConfigSubId;
     private final String debugConfigSubId;
     private final Map<String, GraalEngine> engines = Maps.newConcurrentMap();
     private JsPoolOptions jsPoolOptions = null;
     private List<String> debugHandlers = List.of();
-    private Map<String, String> buildOptions = null;
+    private final ContextBuildOptions buildOptions = new ContextBuildOptions();
     private GenericReferencedObjectPool<GraalContext> standardPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
 
@@ -61,6 +64,7 @@ public class ContextPoolConductor {
         this.name = String.join("_", moduleContext.getModuleName(), moduleContext.getBuildName());
 
         appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
+        hotReloadConfigSubId = messenger.subscribe(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, this::onHotReloadChange);
         debugConfigSubId = messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
 
         processConfigChange(JsonObject.of(moduleContext.getConfigMap()));
@@ -71,6 +75,7 @@ public class ContextPoolConductor {
      */
     public void shutdown() {
         messenger.unsubscribe(appConfigSubId);
+        messenger.unsubscribe(hotReloadConfigSubId);
         messenger.unsubscribe(debugConfigSubId);
     }
 
@@ -107,6 +112,15 @@ public class ContextPoolConductor {
     }
 
     /**
+     * Get the current build options.  Called by the unit tests.
+     *
+     * @return Build options map
+     */
+    ContextBuildOptions getBuildOptions() {
+        return buildOptions;
+    }
+
+    /**
      * Notification that the app config has changed.
      *
      * @param data - New configuration
@@ -118,9 +132,7 @@ public class ContextPoolConductor {
 
     private void processConfigChange(JsonObject data) {
         JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
-        buildOptions = configOptions.getContextOptions().getBuildOptions();
-        buildOptions.put(GraalEngine.ContextBuildOption.ENABLE_HOT_RELOAD,
-                Boolean.toString(configOptions.isEnableHotReload()));
+        buildOptions.setEnableHotReload(configOptions.isEnableHotReload());
 
         JsPoolOptions poolOptions = configOptions.getPoolOptions();
         if (!poolOptions.equals(jsPoolOptions)) {
@@ -131,6 +143,20 @@ public class ContextPoolConductor {
                     .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
                     .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
         }
+    }
+
+    /**
+     * Notification that the hot reload config has changed.
+     *
+     * @param data - New configuration
+     * @return Completable
+     */
+    private Completable onHotReloadChange(JsonObject data) {
+        return Maybe.just(data)
+                .map(HotReloadConfigMessage::fromData)
+                .map(HotReloadConfigMessage::isEnable)
+                .doOnSuccess(buildOptions::setEnableHotReload)
+                .ignoreElement();
     }
 
     /**

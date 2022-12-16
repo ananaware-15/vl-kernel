@@ -8,8 +8,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -18,20 +16,13 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Completable;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -65,14 +56,8 @@ public class TLDefaultMpfErrorHandler implements
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         if (message.getPayloadWrapper().getMessageError().isRetryableError()) {
             if (message.getPayload().getData().getCurrentRetryCount() <= retrialConfiguration.getMaxRetryCount()) {
-                String initiatingMessageType = message.getPayload().getData().getInitiatingMessageType();
-                String initiatingPayload = message.getPayload().getData().getInitiatingPayload();
-                return MPFConfigRetriever.getInstance().getConfigForMessageType(initiatingMessageType)
-                        .flatMap(messageType -> getPayloadForRetry(dnpContextRx,
-                                message.getMessageProcessingId(), initiatingPayload,
-                                messageType.getPayloadSchemaName()))
-                        .flatMap(updatedInitiatingPayload ->
-                                getDeciderReturnForRetry(dnpContextRx, updatedInitiatingPayload, message));
+                return getDeciderReturnForRetry(dnpContextRx, message.getPayload().getData().getInitiatingPayload(),
+                        message);
             } else {
                 dnpContextRx.log().error("Default Error Message Handler. Retry count: {} has exceeded "
                                 + "maxRetryCount: {} for messageProcessingId: {}",
@@ -179,75 +164,5 @@ public class TLDefaultMpfErrorHandler implements
             timerName = DnpUtils.uuid();
         }
         return timerName;
-    }
-
-    /**
-     * Get the payload to use for retrying failed request message.
-     * Generates new presigned urls for any presigned url fields on the initiating payload to ensure they don't expire
-     *
-     * @param contextRx                   DNP context
-     * @param messageProcessingId         Message processing id for error message
-     * @param initiatingPayload           Initiating payload of error payload to refresh
-     * @param initiatingPayloadSchemaName Payload schema name associated with initiating message type for error
-     * @return Initiating payload updated with newly generate presigned urls for any non-empty presigned url fields.
-     */
-    private Single<String> getPayloadForRetry(DnpContextRx contextRx, String messageProcessingId,
-                                              String initiatingPayload, String initiatingPayloadSchemaName) {
-        return MessageUtils.getPayloadToUpdateForIncomingMessage(initiatingPayload, initiatingPayloadSchemaName)
-                .flatMap(payloadAndSchemaNameToUpdate ->
-                        regeneratePresignedUrlsOnPayload(contextRx, messageProcessingId,
-                                payloadAndSchemaNameToUpdate.getLeft(), payloadAndSchemaNameToUpdate.getRight())
-                            .andThen(Single.defer(() -> Json.encode(payloadAndSchemaNameToUpdate.getLeft()).toSingle()))
-                            .flatMap(updatedInnerPayload -> MessageUtils.getUpdatedPayloadForIncomingMessage(
-                                    initiatingPayload, payloadAndSchemaNameToUpdate.getRight(), updatedInnerPayload)));
-    }
-
-    /**
-     * Update a given payload's presigned url fields with new presigned urls.
-     *
-     * @param dnpContextRx        DNP context
-     * @param messageProcessingId Message processing id of message with paylaod being updated
-     * @param payload             Payload object to update
-     * @param payloadSchemaName   Schema name of payload being updated
-     * @return Completable once all presigned url fields of the payload have been updated.
-     */
-    private Completable regeneratePresignedUrlsOnPayload(DnpContextRx dnpContextRx, String messageProcessingId,
-                                                         Map<String, Object> payload, String payloadSchemaName) {
-        return Observable.fromIterable(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(payload, payloadSchemaName, dnpContextRx.log()))
-                .flatMapCompletable(fieldName -> regeneratePresignedUrlOnPayload(dnpContextRx, fieldName,
-                        MPFS3Helper.generateDestinationS3KeyForPresignedUrl(
-                                fieldName, messageProcessingId, payloadSchemaName),
-                        payload, payloadSchemaName));
-    }
-
-    /**
-     * For a given presignedUrl field, copy the presigned url to an accessible location and generate a new presigned url
-     *
-     * @param dnpContextRx          DNP context
-     * @param presignedUrlFieldPath Path to a payload field suffixed with presignedUrl
-     * @param tempKeyRelative       Key relative to copy presigned url to before generating a new presigned url
-     * @param payload               Payload object map containing presigned url field to update
-     * @param payloadSchemaName     Schema name of payload to update
-     * @return Completable once payload object is updated with regenerated presignedUrl.
-     */
-    private Completable regeneratePresignedUrlOnPayload(DnpContextRx dnpContextRx, String presignedUrlFieldPath,
-                                                        String tempKeyRelative, Map<String, Object> payload,
-                                                        String payloadSchemaName) {
-        return MPFS3Helper.getPresignedUrlAndContainingObject(presignedUrlFieldPath, payload, payloadSchemaName)
-                .flatMapCompletable(presignedUrlAndNestedObject -> dnpContextRx.worldview().s3().copyPresignedURLObject(
-                                presignedUrlAndNestedObject.getMiddle(), S3TypeEnum.STATIC, tempKeyRelative)
-                        .flatMap(ign -> dnpContextRx.worldview().s3().generatePresignedUrlV2(
-                                S3PresignedToGetRequest.builder()
-                                        .withS3Type(S3TypeEnum.STATIC)
-                                        .withSignatureValidityInMins(MPFS3Client.PRESIGNED_URL_EXPIRATION_IN_MINS)
-                                        .withKeyRelative(tempKeyRelative)
-                                        .build()))
-                        .flatMapCompletable(presignedUrl -> Completable.fromAction(() ->
-                                presignedUrlAndNestedObject.getRight().put(
-                                        presignedUrlAndNestedObject.getLeft(), presignedUrl))))
-                .onErrorResumeNext(err -> Completable.fromAction(() -> dnpContextRx.log().warn("Failed to refresh "
-                        + "presignedUrl field {} in default decider message error handler {}. Will attempt to retry"
-                        + " message using given pre-signed url")));
     }
 }

@@ -71,9 +71,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MPFConfigRetriever.getInstance().init(getVertex());
         MPFPayloadScanner.init(parent.moduleContext);
         MPFKafkaProducer.init(getVertex(), parent.moduleContext);
-        parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
-                parent.getMessageHandlerRegistry());
-        messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
+        parent.getPipelineManagerRegistry().addPipelineManagerForApp(parent.moduleContext, parent.baseLogger,
+                getVertex(), parent.getMessageHandlerRegistry());
+        messagePipelineManager = parent.getPipelineManagerRegistry()
+                .getTlMessagePipelineManager(parent.moduleContext.getAppName());
     }
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,

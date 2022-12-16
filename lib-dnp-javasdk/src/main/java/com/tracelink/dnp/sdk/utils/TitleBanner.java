@@ -1,12 +1,9 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.TLBaseVerticle;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 
@@ -39,13 +36,10 @@ public class TitleBanner {
                 .append(BANNER)
                 .append("*** MODULE NAME: ")
                 .append(name).append("\n")
-                .append("*** SDK VERSION: ")
-                .append(TLBaseVerticle.class.getPackage().getImplementationVersion()).append("\n")
                 .append("*** MODULE CONTEXT: \n")
                 .append("***   applicationName: ").append(moduleContext.getAppName()).append("\n")
                 .append("***   applicationId: ").append(moduleContext.getApplicationId()).append("\n")
                 .append("***   manifestId: ").append(moduleContext.getManifestId()).append("\n")
-                .append("***   appversionId: ").append(moduleContext.getAppversionId()).append("\n")
                 .append("***   deploymentName: ").append(moduleContext.getDeploymentName()).append("\n")
                 .append(BAR)
                 .append("\n");

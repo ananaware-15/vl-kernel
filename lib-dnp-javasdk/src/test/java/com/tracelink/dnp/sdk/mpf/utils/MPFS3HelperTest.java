@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
@@ -311,7 +312,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testCopyPresignedUrlsToMPFS3Location_response() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrlToCopy");
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json").withMessageClass(
+                        MessageType.MessageClass.DECIDER_RESPONSE);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());

@@ -7,6 +7,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -15,11 +16,11 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
+import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
-import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -106,12 +107,13 @@ public class SolutionIdCacheTest {
 
 
     private DnpContextRx dnpContextRx;
+    private DnpContext dnpContext;
     private Headers headers;
     private EventHeaders eventHeaders;
     private EventClientRx mockedEventClientRx;
     private EventClient mockedEventClient;
     private SolutionIdUtils solutionIdUtils;
-    FeatureFlagClientImpl featureFlagClient;
+    FeatureFlagClient featureFlagClient;
 
 
     @BeforeClass
@@ -130,20 +132,23 @@ public class SolutionIdCacheTest {
         SolutionIdCache.clear();
         before = SolutionIdCache.getStats();
         dnpContextRx = Mockito.mock(DnpContextRx.class);
+        dnpContext = Mockito.mock(DnpContext.class);
         headers = Mockito.mock(Headers.class);
         eventHeaders = Mockito.mock(EventHeaders.class);
         when(dnpContextRx.headers()).thenReturn(headers);
+        when(dnpContext.headers()).thenReturn(headers);
         when(headers.event()).thenReturn(eventHeaders);
         when(eventHeaders.dataSpace()).thenReturn(DATASPACE);
 
         mockedEventClientRx = Mockito.mock(EventClientRx.class); 
         mockedEventClient = Mockito.mock(EventClient.class);
         
-        featureFlagClient = Mockito.mock(FeatureFlagClientImpl.class);
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        featureFlagClient = Mockito.mock(FeatureFlagClient.class);
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
         
-        SolutionIdCache.initialize(headers, featureFlagClient);
+        SolutionIdCache.initialize(dnpContextRx, featureFlagClient);
+        SolutionIdCache.initialize(dnpContext);
 
         mockStatic(System.class);
         PowerMockito.when(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP))
@@ -463,7 +468,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSAppNameRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
@@ -515,7 +520,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSServiceIdRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
@@ -567,7 +572,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
@@ -595,7 +600,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSAppNameEmptyRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
@@ -619,7 +624,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSAppNameSolutionIdExceptionRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
@@ -642,7 +647,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSServiceIdErrorRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
@@ -666,7 +671,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSServiceIdEmptyRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
@@ -690,7 +695,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSServiceIdSolutionIdExceptionRx() {
-        when(featureFlagClient.check(anyString(), anyBoolean(), any(Headers.class)))
+        when(featureFlagClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));

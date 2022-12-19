@@ -45,12 +45,6 @@ import java.util.stream.Collectors;
 
 public class GraalEngine {
 
-    public static class ContextBuildOption {
-        public static final String ADDITIONAL_MODULE_LOAD_DIRECTORY = "_additionalModuleLoadDirectory";
-        public static final String SKIP_FILE_WRITE = "_skipFileWrite";
-        public static final String ENABLE_HOT_RELOAD = "_enableHotReload";
-    }
-
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
 
     private final GraalVertx vertx;
@@ -116,7 +110,7 @@ public class GraalEngine {
             "io.vertx.core.json.JsonObject",
             "com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl"));
 
-    private Map<String, String> buildOptions = Maps.newHashMap();
+    private ContextBuildOptions buildOptions = new ContextBuildOptions();
     private String deployedAt = ".";
 
     @FunctionalInterface
@@ -316,7 +310,7 @@ public class GraalEngine {
      * @param buildOptions - Build options
      * @return This engine, for chaining
      */
-    public GraalEngine withBuildOptions(Map<String, String> buildOptions) {
+    public GraalEngine withBuildOptions(ContextBuildOptions buildOptions) {
         this.buildOptions = buildOptions;
         return this;
     }
@@ -374,12 +368,6 @@ public class GraalEngine {
                 .option(JSContextOptions.FOREIGN_OBJECT_PROTOTYPE_NAME, Boolean.TRUE.toString())
                 .engine(engine);
 
-        // Set any custom options
-        Optional.ofNullable(buildOptions)
-                .ifPresent(bo -> bo.entrySet().stream()
-                        .filter(es -> !es.getKey().startsWith("_"))
-                        .forEach(es -> builder.option(es.getKey(), es.getValue())));
-
         Context context = builder.build();
 
         // install the codec if needed
@@ -413,7 +401,7 @@ public class GraalEngine {
         var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
-                .map(bo -> bo.get(ContextBuildOption.ADDITIONAL_MODULE_LOAD_DIRECTORY))
+                .map(ContextBuildOptions::getAdditionalModuleLoadDirectory)
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
         // Override the default load function to allow proper mapping of file for debugging

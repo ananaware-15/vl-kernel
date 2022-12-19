@@ -189,6 +189,12 @@ public class PolicyVerifier {
                     return Single.just(defaultAllowResult);
                 }
 
+                if (policyNames.size() == 1 && opaInput.isSystemDebugInvokedByEnvManager(policyNames.get(0))) {
+                    opaInput.getLogger().debug(() ->
+                            String.format("Allowing %s system-module-debug request", policyNames.get(0)));
+                    return Single.just(defaultAllowResult);
+                }
+
                 return validateAndNormalizeWithSolutionId(opaInput.getLogger(), solutionId, policyNames)
                         .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInput))

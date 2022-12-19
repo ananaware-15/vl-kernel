@@ -13,9 +13,9 @@ public enum VerticleTopic {
     FILE_CONTENTS_CHANGE,
 
     /**
-     * Hot reload feature has been toggled on or off
+     * JavaScript hot reload configuration has changed
      */
-    HOT_RELOAD_TOGGLE,
+    HOT_RELOAD_CONFIG_CHANGE,
 
     /**
      * Remote JavaScript debugging configuration has changed

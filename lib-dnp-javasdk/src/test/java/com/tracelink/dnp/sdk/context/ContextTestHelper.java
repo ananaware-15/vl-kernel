@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -229,7 +229,7 @@ public class ContextTestHelper {
                 verticleMessenger,
                 metricRegistry,
                 new ContextCacheRepo(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
 
         // We now need to mock out the feature flag creation
         mockStatic(FeatureFlags.class);

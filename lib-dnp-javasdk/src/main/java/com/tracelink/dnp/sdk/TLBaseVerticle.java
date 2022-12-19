@@ -5,7 +5,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -128,7 +128,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 metricRegistry,
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger

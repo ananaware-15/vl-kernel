@@ -17,9 +17,9 @@ import io.reactivex.Completable;
 import java.io.Closeable;
 
 /**
- * Circuit Breaker Registry for Handlers
+ * Circuit Breaker Registry for Modules (handlers and custom)
  */
-public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry implements Closeable {
+public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry implements Closeable {
 
     private final VerticleMessenger verticleMessenger;
     private final HandlerConfigurationHelper configurationHelper;
@@ -32,9 +32,9 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry im
      * @param metricRegistry    - Metric registry
      * @param verticleMessenger - Verticle messenger
      */
-    public HandlerCircuitBreakerRegistry(ModuleContext moduleContext,
-                                         MetricRegistry metricRegistry,
-                                         VerticleMessenger verticleMessenger) {
+    public ModuleCircuitBreakerRegistry(ModuleContext moduleContext,
+                                        MetricRegistry metricRegistry,
+                                        VerticleMessenger verticleMessenger) {
         super(metricRegistry);
         this.verticleMessenger = verticleMessenger;
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);

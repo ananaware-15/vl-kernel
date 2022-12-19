@@ -70,7 +70,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class, VertxUtils.class})
-public class HandlerCircuitBreakerRegistryTest {
+public class ModuleCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitBreakers";
     private static final long WAIT_OPEN_DURATION_MS = 200;
@@ -86,14 +86,14 @@ public class HandlerCircuitBreakerRegistryTest {
     private MeterRegistry meterRegistry;
     private ModuleContext moduleContext;
     private VerticleMessenger verticleMessenger;
-    private HandlerCircuitBreakerRegistry registry;
+    private ModuleCircuitBreakerRegistry registry;
     private ContextLogger logger;
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @BeforeClass
     public static void beforeAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("**** Begin Test " + ModuleCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -111,7 +111,7 @@ public class HandlerCircuitBreakerRegistryTest {
     @AfterClass
     public static void afterAll() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test " + HandlerCircuitBreakerRegistryTest.class.getSimpleName());
+        System.out.println("**** End Test " + ModuleCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -138,7 +138,7 @@ public class HandlerCircuitBreakerRegistryTest {
 
         verticleMessenger = new VerticleMessenger();
         var metricRegistry = new MetricRegistry(moduleContext);
-        registry = new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
+        registry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
         ModuleCollection.addItems(moduleContext, registry, verticleMessenger);
     }
 

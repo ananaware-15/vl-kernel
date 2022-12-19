@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
@@ -80,7 +80,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         ModuleCollection.addItems(moduleContext,
                 metricRegistry,
                 verticle.getMessenger(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
 
         DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
         delegateRx.initialize(moduleContext)
@@ -111,7 +111,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         ModuleCollection.addItems(moduleContext,
                 metricRegistry,
                 verticle.getMessenger(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
         Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
         DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
         delegateRx.initialize(moduleContext)
@@ -134,7 +134,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         ModuleCollection.addItems(moduleContext,
                 metricRegistry,
                 verticle.getMessenger(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger()));
         Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
         try {
             DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);

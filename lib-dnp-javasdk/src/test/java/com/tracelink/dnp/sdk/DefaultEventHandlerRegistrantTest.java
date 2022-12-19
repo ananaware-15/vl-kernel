@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -112,7 +112,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry,
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
     }
 
     @Test

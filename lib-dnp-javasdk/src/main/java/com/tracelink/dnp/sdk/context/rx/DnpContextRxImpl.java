@@ -231,17 +231,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                         this.secretClient = smClient;
                         return this;
                     })
-                    .flatMap(dnpContextRx -> {
-                        if (PropertiesUtils.isLocal()) {
-                            return Single.just(this);
-                        }
-                        return FeatureFlags.getProvider(true).createRx(this)
-                                .map(featureFlagClient -> {
-                                            SolutionIdCache.initialize(this, featureFlagClient);
-                                            return this;
-                                        }
-                                );
-                    })
                     .flatMapMaybe(dnpContextRx -> solutionClientInitTimer.record(() ->
                             EventUtils.createSolutionClient(builder, logger, true)))
                     .map(solutionClient -> {

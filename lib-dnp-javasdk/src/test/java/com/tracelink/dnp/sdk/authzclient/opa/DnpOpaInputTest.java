@@ -451,4 +451,54 @@ public class DnpOpaInputTest {
         result.put("Roles", json.at("Roles", Roles.class));
         return result;
     }
+
+    @Test
+    public void testIsSystemDebugInvokedByEMApp_Success() {
+        //Note: the current application here is environment-manager
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "plattest03|eventgateway|module-eventgateway|environment-manager:query-deploymentInformation:v4",
+                "1", "plattest03|environment-manager|environment-manager:query-deploymentInformation:v4"));
+
+        stackInfo.put("2", "plattest03|environment-manager|module-environment-manager|system-debug:modify-librarySource:v1");
+        DnpOpaInput input1 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
+        assertTrue(input1.isSystemDebugInvokedByEnvManager("system-debug:modify-librarySource:v1"));
+
+        stackInfo.put("2", "plattest03|environment-manager|module-environment-manager|system-debug:modify-moduleSource:v1");
+        DnpOpaInput input2 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
+        assertTrue(input2.isSystemDebugInvokedByEnvManager("system-debug:modify-moduleSource:v1"));
+
+        stackInfo.put("2", "plattest03|environment-manager|module-environment-manager|system-debug:configure-hot-reload:v1");
+        DnpOpaInput input3 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
+        assertTrue(input3.isSystemDebugInvokedByEnvManager("system-debug:configure-hot-reload:v1"));
+    }
+
+    @Test
+    public void testIsSystemDebugInvokedByEMApp_Failure() {
+        //Note: the current app for this test is environment-manager
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "plattest03|eventgateway|module-eventgateway|environment-manager:query-deploymentInformation:v4",
+                "1", "plattest03|environment-manager|environment-manager:query-deploymentInformation:v4",
+                "2", "plattest03|environment-manager|environment-manager:query-deploymentInformation:v3"));
+
+        //Fail for non system debug handler
+        DnpOpaInput input1 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo);
+        assertFalse(input1.isSystemDebugInvokedByEnvManager("environment-manager:query-deploymentInformation:v3"));
+
+        //Fail for other app calling the system-debug handler
+        Map<String, Object> stackInfo2 = Maps.newHashMap(Map.of(
+                "0", "plattest03|eventgateway|module-eventgateway|system-debug:modify-moduleSource:v1",
+                "1", "plattest03|solution-builder|module-solution-builder|system-debug:modify-moduleSource:v1"));
+        DnpOpaInput input2 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo2);
+        assertFalse(input2.isSystemDebugInvokedByEnvManager("system-debug:modify-moduleSource:v1"));
+    }
+
+    private DnpOpaInput createDnpOpaInputForIsSystemDebugInvokedByThisApp(Map<String, Object> stackInfo) {
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("environment-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("00000000-0000-0000-0000-000000000000");
+        return DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "environment-manager"), logger);
+    }
 }

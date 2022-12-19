@@ -304,7 +304,9 @@ public class MessageClientBase {
      * @return Completable
      */
     public Completable sendMessageUnsafe(Message message) {
-        return sendKafkaMessage(message, false, true);
+        return MessageUtils.validateMessage(message)
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true)))
+                .doOnError(err -> logger.error("Failed to send message", err));
     }
 
     /**

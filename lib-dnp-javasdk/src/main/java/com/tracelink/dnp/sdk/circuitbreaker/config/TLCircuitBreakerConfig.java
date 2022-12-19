@@ -263,16 +263,23 @@ public class TLCircuitBreakerConfig {
         return this;
     }
 
+    public TLCircuitBreakerConfig addDependsOn(Set<String> dependsOn) {
+        this.dependsOn.addAll(dependsOn);
+        return this;
+    }
+
     /**
      * Returns getDependsOn() but full interface names for each dependency.
      *
      * @return Interface dependencies
      */
     @JsonIgnore
-    public Set<String> getDependsOnInterfaceNames() {
+    public Set<String> getDependsOnNames() {
         return dependsOn.stream()
-                .map(ResourceCircuitBreakerType::valueOf)
-                .map(ResourceCircuitBreakerType::getInterfaceTypeNames)
+                .map(name -> Try.success(name)
+                        .mapTry(ResourceCircuitBreakerType::valueOf)
+                        .map(ResourceCircuitBreakerType::getInterfaceTypeNames)
+                        .orElse(Set.of(name)))
                 .flatMap(Set::stream)
                 .collect(Collectors.toSet());
     }

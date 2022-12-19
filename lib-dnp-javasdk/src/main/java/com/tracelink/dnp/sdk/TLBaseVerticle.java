@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
@@ -190,8 +189,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
-                .andThen(Completable.fromAction(() ->
-                        ResourceCircuitBreakerRegistry.getInstance().replayTransitionMessages(verticleMessenger)))
                 .andThen(Completable.defer(this::onStartup));
     }
 

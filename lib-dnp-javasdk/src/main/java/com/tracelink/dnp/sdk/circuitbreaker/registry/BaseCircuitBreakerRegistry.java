@@ -12,7 +12,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,6 +28,7 @@ abstract class BaseCircuitBreakerRegistry {
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, AtomicInteger> states = Maps.newConcurrentMap();
     private final ConcurrentMap<String, Long> openStarts = Maps.newConcurrentMap();
+    private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
     private final MetricRegistry metricRegistry;
 
     BaseCircuitBreakerRegistry(MetricRegistry metricRegistry) {
@@ -48,8 +51,8 @@ abstract class BaseCircuitBreakerRegistry {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
             TLCircuitBreaker breaker = CircuitBreakerFactory
                     .createCircuitBreaker(breakerName, targetInterface, config, breakerType,
-                            (brkr) -> removeCircuitBreaker(breakerName));
-            return registerCircuitBreaker(breaker);
+                            (cb) -> removeCircuitBreaker(breakerName));
+            return initializeCircuitBreaker(breaker);
         });
     }
 
@@ -63,9 +66,15 @@ abstract class BaseCircuitBreakerRegistry {
 
     protected abstract void publishMessage(CircuitBreakerTransitionMessage message);
 
-    private TLCircuitBreaker registerCircuitBreaker(TLCircuitBreaker breaker) {
+    private TLCircuitBreaker initializeCircuitBreaker(TLCircuitBreaker breaker) {
         initializeMetrics(breaker);
         breaker.getEventPublisher().onStateTransition(event -> handleStateTransition(breaker, event));
+
+        Set<String> dependsOn = breaker.getDependsOn();
+        transitionMessages.entrySet().stream()
+                .filter(entry -> dependsOn.contains(entry.getKey()))
+                .map(Map.Entry::getValue)
+                .forEach(breaker::notifyStateChange);
         return breaker;
     }
 
@@ -77,6 +86,7 @@ abstract class BaseCircuitBreakerRegistry {
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());
+        transitionMessages.put(breakerName, changeMessage);
         publishMessage(changeMessage);
 
         String displayName = formatDisplayName(breaker);

@@ -5,10 +5,12 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -51,6 +53,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -394,6 +397,76 @@ public class HandlerCircuitBreakerRegistryTest {
     }
 
     @Test
+    public void testCustomCircuitBreaker() {
+        // Configure mocking
+        @SuppressWarnings("MismatchedQueryAndUpdateOfCollection")
+        Map<String, CircuitBreaker> breakers = Maps.newHashMap();
+
+        PowerMockito.mockStatic(CircuitBreaker.class);
+        PowerMockito.when(CircuitBreaker.of(anyString(), any(CircuitBreakerConfig.class))).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            CircuitBreaker breaker = (CircuitBreaker) inv.callRealMethod();
+            breakers.put(name, breaker);
+            return breaker;
+        });
+
+        // Setup topic subscription
+        AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
+            CircuitBreakerTransitionMessage changeMessage =
+                    CircuitBreakerTransitionMessage.fromData(data);
+            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            lastMessageData.set(changeMessage);
+            return Completable.complete();
+        });
+
+        // Register some circuit breakers
+        String topic1 = "module-qe:get-foo:v1";
+        String topic2 = "module-qe:get-foo:v2";
+        String topic3 = "module-qe:get-foo:v3";
+        updateConfigForTopics(topic1, topic2);
+
+        // Create a topic breaker
+        TLCircuitBreaker breaker1 = registry.getCircuitBreaker(topic1);
+        assertThat(breaker1, is(notNullValue()));
+
+        // Create a custom breaker
+        String customBreakerName = "toggle-breaker";
+        TLToggleCircuitBreaker toggleBreaker = registry.getCustomCircuitBreaker(
+                customBreakerName, TLToggleCircuitBreaker.class, true);
+        assertThat(toggleBreaker, is(notNullValue()));
+
+        // Create second topic breaker
+        TLCircuitBreaker breaker2 = registry.getCircuitBreaker(topic2);
+        assertThat(breaker2, is(notNullValue()));
+
+        // Both topic breakers should depend on the custom breaker
+        assertThat(breaker1.getDependsOn().contains(customBreakerName), is(true));
+        assertThat(breaker2.getDependsOn().contains(customBreakerName), is(true));
+
+        // Trigger the toggle breaker to open
+        toggleBreaker.onError(0, TimeUnit.SECONDS, new InternalServerErrorException("Toggle Off"));
+        assertThat(toggleBreaker.getState(), is(CircuitBreaker.State.FORCED_OPEN));
+        TestUtils.sleep(100);
+
+        assertThat(breaker1.getState(), is(CircuitBreaker.State.FORCED_OPEN));
+        assertThat(breaker2.getState(), is(CircuitBreaker.State.FORCED_OPEN));
+
+        // While open create third topic breaker.  It should initialize open.
+        TLCircuitBreaker breaker3 = registry.getCircuitBreaker(topic3);
+        assertThat(breaker3, is(notNullValue()));
+        assertThat(breaker3.getState(), is(CircuitBreaker.State.FORCED_OPEN));
+
+        // Trigger the toggle breaker to closed
+        toggleBreaker.onSuccess(0, TimeUnit.SECONDS);
+        TestUtils.sleep(100);
+
+        assertThat(breaker1.getState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(breaker2.getState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(breaker3.getState(), is(CircuitBreaker.State.CLOSED));
+    }
+
+    @Test
     public void testOptOutOfResource() {
         // Update kernel config to default opt out of TLDB breaker changes
         HandlerCircuitBreakerConfigurationTypeDefinition handlerConfig =
@@ -519,6 +592,7 @@ public class HandlerCircuitBreakerRegistryTest {
         GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForTopic(topic, gauge))));
     }
 
+    @SuppressWarnings("SameParameterValue")
     private void assertAllGaugesForResource(List<String> allValues, String resource) {
         GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForResource(resource, gauge))));
     }

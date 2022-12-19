@@ -62,6 +62,32 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry im
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
     }
 
+    /**
+     * Get the custom circuit breaker by name.  Will create a new circuit breaker if one does not exist.
+     *
+     * @param name                     - Circuit breaker name
+     * @param circuitBreakerType       - Circuit breaker class type
+     * @param addToHandlerDependencies - True to make this breaker a dependency of all handler breakers
+     * @param <T>                      - Circuit breaker class type
+     * @return CircuitBreaker
+     */
+    public <T extends TLCircuitBreaker> T getCustomCircuitBreaker(String name,
+                                                                  Class<T> circuitBreakerType,
+                                                                  boolean addToHandlerDependencies) {
+        if (addToHandlerDependencies) {
+            configurationHelper.addGlobalDependency(name);
+            getAllBreakers().forEach(breaker -> {
+                if (breaker.getType() == TLCircuitBreakerType.HANDLER) {
+                    breaker.getDependsOn().add(name);
+                }
+            });
+        }
+
+        TLCircuitBreakerConfig config = configurationHelper.getConfig(name);
+        TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerType, config, TLCircuitBreakerType.CUSTOM);
+        return circuitBreakerType.cast(breaker);
+    }
+
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);

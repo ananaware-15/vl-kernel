@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.config;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
@@ -7,11 +8,13 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 public class HandlerConfigurationHelper {
 
     static final String CFG_KEY = "circuitBreakers";
     private static final String ANY_TOPIC_KEY = "default";
+    private final Set<String> globalDependencies = Sets.newConcurrentHashSet();
     private JsonObject topicsConfig;
     private JsonObject baseConfig;
 
@@ -26,6 +29,10 @@ public class HandlerConfigurationHelper {
         this.baseConfig = getBaseConfig(moduleContext.getKernelConfiguration());
     }
 
+    public void addGlobalDependency(String name) {
+        globalDependencies.add(name);
+    }
+
     /**
      * Get the circuit breaker configuration for the given topic.
      *
@@ -33,7 +40,8 @@ public class HandlerConfigurationHelper {
      * @return TLCircuitBreakerConfig
      */
     public TLCircuitBreakerConfig getConfig(String topicName) {
-        return TLCircuitBreakerConfig.fromHandlerConfig(getHandlerConfigForTopic(topicName));
+        return TLCircuitBreakerConfig.fromHandlerConfig(getHandlerConfigForTopic(topicName))
+                .addDependsOn(globalDependencies);
     }
 
     /**

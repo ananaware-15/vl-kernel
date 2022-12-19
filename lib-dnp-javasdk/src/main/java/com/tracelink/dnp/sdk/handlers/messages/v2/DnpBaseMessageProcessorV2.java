@@ -573,6 +573,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 String messageStr = Json.encode(message).orElse("");
                                 long messageSize = messageStr.length();
                                 message.setTotalMessageSize(message.getTotalMessageSize() + messageSize);
+                                logger.debug("Total Message Size: "
+                                        + message.getTotalMessageSize() + " bytes");
                             });
                 }).flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)

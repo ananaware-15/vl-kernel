@@ -535,6 +535,8 @@ public class MPFS3Helper {
                                                 .flatMap(putObjectResponse ->
                                                         mpfS3Client.getObjectAttributes(destinationS3Key)
                                                                 .map(attributeResponse -> {
+                                                                    contextLogger.debug("PresignedUrl s3 File Size: "
+                                                                            + attributeResponse.objectSize() + " bytes");
                                                                     message.setTotalMessageSize(
                                                                             message.getTotalMessageSize()
                                                                                     + attributeResponse.objectSize());

@@ -220,7 +220,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var queryString = queryStringSB.toString();
-            contextLogger.debug("Elasticsearch Query string query: " + queryString);
+            contextLogger.info("Elasticsearch Query string query: " + queryString);
             var queryStringBuilder =
                     constructQueryStringParams(
                             QueryBuilders.queryStringQuery(queryString),
@@ -232,12 +232,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var nestedQueryObject = queryObject.getNestedQuery();
             var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
             var nestedQueryPresent = (null != nestedQueryObject);
-
+            contextLogger.info("nestedQueriesPresent: {}, nestedQueryPresent: {}",
+                                    nestedQueriesPresent,nestedQueryPresent);
             if (nestedQueryPresent && nestedQueriesPresent) {
                 throw new BadRequestException("Both nestedQuery and nestedQueries cannot be present at the same time");
             }
 
             if (nestedQueriesPresent) {
+                contextLogger.info("nestedQueriesPresent:" + nestedQueriesPresent);
                 for (var nestedQuery : nestedQueries.entrySet()) {
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                             QueryBuilders.queryStringQuery(nestedQuery.getValue()),
@@ -259,6 +261,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         path,queryBuilder.toString(),scoreMode);
                 var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder,scoreMode);
                 var logicalOperator = queryObject.getLogicalOperator();
+                contextLogger.info("logicalOperator: {}", logicalOperator);
                 if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
                     boolQueryBuilder.should(nestedQueryBuilder);
                 } else {

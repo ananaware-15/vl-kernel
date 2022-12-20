@@ -1123,29 +1123,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             String versionId) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
-                .toMaybe()
-                .flatMap(metadataFromS3 -> {
-                    // access control
-                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
+        GetObjectTaggingRequest.Builder builder = GetObjectTaggingRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative));
 
-                    // return empty if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
-                        return Maybe.empty();
-                    }
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
-                    GetObjectTaggingRequest.Builder builder = GetObjectTaggingRequest.builder()
-                            .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative));
-
-                    if (StringUtils.isNotEmpty(versionId)) {
-                        builder.versionId(versionId);
-                    }
-
-                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(builder.build()))
-                            .toMaybe();
-                });
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(builder.build()))
+                .toMaybe();
     }
 
     protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {

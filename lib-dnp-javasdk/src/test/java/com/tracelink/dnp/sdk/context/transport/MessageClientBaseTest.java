@@ -16,8 +16,6 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
@@ -34,8 +32,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.micrometer.core.instrument.Timer;
@@ -98,10 +94,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MPFS3Helper.class, ProducerRegistry.class, TLAuthzTokenFactory.class,
-        Producer.class, JsonSchemaManager.class, MessageAdapterV2Impl.class,
-        ClassLoader.class, MessageClientBase.class, PrefixLookupManagerVertex.class,
-        VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
+@PrepareForTest({Utils.class, MPFS3Helper.class, ProducerRegistry.class, Producer.class, JsonSchemaManager.class,
+        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static MessageClientBase spiedMessageClientBase;
     private static KafkaProducer<Object, String> kafkaProducer;
@@ -337,10 +331,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, "messageType, payloadSchemaName, or payload is empty");
-        spiedMessageClientBase.sendMessageUnsafe(message.clone().withContext(null))
-                .test()
-                .awaitCount(1)
-                .assertFailureAndMessage(MPFBadRequestException.class, "context, headers, or publishingOwnerId is null");
         spiedMessageClientBase.sendMessageUnsafe(message.clone().withRetrialConfiguration(null))
                 .test()
                 .awaitCount(1)
@@ -390,7 +380,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to "
                         + "send request is not valid, should be decider message service for %s message type"
-                        + "%s", ACTIVITY_MESSAGE_SERVICE, message.getMessageClass(), message.getMessageType()));
+                        + " %s", ACTIVITY_MESSAGE_SERVICE, message.getMessageClass(), message.getMessageType()));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(any(ModuleContext.class),
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));

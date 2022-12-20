@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -33,6 +34,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
@@ -141,14 +143,40 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     @Override
     public Completable sendMessageUnsafe(String messageFileJson) {
         return Json.IMPL.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
-                .flatMapCompletable(message -> {
-                    HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
-                    ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-                    MessageClientRxImpl client =
-                            new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
-                    return client.sendMessageUnsafe(message);
-                })
+                .flatMapCompletable(message -> validateMessageContext(message.getContext())
+                        .andThen(Completable.defer(() -> {
+                            HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
+                            ContextLogger logger =
+                                    Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+                            MessageClientRxImpl client = new MessageClientRxImpl(logger, header, moduleContext, vertx,
+                                    null, mpfContextReqsCarrier);
+                            return client.sendMessageUnsafe(message);
+                        })))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
+    }
+
+    /**
+     * Validate that required fields of the message context are present.
+     *
+     * @param messageContext message context to validate
+     * @return Completable
+     */
+    private Completable validateMessageContext(MessageContext messageContext) {
+        if (Objects.isNull(messageContext)) {
+            return Completable.error(new MPFBadRequestException("Message context is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders().getContext())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers.context is null"));
+        }
+        if (Objects.isNull(messageContext.getPublishingOwnerId(messageContext.getHeaders().getContextualOwner()))
+                || Objects.isNull(messageContext.getHeaders().getDataspace())) {
+            return Completable.error(new MPFBadRequestException("Message context dataspace or "
+                    + "publishing owner id and contextual owner id is null"));
+        }
+        return Completable.complete();
     }
 
     /**

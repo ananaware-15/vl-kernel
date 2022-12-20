@@ -906,11 +906,6 @@ public class MessageUtils {
                 || StringUtils.isBlank(message.getPayloadSchemaName())) {
             return Completable.error(new MPFBadRequestException("messageType, payloadSchemaName, or payload is empty"));
         }
-        if (Objects.isNull(message.getContext()) || Objects.isNull(message.getContext().getHeaders())
-                || (Objects.isNull(message.getContext()
-                .getPublishingOwnerId(message.getContext().getHeaders().getContextualOwner())))) {
-            return Completable.error(new MPFBadRequestException("context, headers, or publishingOwnerId is null"));
-        }
         if (message.getStack() != null && !messageStackContainsRequiredFields(message.getStack())) {
             return Completable.error(new MPFBadRequestException("messageProcessingId, messageType, or messageService"
                     + " is missing from a stack entry"));
@@ -936,7 +931,7 @@ public class MessageUtils {
                         } else if (!messageService.getMessageServiceType().equals(DECIDER_MESSAGE_SERVICE_TYPE)) {
                             return Completable.error(new MPFBadRequestException(String.format("Message service %s to "
                                     + "send request is not valid, should be decider message service for %s message type"
-                                    + "%s", message.getMessageService(), message.getMessageClass().toString(),
+                                    + " %s", message.getMessageService(), message.getMessageClass().toString(),
                                     message.getMessageType())));
                         }
                         return Completable.complete();

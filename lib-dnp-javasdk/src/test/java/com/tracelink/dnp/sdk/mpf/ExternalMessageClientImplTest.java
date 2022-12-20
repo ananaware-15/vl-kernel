@@ -119,6 +119,54 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
+    public void testSendMessageUnsafe_missingContextFields() throws Exception {
+        final Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+
+        MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
+        PowerMockito.when(messageClient.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
+        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
+
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message.clone().withContext(null))))
+                .test()
+                .assertError(err -> err.getCause().getMessage().equals("Message context is null"));
+
+        Message clonedMessage = message.clone();
+        clonedMessage.getContext().setHeaders(null);
+        Message finalClonedMessage = clonedMessage;
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage)))
+                .test()
+                .assertError(err -> err.getCause().getMessage().equals( "Message context.headers is null"));
+
+        clonedMessage = message.clone();
+        clonedMessage.getContext().getHeaders().setContext(null);
+        Message finalClonedMessage2 = clonedMessage;
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage2)))
+                .test()
+                .assertError(err -> err.getCause().getMessage().equals("Message context.headers.context is null"));
+
+        clonedMessage = message.clone();
+        clonedMessage.getContext().setPublishingOwnerId(null);
+        clonedMessage.getContext().getHeaders().setContextualOwner(null);
+        Message finalClonedMessage3 = clonedMessage;
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage3)))
+                .test()
+                .assertError(err -> err.getCause().getMessage().equals("Message context dataspace or "
+                        + "publishing owner id and contextual owner id is null"));
+
+        clonedMessage = message.clone();
+        clonedMessage.getContext().setPublishingOwnerId(null);
+        Message finalClonedMessage4 = clonedMessage;
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage4)))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testTimerPublishFact() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
         TimerFactHolder timerFactHolder = new TimerFactHolder(messageClient,

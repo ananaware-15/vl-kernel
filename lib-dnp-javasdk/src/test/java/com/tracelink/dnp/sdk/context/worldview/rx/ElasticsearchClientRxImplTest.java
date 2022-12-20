@@ -986,7 +986,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                                              "]\n" +
                                              " }\n" +
                                              "},\n" +
-                                             "\"score_mode\": \"Avg\"\n" +
+                                             "\"score_mode\": \"avg\"\n" +
                                              "  }";
         var nestedQueryJsonObject = JsonObject.fromJson(nestedQueryJsonString).get();
         QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",

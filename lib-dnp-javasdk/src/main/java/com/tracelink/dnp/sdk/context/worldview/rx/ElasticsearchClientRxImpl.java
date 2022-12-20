@@ -249,7 +249,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 var path = nestedQueryObject.getString("path");
                 var query = nestedQueryObject.getJsonObject("query");
                 var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
-                var scoreMode = ScoreMode.valueOf(nestedQueryObject.getString("score_mode"));
+                var scoreModeStr = nestedQueryObject.getString("score_mode").toLowerCase();
+                scoreModeStr = scoreModeStr.substring(0,1).toUpperCase()+scoreModeStr.substring(1);
+                var scoreMode = ScoreMode.valueOf(scoreModeStr);
+
                 contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",path,queryBuilder.toString(),scoreMode);
                 var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder,scoreMode);
                 var logicalOperator = queryObject.getLogicalOperator();

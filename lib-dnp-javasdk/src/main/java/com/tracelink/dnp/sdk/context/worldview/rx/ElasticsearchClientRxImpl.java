@@ -229,7 +229,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
 
             var nestedQueries = queryObject.getNestedQueries();
-            var nestedQueryObject = queryObject.getNestedQuery();
+            var nestedQueryObject = JsonObject.fromJson(queryObject.getNestedQuery()).get();
             var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
             var nestedQueryPresent = (null != nestedQueryObject);
             contextLogger.info("nestedQueriesPresent: {}, nestedQueryPresent: {}",

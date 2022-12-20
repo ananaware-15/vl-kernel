@@ -989,10 +989,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                                              "},\n" +
                                              "\"score_mode\": \"avg\"\n" +
                                              "  }";
-        var nestedQueryJsonObject = JsonObject.fromJson(nestedQueryJsonString).get();
         QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
                                 "john",
-                                nestedQueryJsonObject,
+                                nestedQueryJsonString,
                                 "OR").build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                                 .blockingGet();

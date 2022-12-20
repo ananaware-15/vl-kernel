@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
 import java.util.Arrays;
@@ -63,11 +63,11 @@ public class JsQueryObject {
         } else if (json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("queryStringQuery"),
-                    json.getJsonObject("nestedQuery"),
+                    json.getString("nestedQuery"),
                     json.getString("logicalOperator"));
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getJsonObject("nestedQuery"),
+                    json.getString("nestedQuery"),
                     json.getString("logicalOperator"));
         } else {
             throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");

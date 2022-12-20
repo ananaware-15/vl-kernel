@@ -10,9 +10,12 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.AfterClass;
@@ -21,6 +24,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -34,6 +39,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -89,6 +95,27 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.publishFactUnsafe(header, messageType, payload))
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testSendMessageUnsafe() throws Exception {
+        final Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+
+        MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
+        PowerMockito.when(messageClient.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
+        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
+
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message)))
+                .test()
+                .assertNoErrors();
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        Mockito.verify(messageClient, Mockito.times(1)).sendMessageUnsafe(messageCaptor.capture());
+        Message capturedMessage = messageCaptor.getValue();
+        assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(message.getPayload(), capturedMessage.getPayload());
+        assertEquals(message.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(message.getMessageService(), capturedMessage.getMessageService());
     }
 
     @Test

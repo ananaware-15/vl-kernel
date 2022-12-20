@@ -899,10 +899,8 @@ public class MessageUtils {
         if (Objects.isNull(message.getMessageClass())) {
             return Completable.error(new MPFBadRequestException("Message class cannot be null"));
         }
-        if (StringUtils.isBlank(message.getMessageProcessingId()) || StringUtils.isBlank(message.getS3MessageFile())
-                || StringUtils.isBlank(message.getS3MessageKey())) {
-            return Completable.error(new MPFBadRequestException("messageProcessingId, s3MessageFile, or s3MessageKey "
-                    + "is blank"));
+        if (StringUtils.isBlank(message.getMessageProcessingId())) {
+            return Completable.error(new MPFBadRequestException("messageProcessingId is blank"));
         }
         if (Objects.isNull(message.getPayload()) || StringUtils.isBlank(message.getMessageType())
                 || StringUtils.isBlank(message.getPayloadSchemaName())) {

@@ -530,19 +530,8 @@ public class MPFS3Helper {
                                         .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
                                                 ? Single.just(s3HostAndUri.getRight())
                                                 : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
-                                                        destinationS3Key, ownerId)
-                                                .map(ign -> destinationS3Key)
-                                                .flatMap(putObjectResponse ->
-                                                        mpfS3Client.getObjectAttributes(destinationS3Key)
-                                                                .map(attributeResponse -> {
-                                                                    contextLogger.debug("PresignedUrl s3 File Size: "
-                                                                            + attributeResponse.objectSize()
-                                                                            + " bytes");
-                                                                    message.setTotalMessageSize(
-                                                                            message.getTotalMessageSize()
-                                                                                    + attributeResponse.objectSize());
-                                                                    return destinationS3Key;
-                                                                })))
+                                                        destinationS3Key, ownerId, message)
+                                                .map(ign -> destinationS3Key))
                                         .flatMapCompletable(copiedS3Uri -> Completable.fromAction(() ->
                                                 presignedUrlAndNestedObject.getRight()
                                                         .put(presignedUrlAndNestedObject.getLeft(), copiedS3Uri))))

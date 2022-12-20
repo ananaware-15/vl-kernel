@@ -572,7 +572,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             message, mpfS3Client).doOnEvent((ign, err) -> {
                                 String messageStr = Json.encode(message).orElse("");
                                 long messageSize = messageStr.length();
-                                message.setTotalMessageSize(message.getTotalMessageSize() + messageSize);
+                                if (null != message.getTotalMessageSize()) {
+                                    message.setTotalMessageSize(message.getTotalMessageSize() + messageSize);
+                                } else {
+                                    message.setTotalMessageSize(messageSize);
+                                }
                                 logger.debug("Total Message Size: "
                                         + message.getTotalMessageSize() + " bytes");
                             });

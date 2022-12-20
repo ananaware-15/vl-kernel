@@ -359,7 +359,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      * @return the total message size
      */
     public Long getTotalMessageSize() {
-        return null != totalMessageSize ? totalMessageSize : 0L;
+        return totalMessageSize;
     }
 
     /**

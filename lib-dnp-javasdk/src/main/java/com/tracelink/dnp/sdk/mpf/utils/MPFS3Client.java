@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -336,10 +337,11 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
+     * @param message            message values to use and update
      * @return the result of the PutObject operation to copy the object.
      */
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId) {
+                                                      String ownerId, Message message) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
@@ -349,17 +351,21 @@ public class MPFS3Client {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                String message =
+                String excMessage =
                         String.format("Got back status %s when attempted to read the pre-signed url object."
                                 + " Message - %s", statusCode, body);
-                return Single.error(new BadRequestException(message));
+                return Single.error(new BadRequestException(excMessage));
             }
 
             // get the content length and type from the response header
             Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
             Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
-
+            if (null != message.getTotalMessageSize()) {
+                message.setTotalMessageSize(message.getTotalMessageSize() + contentLength);
+            } else {
+                message.setTotalMessageSize(contentLength);
+            }
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);

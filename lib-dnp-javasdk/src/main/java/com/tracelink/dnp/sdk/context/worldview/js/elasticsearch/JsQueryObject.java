@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import io.vertx.core.json.JsonObject;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
 import java.util.Arrays;
@@ -20,6 +20,8 @@ import java.util.stream.Collectors;
 public class JsQueryObject {
     private String schemaId;
     private String queryStringQuery;
+    private JsonObject nestedQuery;
+    private String logicalOperator;
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
     private String sortingQuery;
@@ -38,8 +40,9 @@ public class JsQueryObject {
     public static QueryObject toQueryObject(JsonObject json) throws BadRequestException {
 
         QueryObject.Builder builder;
-
-        if (json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
+        if (json.containsKey("nestedQueries") && json.containsKey("nestedQuery")) {
+            throw new BadRequestException("Both nestedQueries and nestedQuery cannot be present at the same time");
+        } else if (json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("queryStringQuery"),
                     json.getJsonObject("nestedQueries")
@@ -47,7 +50,8 @@ public class JsQueryObject {
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
-        } else if (json.containsKey("queryStringQuery") && !json.containsKey("nestedQueries")) {
+        } else if (json.containsKey("queryStringQuery") && !json.containsKey("nestedQueries")
+                    && !json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"));
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
             builder = QueryObject.builder(json.getString("schemaId"),
@@ -56,6 +60,15 @@ public class JsQueryObject {
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
+        } else if (json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
+            builder = QueryObject.builder(json.getString("schemaId"),
+                    json.getString("queryStringQuery"),
+                    json.getJsonObject("nestedQuery"),
+                    json.getString("logicalOperator"));
+        } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
+            builder = QueryObject.builder(json.getString("schemaId"),
+                    json.getJsonObject("nestedQuery"),
+                    json.getString("logicalOperator"));
         } else {
             throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");
         }
@@ -179,6 +192,44 @@ public class JsQueryObject {
 
     public JsQueryObject withNestedQueries(Map<String, String> nestedQueries) {
         this.nestedQueries = nestedQueries;
+        return this;
+    }
+
+    /**
+     * Get nested query represented by stringified json
+     *
+     * @return {@code JsonObject}
+     */
+    @JsProperty(type = GenericTLObject.class,
+                name = "nestedQuery",
+                description = "Nested query represented by stringified json")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("nestedQuery")
+    public JsonObject getNestedQuery() {
+        return nestedQuery;
+    }
+
+    public JsQueryObject withNestedQuery(JsonObject nestedQuery) {
+        this.nestedQuery = nestedQuery;
+        return this;
+    }
+
+    /**
+     * Get logical operator
+     *
+     * @return {@code String}
+     */
+    @JsProperty(type = GenericTLObject.class,
+                name = "logicalOperator",
+                description = "logicalOperator (AND/OR)")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("logicalOperator")
+    public String getlogicalOperator() {
+        return logicalOperator;
+    }
+
+    public JsQueryObject withLogicalOperator(String logicalOperator) {
+        this.logicalOperator = logicalOperator;
         return this;
     }
 

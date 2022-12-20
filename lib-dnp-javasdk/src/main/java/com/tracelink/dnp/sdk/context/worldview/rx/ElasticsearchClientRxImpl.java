@@ -39,7 +39,8 @@ import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.index.query.MatchQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilder;import org.elasticsearch.index.query.QueryBuilders;
+import org.elasticsearch.index.query.QueryBuilder;
+import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
@@ -250,10 +251,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 var query = nestedQueryObject.getJsonObject("query");
                 var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
                 var scoreModeStr = nestedQueryObject.getString("score_mode").toLowerCase();
-                scoreModeStr = scoreModeStr.substring(0,1).toUpperCase()+scoreModeStr.substring(1);
+                scoreModeStr = scoreModeStr.substring(0,1).toUpperCase() + scoreModeStr.substring(1);
                 var scoreMode = ScoreMode.valueOf(scoreModeStr);
 
-                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",path,queryBuilder.toString(),scoreMode);
+                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",
+                                        path,queryBuilder.toString(),scoreMode);
                 var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder,scoreMode);
                 var logicalOperator = queryObject.getLogicalOperator();
                 if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {

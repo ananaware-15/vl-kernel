@@ -993,7 +993,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
                                 "john",
                                 nestedQueryJsonObject,
-                                ESLogicalOperatorEnum.OR).build();
+                                "OR").build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                                 .blockingGet();
         assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);

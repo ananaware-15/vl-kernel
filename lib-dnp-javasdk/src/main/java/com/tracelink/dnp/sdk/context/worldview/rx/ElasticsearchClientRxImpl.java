@@ -199,6 +199,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
+        contextLogger.info("New Search API");
         Single<SearchResponse> action = initialize().toSingle(() -> {
             var queryStringSB = new StringBuilder();
 

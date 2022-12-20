@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
@@ -230,6 +231,7 @@ public class ContextTestHelper {
                 metricRegistry,
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+        ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // We now need to mock out the feature flag creation
         mockStatic(FeatureFlags.class);
@@ -252,6 +254,8 @@ public class ContextTestHelper {
             assertThat(term, is(true));
         }
 
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(messenger);
         ModuleCollection.removeAll(moduleContext);
     }
 

@@ -46,7 +46,6 @@ import java.util.function.Function;
 
 import static java.lang.String.format;
 
-
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
 
@@ -63,6 +62,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected ModuleContext moduleContext;
     private final VerticleMessenger verticleMessenger = new VerticleMessenger();
     private PrefixLookupManagerVertex prefixLookupManager;
+    private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
 
     protected abstract String getVerticleName();
 
@@ -72,6 +72,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected VerticleMessenger getMessenger() {
         return verticleMessenger;
+    }
+
+    protected ModuleCircuitBreakerRegistry getCircuitBreakerRegistry() {
+        return circuitBreakerRegistry;
     }
 
     /**
@@ -123,12 +127,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         // Register items with the module collection
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
+
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry,
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
-                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                circuitBreakerRegistry);
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger

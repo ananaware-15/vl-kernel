@@ -61,7 +61,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -185,9 +184,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
+        assertThat(jsVerticleDelegate.appModules.size(), is(1));
 
-        TLApplicationModuleHolder holder = jsVerticleDelegate.appModuleHolders.get(0);
+        TLApplicationModuleHolder holder = jsVerticleDelegate.appModules.get(0).holder();
         assertThat(holder.dataObjects().size(), is(1));
         assertThat(holder.dataObjects(), contains("demo:world:v1"));
         assertThat(holder.nonPersistentObject().size(), is(0));

@@ -8,8 +8,10 @@ import com.tracelink.dnp.sdk.circuitbreaker.build.CircuitBreakerFactory;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
+import io.reactivex.Completable;
 
 import java.util.Collection;
 import java.util.Map;
@@ -64,6 +66,14 @@ abstract class BaseCircuitBreakerRegistry {
         return Lists.newArrayList(circuitBreakerMap.values());
     }
 
+    protected Completable onBreakerTransition(JsonObject data) {
+        return Completable.fromAction(() -> {
+            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+            transitionMessages.put(message.getCircuitBreakerName(), message);
+            getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+        });
+    }
+
     protected abstract void publishMessage(CircuitBreakerTransitionMessage message);
 
     private TLCircuitBreaker initializeCircuitBreaker(TLCircuitBreaker breaker) {
@@ -86,7 +96,6 @@ abstract class BaseCircuitBreakerRegistry {
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());
-        transitionMessages.put(breakerName, changeMessage);
         publishMessage(changeMessage);
 
         String displayName = formatDisplayName(breaker);

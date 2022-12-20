@@ -86,7 +86,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
-@SuppressWarnings("deprecation")
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject>
         extends DnpBaseProcessor
         implements TLEventProcessor {
@@ -465,10 +464,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         (Function<? super Throwable,
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e))
-                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
-                        .mapException(ex -> exceptionUtils.createDnpError(
-                                (DnpException) ex, req.event(), topic))
-                        .toMaybe())
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))

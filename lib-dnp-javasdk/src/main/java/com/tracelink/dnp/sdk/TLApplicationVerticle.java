@@ -21,7 +21,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
-import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
@@ -376,7 +376,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
         InitialSettings initialSettings;
-        List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
+        List<TLApplicationModuleHelper> appModules = Collections.synchronizedList(new ArrayList<>());
         List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
         List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
         List<Object> conditions = Collections.synchronizedList(new ArrayList<>());
@@ -488,12 +488,5 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @return Completable
          */
         abstract Completable rxUnRegisterConsumers();
-
-        /**
-         * This method is implemented by delegates to return their Module Health
-         *
-         * @return List
-         */
-        abstract List<ModuleHealthCheck> getModuleHealthChecks();
     }
 }

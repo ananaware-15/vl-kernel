@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -40,7 +41,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -68,9 +68,9 @@ import static org.mockito.ArgumentMatchers.anyString;
                  SolutionIdCache.class, AwsHub.class})
 public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
-    @Mock
     private ContextLogger logger;
     private ModuleContext moduleContext;
+    private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
 
     @BeforeClass
     public static void before() {
@@ -109,10 +109,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
         VerticleMessenger verticleMessenger = new VerticleMessenger();
         var metricRegistry = new MetricRegistry(moduleContext);
+        circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry,
-                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                circuitBreakerRegistry);
     }
 
     @Test
@@ -145,7 +146,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         // Setup DnpAppVert with one data object
         var delegateDnp = new DnpApplicationVerticleDelegate(vertical);
         Whitebox.setInternalState(delegateDnp,
-                "appModuleHolders",
+                "appModules",
                 mockAppModules("dnp:dnpFoo:v1"));
 
         // Setup event processors for UPDATE, DELETE, QUERY, BROWSE, and IDENTITY
@@ -159,7 +160,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         // Setup DnpRxAppVert with two data objects
         var delegateRx = new DnpApplicationVerticleDelegateRx(vertical);
         Whitebox.setInternalState(delegateRx,
-                "appModuleHolders",
+                "appModules",
                 mockAppModules("rx:rxFoo:v1", "rx:rxBar:v1"));
 
         // Setup rxFoo with CREATE, READ, QUERY, BROWSE, and BULK_READ
@@ -249,10 +250,12 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         });
     }
 
-    private List<TLApplicationModuleHolder> mockAppModules(String... dataObjects) {
+    private List<TLApplicationModuleHelper> mockAppModules(String... dataObjects) {
         TLApplicationModuleHolder holder = PowerMockito.mock(TLApplicationModuleHolder.class);
         PowerMockito.when(holder.dataObjects()).thenReturn(Sets.newHashSet(dataObjects));
-        return Collections.singletonList(holder);
+        TLApplicationModuleHelper helper = new TLApplicationModuleHelper(moduleContext, circuitBreakerRegistry,
+                holder, logger);
+        return Collections.singletonList(helper);
     }
 
     private List<TLEventProcessor> mockEventProcessors(String dataObjects,

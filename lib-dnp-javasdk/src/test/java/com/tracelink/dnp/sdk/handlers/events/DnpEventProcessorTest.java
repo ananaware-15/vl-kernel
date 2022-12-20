@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
@@ -11,6 +12,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -22,7 +25,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -35,6 +37,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -85,7 +88,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -120,7 +122,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     }
 
     @Before
-    public void init() throws Exception {
+    public void beforeEach() throws Exception {
         super.beforeEach();
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsHub.class);
@@ -132,7 +134,13 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     }
 
     @After
-    public void clean() {
+    public void afterEach() {
+        super.afterEach();
+
+        TLCircuitBreaker tlCircuitBreaker = ResourceCircuitBreakerRegistry.getInstance().getCircuitBreaker(TLDBClient.class);
+        CircuitBreaker circuitBreaker = Try.of(() -> Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class))
+                .orElseThrow(RuntimeException::new);
+        circuitBreaker.transitionToClosedState();
     }
 
     @Test
@@ -471,7 +479,12 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
 
     @Test
     public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
-        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
+        // Force a circuit breaker event
+        TLCircuitBreaker tlCircuitBreaker = ResourceCircuitBreakerRegistry.getInstance().getCircuitBreaker(TLDBClient.class);
+        CircuitBreaker circuitBreaker = Try.of(() -> Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class))
+                .orElseThrow(RuntimeException::new);
+        circuitBreaker.transitionToForcedOpenState();
+
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerProcessFail(), false, false);
 

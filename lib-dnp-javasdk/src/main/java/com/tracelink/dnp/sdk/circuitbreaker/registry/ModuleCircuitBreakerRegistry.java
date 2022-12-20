@@ -40,8 +40,8 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
 
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
-        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::handleAppConfigChangeEvent);
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onBreakerTransition);
+        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onAppConfigChange);
     }
 
     /**
@@ -93,14 +93,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
     }
 
-    private Completable handleBreakerTransitionEvent(JsonObject data) {
-        return Completable.fromAction(() -> {
-            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
-            getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
-        });
-    }
-
-    private Completable handleAppConfigChangeEvent(JsonObject data) {
+    private Completable onAppConfigChange(JsonObject data) {
         return Completable.fromAction(() -> {
             // Update configuration
             if (configurationHelper.updateConfig(data)) {

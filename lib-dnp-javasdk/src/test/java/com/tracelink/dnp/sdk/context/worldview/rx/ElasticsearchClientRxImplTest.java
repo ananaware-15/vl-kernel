@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -122,7 +123,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -973,13 +973,39 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     @Test
+    public void testSearchNestedQueryJsonObject() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                        "/elasticsearch/data/dnpUser2.data.json"));
+
+        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
+                                             "\"query\": {\n" +
+                                             "\"bool\": {\n" +
+                                             "\"must\": [\n" +
+                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
+                                             "]\n" +
+                                             " }\n" +
+                                             "},\n" +
+                                             "\"score_mode\": \"Avg\"\n" +
+                                             "  }";
+        var nestedQueryJsonObject = JsonObject.fromJson(nestedQueryJsonString).get();
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
+                                "john",
+                                nestedQueryJsonObject,
+                                ESLogicalOperatorEnum.OR).build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                                .blockingGet();
+        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    @Test
     public void testSearchNestedDataType() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         // get previous metrics
         var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.SEARCH);
         var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.SEARCH);
-
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                 "/elasticsearch/data/dnpUser2.data.json"));
 
@@ -991,7 +1017,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         SearchResponse comboQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, comboQueryObject)
                 .blockingGet();
         assertEquals(1, comboQueryResponse.getHits().getTotalHits().value);
-
         QueryObject singleMatchNestedQueryObject = QueryObject.builder(
                 "dnpUser",
                 Map.of("dnpUser.hobbies", "basketball AND court"))

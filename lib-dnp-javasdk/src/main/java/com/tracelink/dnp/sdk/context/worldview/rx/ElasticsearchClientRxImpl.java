@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -38,7 +39,7 @@ import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.index.query.MatchQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilders;
+import org.elasticsearch.index.query.QueryBuilder;import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
@@ -227,14 +228,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             var nestedQueries = queryObject.getNestedQueries();
             var nestedQueryObject = queryObject.getNestedQuery();
-            var nestedQueriesPresent = (null != nestedQueries);
+            var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
             var nestedQueryPresent = (null != nestedQueryObject);
 
-            if (nestedQueryPresent && nestedQueryPresent) {
+            if (nestedQueryPresent && nestedQueriesPresent) {
                 throw new BadRequestException("Both nestedQuery and nestedQueries cannot be present at the same time");
             }
 
-            if (nestedQueriesPresent && !nestedQueries.isEmpty()) {
+            if (nestedQueriesPresent) {
                 for (var nestedQuery : nestedQueries.entrySet()) {
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                             QueryBuilders.queryStringQuery(nestedQuery.getValue()),
@@ -246,11 +247,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             } else if (nestedQueryPresent) {
                 contextLogger.info("Found json object for nested query");
                 var path = nestedQueryObject.getString("path");
-                var query =  QueryBuilders.queryStringQuery(nestedQueryObject.getString("query"));
+                var query = nestedQueryObject.getJsonObject("query");
+                var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
                 var scoreMode = ScoreMode.valueOf(nestedQueryObject.getString("score_mode"));
-                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",path,query,scoreMode);
-                var nestedQueryBuilder = QueryBuilders.nestedQuery(path,query,scoreMode);
-                boolQueryBuilder.must(nestedQueryBuilder);
+                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",path,queryBuilder.toString(),scoreMode);
+                var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder,scoreMode);
+                var logicalOperator = queryObject.getLogicalOperator();
+                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
+                    boolQueryBuilder.should(nestedQueryBuilder);
+                } else {
+                    boolQueryBuilder.must(nestedQueryBuilder);
+                }
             }
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)

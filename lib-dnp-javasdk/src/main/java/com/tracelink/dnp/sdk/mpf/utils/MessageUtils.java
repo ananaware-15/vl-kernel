@@ -232,7 +232,7 @@ public class MessageUtils {
                 : Json.encode(payloadObject);
 
         String payload = payloadTry.onFailure(error ->
-                logger.error("Error occurred during " + method + " encoding of translated payload:", error))
+                        logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }
@@ -917,22 +917,38 @@ public class MessageUtils {
             return Completable.error(new MPFBadRequestException("retrialConfiguration must be present with positive "
                     + "values for request and error response messages"));
         }
-        if (message.getMessageClass() != MPFMessageClass.FACT && StringUtils.isEmpty(message.getMessageService())) {
+        if (message.getMessageClass() != MPFMessageClass.FACT) {
+            return validateMessageService(message.getMessageService(), message.getMessageType(),
+                    message.getMessageClass());
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Validate that the given message service is non-empty and is of the correct type for the given message class.
+     *
+     * @param messageService Message service to validate.
+     * @param messageType    Message type which determined message class.
+     * @param messageClass   Message class to determine expected message service type.
+     * @return Completable
+     */
+    private static Completable validateMessageService(String messageService, String messageType,
+                                                      MPFMessageClass messageClass) {
+        if (StringUtils.isEmpty(messageService)) {
             return Completable.error(new MPFBadRequestException("messageService is empty"));
         } else {
-            return MPFConfigRetriever.getInstance().getConfigForMessageService(message.getMessageService())
-                    .flatMapCompletable(messageService -> {
-                        if (message.getMessageClass().equals(MPFMessageClass.ACTIVITY_REQUEST)
-                                && !messageService.getMessageServiceType().equals(ACTIVITY_MESSAGE_SERVICE_TYPE)) {
+            return MPFConfigRetriever.getInstance().getConfigForMessageService(messageService)
+                    .flatMapCompletable(redisMessageService -> {
+                        if (messageClass.equals(MPFMessageClass.ACTIVITY_REQUEST)
+                                && !redisMessageService.getMessageServiceType().equals(ACTIVITY_MESSAGE_SERVICE_TYPE)) {
                             return Completable.error(new MPFBadRequestException(String.format("Message service %s to"
-                                    + " send request is not valid, should be activity message service for activity "
-                                    + "request message type %s", message.getMessageService(),
-                                    message.getMessageType())));
-                        } else if (!messageService.getMessageServiceType().equals(DECIDER_MESSAGE_SERVICE_TYPE)) {
-                            return Completable.error(new MPFBadRequestException(String.format("Message service %s to "
-                                    + "send request is not valid, should be decider message service for %s message type"
-                                    + " %s", message.getMessageService(), message.getMessageClass().toString(),
-                                    message.getMessageType())));
+                                    + " send message is not valid, should be activity message service for"
+                                    + " activity request message type %s", messageService, messageType)));
+                        } else if (DeciderMessageUtils.isDeciderMessageClass(messageClass)
+                                && !redisMessageService.getMessageServiceType().equals(DECIDER_MESSAGE_SERVICE_TYPE)) {
+                            return Completable.error(new MPFBadRequestException(String.format("Message service %s "
+                                    + "to send message is not valid, should be decider message service for "
+                                    + "%s message type %s", messageService, messageClass, messageType)));
                         }
                         return Completable.complete();
                     });
@@ -948,8 +964,8 @@ public class MessageUtils {
     private static boolean messageStackContainsRequiredFields(List<MessageStackEntry> messageStack) {
         return messageStack.stream().allMatch(messageStackEntry ->
                 StringUtils.isNotBlank(messageStackEntry.getMessageProcessingId())
-                && StringUtils.isNotBlank(messageStackEntry.getMessageType())
-                && StringUtils.isNotBlank(messageStackEntry.getMessageService()));
+                        && StringUtils.isNotBlank(messageStackEntry.getMessageType())
+                        && StringUtils.isNotBlank(messageStackEntry.getMessageService()));
     }
 
     /**
@@ -1055,7 +1071,7 @@ public class MessageUtils {
                             errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                             return Single.just(Json.encode(errorPayload).get());
                         })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                                "Failed to update payload of error payload for presigned urls.", err)))
+                        "Failed to update payload of error payload for presigned urls.", err)))
                 : Single.just(updatedInnerPayload);
     }
 

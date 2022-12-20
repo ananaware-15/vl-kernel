@@ -67,6 +67,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVI
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
@@ -289,8 +290,36 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void sendMessageSuccessTest() {
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+    public void sendDeciderRequestMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderMessage(contextLogger));
+    }
+    @Test
+    public void sendDeciderResponseMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger));
+    }
+    @Test
+    public void sendActivityRequestMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockActivityMessage(contextLogger));
+    }
+    @Test
+    public void sendActivityResponseMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(createMockActivityResponseMessage(contextLogger, "id"));
+    }
+    @Test
+    public void sendNotificationMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+    }
+    @Test
+    public void sendErrorResponseMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockErrorMessage(contextLogger));
+    }
+
+    /**
+     * Assert that the given message can be sent successfully using the sendMessageUnsafe endpoint.
+     *
+     * @param message Message to test sending.
+     */
+    private void assertSuccessfulSendMessageUnsafe(Message message) {
         spiedMessageClientBase.sendMessageUnsafe(message)
                 .doOnComplete(() -> System.out.println("send message succeeded."))
                 .doOnError(e -> System.out.println("send message error encountered: " + e))
@@ -364,7 +393,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to"
-                                + " send request is not valid, should be activity message service for activity "
+                                + " send message is not valid, should be activity message service for activity "
                                 + "request message type %s", DECIDER_MESSAGE_SERVICE, message.getMessageType()));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(any(ModuleContext.class),
@@ -379,7 +408,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to "
-                        + "send request is not valid, should be decider message service for %s message type"
+                        + "send message is not valid, should be decider message service for %s message type"
                         + " %s", ACTIVITY_MESSAGE_SERVICE, message.getMessageClass(), message.getMessageType()));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(any(ModuleContext.class),

@@ -231,7 +231,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var nestedQueries = queryObject.getNestedQueries();
             JsonObject nestedQueryObject = null;
             var nestedQueryJsonString = queryObject.getNestedQuery();
-            if ( null != nestedQueryJsonString && !nestedQueryJsonString.isEmpty()){
+            if (null != nestedQueryJsonString && !nestedQueryJsonString.isEmpty()) {
                 nestedQueryObject = JsonObject.fromJson(nestedQueryJsonString).get();
             }
             var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());

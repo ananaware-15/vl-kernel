@@ -98,7 +98,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(parent.moduleContext, config)))
                 .flatMapCompletable(ctx -> Single.just(appModules)
                         .flatMapCompletable(appModules -> Observable.fromIterable(appModules)
-                                .flatMapCompletable(appModule -> appModule.onConfigChange(ctx))));
+                                .flatMapCompletable(appModule -> appModule.holder().onConfigChange(ctx))));
     }
 
     /**
@@ -585,8 +585,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} error message handlers and processors",
-                            messageProcessors.size(), getType());
-                    messageProcessors.clear();
+                            errorMessageProcessors.size(), getType());
+                    errorMessageProcessors.clear();
                 });
     }
 

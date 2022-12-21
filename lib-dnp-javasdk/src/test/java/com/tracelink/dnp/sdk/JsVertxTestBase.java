@@ -9,6 +9,9 @@ import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -172,6 +175,14 @@ public class JsVertxTestBase extends JsTestBase {
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
 
+        TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
+        TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
+
+        ModuleCircuitBreakerRegistry registry = PowerMockito.mock(ModuleCircuitBreakerRegistry.class);
+        PowerMockito.when(registry.getCircuitBreaker(anyString())).thenReturn(tlCircuitBreaker);
+        PowerMockito.when(registry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(tlToggleCircuitBreaker);
+        Whitebox.setInternalState(parentVerticle, registry, TLBaseVerticle.class);
+
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
@@ -183,6 +194,7 @@ public class JsVertxTestBase extends JsTestBase {
 
     @After
     public void afterEach() {
+        super.afterEach();
         jsVerticleDelegate.onStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
@@ -235,7 +247,7 @@ public class JsVertxTestBase extends JsTestBase {
         config.put("initialInternalDataSpace", "test");
         config.put("initialOutboundDataSpace", "test");
         config.put("moduleHealthcheck",
-                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(100))
                         .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
 
         return config;

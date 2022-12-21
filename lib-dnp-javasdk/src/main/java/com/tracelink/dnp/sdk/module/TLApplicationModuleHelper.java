@@ -45,9 +45,8 @@ public class TLApplicationModuleHelper {
      * @return Completable
      */
     public Completable start(Supplier<Maybe<TLContext>> contextCreator) {
-        return Completable.defer(() -> startHealthCheck(contextCreator))
-                .andThen(Completable.defer(() -> startModule(contextCreator)
-                        .doOnError(ex -> moduleHealthCheck.stopHealthCheck())));
+        return Completable.defer(() -> startModule(contextCreator))
+                .andThen(Completable.defer(() -> startHealthCheck(contextCreator)));
     }
 
     /**
@@ -61,25 +60,9 @@ public class TLApplicationModuleHelper {
                 .andThen(Completable.defer(() -> stopModule(contextCreator)));
     }
 
-    /**
-     * On configuration change.
-     *
-     * @param context - DNP Context
-     * @return Completable
-     */
-    public Completable onConfigChange(TLContext context) {
-        return moduleHolder.onConfigChange(context);
-    }
-
     @Override
     public String toString() {
         return moduleHolder.toString();
-    }
-
-    private Completable startHealthCheck(Supplier<Maybe<TLContext>> contextCreator) {
-        return Completable.fromAction(() -> moduleHealthCheck.startHealthCheck(contextCreator, moduleHolder))
-                .doOnComplete(() -> logger.info("Successfully started health check for " + moduleHolder))
-                .doOnError(ex -> logger.error("Failed to start health check for " + moduleHolder, ex));
     }
 
     private Completable startModule(Supplier<Maybe<TLContext>> contextCreator) {
@@ -88,8 +71,14 @@ public class TLApplicationModuleHelper {
                 .doOnError(ex -> logger.error("Failed to start " + moduleHolder, ex));
     }
 
+    private Completable startHealthCheck(Supplier<Maybe<TLContext>> contextCreator) {
+        return Completable.fromAction(() -> moduleHealthCheck.start(contextCreator, moduleHolder))
+                .doOnComplete(() -> logger.info("Successfully started health check for " + moduleHolder))
+                .doOnError(ex -> logger.error("Failed to start health check for " + moduleHolder, ex));
+    }
+
     private Completable stopHealthCheck() {
-        return Completable.fromAction(moduleHealthCheck::stopHealthCheck);
+        return Completable.fromAction(moduleHealthCheck::stop);
     }
 
     private Completable stopModule(Supplier<Maybe<TLContext>> contextCreator) {

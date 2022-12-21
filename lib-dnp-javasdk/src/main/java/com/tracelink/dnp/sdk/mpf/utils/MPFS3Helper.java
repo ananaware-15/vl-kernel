@@ -48,6 +48,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
@@ -391,6 +392,7 @@ public class MPFS3Helper {
      * @param messageProcessingId          message processing ID
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @param dataspace                    dataspace of the message
+     * @param messageExists                True if message exists, null if unknown, false if does not already exist.
      * @param clientRx                     Worldview S3 Client
      * @return full s3 key of the object that was stored
      */
@@ -399,12 +401,15 @@ public class MPFS3Helper {
                                              String messageProcessingId,
                                              long messageProcessingStartedTime,
                                              String dataspace,
+                                             Boolean messageExists,
                                              S3ClientRx clientRx) {
         Timer.Sample sample = Timer.start();
         String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
         String fullKey = generateKeyForS3ClientRx(messageProcessingId, ownerId, publishedDate);
-        return (clientRx.doesObjectExist(S3TypeEnum.STATIC, fullKey))
-                .flatMap(messageExists -> messageExists
+        return (Objects.isNull(messageExists)
+                ? clientRx.doesObjectExist(S3TypeEnum.STATIC, fullKey)
+                : Single.just(messageExists))
+                .flatMap(isUpdate -> isUpdate
                         ? clientRx.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
                         messagePayloadJson.getBytes())
                         : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes()))

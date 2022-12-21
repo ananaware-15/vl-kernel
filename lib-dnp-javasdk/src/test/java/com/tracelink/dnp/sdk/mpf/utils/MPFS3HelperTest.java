@@ -641,12 +641,11 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testSaveToS3_wvS3Client() {
+    public void testSaveToS3_wvS3ClientCreate() {
         Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(false));
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), s3ClientRx)
+                        message.getContext().getHeaders().getDataspace(), false, s3ClientRx)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -660,10 +659,43 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     @Test
     public void testSaveToS3_wvS3ClientUpdate() {
         Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
+                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        message.getContext().getHeaders().getDataspace(), true, s3ClientRx)
+                .flatMap(Single::just)
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(km -> km.equals(message.determineS3MessageKey()));
+        verify(s3ClientRx, times(1)).updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
+                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
+    }
+
+    @Test
+    public void testSaveToS3_wvS3ClientUnknownCreate() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(false));
+        spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
+                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
+                .flatMap(Single::just)
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(km -> km.equals(message.determineS3MessageKey()));
+        verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
+                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
+    }
+
+    @Test
+    public void testSaveToS3_wvS3ClientUnknownUpdate() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
         when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(true));
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), s3ClientRx)
+                        message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))

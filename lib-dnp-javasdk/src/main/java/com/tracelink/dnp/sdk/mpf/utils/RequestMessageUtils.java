@@ -275,7 +275,7 @@ public class RequestMessageUtils {
                                     .getContextualOwner()), parentMessage.getMessageProcessingId(),
                             parentMessage.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                    .getDataspace()), s3Client);
+                                    .getDataspace()), true, s3Client);
                 }).flatMap(ign -> Single.just(requestMessage));
     }
 

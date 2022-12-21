@@ -22,7 +22,6 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -47,7 +46,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -261,7 +259,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(
+                anyString(), any(), anyString(), anyString())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);

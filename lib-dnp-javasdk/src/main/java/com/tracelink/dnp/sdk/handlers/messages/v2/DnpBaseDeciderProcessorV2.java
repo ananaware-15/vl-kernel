@@ -78,6 +78,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     @Override
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        context.log().info("Register message FQN: " + getFQN());
         return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().addDeciderHandler(this))
                 .andThen(Completable.fromRunnable(() ->
                         messageHandlerRegistry.getDeciderHandlers()

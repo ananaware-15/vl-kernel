@@ -343,7 +343,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(
+                anyString(), any(), anyString(), anyString())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));

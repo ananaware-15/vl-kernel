@@ -53,9 +53,11 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -359,6 +361,7 @@ public class MPFController {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
+                                contextLogger.info("FQNs: " + msgHandlerFQNs);
                                 TLMessageHandlersRepo repository;
                                 switch (messageClass) {
                                     case FACT:
@@ -370,6 +373,8 @@ public class MPFController {
                                     case ACTIVITY_RESPONSE:
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
+                                    case MESSAGEFLOW_REQUEST:
+                                    case MESSAGEFLOW_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
                                     case ERROR_RESPONSE:
@@ -416,6 +421,14 @@ public class MPFController {
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
+                            // look up if there is a message flow handler
+                            String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), MESSAGE_FLOW_MESSAGE_SERVICE)
+                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                            contextLogger.info("RuntimeHandlerFQN: " + mfRuntimeDeciderFQN);
+                            messageProcessorOptional = messageProcessorOptional.isEmpty()
+                                    ? messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN)
+                                    : messageProcessorOptional;
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
@@ -447,12 +460,13 @@ public class MPFController {
         String messageType = messageAdapter.getMessageType();
         String appName = moduleContext.getAppName();
         String owner = messageAdapter.getContextualOwner();
-        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageAdapter.getMessageClass());
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
                 Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
-                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
+                                messageAdapter.getMessageClass(), moduleContext.getPrefix(),
+                                messageAdapter.getDefaultErrorMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }

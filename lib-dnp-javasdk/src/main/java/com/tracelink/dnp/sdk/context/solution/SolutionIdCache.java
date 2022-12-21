@@ -61,11 +61,6 @@ public class SolutionIdCache {
                 .build();
     }
 
-    public static void initialize(DnpContextRx dnpContextRx1, FeatureFlagClient featureFlagClient1) {
-        dnpContextRx = dnpContextRx1;
-        featureFlagClient = featureFlagClient1;
-    }
-
     public static void initialize(DnpContext dnpContext1) {
         dnpContext = dnpContext1;
     }
@@ -154,7 +149,6 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String dataspace = dnpContext.headers().event().dataSpace();
             String generatedCacheKey = null;
             try {
                 generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
@@ -166,12 +160,12 @@ public class SolutionIdCache {
             final String cacheKey = generatedCacheKey;
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                     .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
-                                getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
-                                        processNetworkId, appName, ownerId).toSingle()
-                                        .map(solutionId -> {
-                                            INSTANCE.solutionIdCache.put(cacheKey, solutionId);
-                                            return solutionId;
-                                        })));
+                            getSolutionIdInternal(logger, eventClient, EMPTY, serviceId,
+                                    processNetworkId, appName, ownerId).toSingle()
+                                    .map(solutionId -> {
+                                        INSTANCE.solutionIdCache.put(cacheKey, solutionId);
+                                        return solutionId;
+                                    })));
         }
     }
 
@@ -197,7 +191,6 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String dataspace = dnpContextRx.headers().event().dataSpace();
             String generatedCacheKey = null;
             try {
                 generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
@@ -209,7 +202,7 @@ public class SolutionIdCache {
             final String cacheKey = generatedCacheKey;
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
-                    .switchIfEmpty(getSolutionIdInternal(logger, eventClientRx, dataspace, serviceId,
+                    .switchIfEmpty(getSolutionIdInternal(logger, eventClientRx, EMPTY, serviceId,
                             processNetworkId, appName, ownerId)
                             // Now update cache with new solution id
                             .map(solutionId -> {
@@ -221,14 +214,13 @@ public class SolutionIdCache {
     }
 
     private static Maybe<String> getSolutionIdInternal(ContextLogger logger,
-                                                        EventClientRx eventClientRx,
-                                                        String dataspace,
-                                                        String serviceId,
-                                                        String processNetworkId,
-                                                        String appName,
-                                                        String ownerId) {
-        boolean useRedisForSolutionIdLookup =
-                featureFlagClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, dnpContextRx);
+                                                       EventClientRx eventClientRx,
+                                                       String dataspace,
+                                                       String serviceId,
+                                                       String processNetworkId,
+                                                       String appName,
+                                                       String ownerId) {
+        boolean useRedisForSolutionIdLookup = false;
         // if true, then first try to get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
@@ -250,9 +242,7 @@ public class SolutionIdCache {
                                                        String processNetworkId,
                                                        String appName,
                                                        String ownerId) {
-        boolean useRedisForSolutionIdLookup = Optional.of(
-                Boolean.parseBoolean(System.getProperty(USE_REDIS_FOR_SOLUTION_ID_LOOKUP)))
-                .orElse(false);
+        boolean useRedisForSolutionIdLookup = false;
         // if true, then first try to get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
@@ -276,10 +266,10 @@ public class SolutionIdCache {
      * @return The Solution ID
      */
     private static Single<String> getSolutionIdNOS(String appName,
-                                                  String ownerId,
-                                                  String serviceId,
-                                                  EventClientRx eventClientRx,
-                                                  ContextLogger logger) {
+                                                   String ownerId,
+                                                   String serviceId,
+                                                   EventClientRx eventClientRx,
+                                                   ContextLogger logger) {
 
         // If we have a service id, then get the solution id by using getSolutionIdUsingServiceId
         // Otherwise, get the solution id by using getSolutionId (which uses appNAme and ownerId)
@@ -287,12 +277,13 @@ public class SolutionIdCache {
                 (isEmpty(serviceId)) ? NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
                         : NetworkAdminClient.getSolutionIdUsingServiceId(serviceId, eventClientRx, logger);
 
-
         return getSolutionIdFromNOS
                 .onErrorResumeNext(exception -> {
-                    // When NOS sends back a SolutionIdLookupException that means they were unable to get a solution id
+                    // When NOS sends back a SolutionIdLookupException (23.1+) or BadRequestException (pre 23.1)
+                    // When this is returned that means they were unable to get a solution id
                     // Return an empty string. This could be a valid use case
-                    if (exception instanceof SolutionIdLookupException) {
+                    if (exception instanceof SolutionIdLookupException
+                            || exception instanceof BadRequestException) {
                         return Single.just(EMPTY);
                     }
                     // Otherwise, this could be that NOS is down. So return the error
@@ -311,10 +302,10 @@ public class SolutionIdCache {
      * @return The Solution ID
      */
     private static Try<String> getSolutionIdNOS(String appName,
-                                               String ownerId,
-                                               String serviceId,
-                                               EventClient eventClient,
-                                               ContextLogger logger) {
+                                                String ownerId,
+                                                String serviceId,
+                                                EventClient eventClient,
+                                                ContextLogger logger) {
         // If we have both the appName and OwnerId, then get the solution id by using getSolutionId
         // Otherwise, we have the service id so get the solution id by using getSolutionIdUsingServiceId
         var getSolutionIdFromNOS =
@@ -324,10 +315,12 @@ public class SolutionIdCache {
 
         return getSolutionIdFromNOS
                 .recoverWith(exception -> {
-                    // When NOS sends back a SolutionIdLookupException that means they were unable to get a solution id
+                    // When NOS sends back a SolutionIdLookupException (23.1+) or BadRequestException (pre 23.1)
+                    // When this is returned that means they were unable to get a solution id
                     // Return an empty string. This could be a valid use case
-                    if (exception instanceof SolutionIdLookupException) {
-                        return Try.success(StringUtils.EMPTY);
+                    if (exception instanceof SolutionIdLookupException
+                            || exception instanceof BadRequestException) {
+                        return Try.success(EMPTY);
                     }
                     return Try.failure(exception);
                 });
@@ -393,8 +386,8 @@ public class SolutionIdCache {
      *
      */
     private static Single<String> handleRedisError(Throwable err,
-                                                  ContextLogger logger,
-                                                  String dataspace) {
+                                                   ContextLogger logger,
+                                                   String dataspace) {
         logger.debug("Received Error From Redis");
         // If we got a key not found exception
         if (err instanceof KeyNotFoundException) {
@@ -444,16 +437,13 @@ public class SolutionIdCache {
      * @return Maybe of type String, can be equal to solutionId, empty, or a SolutionIdLookupException
      */
     private static Maybe<String> validateSolutionId(ContextLogger logger,
-                                                   EventClientRx eventClientRx,
-                                                   String appName,
-                                                   String ownerId,
-                                                   String serviceId,
-                                                   String solutionId) {
-        // if the solution id is empty that means either
-        // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is false, and so we want to go to NOS or,
-        // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is true, and we got an empty string back from redis flow
-        //      which means that we should go to NOS as a fallback option.
-        // So in either case call NOS to get the solution id when the solution id is empty
+                                                    EventClientRx eventClientRx,
+                                                    String appName,
+                                                    String ownerId,
+                                                    String serviceId,
+                                                    String solutionId) {
+
+        // For 23.1 the solution id will always be empty here as we arent going to redis
         if (StringUtils.isEmpty(solutionId)) {
             return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                     // if there was an error, return this to the user. This error is with getting
@@ -493,11 +483,11 @@ public class SolutionIdCache {
      * @return Maybe of type String, can be equal to solutionId, empty, or a SolutionIdLookupException
      */
     private static Maybe<String> validateSolutionId(ContextLogger logger,
-                                                   EventClient eventClient,
-                                                   String appName,
-                                                   String ownerId,
-                                                   String serviceId,
-                                                   String solutionId) {
+                                                    EventClient eventClient,
+                                                    String appName,
+                                                    String ownerId,
+                                                    String serviceId,
+                                                    String solutionId) {
         // if the solution id is empty that means either
         // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is false, and so we want to go to NOS or,
         // USE_REDIS_FOR_SOLUTION_ID_LOOKUP is true, and we got an empty string back from redis flow
@@ -505,11 +495,11 @@ public class SolutionIdCache {
         // So in either case call NOS to get the solution id when the solution id is empty
         if (StringUtils.isEmpty(solutionId)) {
             return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClient, logger)
-                // if there was an error, return this to the user. This error is with getting
-                // the solution id from NOS NOT that there was no solution id
-                .recoverWith(ex -> Try.failure(new SolutionIdLookupException(
-                        "Failed to get solution id from NOS. Reason: " + ex.getMessage() , ex)))
-                .toMaybe();
+                    // if there was an error, return this to the user. This error is with getting
+                    // the solution id from NOS NOT that there was no solution id
+                    .recoverWith(ex -> Try.failure(new SolutionIdLookupException(
+                            "Failed to get solution id from NOS. Reason: " + ex.getMessage() , ex)))
+                    .toMaybe();
         } else { // We got something back from Redis
             logger.info("Received solution id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);

@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -91,7 +92,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          String payload) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
-        return client.publishFactBaseUnsafe(messageType, payload);
+        return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
+                client.publishFactBaseUnsafe(messageType, payloadObject));
     }
 
     /**

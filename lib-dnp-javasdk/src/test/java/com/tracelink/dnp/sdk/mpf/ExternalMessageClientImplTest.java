@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.mpf;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -83,7 +84,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         final String payload = "{}";
 
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        PowerMockito.when(messageClient.publishFactBaseUnsafe(anyString(), anyString())).thenReturn(Completable.complete());
+        PowerMockito.when(messageClient.publishFactBaseUnsafe(anyString(), any(TLObject.class)))
+                .thenReturn(Completable.complete());
         PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
 
         HeaderContextV2 headerContext = new HeaderContextV2()

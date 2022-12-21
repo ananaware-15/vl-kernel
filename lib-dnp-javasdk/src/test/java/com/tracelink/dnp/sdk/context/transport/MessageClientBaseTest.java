@@ -210,8 +210,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV1FactSuccessTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        String payload = Json.encode(new HelloRequest());
-        spiedMessageClientBase.publishFactBaseUnsafe(FACT_V1_MESSAGE_TYPE, payload)
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_V1_MESSAGE_TYPE, new HelloRequest())
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -225,8 +224,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishFactMessageTypeNullTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        String payload = Json.encode(new HelloRequest());
-        spiedMessageClientBase.publishFactBaseUnsafe(null, payload)
+        spiedMessageClientBase.publishFactBaseUnsafe(null, new HelloRequest())
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -256,8 +254,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2FactSuccessTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        String payload = Json.encode(new HelloRequest());
-        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, payload)
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, new HelloRequest())
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()

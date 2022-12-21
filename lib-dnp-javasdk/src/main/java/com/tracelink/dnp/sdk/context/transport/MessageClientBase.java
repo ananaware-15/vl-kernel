@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -134,7 +135,8 @@ public class MessageClientBase {
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return client.publishFactBaseUnsafe(messageType, payload);
+            return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
+                    client.publishFactBaseUnsafe(messageType, payloadObject));
         };
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
@@ -164,9 +166,8 @@ public class MessageClientBase {
             //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
             // and set isAudited once lib-admin-utils changes are done
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
-            var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactMessage);
         };
     }
 
@@ -258,14 +259,14 @@ public class MessageClientBase {
      * @param payload     - payload
      * @return - Completable
      */
-    public Completable publishFactBaseUnsafe(String messageType, String payload) {
-        return NotificationMessageUtils.validateFactUnsafe(messageType, payload)
+    public Completable publishFactBaseUnsafe(String messageType, TLObject payload) {
+        return NotificationMessageUtils.validateFact(messageType, payload)
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
-                        ? NotificationMessageUtils.createFactMessageInternalUnsafe(
-                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
-                        : NotificationMessageUtils.createFactMessageUnsafe(logger, messageType,
-                                payload, header)
+                        : NotificationMessageUtils.createFactMessage(logger, messageType,
+                                payload, header, Optional.empty())
                         .flatMapCompletable(messageInternalV2 ->
                                 sendKafkaMessage(messageInternalV2, false, true, false)));
     }

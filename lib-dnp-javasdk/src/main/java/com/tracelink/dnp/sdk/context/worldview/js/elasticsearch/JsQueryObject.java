@@ -64,11 +64,13 @@ public class JsQueryObject {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("queryStringQuery"),
                     json.getString("nestedQuery"),
-                    json.getString("logicalOperator"));
+                    (null == json.getString("logicalOperator")
+                     || json.getString("logicalOperator").isEmpty()) ? "" : json.getString("logicalOperator"));
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("nestedQuery"),
-                    json.getString("logicalOperator"));
+                    (null == json.getString("logicalOperator")
+                    || json.getString("logicalOperator").isEmpty()) ? "" : json.getString("logicalOperator"));
         } else {
             throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");
         }

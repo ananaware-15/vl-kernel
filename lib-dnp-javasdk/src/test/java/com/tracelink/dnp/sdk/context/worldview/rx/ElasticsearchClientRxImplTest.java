@@ -123,7 +123,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -990,7 +989,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                                              "\"score_mode\": \"avg\"\n" +
                                              "  }";
         QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
-                                "john",
                                 nestedQueryJsonString,
                                 "OR").build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)

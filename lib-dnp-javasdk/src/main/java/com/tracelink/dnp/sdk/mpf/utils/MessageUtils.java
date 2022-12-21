@@ -55,6 +55,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -62,6 +63,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
@@ -640,6 +642,34 @@ public class MessageUtils {
                         return Single.error(ex);
                     }
                 });
+    }
+
+    /**
+     * Validate the payload against the schema.
+     *
+     * @param message       message to process
+     * @param moduleContext module context
+     * @param vertx         vertx instance
+     * @param appName       application name
+     * @param topicName     topic name
+     * @param payload       payload
+     * @return the message
+     */
+    public static Single<MPFIntermediateMessageV1> validateJson(MPFIntermediateMessageV1 message,
+                                                                ModuleContext moduleContext,
+                                                                Vertx vertx,
+                                                                String appName,
+                                                                String topicName,
+                                                                String payload) {
+
+        if (message.getPayload() instanceof TLJsonObject) {
+            // Skip validation
+            return Single.just(message);
+        } else {
+            return JsonSchemaManager.getInstance(moduleContext)
+                    .validateJson(vertx, appName, payload, topicName, message.getContextLogger())
+                    .toSingleDefault(message);
+        }
     }
 
     /**

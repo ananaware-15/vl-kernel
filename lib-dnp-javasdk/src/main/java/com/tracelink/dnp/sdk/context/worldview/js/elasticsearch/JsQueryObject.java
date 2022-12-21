@@ -52,7 +52,8 @@ public class JsQueryObject {
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
         } else if (json.containsKey("queryStringQuery") && !json.containsKey("nestedQueries")
                     && !json.containsKey("nestedQuery")) {
-            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"));
+            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"),
+                                    false);
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getJsonObject("nestedQueries")
@@ -69,8 +70,7 @@ public class JsQueryObject {
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("nestedQuery"),
-                    (null == json.getString("logicalOperator")
-                    || json.getString("logicalOperator").isEmpty()) ? "" : json.getString("logicalOperator"));
+                    true);
         } else {
             throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");
         }

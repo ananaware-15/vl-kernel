@@ -272,6 +272,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     boolQueryBuilder.must(nestedQueryBuilder);
                 }
             }
+            contextLogger.info("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())

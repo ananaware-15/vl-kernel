@@ -1,0 +1,155 @@
+package com.tracelink.dnp.sdk.context.transport.js;
+
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.js.JsJava;
+import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+
+import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+
+
+@JsClass(displayName = "EventClient")
+public class EventClientJs {
+
+    private final EventClientRx delegate;
+    private final JsJava jsJava;
+
+    EventClientJs(EventClientRx delegate, JsJava jsJava) {
+        this.delegate = delegate;
+        this.jsJava = jsJava;
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
+     * @param eventName - Name of event
+     * @param data      - Event data
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName, JsonObject data) {
+        String json = data.encode();
+        Single<String> sendResult = delegate.send(eventName, json);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
+     * @param eventName         - Name of event
+     * @param data              - Event data
+     * @param headersOverride   - POJO containing fields that can be overriden in header
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "headersOverride",
+                            description = "POJO containing fields that can be overriden in header ")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName,
+                      JsonObject data,
+                      JsonObject headersOverride) {
+        String json = data.encode();
+        EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
+        Single<String> sendResult = delegate.send(eventName, json, override);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
+     * @param eventName - Name of event
+     * @param appName   - Target application name
+     * @param data      - Event data
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = String.class,
+                            name = "appName",
+                            description = "Name of the application to which to send the event"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName, String appName, JsonObject data) {
+        String json = data.encode();
+        Single<String> sendResult = delegate.send(eventName, appName, json);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+
+    /**
+     * Send an event and receive the response.
+     *
+     * @param eventName         - Name of event
+     * @param appName           - Target application name
+     * @param data              -  Event data
+     * @param headersOverride   - POJO containing fields that can be overriden in header
+     * @return A Promise of the response
+     */
+    @JsFunction(description = "Send an event and receive the response",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "eventName",
+                            description = "Name of the event to which to send the data"),
+                    @JsParameter(type = String.class,
+                            name = "appName",
+                            description = "Name of the application to which to send the event"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "data",
+                            description = "Data to send"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "headersOverride",
+                            description = "POJO containing fields that can be overriden in header ")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = GenericTLObject.class,
+                    description = "Event response"))
+    @HostAccess.Export
+    public Value send(String eventName,
+                      String appName,
+                      JsonObject data,
+                      JsonObject headersOverride) {
+        String json = data.encode();
+        EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
+        Single<String> sendResult = delegate.send(eventName, appName, json, override);
+        return jsJava.toPromiseJsonFromString(sendResult);
+    }
+}

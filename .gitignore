@@ -1,14 +1,35 @@
-.settings/
-.project
+# multi module
 .idea/
-.vertx/
 *.iml
 target/
-build/
-.awscreds
-kernel.json
-telepresence.log
-.classpath
-.vscode/
-ignite/
-node_modules/
+
+# lib-dnp-javasdk
+lib-dnp-javasdk/.settings/
+lib-dnp-javasdk/.project
+lib-dnp-javasdk/.idea/
+lib-dnp-javasdk/*.iml
+lib-dnp-javasdk/target/
+lib-dnp-javasdk/checkstyle.xml
+lib-dnp-javasdk/*.sh
+lib-dnp-javasdk/.DS_Store
+lib-dnp-javasdk/examples/
+lib-dnp-javasdk/ignite/
+lib-dnp-javasdk/__MACOSX/
+lib-dnp-javasdk/build/
+lib-dnp-javasdk/*.ipr
+lib-dnp-javasdk/*.iws
+
+# vl-kernel
+vl-kernel/.settings/
+vl-kernel/.project
+vl-kernel/.idea/
+vl-kernel/.vertx/
+vl-kernel/*.iml
+vl-kernel/target/
+vl-kernel/build/
+vl-kernel/.awscreds
+vl-kernel/kernel.json
+vl-kernel/telepresence.log
+vl-kernel/.classpath
+vl-kernel/.vscode/
+vl-kernel/ignite/

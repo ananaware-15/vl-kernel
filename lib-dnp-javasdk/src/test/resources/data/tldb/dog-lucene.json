@@ -1,0 +1,16 @@
+{
+  "schemaId": "wv:lucene:v1.json",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "id":"ID_PLACEHOLDER",
+  "data": {
+    "dogName": "NAME_PLACEHOLDER",
+    "ownerName": "testOwner",
+    "length": 3,
+    "weight": "WEIGHT_PLACEHOLDER",
+    "hobbies": [
+      "sleep",
+      "meow"
+    ]
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "$schema" : "http://json-schema.org/draft-04/schema#",
+  "type" : "object",
+  "id" : "demo:world:v1",
+  "schemaId" : "masterSchema",
+  "schemaVersion" : 1,
+  "dataVersion" : 1,
+  "objectType" : "demo:world:v1",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "display" : {
+    "name" : "Demo MOTD",
+    "description" : "Demo MOTD",
+    "icon" : "laptop"
+  },
+  "definitions" : {
+    "dateTimeType" : {
+      "$id" : "#dateTimeType",
+      "type" : "integer",
+      "format" : "utc-millisec",
+      "description" : "date created in Epoch time format"
+    },
+    "displayAttributesType" : {
+      "$id" : "#displayAttributesType",
+      "javaType" : "com.tracelink.metadata.model.TLDisplayAttributesV1",
+      "type" : "object",
+      "properties" : {
+        "name" : {
+          "type" : "string"
+        },
+        "description" : {
+          "type" : "string"
+        },
+        "icon" : {
+          "type" : "string"
+        }
+      },
+      "required" : [ "name" ],
+      "additionalProperties" : false
+    },
+    "data" : {
+      "type" : "object",
+      "properties" : {
+        "message" : {
+          "title" : "Message",
+          "description" : "Message",
+          "type" : "string"
+        },
+        "name" : {
+          "title" : "Name",
+          "description" : "Name",
+          "maxLength" : 256,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [ "message" ]
+    }
+  },
+  "properties" : {
+    "id" : {
+      "type" : "string"
+    },
+    "schemaId" : {
+      "type" : "string",
+      "minLength" : 1
+    },
+    "schemaVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "dataVersion" : {
+      "type" : "integer",
+      "minimum" : 0
+    },
+    "objectType" : {
+      "type" : "string",
+      "description" : "name of type definition"
+    },
+    "createdByUserId" : {
+      "type" : "string",
+      "description" : "userId who creates the objectType"
+    },
+    "creationDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "lastUpdatedByUserId" : {
+      "type" : "string",
+      "description" : "userId who updates the objectType"
+    },
+    "lastUpdatedDateTime" : {
+      "$ref" : "#/definitions/dateTimeType"
+    },
+    "owningModule" : {
+      "type" : "string",
+      "description" : "module that owns the data"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
+    }
+  },
+  "required" : [ "id", "schemaId", "schemaVersion", "objectType", "owningModule", "data" ],
+  "indexes" : [ {
+    "indexName" : "indexObjectType",
+    "unique" : false,
+    "asc" : true,
+    "fieldSeparator" : "_",
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/objectType" ]
+  }, {
+    "indexName" : "index-message",
+    "unique" : true,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "NORMAL",
+    "fields" : [ "/data/message" ]
+  }, {
+    "indexName" : "index-name",
+    "unique" : false,
+    "asc" : false,
+    "fieldSeparator" : "-",
+    "dataType" : "string",
+    "style" : "DNP",
+    "category" : "LUCENE_FTS",
+    "fields" : [ "/data/name" ]
+  } ]
+}

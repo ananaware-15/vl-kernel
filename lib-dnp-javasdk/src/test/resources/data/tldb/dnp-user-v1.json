@@ -1,0 +1,47 @@
+{
+  "id": "xxx1",
+  "schemaId": "wv:dnp-user-schema",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "data": {
+    "username": "wei",
+    "age": 29,
+    "high-school": "school1",
+    "college": "school2",
+    "partnerNodeId": "UUID",
+    "address": {
+      "country": "US",
+      "state": "MA",
+      "city": "Boston"
+    },
+    "birthday": {
+      "year": 1990,
+      "month": 1,
+      "day": 1
+    },
+    "phones": [
+      {
+        "phoneNumberType": "cell",
+        "phoneNumberValue": "123-456-7890",
+        "lines": [
+          {
+            "lineType": "a",
+            "lineValue": 1
+          },
+          {
+            "lineType": "b",
+            "lineValue": 2
+          }
+        ]
+      },
+      {
+        "phoneNumberType": "home",
+        "phoneNumberValue": "234-5678-901"
+      }
+    ],
+    "hobbies": [
+      "basketball",
+      "ski"
+    ]
+  }
+}

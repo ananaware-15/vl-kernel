@@ -1,0 +1,9 @@
+{
+  "index_patterns": [
+    "write_once*"
+  ],
+  "settings": {},
+  "aliases": {
+    "write_once_read": {}
+  }
+}

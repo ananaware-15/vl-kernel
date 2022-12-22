@@ -1,0 +1,610 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.context.transport;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
+import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
+
+/**
+ * The class for MessageClientBase that has common methods for rx and non-rx message client
+ */
+@SuppressWarnings("unchecked")
+public class MessageClientBase {
+    public static final String APP_CONFIGURED_FOR_V2 = "App is configured for MPF V2"
+            + " but is attempting to publish a V1 message";
+    protected final ContextLogger logger;
+    protected final HeadersInternalRequestHeaderV2 header;
+    protected final MPFS3Helper mpfs3Helper;
+    protected final ModuleContext moduleContext;
+    protected final Vertx vertx;
+    private TLContext context;
+    private final Timer kafkaMetricTimer;
+    private final DistributionSummary kafkaMetricRecordSize;
+    private final DistributionSummary kafkaMetricThrottle;
+    private MPFContextReqsCarrier contextReqs;
+
+    protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
+    protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
+
+    /**
+     * The constructor for MessageClientBase
+     *
+     * @param logger        - logger
+     * @param header        - internal header
+     * @param moduleContext - the module context
+     * @param vertx         - vertx instance
+     * @param contextReqs   - context reqs
+     */
+    public MessageClientBase(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
+                             ModuleContext moduleContext, Vertx vertx, MPFContextReqsCarrier contextReqs) {
+        this.logger = logger;
+        this.header = header;
+        this.mpfs3Helper = new MPFS3Helper(logger, moduleContext, vertx);
+        this.moduleContext = moduleContext;
+        this.vertx = vertx;
+        this.contextReqs = contextReqs;
+
+        //Metrics
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
+        kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
+    }
+
+    /**
+     * Initialize message client with reference to context.
+     *
+     * @param context TLContext
+     */
+    public void initialize(TLContext context) {
+        this.context = context;
+    }
+
+    /**
+     * @param registerLogger the logger
+     * @param moduleContext  the module context
+     * @param vertx          the vertx
+     * @param contextReqs    context reqs
+     */
+    public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
+                                                                     ModuleContext moduleContext,
+                                                                     Vertx vertx,
+                                                                     Supplier<MPFContextReqsCarrier> contextReqs) {
+        registerLogger.info("Setup Messaging Framework");
+        registerLogger.debug("Setup unsafe publishing lambdas");
+        com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
+            var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
+            return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
+                    client.publishFactBaseUnsafe(messageType, payloadObject));
+        };
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
+                ((MessageClientRxImpl) (timerFactHolder).getMessageClient())
+                        .timerPublishFact(timerFactHolder);
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishRequest = (timerRequestHolder) ->
+                ((MessageClientRxImpl) (timerRequestHolder).getMessageClient())
+                        .timerPublishRequest(timerRequestHolder);
+
+        FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
+            var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getOriginalPayload()),
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getUpdatedPayload())
+            );
+            FactGenerator factGenerator = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(factGeneratorObject.getOnBehalfOfApplication())
+                    .withObjectId(factGeneratorObject.getObjectId())
+                    .withObjectSchemaName(factGeneratorObject.getBusinessObjectName())
+                    .withObjectSchemaVersion(factGeneratorObject.getBusinessObjectVersion())
+                    .withAction(FactGenerator.Action.valueOf(factGeneratorObject.getFactGeneratorAction()))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(factGeneratorObject.getUpdatedPayload())
+                    .withReasonForChange(factGeneratorObject.getReasonForChange())
+                    .build();
+            //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
+            // and set isAudited once lib-admin-utils changes are done
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactMessage);
+        };
+    }
+
+    /**
+     * The general method to publish Fact, which can be used by both rx and nonRx message client
+     * For message types with no MessageClass (V1) it generates a V1 message
+     * For message types with a FACT MessageClass (V2) it generates a V2 message
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
+     */
+    protected Completable publishFactBase(String messageType, TLObject payload) {
+        return NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> {
+                            Completable response;
+                            if (redisMessageType.getMessageClass() == null) {
+                                response = isMpfV2()
+                                        ? Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V2))
+                                        : NotificationMessageUtils.createFactMessageInternal(logger,
+                                                MessageUtils.createDNPMessageHeader(header), messageType, payload,
+                                                Optional.empty())
+                                        .flatMapCompletable(this::sendKafkaMessage);
+                            } else {
+                                response = NotificationMessageUtils.createFactMessage(logger, messageType,
+                                                payload, header, Optional.empty())
+                                        .flatMapCompletable(this::sendKafkaMessage);
+                            }
+                            return response;
+                        }
+                );
+    }
+
+    /**
+     * Only for use with MPF V2.
+     * The general method to publish Fact, which can be used by both rx and nonRx message client
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param messageOptions - Message config options
+     * @return - Completable
+     */
+    protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> {
+                    if (redisMessageType.getMessageClass() == null) {
+                        throw new IllegalArgumentException("Message options is only compatible with V2 messages");
+                    } else {
+                        return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
+                                        header, Optional.empty(), messageOptions)
+                                .flatMapCompletable(this::sendKafkaMessage);
+                    }
+                });
+    }
+
+    /**
+     * Indicate whether flag is set to MPF V2 or not.
+     *
+     * @return true if configured for v2, else false
+     */
+    private boolean isMpfV2() {
+        return getMpfVersion() == MPFVersion.V2;
+    }
+
+    /**
+     * Return the configured MPFVersion
+     *
+     * @return Configured MPF Version
+     */
+    public MPFVersion getMpfVersion() {
+        if (null == context) {
+            throw new IllegalArgumentException("MessageClient is not initialized");
+        }
+        return context instanceof DnpContextRx
+                ? FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
+                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
+                (DnpContextRx) context) ? MPFVersion.V2 : MPFVersion.V1
+                : FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
+                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
+                (DnpContext) context) ? MPFVersion.V2 : MPFVersion.V1;
+    }
+
+    /**
+     * The general method to publish a Fact, which can be used by both rx and nonRx message client. This version accepts
+     * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
+     * jumpbox. You should probably use the safe version instead.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
+     */
+    public Completable publishFactBaseUnsafe(String messageType, TLObject payload) {
+        return NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessage(logger, messageType,
+                                payload, header, Optional.empty())
+                        .flatMapCompletable(messageInternalV2 ->
+                                sendKafkaMessage(messageInternalV2, false, true, false)));
+    }
+
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @return Completable
+     */
+    public Completable sendRequestUnsafe(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload, false);
+    }
+
+    /**
+     * Send a request, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @param messageOptions - Message options
+     * @return Completable
+     */
+    public Completable sendRequestUnsafe(String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false);
+    }
+
+    /**
+     * Send a message object, bypassing schema validation.
+     *
+     * @param message Message object to send
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(Message message) {
+        return MessageUtils.validateMessage(message)
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true)))
+                .doOnError(err -> logger.error("Failed to send message", err));
+    }
+
+    /**
+     * The method to publish Fact via a timer payload.
+     * Also sets the inherited timer values
+     *
+     * @param factHolder timerFactHolder with all params
+     * @return - Completable
+     */
+    protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
+        return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternal(logger,
+                                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                                factHolder.getMessageType(), factHolder.getPayload(), Optional.empty())
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
+                                factHolder.getPayload(),
+                                MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
+                                Optional.empty())
+                        .flatMapCompletable(messageInternalV2 ->
+                                sendKafkaMessage(messageInternalV2, false, false, false)));
+    }
+
+    /**
+     * The method to publish Request via a timer payload.
+     * Also sets the inherited timer values
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return - Completable
+     */
+    protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
+        return Single.fromCallable(() -> {
+            if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
+                throw new IllegalArgumentException("messageType or payload is empty");
+            }
+            if (StringUtils.isEmpty(requestHolder.getMessageService())) {
+                throw new IllegalArgumentException("messageService is empty");
+            }
+            return new Gson().fromJson(requestHolder.getStack(),
+                    new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+        })
+        .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
+                        requestHolder.getMessageService(), requestHolder.getPayload())
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
+                        requestHolder.getMessageType(),
+                        requestHolder.getMessageService(), requestHolder.getPayload(), header,
+                        Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder)))
+                .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
+                        .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
+                                message, mpfs3Helper, s3Client))
+                        .onErrorReturn(err -> {
+                            logger.warn("Failed to update child list for parent of message with id "
+                                    + message.getMessageProcessingId(), err);
+                            return message;
+                        }))
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false)));
+    }
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     *
+     * @param messageType    - message type
+     * @param messageService - message service
+     * @param payload        - payload
+     * @return - Completable
+     */
+    protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
+        return sendRequestBase(messageType, messageService, payload, true);
+    }
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     *
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param validatePayload - Whether to validate the payload against the message type schema
+     * @return Completable
+     */
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
+                                          boolean validatePayload) {
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty())))
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false));
+    }
+
+    /**
+     * The general method to start a message processing with a specified retrial configuration, which can be used by
+     * both rx and nonRx message client.
+     *
+     * @param messageType    - message type
+     * @param messageService - message service
+     * @param payload        - payload
+     * @param messageOptions - MessageOptions
+     * @return - Completable
+     */
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
+                                          MessageOptions messageOptions) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, true);
+    }
+
+    /**
+     * The general method to start a message processing with a specified retrial configuration, which can be used by
+     * both rx and nonRx message client.
+     *
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param messageOptions  - MessageOptions
+     * @param validatePayload - Whether to validate the payload against the message type schema
+     * @return - Completable
+     */
+    protected Completable sendRequestBase(String messageType,
+                                          String messageService,
+                                          TLObject payload,
+                                          MessageOptions messageOptions,
+                                          boolean validatePayload) {
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty(), messageOptions)))
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false));
+    }
+
+    /**
+     * The general method to start a message processing, which can be used by both rx and nonRx message client
+     *
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param messageService - message service
+     * @return - Completable
+     */
+    protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
+        return Completable.fromCallable(() -> {
+            if (isMpfV2()) {
+                throw new IllegalArgumentException(APP_CONFIGURED_FOR_V2);
+            }
+            if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
+                throw new IllegalArgumentException("messageType or payload is empty");
+            }
+            return Completable.complete();
+        }).andThen(Completable.defer(() -> DeciderMessageUtils.createStartMessageInternal(logger,
+                        MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload,
+                        Optional.empty())
+                .flatMapCompletable(this::sendKafkaMessage)));
+    }
+
+    /**
+     * The general method to submit a message timer, which can be used by both rx and nonRx message client
+     *
+     * @param timerName          Name of the timer being submitted
+     * @param messageType        Message Type of payload
+     * @param payload            Payload to publish
+     * @param msUntilExecute     Time in milliseconds until the timer executes
+     * @param timerRecurInterval For recurring messages, how long to wait after an execute to execute the message again
+     * @return Completable will indicate successful publishing of message or error
+     */
+    protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
+                                                 long msUntilExecute, long timerRecurInterval) {
+        return MessageTimerUtils
+                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval, logger)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    @Deprecated
+    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
+        Timer.Sample sample = Timer.start();
+        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+    }
+
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate the message payload
+     *
+     * @param messageInternal Message to submit
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(MessageInternal messageInternal) {
+        return sendKafkaMessage(messageInternal, true);
+    }
+
+    /**
+     * Submits the message to Kafka and S3. V1 implementation.
+     *
+     * @param messageInternal Message to submit
+     * @param validatePayload Flag for validating the payload
+     * @return Completable for success of submitting the message
+     */
+    @Deprecated
+    private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
+        String topicName = FilenameUtils.removeExtension(messageInternal
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
+
+        return (validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        messageInternal.getPayload(),
+                        topicName,
+                        logger)
+                : Completable.complete())
+                .andThen(saveMessageToS3(messageInternal)
+                        .map(mpfKafkaMessageInternal -> {
+                            kafkaMetricThrottle
+                                    .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
+                                            .getPublishTime());
+                            return mpfKafkaMessageInternal;
+                        })
+                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                        .flatMap(record -> MPFKafkaProducer.getInstance()
+                                .publishRecord(record, kafkaMetricRecordSize, kafkaMetricTimer)))
+                .observeOn(Schedulers.io())
+                .ignoreElement();
+    }
+
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate and update the message payload
+     *
+     * @param message Message to submit
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(Message message) {
+        return sendKafkaMessage(message, true, true, false);
+    }
+
+    /**
+     * Submits the message to Kafka and S3. V2 implementation.
+     *
+     * @param message                       Message to submit
+     * @param validatePayload               Flag for validating the payload
+     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(Message message, boolean validatePayload,
+                                         boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated) {
+        return (validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        message.getPayload(),
+                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
+                        logger)
+                : Completable.complete())
+                .andThen(Single.defer(() -> mpfs3Helper.getS3Client(contextReqs, message)))
+                .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
+                                contextReqs, logger)
+                        .flatMap(adapter -> (updatePayloadForPresignedUrls
+                                ? updateMessagePayloadForUpload(message, client, mpfs3Helper)
+                                : Single.just(message))
+                                .flatMap(updatedMessage ->
+                                        adapter.uploadMessageToS3(message, client, mpfs3Helper, wasMessagePreCreated)
+                                                .map(uploadPair -> Pair.of(adapter, uploadPair)))))
+                .doOnSuccess(ign -> kafkaMetricThrottle.record(
+                        MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
+                .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(
+                        uploadPair.getValue().getKey(),
+                        uploadPair.getValue().getValue(),
+                        null))
+                .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
+                .observeOn(Schedulers.io())
+                .ignoreElement();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for a message payload being uploaded from the message client.
+     *
+     * @param message     Message to update
+     * @param clientRx    Worldview S3 client
+     * @param mpfS3Helper MPF S3 Helper
+     * @return Single of updated message.
+     */
+    private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
+                                                          MPFS3Helper mpfS3Helper) {
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .flatMap(payloadToUpdateAndSchemaName -> {
+                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
+                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), logger);
+                    logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
+                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
+                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
+                            message.getMessageProcessingId(),
+                            message.getContext().getHeaders().getContext().getOwnerId(),
+                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                            clientRx);
+                }).flatMap(updatedInnerPayload ->
+                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
+                                .map(message::withPayload)
+                                .toSingle());
+    }
+}

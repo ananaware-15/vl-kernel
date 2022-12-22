@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "javaType": "com.tracelink.dnp.pojos.headers.HeaderContextV2",
+  "properties": {
+    "publisher": {
+      "type": "string",
+      "title": "Publisher",
+      "description": "Microservice that published the event"
+    },
+    "timestamp": {
+      "type": "number",
+      "format": "utc-millisec",
+      "title": "UTC Pub Timestamp",
+      "description": "The UTC time (seconds since UNIX epoch) that this message was published."
+    },
+    "ownerId": {
+      "type": "string",
+      "title": "Owner ID",
+      "description": "The unique identifier assigned to the owner that is the owning context"
+    },
+    "appName": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "The application name used to identify which application the request belong to"
+    },
+    "eventId": {
+      "type": "string",
+      "title": "Event ID",
+      "description": "The unique identifier for this event."
+    },
+    "authzToken": {
+      "type": "string",
+      "title": "Authz Token",
+      "description": "Authz token that has user Id, company, location, and roles"
+    },
+    "payloadUri": {
+      "type": "string",
+      "title": "URI of payload",
+      "description": "URI of payload when payload is too large to send on bus"
+    }
+  },
+  "required": [
+    "timestamp",
+    "ownerId",
+    "eventId",
+    "authzToken"
+  ]
+}

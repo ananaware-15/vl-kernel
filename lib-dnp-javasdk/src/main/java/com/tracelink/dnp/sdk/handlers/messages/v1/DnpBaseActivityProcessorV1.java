@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.io.FilenameUtils;
@@ -97,11 +96,8 @@ public abstract class DnpBaseActivityProcessorV1 extends DnpBaseMessageProcessor
         return MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermediateMessage.setPayload(decodedPayload);
             return mpfIntermediateMessage;
-        }).flatMap(message ->
-                JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
-                                topicName,
-                                mpfIntermediateMessage.getContextLogger()).toSingleDefault(message));
+        }).flatMap(message -> MessageUtils.validateJson(message, moduleContext, vertx, appName, topicName,
+                message.getMessageInternal().getPayload()));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics

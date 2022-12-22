@@ -298,7 +298,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
-                .ignoreElements();
+                .ignoreElements()
+                .andThen(Completable.defer(() -> registerMessageFlowRuntimeHandler(config)));
     }
 
     /**

@@ -199,7 +199,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        contextLogger.info("New Search API");
         Single<SearchResponse> action = initialize().toSingle(() -> {
             var queryStringSB = new StringBuilder();
 
@@ -220,14 +219,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var queryString = queryStringSB.toString();
-            contextLogger.info("Elasticsearch Query string query: " + queryString);
+            contextLogger.debug("Elasticsearch Query string query: " + queryString);
             var queryStringBuilder =
                     constructQueryStringParams(
                             QueryBuilders.queryStringQuery(queryString),
                             queryObject);
 
             var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
-            contextLogger.info("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
             var nestedQueries = queryObject.getNestedQueries();
             JsonObject nestedQueryObject = null;
             var nestedQueryJsonString = queryObject.getNestedQuery();
@@ -236,14 +234,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
             var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
             var nestedQueryPresent = (null != nestedQueryObject);
-            contextLogger.info("nestedQueriesPresent: {}, nestedQueryPresent: {}",
+            contextLogger.debug("nestedQueriesPresent: {}, nestedQueryPresent: {}",
                                     nestedQueriesPresent,nestedQueryPresent);
             if (nestedQueryPresent && nestedQueriesPresent) {
                 throw new BadRequestException("Both nestedQuery and nestedQueries cannot be present at the same time");
             }
 
             if (nestedQueriesPresent) {
-                contextLogger.info("nestedQueriesPresent:" + nestedQueriesPresent);
                 for (var nestedQuery : nestedQueries.entrySet()) {
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                             QueryBuilders.queryStringQuery(nestedQuery.getValue()),
@@ -253,7 +250,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }
 
             } else if (nestedQueryPresent) {
-                contextLogger.info("Found json object for nested query");
                 var path = nestedQueryObject.getString("path");
                 var query = nestedQueryObject.getJsonObject("query");
                 var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
@@ -261,18 +257,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 scoreModeStr = scoreModeStr.substring(0,1).toUpperCase() + scoreModeStr.substring(1);
                 var scoreMode = ScoreMode.valueOf(scoreModeStr);
 
-                contextLogger.info("Building nested query with path: {}, query: {}, scoreMode:{}",
+                contextLogger.debug("Building nested query with path: {}, query: {}, scoreMode:{}",
                                         path,queryBuilder.toString(),scoreMode);
                 var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder,scoreMode);
                 var logicalOperator = queryObject.getLogicalOperator();
-                contextLogger.info("logicalOperator: {}", logicalOperator);
+                contextLogger.debug("logicalOperator: {}", logicalOperator);
                 if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
                     boolQueryBuilder.should(nestedQueryBuilder);
                 } else {
                     boolQueryBuilder.must(nestedQueryBuilder);
                 }
             }
-            contextLogger.info("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
+            contextLogger.debug("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())

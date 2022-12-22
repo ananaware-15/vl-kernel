@@ -9,7 +9,6 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.Hello;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -51,7 +50,6 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.Map;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -120,8 +118,8 @@ public class MessageClientJsTest extends JsTestBase {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
-        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class))).thenReturn(Single.just(Pair.of("s3_id", new Message())));
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class), anyBoolean())).thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
@@ -310,8 +308,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class)))
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class), anyBoolean()))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecuteV2(type, hello)
@@ -331,8 +329,8 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -393,8 +391,8 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -425,8 +423,8 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -474,8 +472,8 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class)))
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class), anyBoolean()))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)

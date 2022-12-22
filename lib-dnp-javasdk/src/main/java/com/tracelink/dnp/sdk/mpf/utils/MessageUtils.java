@@ -62,6 +62,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
@@ -75,6 +76,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -232,7 +234,7 @@ public class MessageUtils {
                 : Json.encode(payloadObject);
 
         String payload = payloadTry.onFailure(error ->
-                logger.error("Error occurred during " + method + " encoding of translated payload:", error))
+                        logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
     }
@@ -739,27 +741,6 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
-        return createMessagePayloadString(messageType, messageService,
-                MessageUtils.getPayload(logger, payload, "sendRequest", translateClient),
-                header, redisMessageType, messageProcessingId, stack);
-    }
-
-    /**
-     * The method to create a Message instance for sending a v2 message using payload string.
-     *
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
-     * @param header              - Header for the message being sent
-     * @param redisMessageType    - Message type from Redis
-     * @param messageProcessingId - Message ID based off the GUID and type/service
-     * @param stack               - message stack to persist
-     * @return Message object for sending an MPF request
-     */
-    public static Message createMessagePayloadString(String messageType, String messageService,
-                                                     String payload, HeadersInternalRequestHeaderV2 header,
-                                                     MessageType redisMessageType, String messageProcessingId,
-                                                     List<MessageStackEntry> stack) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -779,8 +760,7 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                //.withPayloadFile(null) //TODO Update for large payload handling
-                .withPayload(payload)
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .populateS3MessageKeyForSelf();
     }
 
@@ -918,6 +898,85 @@ public class MessageUtils {
     }
 
     /**
+     * Validate Message object that required fields are present.
+     *
+     * @param message Message object to validate
+     * @return Completable
+     */
+    public static Completable validateMessage(Message message) {
+        if (Objects.isNull(message.getMessageClass())) {
+            return Completable.error(new MPFBadRequestException("Message class cannot be null"));
+        }
+        if (StringUtils.isBlank(message.getMessageProcessingId())) {
+            return Completable.error(new MPFBadRequestException("messageProcessingId is blank"));
+        }
+        if (Objects.isNull(message.getPayload()) || StringUtils.isBlank(message.getMessageType())
+                || StringUtils.isBlank(message.getPayloadSchemaName())) {
+            return Completable.error(new MPFBadRequestException("messageType, payloadSchemaName, or payload is empty"));
+        }
+        if (message.getStack() != null && !messageStackContainsRequiredFields(message.getStack())) {
+            return Completable.error(new MPFBadRequestException("messageProcessingId, messageType, or messageService"
+                    + " is missing from a stack entry"));
+        }
+        if ((message.getMessageClass().isRequest || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE))
+                && (Objects.isNull(message.getRetrialConfiguration())
+                || message.getRetrialConfiguration().getParkBackOffInSeconds() <= 0
+                || message.getRetrialConfiguration().getMaxRetryCount() <= 0)) {
+            return Completable.error(new MPFBadRequestException("retrialConfiguration must be present with positive "
+                    + "values for request and error response messages"));
+        }
+        if (message.getMessageClass() != MPFMessageClass.FACT) {
+            return validateMessageService(message.getMessageService(), message.getMessageType(),
+                    message.getMessageClass());
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Validate that the given message service is non-empty and is of the correct type for the given message class.
+     *
+     * @param messageService Message service to validate.
+     * @param messageType    Message type which determined message class.
+     * @param messageClass   Message class to determine expected message service type.
+     * @return Completable
+     */
+    private static Completable validateMessageService(String messageService, String messageType,
+                                                      MPFMessageClass messageClass) {
+        if (StringUtils.isEmpty(messageService)) {
+            return Completable.error(new MPFBadRequestException("messageService is empty"));
+        } else {
+            return MPFConfigRetriever.getInstance().getConfigForMessageService(messageService)
+                    .flatMapCompletable(redisMessageService -> {
+                        if (messageClass.equals(MPFMessageClass.ACTIVITY_REQUEST)
+                                && !redisMessageService.getMessageServiceType().equals(ACTIVITY_MESSAGE_SERVICE_TYPE)) {
+                            return Completable.error(new MPFBadRequestException(String.format("Message service %s to"
+                                    + " send message is not valid, should be activity message service for"
+                                    + " activity request message type %s", messageService, messageType)));
+                        } else if (DeciderMessageUtils.isDeciderMessageClass(messageClass)
+                                && !redisMessageService.getMessageServiceType().equals(DECIDER_MESSAGE_SERVICE_TYPE)) {
+                            return Completable.error(new MPFBadRequestException(String.format("Message service %s "
+                                    + "to send message is not valid, should be decider message service for "
+                                    + "%s message type %s", messageService, messageClass, messageType)));
+                        }
+                        return Completable.complete();
+                    });
+        }
+    }
+
+    /**
+     * Validate that any message stack entries that exist contain required fields.
+     *
+     * @param messageStack Message stack to validate
+     * @return True if all message stack entries contain required fields, false otherwise.
+     */
+    private static boolean messageStackContainsRequiredFields(List<MessageStackEntry> messageStack) {
+        return messageStack.stream().allMatch(messageStackEntry ->
+                StringUtils.isNotBlank(messageStackEntry.getMessageProcessingId())
+                        && StringUtils.isNotBlank(messageStackEntry.getMessageType())
+                        && StringUtils.isNotBlank(messageStackEntry.getMessageService()));
+    }
+
+    /**
      * Validate the messageOptions object is not null.
      *
      * @param messageOptions MessageOptions to validate.
@@ -1020,7 +1079,7 @@ public class MessageUtils {
                             errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
                             return Single.just(Json.encode(errorPayload).get());
                         })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                                "Failed to update payload of error payload for presigned urls.", err)))
+                        "Failed to update payload of error payload for presigned urls.", err)))
                 : Single.just(updatedInnerPayload);
     }
 

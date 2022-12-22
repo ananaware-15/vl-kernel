@@ -481,7 +481,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(elasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -522,7 +522,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(partner1ElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = partner1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
@@ -569,7 +569,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
 
@@ -617,7 +617,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "tlqe:dnpHike",
-                "Preikestolen OR (Cinque Terre)",false)
+                "Preikestolen OR (Cinque Terre)", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -651,7 +651,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = owner2ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
@@ -675,7 +675,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
                 .withResultSize(1)
@@ -685,7 +685,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject2 = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(1)
                 .withResultSize(1)
@@ -696,7 +696,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject3 = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
                 .withResultSize(3)
@@ -720,7 +720,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya",false)
+                "Hewitt OR Somerville OR Moya", false)
                 .withIncludeFields(new String[]{"dnpPlayer.firstName", "dnpPlayer.age"})
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -747,7 +747,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya",false)
+                "Hewitt OR Somerville OR Moya", false)
                 .withExcludeFields(new String[]{"dnpPlayer.firstName", "dnpPlayer.age"})
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -776,7 +776,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryPageOne = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Roddick OR Moya",false)
+                "Hewitt OR Roddick OR Moya", false)
                 .withSortingQuery("{ \"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .withResultFrom(0)
                 .withResultSize(1)
@@ -791,7 +791,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryPageTwo = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Roddick OR Moya",false)
+                "Hewitt OR Roddick OR Moya", false)
                 .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .withSearchAfter(pageOneSortValues)
                 .withResultFrom(0)
@@ -824,7 +824,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .withAggregationQuery("{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
@@ -851,7 +851,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -876,7 +876,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya",false)
+                "Hewitt OR Somerville OR Moya", false)
                 .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -903,7 +903,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "*Hewitt OR Somerville",false)
+                "*Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
 
@@ -928,7 +928,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "random-schema",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         try {
@@ -951,7 +951,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "random query string",false)
+                "random query string", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -966,7 +966,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         System.out.println("***** " + name.getMethodName() + " *****");
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville",false)
+                "Hewitt OR Somerville", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -1517,7 +1517,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Step #4: Search dnpUser documents
         QueryObject dnpUserQueryObject = QueryObject.builder(
                 "dnpUser",
-                "john",false)
+                "john", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
@@ -1537,7 +1537,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Step #5: Search documents with invalid schema param
         QueryObject dnpQueryObject = QueryObject.builder(
                 "dnp",
-                "pulpit",false)
+                "pulpit", false)
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         try {
@@ -2017,7 +2017,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "tlqe:dnpHike", "appName:deleteByApp",false).build();
+                "tlqe:dnpHike", "appName:deleteByApp", false).build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 
@@ -2060,7 +2060,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "tlqe:dnpHike", "dataspace:deleteByDataspace",false).build();
+                "tlqe:dnpHike", "dataspace:deleteByDataspace", false).build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 

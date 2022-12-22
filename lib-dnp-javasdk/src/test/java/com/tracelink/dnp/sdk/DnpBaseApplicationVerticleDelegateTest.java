@@ -93,7 +93,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .doOnComplete(() -> {
                     assertThat(delegateRx.appModuleHolders.size(), is(1));
                     assertThat(delegateRx.eventProcessors.size(), is(7));
-                    assertThat(delegateRx.messageProcessors.size(), is(3));
+                    assertThat(delegateRx.messageProcessors.size(), is(4));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
                 })

@@ -196,7 +196,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(6));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(7));
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
@@ -255,7 +255,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 6 message handlers
-        assertEquals(6, jsVerticleDelegate.messageProcessors.size());
+        assertEquals(7, jsVerticleDelegate.messageProcessors.size());
 
         Whitebox.setInternalState(jsVerticleDelegate.startupContext, "logger", contextLogger);
         jsVerticleDelegate.rxUnRegisterConsumers()

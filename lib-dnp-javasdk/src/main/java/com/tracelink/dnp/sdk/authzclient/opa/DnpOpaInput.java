@@ -33,6 +33,10 @@ import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_CONFIGURE_HOT_RELOAD;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -47,6 +51,10 @@ public class DnpOpaInput {
     private static final Set<String> WORKFLOW_COMMON_HANDLERS = Set.of(
             CONDITION_HANDLER_EVENT,
             TRANSITION_HANDLER_EVENT);
+    private static final Set<String> SYSTEM_DEBUG_HANDLERS = Set.of(
+            LIBRARY_SOURCE_EVENT_NAME,
+            MODULE_SOURCE_EVENT_NAME,
+            MODULE_CONFIGURE_HOT_RELOAD);
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -105,6 +113,17 @@ public class DnpOpaInput {
     public boolean isWorkflowCommonInvokedByThisApp(String handlerName) {
         return WORKFLOW_COMMON_HANDLERS.contains(handlerName)
                 && isCurrentAppLastCallingApp();
+    }
+
+    /**
+     * Determines if the passed in handler name is a system debug handler and if environment-manager called it.
+     *
+     * @param handlerName the name of the handler.
+     * @return true if the handlerName is a system debug handler and it was called by environment-manager app.
+     */
+    public boolean isSystemDebugInvokedByEnvManager(String handlerName) {
+        return SYSTEM_DEBUG_HANDLERS.contains(handlerName)
+                && isLastCallingApp(ENV_MANAGER_APP_NAME) ;
     }
 
     private boolean isCurrentAppLastCallingApp() {

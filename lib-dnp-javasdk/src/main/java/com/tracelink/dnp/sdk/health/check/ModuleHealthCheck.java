@@ -57,6 +57,15 @@ public class ModuleHealthCheck {
     }
 
     /**
+     * Get the health check name.
+     *
+     * @return Name
+     */
+    public String getName() {
+        return name;
+    }
+
+    /**
      * Start the health check.
      *
      * @param contextCreator - Callback to create the TL Context

@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -136,8 +137,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return Completable.defer(this::startAppHealthChecks)
-                .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
+        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -344,11 +344,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .toSingleDefault(p));
     }
 
-    private Completable startAppHealthChecks() {
-        return Completable.fromAction(() ->
-                ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L));
-    }
-
     private Completable registerDefaultEventHandlers() {
         TitleBanner.logSection(baseLogger, "REGISTER DEFAULT CRUDQB EVENT HANDLERS");
         var config = JsonObject.of(moduleContext.getConfigMap());
@@ -375,6 +370,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     abstract static class InternalDelegate {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
+        final ModuleHealthCheckMonitor moduleHealthCheckMonitor;
         InitialSettings initialSettings;
         List<TLApplicationModuleHelper> appModules = Collections.synchronizedList(new ArrayList<>());
         List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
@@ -389,11 +385,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.parent = parent;
             this.defaultLogger = Utils.createStartUpLogger(this.getClass(),
                     logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
+            this.moduleHealthCheckMonitor = new ModuleHealthCheckMonitor(parent.getMessenger());
         }
 
         protected abstract ApplicationVerticleType getType();
 
         Flowable<InternalDelegate> initialize(ModuleContext moduleContext) {
+            ModuleCollection.addItems(moduleContext, moduleHealthCheckMonitor);
+
             return Flowable.just(moduleContext)
                     .doOnEach(ctx -> defaultLogger.info("Initializing delegate " + this.getClass().getSimpleName()))
                     .map(ctx -> new InitialSettings(moduleContext.getConfigMap(), moduleContext))

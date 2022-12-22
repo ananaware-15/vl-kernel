@@ -24,7 +24,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -36,13 +35,11 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -60,7 +57,6 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -68,7 +64,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
-@PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class, ApplicationHealthCheck.class,
+@PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
 public class JsVertxTestBase extends JsTestBase {
 
@@ -187,9 +183,6 @@ public class JsVertxTestBase extends JsTestBase {
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
-        // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
     }
 
     @After
@@ -213,9 +206,6 @@ public class JsVertxTestBase extends JsTestBase {
                                 .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
                 .test()
                 .awaitDone(25, TimeUnit.SECONDS);
-
-        PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))

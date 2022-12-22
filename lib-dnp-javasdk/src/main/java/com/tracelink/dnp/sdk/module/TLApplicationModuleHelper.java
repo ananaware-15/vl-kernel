@@ -39,6 +39,15 @@ public class TLApplicationModuleHelper {
     }
 
     /**
+     * Get the health check name.
+     *
+     * @return Name
+     */
+    public String getHealthCheckName() {
+        return moduleHealthCheck.getName();
+    }
+
+    /**
      * Start the application module.
      *
      * @param contextCreator - Callback to create the TL Context

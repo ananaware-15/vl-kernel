@@ -611,14 +611,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         ModuleContext moduleContext = parent.moduleContext;
         Supplier<Maybe<TLContext>> contextCreator = () ->
                 createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap()));
-        return module.start(contextCreator);
+        return module.start(contextCreator)
+                .doOnComplete(() -> moduleHealthCheckMonitor.addHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
     private Completable stopModule(TLApplicationModuleHelper module) {
         ModuleContext moduleContext = parent.moduleContext;
         Supplier<Maybe<TLContext>> contextCreator = () ->
                 createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap()));
-        return module.stop(contextCreator);
+        return module.stop(contextCreator)
+                .doOnEvent(ex -> moduleHealthCheckMonitor.removeHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
     /**

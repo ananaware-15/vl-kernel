@@ -12,7 +12,6 @@ import java.util.Optional;
 /**
  * Hold any item where there needs to be exactly one per module (verticle).
  */
-@SuppressWarnings("unchecked")
 public class ModuleCollection {
 
     private static final Map<Integer, Map<Class<?>, Object>> COLLECTION = Maps.newConcurrentMap();
@@ -40,9 +39,11 @@ public class ModuleCollection {
      * @param <T>           - Item type
      * @return Item from the collection; null if not found
      */
+    @SuppressWarnings("unchecked")
     public static <T> T getItem(ModuleContext moduleContext, Class<T> itemType) {
         return Optional.ofNullable(COLLECTION.get(moduleContext.moduleHash()))
-                .map(map -> (T) map.get(itemType))
+                .flatMap(map -> map.entrySet().stream().filter(e -> itemType.isAssignableFrom(e.getKey())).findFirst())
+                .map(entry -> (T) entry.getValue())
                 .orElse(null);
     }
 

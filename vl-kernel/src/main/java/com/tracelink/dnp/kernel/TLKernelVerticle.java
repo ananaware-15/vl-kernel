@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -75,7 +74,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -245,8 +243,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getReady(RoutingContext routingContext) {
-        String healthCheckStatus = ApplicationHealthCheck.getHealthCheckStatus();
-        routingContext.response().setStatusCode(200).end(healthCheckStatus);
+        routingContext.response().setStatusCode(200).end("");
     }
 
     private void getAlive(RoutingContext routingContext) {

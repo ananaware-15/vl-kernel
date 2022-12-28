@@ -34,6 +34,7 @@ handlersInformation:
       handler: /handlers/deciderMessageHandlerV2.js
       handlerType: 'decider'
       handlerVersion: 2
+  errorMessageHandlers:
     - messageService: 'applicationId:name:messagePipelineId:errorMessageServiceType'
       handler: /handlers/deciderErrorMessageHandlerV2.js
       handlerType: decider

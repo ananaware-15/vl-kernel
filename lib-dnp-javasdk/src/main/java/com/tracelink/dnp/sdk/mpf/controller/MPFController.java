@@ -252,9 +252,14 @@ public class MPFController {
      */
     private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
         String messageService = messageAdapter.getMessageService();
-
+        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (!StringUtils.isEmpty(messageService)
+        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
+            //TODO TLNK-35970 Add logic to skip message if service isn't linked to application via
+            // applicationProvidesWorkflowMessageService
+            // For now, never skip message flow messages and try to process them.
+        } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             messageAdapter.getMessageLogger()
@@ -269,7 +274,6 @@ public class MPFController {
                             .map(Object::toString).collect(Collectors.joining(", ")));
             messageAdapter.setSkipMessage(true);
         }
-        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());

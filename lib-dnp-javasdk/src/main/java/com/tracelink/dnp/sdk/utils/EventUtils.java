@@ -472,9 +472,10 @@ public class EventUtils {
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
-                        .toMaybe()
-                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
-                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+                        .onErrorResumeNext(ex ->
+                                Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger))
+                        .toMaybe();
             }
         } else {
             EventClient eventClient = new EventClientImpl(builder);
@@ -488,8 +489,9 @@ public class EventUtils {
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClient, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).toMaybe()
-                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger)
+                        .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
+                        .toMaybe()
                         .map(solutionId -> new SolutionClientImpl(solutionId, eventClient, logger));
             }
         }

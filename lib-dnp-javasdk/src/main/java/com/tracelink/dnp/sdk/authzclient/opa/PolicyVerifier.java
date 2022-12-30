@@ -177,8 +177,6 @@ public class PolicyVerifier {
             }
 
             if (Objects.nonNull(opaInput)) {
-                opaInput.getLogger().info("PolicyVerifier solutionId=[{}] policyNames={} input={}",
-                        solutionId, policyNames, opaInput.toJson());
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
                     opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);

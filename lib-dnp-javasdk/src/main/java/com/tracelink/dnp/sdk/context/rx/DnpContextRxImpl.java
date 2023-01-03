@@ -21,7 +21,6 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -33,7 +32,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -62,7 +61,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -203,55 +201,54 @@ public class DnpContextRxImpl implements DnpContextRx {
         Timer secretClientInitTimer = metricRegistry.timer(this.getClass(), "secretClientInit");
         Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
         Timer tokenClientInitTimer = metricRegistry.timer(this.getClass(), "tokenClientInit");
-        Timer contextInitializeTimer = metricRegistry.timer(this.getClass(),
-                "initialize");
+        Timer contextInitializeTimer = metricRegistry.timer(this.getClass(), "initialize");
 
-        return Maybe.fromCallable(Timer::start).flatMap(sample -> {
-            jsClientInitTimer.record(() ->
-                    this.javaScriptClient = new JavaScriptClientRxImpl(builder, this));
-            timerClientInitTimer.record(() ->
-                    this.timerClient = new TimerClientRxImpl(builder.getVertx(), this));
-            ((TransportClientRxImpl) transportClient).initialize(this);
-            return tokenClientInitTimer.record(() ->
-                    createTokenClient(builder).map(tc -> {
-                        this.tokenClient = tc;
-                        return this;
-                    }))
-                    .map(dnpContextRx -> headersInitTimer.record(() -> {
-                        this.headers = builder.hasMessage()
-                                ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                                builder.getMessage(), builder.getLogger())
-                                : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
-                                builder.getMpfContext(), builder.getLogger());
-                        return this;
-                    }))
-                    .flatMap(dnpContextRx -> secretClientInitTimer.record(() -> SMClientRxFactory.getInstance(
-                            builder, transportClient, configurationClient)).toSingle())
-                    .map(smClient -> {
-                        this.secretClient = smClient;
-                        return this;
-                    })
-                    .flatMapMaybe(dnpContextRx -> solutionClientInitTimer.record(() ->
-                            EventUtils.createSolutionClient(builder, logger, true)))
-                    .map(solutionClient -> {
-                        this.solutionClient = solutionClient;
-                        policyClientInitTimer.record(() -> this.policyClient =
-                                new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
-                        translateClientInitTimer.record(() ->
-                                this.translateClient = new TranslateClientImpl(builder,
-                                        solutionClient.id(), transportClient.events(),
-                                        tokenClient.getLocale(), tokenClient.getLanguage()));
-                        return this;
-                    })
-                    .flatMap(dnpContextRx -> wvClientInitTimer.record(() ->
-                            createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
-                                    this.tokenClient, builder.getMemcachedClientDelegateMap(), this.redisClient)))
-                    .map(wv -> {
-                        this.worldviewClient = wv;
-                        return this;
-                    })
-                    .flatMap(this::validateFieldsMaybe).doOnEvent((resp, err) -> sample.stop(contextInitializeTimer));
-        });
+        var contextInitializeSample = Timer.start();
+        jsClientInitTimer.record(() ->
+                this.javaScriptClient = new JavaScriptClientRxImpl(builder, this));
+        timerClientInitTimer.record(() ->
+                this.timerClient = new TimerClientRxImpl(builder.getVertx(), this));
+        ((TransportClientRxImpl) transportClient).initialize(this);
+
+        return Single.just(builder)
+                .flatMap(bld -> getTokenClient(builder, tokenClientInitTimer))
+                .map(tc -> {
+                    this.tokenClient = tc;
+                    return this;
+                })
+                .map(ctx -> headersInitTimer.record(() -> {
+                    this.headers = builder.hasMessage()
+                            ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                            builder.getMessage(), builder.getLogger())
+                            : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
+                    return this;
+                }))
+                .flatMap(ctx -> getSecretClient(builder, transportClient, configurationClient, secretClientInitTimer))
+                .map(smClient -> {
+                    this.secretClient = smClient;
+                    return this;
+                })
+                .flatMapMaybe(ctx -> createSolutionClient(builder, logger, solutionClientInitTimer))
+                .map(solutionClient -> {
+                    this.solutionClient = solutionClient;
+                    policyClientInitTimer.record(() -> this.policyClient =
+                            new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
+                    translateClientInitTimer.record(() ->
+                            this.translateClient = new TranslateClientImpl(builder,
+                                    solutionClient.id(), transportClient.events(),
+                                    tokenClient.getLocale(), tokenClient.getLanguage()));
+                    return this;
+                })
+                .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                        this.redisClient, wvClientInitTimer))
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                })
+                .flatMap(this::validateFieldsMaybe)
+                .doOnEvent((resp, err) -> contextInitializeSample.stop(contextInitializeTimer));
     }
 
     /**
@@ -289,8 +286,29 @@ public class DnpContextRxImpl implements DnpContextRx {
         };
     }
 
-    private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
-        return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
+    private Single<TLAuthzTokenClient> getTokenClient(DnpContextBuilder builder,
+                                                      Timer timer) {
+        var sample = Timer.start();
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
+                .doOnEvent((ign, ex) -> sample.stop(timer));
+    }
+
+    private Single<SecretClientRx> getSecretClient(DnpContextBuilder builder,
+                                                   TransportClientRx transportClientRx,
+                                                   ConfigurationClient configurationClient,
+                                                   Timer timer) {
+        var sample = Timer.start();
+        return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient)
+                .toSingle()
+                .doOnEvent((ign, ex) -> sample.stop(timer));
+    }
+
+    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
+                                                           ContextLogger logger,
+                                                           Timer timer) {
+        var sample = Timer.start();
+        return EventUtils.createSolutionClient(builder, logger, true)
+                .doOnEvent((ign, ex) -> sample.stop(timer));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -299,8 +317,10 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient redisClient) {
+            RedisClient redisClient,
+            Timer timer) {
 
+        var sample = Timer.start();
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClientRx ->
                         Pair.of(WorldviewClientRxImpl.builder()
@@ -328,7 +348,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                         return Maybe.fromCallable(() -> builder);
                     }
                 })
-                .map(WorldviewClientRxImpl.WALRxClientBuilder::build);
+                .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
+                .doOnEvent((ign, ex) -> sample.stop(timer));
     }
 
     private Single<MemcachedClientRxImpl> getMemcachedRx(
@@ -343,7 +364,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         String envName = getNamespace();
         return getMemCachedDelegate(vertx,
                 DefaultMetricRegistry.instance(moduleContext),
-                getCacheCfg(appName,dataspace,envName),
+                getCacheCfg(appName, dataspace, envName),
                 memcachedClientDelegateMap)
                 .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this, isLinking));
     }
@@ -414,21 +435,21 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         logger.debug("WV_CACHE_ENABLE={},TLDBDataCache={},TLDBQueryCache={},CacheTestMode={},"
                         + "cacheReadLockExpiryTime={}",
-                     wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
-                     cacheCfg.isCacheTestMode(), cacheCfg.getCacheReadLockExpiryTime());
+                wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
+                cacheCfg.isCacheTestMode(), cacheCfg.getCacheReadLockExpiryTime());
 
 
         if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-                                                       .withMemcachedClient(memcachedClientRx)
-                                                       .withLogger(logger)
-                                                       .withWvCachingEnabled(wvCacheEnabled)
-                                                       .withWvCacheConfig(cacheCfg)
-                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
-                                                               TLDBClientRxCacheAdapterImpl.class,
-                                                               moduleContext))
-                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
-                                                       .build();
+                    .withMemcachedClient(memcachedClientRx)
+                    .withLogger(logger)
+                    .withWvCachingEnabled(wvCacheEnabled)
+                    .withWvCacheConfig(cacheCfg)
+                    .withMetricRegistry(new TLDBCacheMetricRegistry(
+                            TLDBClientRxCacheAdapterImpl.class,
+                            moduleContext))
+                    .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                    .build();
         } else {
             return new NoOpRxCacheAdapter();
         }
@@ -462,12 +483,12 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private static S3ClientRx getS3(Vertx vertx,
-            ModuleContext moduleContext,
-            TLAuthzTokenClient tokenClient,
-            RedisClient redisClient,
-            S3ClientRxCacheAdapter cacheAdapter,
-            DnpContextRx dnpContextRx,
-            boolean isLinking) {
+                                    ModuleContext moduleContext,
+                                    TLAuthzTokenClient tokenClient,
+                                    RedisClient redisClient,
+                                    S3ClientRxCacheAdapter cacheAdapter,
+                                    DnpContextRx dnpContextRx,
+                                    boolean isLinking) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)

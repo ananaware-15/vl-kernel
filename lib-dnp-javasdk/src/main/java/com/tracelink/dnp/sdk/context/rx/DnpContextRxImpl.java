@@ -195,12 +195,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         Timer jsClientInitTimer = metricRegistry.timer(this.getClass(), "jsClientInit");
         Timer timerClientInitTimer = metricRegistry.timer(this.getClass(), "timerClientInit");
         Timer headersInitTimer = metricRegistry.timer(this.getClass(), "headersInit");
-        Timer solutionClientInitTimer = metricRegistry.timer(this.getClass(), "solutionClientInit");
         Timer policyClientInitTimer = metricRegistry.timer(this.getClass(), "policyClientInit");
         Timer translateClientInitTimer = metricRegistry.timer(this.getClass(), "translateClientInit");
-        Timer secretClientInitTimer = metricRegistry.timer(this.getClass(), "secretClientInit");
-        Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
-        Timer tokenClientInitTimer = metricRegistry.timer(this.getClass(), "tokenClientInit");
         Timer contextInitializeTimer = metricRegistry.timer(this.getClass(), "initialize");
 
         var contextInitializeSample = Timer.start();
@@ -211,7 +207,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         ((TransportClientRxImpl) transportClient).initialize(this);
 
         return Single.just(builder)
-                .flatMap(bld -> getTokenClient(builder, tokenClientInitTimer))
+                .flatMap(bld -> getTokenClient(builder, metricRegistry))
                 .map(tc -> {
                     this.tokenClient = tc;
                     return this;
@@ -224,12 +220,12 @@ public class DnpContextRxImpl implements DnpContextRx {
                             builder.getMpfContext(), builder.getLogger());
                     return this;
                 }))
-                .flatMap(ctx -> getSecretClient(builder, transportClient, configurationClient, secretClientInitTimer))
+                .flatMap(ctx -> getSecretClient(builder, metricRegistry, transportClient, configurationClient))
                 .map(smClient -> {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMapMaybe(ctx -> createSolutionClient(builder, logger, solutionClientInitTimer))
+                .flatMapMaybe(ctx -> createSolutionClient(builder, metricRegistry, logger))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     policyClientInitTimer.record(() -> this.policyClient =
@@ -242,7 +238,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
                         builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                        this.redisClient, wvClientInitTimer))
+                        this.redisClient))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
@@ -287,28 +283,31 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Single<TLAuthzTokenClient> getTokenClient(DnpContextBuilder builder,
-                                                      Timer timer) {
+                                                      DefaultMetricRegistry metricRegistry) {
+        Timer tokenClientInitTimer = metricRegistry.timer(this.getClass(), "tokenClientInit");
         var sample = Timer.start();
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .doOnEvent((ign, ex) -> sample.stop(timer));
+                .doOnEvent((ign, ex) -> sample.stop(tokenClientInitTimer));
     }
 
     private Single<SecretClientRx> getSecretClient(DnpContextBuilder builder,
+                                                   DefaultMetricRegistry metricRegistry,
                                                    TransportClientRx transportClientRx,
-                                                   ConfigurationClient configurationClient,
-                                                   Timer timer) {
+                                                   ConfigurationClient configurationClient) {
+        Timer secretClientInitTimer = metricRegistry.timer(this.getClass(), "secretClientInit");
         var sample = Timer.start();
         return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient)
                 .toSingle()
-                .doOnEvent((ign, ex) -> sample.stop(timer));
+                .doOnEvent((ign, ex) -> sample.stop(secretClientInitTimer));
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
-                                                           ContextLogger logger,
-                                                           Timer timer) {
+                                                           DefaultMetricRegistry metricRegistry,
+                                                           ContextLogger logger) {
+        Timer solutionClientInitTimer = metricRegistry.timer(this.getClass(), "solutionClientInit");
         var sample = Timer.start();
         return EventUtils.createSolutionClient(builder, logger, true)
-                .doOnEvent((ign, ex) -> sample.stop(timer));
+                .doOnEvent((ign, ex) -> sample.stop(solutionClientInitTimer));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -317,8 +316,10 @@ public class DnpContextRxImpl implements DnpContextRx {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient redisClient,
-            Timer timer) {
+            RedisClient redisClient) {
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
 
         var sample = Timer.start();
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
@@ -349,7 +350,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     }
                 })
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
-                .doOnEvent((ign, ex) -> sample.stop(timer));
+                .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
     }
 
     private Single<MemcachedClientRxImpl> getMemcachedRx(

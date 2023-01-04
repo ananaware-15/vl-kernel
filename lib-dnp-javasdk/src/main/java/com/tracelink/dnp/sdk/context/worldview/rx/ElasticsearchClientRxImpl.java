@@ -215,25 +215,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 aclQueryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
             }
 
-            var aclQueryString = aclQueryStringSB.toString();
-            contextLogger.info("Elasticsearch ACL Query string query: " + aclQueryString);
-            var aclQueryStringBuilder =
-                    constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(aclQueryString),
-                            queryObject);
-            var boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryStringBuilder);
-
             var queryStringSB = new StringBuilder();
             if (!isEmpty(queryObject.getQueryStringQuery())) {
-                            queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
-                        }
+                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
+            }
             var innerQueryStringBuilder =
                                 constructQueryStringParams(
                                         QueryBuilders.queryStringQuery(queryStringSB.toString()),
                                         queryObject);
             BoolQueryBuilder innerBoolQueryBuilder;
-            var logicalOperator = (queryObject.getLogicalOperator()!= null) ?
-                   queryObject.getLogicalOperator() : ESLogicalOperatorEnum.AND;
+            var logicalOperator = (queryObject.getLogicalOperator() != null)
+                    ? queryObject.getLogicalOperator() : ESLogicalOperatorEnum.AND;
             if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
                 innerBoolQueryBuilder = QueryBuilders.boolQuery().should(innerQueryStringBuilder);
             } else {
@@ -280,6 +272,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     innerBoolQueryBuilder.must(nestedQueryBuilder);
                 }
             }
+
+            var aclQueryString = aclQueryStringSB.toString();
+            contextLogger.info("Elasticsearch ACL Query string query: " + aclQueryString);
+            var aclQueryStringBuilder =
+                constructQueryStringParams(QueryBuilders.queryStringQuery(aclQueryString),queryObject);
+            var boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryStringBuilder);
             boolQueryBuilder.must(innerBoolQueryBuilder);
             contextLogger.debug("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
             var searchSourceBuilder = new SearchSourceBuilder();

@@ -216,20 +216,20 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var queryStringSB = new StringBuilder();
-            if (!isEmpty(queryObject.getQueryStringQuery())) {
-                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
-            }
-            var innerQueryStringBuilder =
-                                constructQueryStringParams(
-                                        QueryBuilders.queryStringQuery(queryStringSB.toString()),
-                                        queryObject);
-            BoolQueryBuilder innerBoolQueryBuilder;
             var logicalOperator = (queryObject.getLogicalOperator() != null)
                     ? queryObject.getLogicalOperator() : ESLogicalOperatorEnum.AND;
-            if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
-                innerBoolQueryBuilder = QueryBuilders.boolQuery().should(innerQueryStringBuilder);
-            } else {
-                innerBoolQueryBuilder = QueryBuilders.boolQuery().must(innerQueryStringBuilder);
+            BoolQueryBuilder innerBoolQueryBuilder = QueryBuilders.boolQuery();
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
+                var innerQueryStringBuilder =
+                        constructQueryStringParams(
+                        QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                        queryObject);
+                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
+                    innerBoolQueryBuilder.should(innerQueryStringBuilder);
+                } else {
+                    innerBoolQueryBuilder.must(innerQueryStringBuilder);
+                }
             }
             var nestedQueries = queryObject.getNestedQueries();
             JsonObject nestedQueryObject = null;

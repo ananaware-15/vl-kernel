@@ -514,6 +514,7 @@ public class MPFS3Helper {
      * @param destinationS3Key            Full S3 key of MPF S3 location to copy presigned url to
      * @param ownerId                     Owner id of message containing presignedUrls to copy
      * @param mpfS3Client                 MPF S3 client
+     * @param message                     message to update
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
      */
     private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldName,
@@ -528,7 +529,16 @@ public class MPFS3Helper {
                                 .flatMapCompletable(s3HostAndUri -> isMPFS3Location(s3HostAndUri.getLeft(),
                                         s3HostAndUri.getRight(), mpfS3Client)
                                         .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
-                                                ? Single.just(s3HostAndUri.getRight())
+                                                ? mpfS3Client.getObjectAttributes(s3HostAndUri.getRight())
+                                                .flatMap(attrResp -> {
+                                                    if (null != message.getTotalMessageSize()) {
+                                                        message.setTotalMessageSize(message.getTotalMessageSize()
+                                                                + attrResp.objectSize());
+                                                    } else {
+                                                        message.setTotalMessageSize(attrResp.objectSize());
+                                                    }
+                                                    return Single.just(s3HostAndUri.getRight());
+                                                })
                                                 : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
                                                         destinationS3Key, ownerId, message)
                                                 .map(ign -> destinationS3Key))

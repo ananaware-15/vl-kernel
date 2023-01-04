@@ -569,20 +569,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
                             payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                            message, mpfS3Client).doOnEvent((ign, err) -> {
-                                String messageStr = Json.encode(message).orElse("");
-                                long messageSize = messageStr.length();
-                                if (null != message.getTotalMessageSize()) {
-                                    message.setTotalMessageSize(message.getTotalMessageSize() + messageSize);
-                                } else {
-                                    message.setTotalMessageSize(messageSize);
-                                }
-                                logger.debug("Total Message Size: "
-                                        + message.getTotalMessageSize() + " bytes");
-                            });
+                            message, mpfS3Client);
                 }).flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .map(message::withPayload)
+                                .map(updatedMessage -> {
+                                    String messageStr = Json.encode(updatedMessage).orElse("");
+                                    long messageSize = messageStr.length();
+                                    if (null != updatedMessage.getTotalMessageSize()) {
+                                        updatedMessage.setTotalMessageSize(updatedMessage.getTotalMessageSize()
+                                                + messageSize);
+                                    } else {
+                                        updatedMessage.setTotalMessageSize(messageSize);
+                                    }
+                                    logger.debug("Total Message Size: "
+                                            + updatedMessage.getTotalMessageSize() + " bytes");
+                                    return updatedMessage;
+                                })
                                 .toSingle());
     }
 }

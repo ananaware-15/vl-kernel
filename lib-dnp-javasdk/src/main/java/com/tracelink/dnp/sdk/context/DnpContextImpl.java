@@ -156,12 +156,6 @@ public class DnpContextImpl implements DnpContext {
                             builder.getMpfContext(), builder.getLogger());
                     return this;
                 })
-                .map(featureFlagClient -> {
-                    // We have to initialize the SolutionIdCaches headers and featureFlagClient objects
-                    // BEFORE we call EventUtils.createSolutionClient
-                    SolutionIdCache.initialize(this);
-                    return this;
-                })
                 .flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger, false))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;

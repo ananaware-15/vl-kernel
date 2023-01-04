@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
@@ -30,7 +31,8 @@ public class CircuitBreakerFactory {
                 TLDBClient.class, TLDBCircuitBreaker::builder,
                 TLDBClientRx.class, TLDBCircuitBreaker::builder,
                 TLOpaClient.class, OpaCircuitBreaker::builder,
-                AwsClient.class, AWSCircuitBreaker::builder);
+                AwsClient.class, AWSCircuitBreaker::builder,
+                TLToggleCircuitBreaker.class, TLToggleCircuitBreaker::builder);
     }
 
     /**
@@ -75,7 +77,7 @@ public class CircuitBreakerFactory {
 
         TLCircuitBreaker circuitBreaker = builder
                 .withConfigBuilder(config.toResilience4jConfigBuilder())
-                .withDependsOn(config.getDependsOnInterfaceNames())
+                .withDependsOn(config.getDependsOnNames())
                 .withLogger(logger)
                 .withName(breakerName)
                 .withType(breakerType)

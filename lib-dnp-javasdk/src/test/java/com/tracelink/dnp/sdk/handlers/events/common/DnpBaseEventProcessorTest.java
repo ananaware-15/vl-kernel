@@ -15,7 +15,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefi
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -666,8 +665,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         // Cause circuit breaker transition to OPEN
         String topic = "foo:bar:v1";
-        HandlerCircuitBreakerRegistry registry =
-                ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
+        ModuleCircuitBreakerRegistry registry =
+                ModuleCollection.getItem(moduleContext, ModuleCircuitBreakerRegistry.class);
 
         TLCircuitBreaker breaker = registry.getCircuitBreaker(topic);
         Try<CircuitBreaker> circuitBreakerTry =

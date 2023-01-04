@@ -22,7 +22,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -86,7 +86,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
-@SuppressWarnings("deprecation")
 public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject>
         extends DnpBaseProcessor
         implements TLEventProcessor {
@@ -106,7 +105,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final EventUtils eventUtils;
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
-    private final HandlerCircuitBreakerRegistry circuitBreakerRegistry;
+    private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final AtomicInteger eventsInProgress = new AtomicInteger();
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -138,7 +137,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.handlerEnforcement = isEnableHandlerEnforcement();
         this.circuitBreakerRegistry =
-                ModuleCollection.getItem(moduleContext, HandlerCircuitBreakerRegistry.class);
+                ModuleCollection.getItem(moduleContext, ModuleCircuitBreakerRegistry.class);
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
@@ -465,10 +464,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         (Function<? super Throwable,
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e))
-                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
-                        .mapException(ex -> exceptionUtils.createDnpError(
-                                (DnpException) ex, req.event(), topic))
-                        .toMaybe())
                 .toSingle()
                 .flatMap(im -> resolveS3PayloadIfNeeded(im, topic))
                 .flatMap(im -> validateRequest(im, topic))

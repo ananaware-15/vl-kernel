@@ -17,9 +17,9 @@ import io.reactivex.Completable;
 import java.io.Closeable;
 
 /**
- * Circuit Breaker Registry for Handlers
+ * Circuit Breaker Registry for Modules (handlers and custom)
  */
-public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry implements Closeable {
+public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry implements Closeable {
 
     private final VerticleMessenger verticleMessenger;
     private final HandlerConfigurationHelper configurationHelper;
@@ -32,16 +32,16 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry im
      * @param metricRegistry    - Metric registry
      * @param verticleMessenger - Verticle messenger
      */
-    public HandlerCircuitBreakerRegistry(ModuleContext moduleContext,
-                                         MetricRegistry metricRegistry,
-                                         VerticleMessenger verticleMessenger) {
+    public ModuleCircuitBreakerRegistry(ModuleContext moduleContext,
+                                        MetricRegistry metricRegistry,
+                                        VerticleMessenger verticleMessenger) {
         super(metricRegistry);
         this.verticleMessenger = verticleMessenger;
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
 
-        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::handleBreakerTransitionEvent);
-        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::handleAppConfigChangeEvent);
+        verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onBreakerTransition);
+        verticleMessenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onAppConfigChange);
     }
 
     /**
@@ -62,19 +62,38 @@ public class HandlerCircuitBreakerRegistry extends BaseCircuitBreakerRegistry im
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
     }
 
+    /**
+     * Get the custom circuit breaker by name.  Will create a new circuit breaker if one does not exist.
+     *
+     * @param name                     - Circuit breaker name
+     * @param circuitBreakerType       - Circuit breaker class type
+     * @param addToHandlerDependencies - True to make this breaker a dependency of all handler breakers
+     * @param <T>                      - Circuit breaker class type
+     * @return CircuitBreaker
+     */
+    public <T extends TLCircuitBreaker> T getCustomCircuitBreaker(String name,
+                                                                  Class<T> circuitBreakerType,
+                                                                  boolean addToHandlerDependencies) {
+        if (addToHandlerDependencies) {
+            configurationHelper.addGlobalDependency(name);
+            getAllBreakers().forEach(breaker -> {
+                if (breaker.getType() == TLCircuitBreakerType.HANDLER) {
+                    breaker.getDependsOn().add(name);
+                }
+            });
+        }
+
+        TLCircuitBreakerConfig config = configurationHelper.getConfig(name);
+        TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerType, config, TLCircuitBreakerType.CUSTOM);
+        return circuitBreakerType.cast(breaker);
+    }
+
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
     }
 
-    private Completable handleBreakerTransitionEvent(JsonObject data) {
-        return Completable.fromAction(() -> {
-            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
-            getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
-        });
-    }
-
-    private Completable handleAppConfigChangeEvent(JsonObject data) {
+    private Completable onAppConfigChange(JsonObject data) {
         return Completable.fromAction(() -> {
             // Update configuration
             if (configurationHelper.updateConfig(data)) {

@@ -8,8 +8,10 @@ import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -18,11 +20,14 @@ import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -30,6 +35,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
@@ -86,7 +92,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          String payload) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
-        return client.publishFactBaseUnsafe(messageType, payload);
+        return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
+                client.publishFactBaseUnsafe(messageType, payloadObject));
     }
 
     /**
@@ -127,6 +134,51 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
         return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
+    }
+
+    /**
+     * Send a message object, bypassing schema validation.
+     *
+     * @param messageFileJson Message object to send, in JSON form
+     * @return Completable
+     */
+    @Override
+    public Completable sendMessageUnsafe(String messageFileJson) {
+        return Json.IMPL.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
+                .flatMapCompletable(message -> validateMessageContext(message.getContext())
+                        .andThen(Completable.defer(() -> {
+                            HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
+                            ContextLogger logger =
+                                    Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+                            MessageClientRxImpl client = new MessageClientRxImpl(logger, header, moduleContext, vertx,
+                                    null, mpfContextReqsCarrier);
+                            return client.sendMessageUnsafe(message);
+                        })))
+                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
+    }
+
+    /**
+     * Validate that required fields of the message context are present.
+     *
+     * @param messageContext message context to validate
+     * @return Completable
+     */
+    private Completable validateMessageContext(MessageContext messageContext) {
+        if (Objects.isNull(messageContext)) {
+            return Completable.error(new MPFBadRequestException("Message context is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders().getContext())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers.context is null"));
+        }
+        if (Objects.isNull(messageContext.getPublishingOwnerId(messageContext.getHeaders().getContextualOwner()))
+                || Objects.isNull(messageContext.getHeaders().getDataspace())) {
+            return Completable.error(new MPFBadRequestException("Message context dataspace or "
+                    + "publishing owner id and contextual owner id is null"));
+        }
+        return Completable.complete();
     }
 
     /**

@@ -995,7 +995,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                                 "OR").build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                                 .blockingGet();
-        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
 
     }
 

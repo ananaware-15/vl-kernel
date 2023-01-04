@@ -16,6 +16,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vavr.CheckedFunction0;
+import org.apache.commons.collections4.SetUtils;
 
 import java.io.Closeable;
 import java.util.List;
@@ -35,7 +36,8 @@ public class TLCircuitBreaker implements Closeable {
 
     private static final Pattern DISPLAY_NAME_PATTERN = Pattern.compile("(\\w+)(Client(Rx)?)");
     private static final List<CircuitBreaker.State> STATES = List.of(
-            CircuitBreaker.State.CLOSED, CircuitBreaker.State.HALF_OPEN, CircuitBreaker.State.OPEN);
+            CircuitBreaker.State.CLOSED, CircuitBreaker.State.HALF_OPEN,
+            CircuitBreaker.State.OPEN, CircuitBreaker.State.FORCED_OPEN);
 
     protected final CircuitBreaker circuitBreaker;
     private final TLCircuitBreakerType type;
@@ -55,9 +57,12 @@ public class TLCircuitBreaker implements Closeable {
         this.circuitBreaker = createCircuitBreaker(builder.getName(), builder.getConfigBuilder());
         this.type = builder.getType();
         this.logger = builder.getLogger();
-        this.dependsOn = builder.getDependsOn();
+        this.dependsOn = SetUtils.emptyIfNull(builder.getDependsOn());
         this.closeCallback = builder.getCloseCallback();
         this.displayName = getDisplayNameInternal(circuitBreaker.getName());
+
+        // Remove ourselves from the dependency list
+        this.dependsOn.remove(builder.getName());
     }
 
     /**
@@ -115,6 +120,15 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
+     * Returns the names of breakers this breaker depends upon.
+     *
+     * @return DependsOn set
+     */
+    public Set<String> getDependsOn() {
+        return dependsOn;
+    }
+
+    /**
      * Returns the state of this CircuitBreaker.
      *
      * @return CircuitBreaker state
@@ -149,7 +163,7 @@ public class TLCircuitBreaker implements Closeable {
                     .orElse(0);
 
             int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
-            if (maxDependencyStateIndex > currentStateIndex) {
+            if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {
                 setStateSafe(STATES.get(maxDependencyStateIndex), name);
             }
         }
@@ -214,6 +228,16 @@ public class TLCircuitBreaker implements Closeable {
                 .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
                 .flatMapCompletable(start -> supplier.get()
                         .doOnEvent(ex -> onExecuteEvent(start, null, ex)));
+    }
+
+    /**
+     * Records a successful call.
+     *
+     * @param duration     - The elapsed time duration of the call
+     * @param durationUnit - The duration unit
+     */
+    public void onSuccess(long duration, TimeUnit durationUnit) {
+        circuitBreaker.onSuccess(duration, durationUnit);
     }
 
     /**

@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericIdentityEventHandler
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
+import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.functional.Try;
@@ -28,7 +29,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.EventUtils.constructRequestEvent;
@@ -85,8 +85,9 @@ class DefaultEventHandlerRegistrant {
         return Try.ofNullable(delegateRx)
                 .peek(this::setDelegateRx)
                 .map(x -> delegates.stream()
-                        .map(delegate -> delegate.appModuleHolders)
+                        .map(delegate -> delegate.appModules)
                         .flatMap(Collection::stream)
+                        .map(TLApplicationModuleHelper::holder)
                         .map(TLApplicationModuleHolder::dataObjects)
                         .flatMap(Collection::stream)
                         .collect(Collectors.toList()))

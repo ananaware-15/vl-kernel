@@ -11,13 +11,14 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -28,6 +29,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -44,6 +46,7 @@ public class TLMessagePipeline {
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
+    private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
 
     private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
     private boolean areConsumersPaused;
@@ -282,7 +285,12 @@ public class TLMessagePipeline {
     }
 
     private boolean isHealthy() {
-        return ResourceCircuitBreakerMonitor.getInstance().isHealthy() && ApplicationHealthCheck.isHealthy();
+        if (moduleHealthCheckMonitor == null) {
+            moduleHealthCheckMonitor = ModuleCollection.getItem(moduleContext, ModuleHealthCheckMonitor.class);
+        }
+
+        return ResourceCircuitBreakerMonitor.getInstance().isHealthy()
+                && Optional.ofNullable(moduleHealthCheckMonitor).map(ModuleHealthCheckMonitor::isHealthy).orElse(true);
     }
 
     private Completable checkApplicationHealthCheck() {

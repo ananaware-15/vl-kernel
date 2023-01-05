@@ -241,9 +241,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var nestedQueryPresent = (null != nestedQueryObject);
             contextLogger.debug("nestedQueriesPresent: {}, nestedQueryPresent: {}",
                                     nestedQueriesPresent,nestedQueryPresent);
-            if (nestedQueryPresent && nestedQueriesPresent) {
-                throw new BadRequestException("Both nestedQuery and nestedQueries cannot be present at the same time");
-            }
 
             if (nestedQueriesPresent) {
                 for (var nestedQuery : nestedQueries.entrySet()) {

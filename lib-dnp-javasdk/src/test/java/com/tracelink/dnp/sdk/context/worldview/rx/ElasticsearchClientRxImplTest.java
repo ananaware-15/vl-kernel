@@ -123,7 +123,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -974,7 +974,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     @Test
-    public void testSearchNestedQueryJsonObject() throws Exception {
+    public void testSearchNestedQueryJsonObjectOR() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                         "/elasticsearch/data/dnpUser2.data.json"));
@@ -993,6 +993,56 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                                 "john",
                                 nestedQueryJsonString,
                                 "OR").build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                                .blockingGet();
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    @Test
+    public void testSearchNestedQueryJsonObjectAND() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                        "/elasticsearch/data/dnpUser2.data.json"));
+
+        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
+                                             "\"query\": {\n" +
+                                             "\"bool\": {\n" +
+                                             "\"must\": [\n" +
+                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
+                                             "]\n" +
+                                             " }\n" +
+                                             "},\n" +
+                                             "\"score_mode\": \"avg\"\n" +
+                                             "  }";
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
+                                "john",
+                                nestedQueryJsonString,
+                                "AND").build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                                .blockingGet();
+        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    @Test
+    public void testSearchNestedQueryJsonObjectWithNoQueryStringQuery() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                        "/elasticsearch/data/dnpUser2.data.json"));
+
+        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
+                                             "\"query\": {\n" +
+                                             "\"bool\": {\n" +
+                                             "\"must\": [\n" +
+                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
+                                             "]\n" +
+                                             " }\n" +
+                                             "},\n" +
+                                             "\"score_mode\": \"avg\"\n" +
+                                             "  }";
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
+                                nestedQueryJsonString,true).build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                                 .blockingGet();
         assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);

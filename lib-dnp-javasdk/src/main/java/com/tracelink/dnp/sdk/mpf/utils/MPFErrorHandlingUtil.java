@@ -638,8 +638,13 @@ public class MPFErrorHandlingUtil {
                             .withStepName(requestMessage.getStepName());
                     String newMessageStr = Json.encode(message).orElse("");
                     // recalculate totalMessageSize for error message.
-                    return message.withTotalMessageSize((messageInError.getTotalMessageSize()
-                            - messageInErrorSize) + newMessageStr.length());
+                    if (null != messageInError.getTotalMessageSize()) {
+                        message.setTotalMessageSize((messageInError.getTotalMessageSize()
+                                - messageInErrorSize) + newMessageStr.length());
+                    } else {
+                        message.setTotalMessageSize(newMessageStr.length() + 0L);
+                    }
+                    return message;
                 });
     }
 

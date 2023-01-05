@@ -337,11 +337,10 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
-     * @param message            message values to use and update
      * @return the result of the PutObject operation to copy the object.
      */
-    public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId, Message message) {
+    public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
+                                                      String ownerId) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
@@ -361,17 +360,12 @@ public class MPFS3Client {
             Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
             Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
-            if (null != message.getTotalMessageSize()) {
-                message.setTotalMessageSize(message.getTotalMessageSize() + contentLength);
-            } else {
-                message.setTotalMessageSize(contentLength);
-            }
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata).toSingle();
+                    contentType.orElse(""), metadata).map(ign -> contentLength).toSingle();
         });
     }
 

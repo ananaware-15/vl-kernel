@@ -40,6 +40,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.net.URL;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -545,7 +546,16 @@ public class MPFS3Helper {
                                                     return Single.just(s3HostAndUri.getRight());
                                                 })
                                                 : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
-                                                        destinationS3Key, ownerId, message)
+                                                        destinationS3Key, ownerId)
+                                                .map(contentLength -> {
+                                                    if (null != message.getTotalMessageSize()) {
+                                                        message.setTotalMessageSize(message.getTotalMessageSize()
+                                                                + contentLength);
+                                                    } else {
+                                                        message.setTotalMessageSize(contentLength);
+                                                    }
+                                                    return contentLength;
+                                                })
                                                 .map(ign -> destinationS3Key))
                                         .flatMapCompletable(copiedS3Uri -> Completable.fromAction(() ->
                                                 presignedUrlAndNestedObject.getRight()

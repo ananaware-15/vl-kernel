@@ -69,6 +69,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.net.http.HttpClient;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -200,7 +201,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(Message.class))).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(Single.just(1L));
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
@@ -356,6 +357,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, mpfs3Client)
                 .test()
                 .assertNoErrors()
+                // 13 presignedUrls * 5L each = 65L
+                .assertValue(updatedPayloadString -> message.getTotalMessageSize() == 65L)
                 .assertValue(updatedPayloadString -> Json.decodeValue(updatedPayloadString,
                                 PresignedUrlTestClass.class).get()
                         .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI)));
@@ -378,6 +381,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, mpfs3Client)
                 .test()
                 .assertNoErrors()
+                // partial reuse. 12 presignedUrls * 5 = 60L + 1L from the 1 copy being done.
+                .assertValue(updatedPayloadString -> message.getTotalMessageSize() == 61L)
                 .assertValue(updatedPayloadString -> Json.decodeValue(updatedPayloadString,
                                 PresignedUrlTestClass.class).get()
                         .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI)
@@ -421,9 +426,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(Message.class)))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
-                .thenReturn(getMockSinglePutObjectResponse());
+                .thenReturn(Single.just(5L));
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),

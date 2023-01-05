@@ -276,7 +276,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload))
                 .assertValue(value -> Json.decodeValue(((Message) value.get(3)).getPayload(),
                         MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload))
-                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 2205L);
+                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 2205L)
+                .assertValue(value -> Json.encode((Message) value.get(0)).length() == 2205L);
 
 
         verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),

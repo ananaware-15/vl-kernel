@@ -274,7 +274,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var aclQueryString = aclQueryStringSB.toString();
-            contextLogger.info("Elasticsearch ACL Query string query: " + aclQueryString);
+            contextLogger.debug("Elasticsearch ACL Query string query: " + aclQueryString);
             var aclQueryStringBuilder =
                     constructQueryStringParams(QueryBuilders.queryStringQuery(aclQueryString),queryObject);
             var boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryStringBuilder);

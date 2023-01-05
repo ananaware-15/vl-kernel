@@ -66,7 +66,8 @@ public class JsQueryObject {
                     json.getString("queryStringQuery"),
                     json.getString("nestedQuery"),
                     (null == json.getString("logicalOperator")
-                     || json.getString("logicalOperator").isEmpty()) ? "" : json.getString("logicalOperator"));
+                     || json.getString("logicalOperator").isEmpty()) ? "AND"
+                     : json.getString("logicalOperator"));
         } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString("nestedQuery"),

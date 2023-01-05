@@ -110,8 +110,9 @@ public class HotReloadControllerImpl implements HotReloadController {
             return Completable.error(new BadRequestException(DISABLED_MSG));
         }
 
+        String relativeNameFixed = StringUtils.stripStart(relativeName, "/");
         return Try.ofNullable(libraryName)
-                .filter(name -> StringUtils.isNoneEmpty(name, relativeName, contents))
+                .filter(name -> StringUtils.isNoneEmpty(name, relativeNameFixed, contents))
                 .recoverWith(ex -> Try.failure(
                         new BadRequestException("Library name, file name, and contents required")))
                 .mapTry(this::createLibraryPath)
@@ -119,8 +120,8 @@ public class HotReloadControllerImpl implements HotReloadController {
                         .filter(path -> path.toFile().exists())
                         .recoverWith(ex -> Try.failure(
                                 new BadRequestException("Library [" + libraryName + "] not found")))
-                        .map(path -> path.resolve(relativeName))
-                        .mapTry(path -> checkPath(path, relativeName, requireExists))
+                        .map(path -> path.resolve(relativeNameFixed))
+                        .mapTry(path -> checkPath(path, relativeNameFixed, requireExists))
                         .mapTry(path -> writeString(path, contents)))
                 .toCompletable();
     }

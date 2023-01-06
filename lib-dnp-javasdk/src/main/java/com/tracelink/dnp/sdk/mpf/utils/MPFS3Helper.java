@@ -544,9 +544,8 @@ public class MPFS3Helper {
                                                         destinationS3Key, ownerId)
                                                 .map(contentLength -> {
                                                     message.increaseTotalMessageSize(contentLength);
-                                                    return contentLength;
-                                                })
-                                                .map(ign -> destinationS3Key))
+                                                    return destinationS3Key;
+                                                }))
                                         .flatMapCompletable(copiedS3Uri -> Completable.fromAction(() ->
                                                 presignedUrlAndNestedObject.getRight()
                                                         .put(presignedUrlAndNestedObject.getLeft(), copiedS3Uri))))

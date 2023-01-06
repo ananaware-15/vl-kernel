@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -38,9 +39,12 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectAttributes;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -333,9 +337,9 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
-     * @return the result of the PutObject operation to copy the object.
+     * @return the contentLength of the copied file.
      */
-    public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
+    public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
                                                       String ownerId) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
@@ -346,23 +350,22 @@ public class MPFS3Client {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                String message =
+                String excMessage =
                         String.format("Got back status %s when attempted to read the pre-signed url object."
                                 + " Message - %s", statusCode, body);
-                return Single.error(new BadRequestException(message));
+                return Single.error(new BadRequestException(excMessage));
             }
 
             // get the content length and type from the response header
             Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
             Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
-
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata).toSingle();
+                    contentType.orElse(""), metadata).map(ign -> contentLength).toSingle();
         });
     }
 
@@ -492,5 +495,21 @@ public class MPFS3Client {
                                         return Single.error(ex);
                                     }
                                 })));
+    }
+
+
+    /**
+     * Get attributes of s3 object
+     *
+     * @param key   key to get
+     * @return      Single getObjectAttributesResponse
+     */
+    public Single<GetObjectAttributesResponse> getObjectAttributes(String key) {
+        GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
+                .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
+        CompletableFuture<GetObjectAttributesResponse> completableFuture =
+                s3AsyncClient.getObjectAttributes(request);
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 }

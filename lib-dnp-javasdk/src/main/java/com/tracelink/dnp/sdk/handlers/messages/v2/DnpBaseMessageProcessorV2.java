@@ -577,14 +577,18 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                     return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
                             payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                            message.getS3MessageKey(),
-                            message.getContext().getPublishingOwnerId(),
-                            message.getMessageClass().isResponse
-                                    || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE),
-                            mpfS3Client);
+                            message, mpfS3Client);
                 }).flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .map(message::withPayload)
+                                .map(updatedMessage -> {
+                                    String messageStr = Json.encode(updatedMessage).orElse("");
+                                    long messageSize = messageStr.length();
+                                    message.increaseTotalMessageSize(messageSize);
+                                    logger.debug("Total Message Size: "
+                                            + updatedMessage.getTotalMessageSize() + " bytes");
+                                    return updatedMessage;
+                                })
                                 .toSingle());
     }
 }

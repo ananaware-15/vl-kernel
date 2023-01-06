@@ -33,6 +33,8 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.dnp.utils.parser.Json;
+
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
@@ -615,6 +617,9 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
+        String messageStr = Json.encode(messageInError).orElse("");
+        long messageInErrorSize = messageStr.length();
+        logger.debug("MessageInError Size: " + messageInErrorSize);
         return MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                 .map(redisMessageType -> {
                     Message message = MessageUtils.createResponseMessage(logger,
@@ -626,10 +631,20 @@ public class MPFErrorHandlingUtil {
                                     requestMessage.createMessageRequestDetailForSelf())
                             .withRetrialConfiguration(requestMessage.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
+                            .withTotalMessageSize(messageInError.getTotalMessageSize())
                             .withMessageError(messageError);
-                    return (Message) message.withS3Details(requestMessage.getS3Details()
+                    message = message.withS3Details(requestMessage.getS3Details()
                                     .withRequestDetails(message.getS3Details().getRequestDetails()))
                             .withStepName(requestMessage.getStepName());
+                    String newMessageStr = Json.encode(message).orElse("");
+                    // recalculate totalMessageSize for error message.
+                    if (null != messageInError.getTotalMessageSize()) {
+                        message.setTotalMessageSize((messageInError.getTotalMessageSize()
+                                - messageInErrorSize) + newMessageStr.length());
+                    } else {
+                        message.setTotalMessageSize(newMessageStr.length() + 0L);
+                    }
+                    return message;
                 });
     }
 

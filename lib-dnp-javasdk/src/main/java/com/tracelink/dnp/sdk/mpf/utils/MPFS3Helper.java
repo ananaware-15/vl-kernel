@@ -537,23 +537,13 @@ public class MPFS3Helper {
                                         .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
                                                 ? mpfS3Client.getObjectAttributes(s3HostAndUri.getRight())
                                                 .flatMap(attrResp -> {
-                                                    if (null != message.getTotalMessageSize()) {
-                                                        message.setTotalMessageSize(message.getTotalMessageSize()
-                                                                + attrResp.objectSize());
-                                                    } else {
-                                                        message.setTotalMessageSize(attrResp.objectSize());
-                                                    }
+                                                    message.increaseTotalMessageSize(attrResp.objectSize());
                                                     return Single.just(s3HostAndUri.getRight());
                                                 })
                                                 : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
                                                         destinationS3Key, ownerId)
                                                 .map(contentLength -> {
-                                                    if (null != message.getTotalMessageSize()) {
-                                                        message.setTotalMessageSize(message.getTotalMessageSize()
-                                                                + contentLength);
-                                                    } else {
-                                                        message.setTotalMessageSize(contentLength);
-                                                    }
+                                                    message.increaseTotalMessageSize(contentLength);
                                                     return contentLength;
                                                 })
                                                 .map(ign -> destinationS3Key))

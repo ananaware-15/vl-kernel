@@ -337,7 +337,7 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
-     * @return the result of the PutObject operation to copy the object.
+     * @return the contentLength of the copied file.
      */
     public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
                                                       String ownerId) {

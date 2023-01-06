@@ -383,6 +383,20 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     }
 
     /**
+     * Set value if its currently null, otherwise, add to it.
+     *
+     * @param totalMessageSize size to set or add.
+     */
+    public void increaseTotalMessageSize(Long totalMessageSize) {
+        if (null != this.getTotalMessageSize()) {
+            this.setTotalMessageSize(this.getTotalMessageSize()
+                    + totalMessageSize);
+        } else {
+            this.setTotalMessageSize(totalMessageSize);
+        }
+    }
+
+    /**
      * The clone method to create a new instance of MessageInternal that has the same content
      *
      * @return - a new instance that has the same content for this MessageInternal instance

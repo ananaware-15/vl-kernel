@@ -31,6 +31,9 @@ public class JsQueryObject {
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
     private String[] includeFields;
     private String[] excludeFields;
+    static final String QUERYSTRINGQUERY = "queryStringQuery";
+    static final String NESTEDQUERY = "nestedQuery";
+    static final String NESTEDQUERIES = "nestedQueries";
 
     /**
      * @param json the json  to be converted.
@@ -40,37 +43,37 @@ public class JsQueryObject {
     public static QueryObject toQueryObject(JsonObject json) throws BadRequestException {
 
         QueryObject.Builder builder;
-        if (json.containsKey("nestedQueries") && json.containsKey("nestedQuery")) {
+        if (json.containsKey(NESTEDQUERIES) && json.containsKey(NESTEDQUERY)) {
             throw new BadRequestException("Both nestedQueries and nestedQuery cannot be present at the same time");
-        } else if (json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
+        } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getString("queryStringQuery"),
-                    json.getJsonObject("nestedQueries")
+                    json.getString(QUERYSTRINGQUERY),
+                    json.getJsonObject(NESTEDQUERIES)
                             .getMap()
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
-        } else if (json.containsKey("queryStringQuery") && !json.containsKey("nestedQueries")
-                    && !json.containsKey("nestedQuery")) {
-            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"),
+        } else if (json.containsKey(QUERYSTRINGQUERY) && !json.containsKey(NESTEDQUERIES)
+                    && !json.containsKey(NESTEDQUERY)) {
+            builder = QueryObject.builder(json.getString("schemaId"), json.getString(QUERYSTRINGQUERY),
                                     false);
-        } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
+        } else if (!json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getJsonObject("nestedQueries")
+                    json.getJsonObject(NESTEDQUERIES)
                             .getMap()
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
-        } else if (json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
+        } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERY)) {
             builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getString("queryStringQuery"),
-                    json.getString("nestedQuery"),
+                    json.getString(QUERYSTRINGQUERY),
+                    json.getString(NESTEDQUERY),
                     (null == json.getString("logicalOperator")
                      || json.getString("logicalOperator").isEmpty()) ? "AND"
                      : json.getString("logicalOperator"));
-        } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQuery")) {
+        } else if (!json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERY)) {
             builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getString("nestedQuery"),
+                    json.getString(NESTEDQUERY),
                     true);
         } else {
             throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");

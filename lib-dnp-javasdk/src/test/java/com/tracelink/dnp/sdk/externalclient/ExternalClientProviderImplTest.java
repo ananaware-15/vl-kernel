@@ -41,7 +41,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -221,7 +220,7 @@ public class ExternalClientProviderImplTest {
         Assert.assertEquals("test", requestHeader.getContext().getAppName());
 
         Assert.assertEquals("", CallStackUtils.getCallingAppName(requestHeader));
-        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Map<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
         // On Startup uses moduleContext.getAppName() to populate callingAppName. This is an edge case
         Assert.assertEquals("test", contextParams.get("callingAppName"));
     }
@@ -243,7 +242,7 @@ public class ExternalClientProviderImplTest {
         Assert.assertEquals("foo", requestHeader.getContext().getAppName());
 
         Assert.assertEquals("", CallStackUtils.getCallingAppName(requestHeader));
-        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Map<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
         Assert.assertEquals("", contextParams.get("callingAppName"));
     }
     @Test
@@ -263,7 +262,7 @@ public class ExternalClientProviderImplTest {
         Assert.assertEquals("foo", requestHeader.getContext().getAppName());
 
         Assert.assertEquals("foo", CallStackUtils.getCallingAppName(requestHeader));
-        HashMap<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
+        Map<String, String> contextParams = Whitebox.getInternalState(logger, "contextParams");
         Assert.assertEquals("foo", contextParams.get("callingAppName"));
     }
 

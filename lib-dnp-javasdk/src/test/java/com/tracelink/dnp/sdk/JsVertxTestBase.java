@@ -9,6 +9,9 @@ import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -21,7 +24,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -33,13 +35,11 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -57,7 +57,6 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -65,7 +64,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
-@PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class, ApplicationHealthCheck.class,
+@PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
 public class JsVertxTestBase extends JsTestBase {
 
@@ -172,17 +171,23 @@ public class JsVertxTestBase extends JsTestBase {
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
 
+        TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
+        TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
+
+        ModuleCircuitBreakerRegistry registry = PowerMockito.mock(ModuleCircuitBreakerRegistry.class);
+        PowerMockito.when(registry.getCircuitBreaker(anyString())).thenReturn(tlCircuitBreaker);
+        PowerMockito.when(registry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(tlToggleCircuitBreaker);
+        Whitebox.setInternalState(parentVerticle, registry, TLBaseVerticle.class);
+
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
-        // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
     }
 
     @After
     public void afterEach() {
+        super.afterEach();
         jsVerticleDelegate.onStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
@@ -201,9 +206,6 @@ public class JsVertxTestBase extends JsTestBase {
                                 .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
                 .test()
                 .awaitDone(25, TimeUnit.SECONDS);
-
-        PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
@@ -235,7 +237,7 @@ public class JsVertxTestBase extends JsTestBase {
         config.put("initialInternalDataSpace", "test");
         config.put("initialOutboundDataSpace", "test");
         config.put("moduleHealthcheck",
-                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(100))
                         .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
 
         return config;

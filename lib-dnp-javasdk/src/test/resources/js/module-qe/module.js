@@ -4,7 +4,7 @@
  * @param {*} context - DNP context
  */
 function onStart(context) {
-    console.log('***** Starting module1: ' + context);
+    console.warn('***** Starting module1: ' + context);
     console.log('License Plate = ' + context.headers().event().licensePlate());
     console.log('Transport Instance = ' + context.transport());
     context.instanceCache().createCache().put('onHealthCheck', 0);
@@ -25,6 +25,7 @@ function onConfigChange(context) {
  * @param {*} context - DNP context
  */
 function onHealthCheck(context) {
+    console.debug('***** Starting onHealthCheck');
     var cache = context.instanceCache().getCache();
     var count = cache.get('onHealthCheck') + 1;
     console.debug('***** Performing health check, count = ' + count);
@@ -37,6 +38,6 @@ function onHealthCheck(context) {
  * @param {*} context - DNP context
  */
 function onFinish(context) {
-    console.log('***** Stopping module1: ' + context);
+    console.warn('***** Stopping module1: ' + context);
     console.log('License Plate = ' + context.headers().event().licensePlate());
 }

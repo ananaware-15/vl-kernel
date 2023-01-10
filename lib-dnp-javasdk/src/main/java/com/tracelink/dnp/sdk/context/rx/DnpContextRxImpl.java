@@ -260,6 +260,12 @@ public class DnpContextRxImpl implements DnpContextRx {
             WorldviewClientRxImpl worldviewClientRx = (WorldviewClientRxImpl) dnpContextRx.worldview();
             worldviewClientRx.changeOwnerId(ownerToBe);
         };
+        EventHeaderUtils.changeContextualOwnerId = (DnpContextRx dnpContextRx, String contextualOwnerToBe) -> {
+            CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
+            eventHeadersImpl.changeContextualOwnerId(contextualOwnerToBe);
+            WorldviewClientRxImpl worldviewClientRx = (WorldviewClientRxImpl) dnpContextRx.worldview();
+            worldviewClientRx.changeContextualOwnerId(contextualOwnerToBe);
+        };
         EventHeaderUtils.changeProcessNetwork = (DnpContextRx dnpContextRx, String processNetworkToBe) -> {
             CoreHeadersImpl eventHeadersImpl = (CoreHeadersImpl) dnpContextRx.headers().event();
             eventHeadersImpl.changeProcessNetwork(processNetworkToBe);

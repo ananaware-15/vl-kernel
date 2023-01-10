@@ -27,6 +27,7 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     private final S3ClientRx s3Client;
     private final TLDBClientRx tldbClient;
     private final Consumer<String> changeOwnerId;
+    private final Consumer<String> changeContextualOwnerId;
 
     private WorldviewClientRxImpl(WALRxClientBuilder builder) {
         this.athenaClient = getProxy(builder.athenaClient, AthenaClientRx.class);
@@ -42,6 +43,11 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
         changeOwnerId = (ownerToBe) -> {
             S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
             s3ClientRxImpl.changeOwnerId(ownerToBe);
+        };
+
+        changeContextualOwnerId = (contextualOwnerToBe) -> {
+            S3ClientRxImpl s3ClientRxImpl = (S3ClientRxImpl) builder.s3Client;
+            s3ClientRxImpl.changeContextualOwnerId(contextualOwnerToBe);
         };
     }
 
@@ -92,6 +98,10 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
     public void changeOwnerId(String ownerToBe) {
         changeOwnerId.accept(ownerToBe);
+    }
+
+    public void changeContextualOwnerId(String contextualOwnerToBe) {
+        changeContextualOwnerId.accept(contextualOwnerToBe);
     }
 
     private <T> T getProxy(T target, Class<T> interfaceType) {

@@ -749,6 +749,22 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    public void getPresignedObjectStringNull() {
+        PowerMockito.when(s3Client.getPresignedObjectBytes(any())).thenAnswer(inv ->
+                Single.fromCallable(() -> {
+                    throw new NullPointerException();
+                }));
+
+        String event = createEvent("getPresignedObjectString", Pair.of("url", null));
+        jsEntity.asyncExecute(event)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals(NullPointerException.class.getName()));
+    }
+
     @Test
     public void generateAndPutPresignedTest() {
         String errorText = "Failed to write";

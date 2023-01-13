@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -36,7 +37,8 @@ public class JsError {
         this.name = (ex instanceof DnpException) ? ex.getClass().getSimpleName() : ex.getClass().getName();
         this.message = Optional.ofNullable(ex.getMessage())
                 .map(msg -> msg.replaceAll("\\$(\\{[a-zA-Z0-9]*})", "$1"))
-                .orElse(EMPTY);
+                .filter(StringUtils::isNotEmpty)
+                .orElse(ex.getClass().getName());
         this.stack = buildStack(name, message, ex);
     }
 

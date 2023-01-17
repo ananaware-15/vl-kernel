@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.12.0</version>
+            <version>4.13.0-integration-TLNK-16966-message-flow-system-must-pr-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -744,6 +744,7 @@
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
+                        <param>schemas/types/workflow-manager:messageFlowPayload:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v2</param>

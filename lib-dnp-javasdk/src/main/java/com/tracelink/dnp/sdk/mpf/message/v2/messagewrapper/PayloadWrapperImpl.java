@@ -100,4 +100,14 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public MessageRetrialConfiguration getRetryConfiguration() {
         return message.getRetrialConfiguration();
     }
+
+    @Override
+    public String getPayloadSchemaName() {
+        return message.getPayloadSchemaName();
+    }
+
+    @Override
+    public String getMessageService() {
+        return message.getMessageService();
+    }
 }

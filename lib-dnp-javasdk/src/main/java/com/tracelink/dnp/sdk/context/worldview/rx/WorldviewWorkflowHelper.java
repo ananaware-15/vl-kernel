@@ -83,7 +83,7 @@ public class WorldviewWorkflowHelper {
             "environment-manager:rebuildWorkflowRoutesCacheMessage:v2";
     private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2 =
             "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
-    private static final String BEGIN_STATE = "Begin";
+    public static final String BEGIN_STATE = "Begin";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
@@ -138,7 +138,8 @@ public class WorldviewWorkflowHelper {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                                context, jsonObject.getString(JsonAttributes.OBJECT_TYPE), helper.getRedisClient(),
                                 helper.isBypassWorkflow())
                                 .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
                                         .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
@@ -256,19 +257,17 @@ public class WorldviewWorkflowHelper {
     /**
      * Get workflow type and version from Redis
      *
-     * @param context       context
-     * @param newObject     object being saved
-     * @param redisClient   redis client
+     * @param context        context
+     * @param objectType     object being saved
+     * @param redisClient    redis client
      * @param bypassWorkflow allows the bypass of workflow operations
      * @return Pair of workflow type and version
      */
-    public static Single<Pair<String, String>> getWorkflowTypeAndVersion(DnpContextRx context,
-                                                                         JsonObject newObject,
-                                                                         RedisClient redisClient,
-                                                                         boolean bypassWorkflow) {
+    public static Single<Pair<String, String>> getWorkflowTypeAndVersion(
+            DnpContextRx context, String objectType, RedisClient redisClient, boolean bypassWorkflow) {
         return bypassWorkflow ? Single.just(Pair.of(null,null))
-                : checkWorkflowDirectory(context, redisClient, newObject)
-                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, newObject)
+                : checkWorkflowDirectory(context, redisClient, objectType)
+                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, objectType)
                         .map(workflowVersionId -> Pair.of(workflowType, workflowVersionId)));
 
     }
@@ -784,7 +783,7 @@ public class WorldviewWorkflowHelper {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context,
-                                JsonObject.fromJson(modifiedJson).get(),
+                                JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.OBJECT_TYPE),
                                 bulkOperationHelper.getRedisClient(),
                                 bulkOperationHelper.isBypassWorkflow())
                                 .flatMap(typeAndVersion ->
@@ -895,17 +894,15 @@ public class WorldviewWorkflowHelper {
      *
      * @param context     - dnp context
      * @param redisClient - wrapper for common logic for redis
-     * @param newObject   - new object
+     * @param objectType  - objectType for Workflow
      * @return workflow version id
      */
-    private static Single<String> workflowVersionExistsInRedis(DnpContextRx context,
-                                                               RedisClient redisClient,
-                                                               JsonObject newObject) {
+    private static Single<String> workflowVersionExistsInRedis(
+            DnpContextRx context, RedisClient redisClient, String objectType) {
         String contextualOwner = context.headers().event().contextualOwner();
-        String workflowVersionKey = contextualOwner + ":" + newObject
-                .getString(JsonAttributes.OBJECT_TYPE);
+        String workflowVersionKey = String.join(":", contextualOwner, objectType);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return getWorkflowRedisResults(redisClient, newObject, contextualOwner, workflowVersionKey)
+        return getWorkflowRedisResults(redisClient, objectType, contextualOwner, workflowVersionKey)
                 .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(context, workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
@@ -922,18 +919,15 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the redis key map with contextual owner, if that fails, then prometheus company.
      *
-     * @param redisClient Access to redis
-     * @param newObject Object type data
-     * @param contextualOwner caller company
+     * @param redisClient        Access to redis
+     * @param objectType         Object type data
+     * @param contextualOwner    caller company
      * @param workflowVersionKey original key to use for contextual owner
      * @return Pair of workflow version key and redis result map
      */
-    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(RedisClient redisClient,
-                                                                                     JsonObject newObject,
-                                                                                     String contextualOwner,
-                                                                                     String workflowVersionKey) {
-        String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE);
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(
+            RedisClient redisClient, String objectType, String contextualOwner, String workflowVersionKey) {
+        String workflowPrometheusKey = String.join(":", GlobalConstants.PROMETHEUS_OWNER_ID, objectType);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                         List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
@@ -1051,14 +1045,14 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the workflow type from the directory cache.
      *
-     * @param context - dnp context rx
+     * @param context     - dnp context rx
      * @param redisClient - redis client
-     * @param newObject - json object being transitioned
+     * @param objectType  - json object being transitioned
      * @return workflow type and id
      */
-    private static Single<String> checkWorkflowDirectory(DnpContextRx context, RedisClient redisClient,
-                                                         JsonObject newObject) {
-        String subKey = context.solution().id() + ":" + newObject.getString(JsonAttributes.OBJECT_TYPE);
+    private static Single<String> checkWorkflowDirectory(
+            DnpContextRx context, RedisClient redisClient, String objectType) {
+        String subKey = String.join(":", context.solution().id(), objectType);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_DIRECTORY_HASH, List.of(subKey, REDIS_REBUILD_FLAG))
                 .flatMap(workflowDirectoryRedisMap -> {
                     context.log().debug("Checking rebuild flag for subkey {} in redis table {}", subKey,
@@ -1070,7 +1064,7 @@ public class WorldviewWorkflowHelper {
                 .onErrorResumeNext(e -> {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
-                                newObject.getString(JsonAttributes.OBJECT_TYPE));
+                                objectType);
                         return Single.just(WORKFLOW_DIRECTORY_NOT_FOUND);
                     } else {
                         return Single.error(e);
@@ -1133,7 +1127,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return list of possible next state transitions
      */
-    private static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
+    public static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
         WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);

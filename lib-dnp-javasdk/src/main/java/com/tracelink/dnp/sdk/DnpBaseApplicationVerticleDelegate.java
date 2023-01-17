@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -377,14 +378,16 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
-        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(new MessageFlowRuntimeHandlerV1())
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                        new MessageFlowRuntimeHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
-                .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                .buildRx()
+                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Message Handler"));
     }

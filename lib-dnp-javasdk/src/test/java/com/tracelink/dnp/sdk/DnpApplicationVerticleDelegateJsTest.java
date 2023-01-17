@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpActivityProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpDeciderProcessorJsV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.js.DnpNotificationProcessorJsV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -43,6 +44,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -60,6 +62,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -98,6 +101,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
 
+    private boolean isStarted = false;
+
     public DnpApplicationVerticleDelegateJsTest() {
         super(APP_NAME, MODULE_NAME);
     }
@@ -105,6 +110,25 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @After
+    public void afterEach() {
+        if (isStarted) {
+            Try.run(() -> jsVerticleDelegate.onStop().blockingAwait(10, TimeUnit.SECONDS));
+            isStarted = false;
+
+            ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);
+            Mockito.verify(contextLogger, Mockito.atLeast(1)).warn(warnLog.capture());
+            List<String> warnLogs = warnLog.getAllValues();
+            warnLogs.stream().filter(log -> log.startsWith("***** Stopping module1"))
+                    .findFirst()
+                    .ifPresentOrElse(log -> System.out.println("onFinish() successful"),
+                            () -> fail("Module finish not detected"));
+        }
+
+        super.afterEach();
     }
 
     @Test
@@ -168,6 +192,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Test
     public void registerApplicationModulesAndHandlers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
+        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
@@ -185,9 +210,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
+        assertThat(jsVerticleDelegate.appModules.size(), is(1));
 
-        TLApplicationModuleHolder holder = jsVerticleDelegate.appModuleHolders.get(0);
+        TLApplicationModuleHolder holder = jsVerticleDelegate.appModules.get(0).holder();
         assertThat(holder.dataObjects().size(), is(1));
         assertThat(holder.dataObjects(), contains("demo:world:v1"));
         assertThat(holder.nonPersistentObject().size(), is(0));
@@ -196,7 +221,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(7));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(6));
+        assertThat(jsVerticleDelegate.errorMessageProcessors.size(), is(2));
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
@@ -204,11 +230,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .awaitCount(1);
 
         TestUtils.sleep(100);
+        isStarted = true;
 
-        // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
-        // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
-        // the context.
-        Mockito.verify(dnpContextJsSpy.get(), times(1)).transport();
+        ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.atLeast(1)).warn(warnLog.capture());
+        List<String> warnLogs = warnLog.getAllValues();
+        warnLogs.stream().filter(log -> log.startsWith("***** Starting module1"))
+                .findFirst()
+                .ifPresentOrElse(log -> System.out.println("onStart() successful"),
+                        () -> fail("Module start not detected"));
 
         // Verify health check has happened at least once
         var cache = dnpContextJsSpy.get().instanceCache().getCache();
@@ -221,7 +251,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 "key1", "value1",
                 "key2", true
         );
-        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
         jsVerticleDelegate.onConfigChange(config)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
@@ -254,8 +283,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // the /src/test/resources/js/module-qe directory is a module with 2 event handlers
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
-        // the /src/test/resources/js/module-qe directory is a module with 6 message handlers
-        assertEquals(7, jsVerticleDelegate.messageProcessors.size());
+        // the /src/test/resources/js/module-qe directory is a module with 5 message handlers
+        assertEquals(6, jsVerticleDelegate.messageProcessors.size());
+
+        // the /src/test/resources/js/module-qe directory is a module with 1 error message handler, plus default
+        assertEquals(2, jsVerticleDelegate.errorMessageProcessors.size());
 
         Whitebox.setInternalState(jsVerticleDelegate.startupContext, "logger", contextLogger);
         jsVerticleDelegate.rxUnRegisterConsumers()
@@ -266,6 +298,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // after unregister consumers is called the processors should be cleared
         assertEquals(0, jsVerticleDelegate.eventProcessors.size());
         assertEquals(0, jsVerticleDelegate.messageProcessors.size());
+        assertEquals(0, jsVerticleDelegate.errorMessageProcessors.size());
 
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
         // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
@@ -486,15 +519,19 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         message.getMessage().setMessageError(new MessageError().withErrorMessage("Error occurred")
                 .withErrorCode("400").withErrorArg("key1", "val1"));
-        TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
-                .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
-                        .equals("applicationId:name:messagePipelineId:errorMessageServiceType"))
-                .collect(Collectors.toList()).get(0);
+        List<TLMessageProcessor> processors = jsVerticleDelegate.errorMessageProcessors.stream()
+                .filter(p -> p instanceof DnpDeciderErrorMessageMessageProcessorJsV2
+                        && ((DnpDeciderErrorMessageMessageProcessorJsV2) p).getMessageService().equals("applicationId:name:messagePipelineId:errorMessageServiceType"))
+                .collect(Collectors.toList());
+        assertThat(processors.size(), is(greaterThan(0)));
+        TLMessageProcessor processor = processors.get(0);
 
         processor.processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors()
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("Error occurred"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
@@ -625,6 +662,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))

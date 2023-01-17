@@ -1938,6 +1938,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextualOwner = ownerToBe;
     }
 
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param contextualOwnerToBe the owner ID to switch to
+     */
+    public void changeContextualOwnerId(String contextualOwnerToBe) {
+        contextualOwner = contextualOwnerToBe;
+    }
+
     private Single<JsonObject> getObjectFromStore(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         Timer.Sample sample = Timer.start();
         return getModeledObjectInternal(s3TypeEnum, keyRelative, versionId)

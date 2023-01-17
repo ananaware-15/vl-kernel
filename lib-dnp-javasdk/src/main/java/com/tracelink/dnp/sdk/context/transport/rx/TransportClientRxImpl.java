@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;

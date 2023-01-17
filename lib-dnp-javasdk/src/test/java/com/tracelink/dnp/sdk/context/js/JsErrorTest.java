@@ -101,7 +101,7 @@ public class JsErrorTest {
 
     private void assertJsErrorNPE(JsError error) {
         assertThat(error.getName(), is(NullPointerException.class.getName()));
-        assertThat(error.getMessage(), is(""));
+        assertThat(error.getMessage(), is(NullPointerException.class.getName()));
 
         String[] stackParts = error.getStack().split("\n");
         assertThat(stackParts.length, greaterThan(3));
@@ -117,7 +117,7 @@ public class JsErrorTest {
     private void assertThrowableNPE(Throwable th, Exception ex) {
         assertThat(th, is(notNullValue()));
         assertThat(th, is(instanceOf(ex.getClass())));
-        assertThat(th.getMessage(), is(""));
+        assertThat(th.getMessage(), is(ex.getClass().getName()));
 
         StackTraceElement[] stack = th.getStackTrace();
         assertThat(stack.length, greaterThan(3));

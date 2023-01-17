@@ -92,6 +92,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -252,6 +253,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
                 anyString(), anyBoolean(), any(S3ClientRx.class))).thenReturn(Single.just(getS3IdForMessage()));
+        when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
+                anyString(), isNull(), any(S3ClientRx.class))).thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(outgoingMessage)));
 
@@ -282,7 +285,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testUploadToS3FromMessageClient() {
-        spiedMessageAdapter.uploadMessageToS3(moduleContext, outgoingMessage, s3ClientRx, mpfs3HelperImpl)
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, false)
                 .test()
                 .awaitCount(1)
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
@@ -292,6 +295,22 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
                 anyString(), eq(false), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
+                anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class));
+    }
+
+    @Test
+    public void testUploadPreCreatedMessageToS3FromMessageClient() {
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, true)
+                .test()
+                .awaitCount(1)
+                .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
+
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
+                anyString(), isNull(), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
                 anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class));
     }

@@ -300,12 +300,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
         return decodePayload(payload, mpfIntermediateMessage, moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
-                .flatMap(message -> JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, moduleContext.getAppName(), payload,
-                                FilenameUtils.removeExtension(
-                                        mpfIntermediateMessage.getMessage().getPayloadSchemaName()),
-                                mpfIntermediateMessage.getContextLogger())
-                        .toSingleDefault(message));
+                .flatMap(message -> validateJson(message, payload));
     }
 
     /**
@@ -339,6 +334,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         return Single.error(ex);
                     }
                 });
+    }
+
+    private Single<MPFIntermediateMessageV2> validateJson(MPFIntermediateMessageV2 message, String payload) {
+        if (message.getDecodedPayload() instanceof TLJsonObject) {
+            // Skip validation
+            return Single.just(message);
+        } else {
+            return JsonSchemaManager.getInstance(moduleContext)
+                    .validateJson(vertx, moduleContext.getAppName(), payload,
+                            FilenameUtils.removeExtension(message.getMessage().getPayloadSchemaName()),
+                            message.getContextLogger())
+                    .toSingleDefault(message);
+        }
     }
 
     /**

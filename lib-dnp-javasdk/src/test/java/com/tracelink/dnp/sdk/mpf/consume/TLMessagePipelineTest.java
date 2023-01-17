@@ -32,7 +32,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
@@ -78,8 +78,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.atLeast;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -87,8 +85,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.verifyStatic;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for TLMessagePipeline.
@@ -99,20 +95,19 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, PrefixLookupManagerVertex.class, JsonSchemaManager.class,
-        ApplicationHealthCheck.class, TLMessagePipeline.class, VertxUtils.class, CircuitBreakerProxy.class})
+        TLMessagePipeline.class, VertxUtils.class, CircuitBreakerProxy.class})
 public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
 
-    private static ModuleContext moduleContext;
-    private static ContextLogger contextLogger;
-
-    private static TLMessageHandlerRegistry handlerRegistry;
-
-    private static MPFKafkaConsumer mpfKafkaConsumer;
-    private static int numberOfConsumers;
-    private static TLMessagePipeline spiedMessagePipeline;
-    private static MPFContextReqsCarrier contextReqs;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
+    private TLMessageHandlerRegistry handlerRegistry;
+    private MPFKafkaConsumer mpfKafkaConsumer;
+    private int numberOfConsumers;
+    private TLMessagePipeline spiedMessagePipeline;
+    private MPFContextReqsCarrier contextReqs;
+    private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -196,7 +191,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
+        JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -209,10 +204,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        ApplicationHealthCheck applicationHealthCheck = mock(ApplicationHealthCheck.class);
-        mockStatic(ApplicationHealthCheck.class);
-        whenNew(ApplicationHealthCheck.class).withAnyArguments().thenReturn(applicationHealthCheck);
-        Mockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        VerticleMessenger messenger = new VerticleMessenger();
+        moduleHealthCheckMonitor = spy(new ModuleHealthCheckMonitor(messenger));
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
         ResourceCircuitBreakerMonitor.getInstance().init();
 
         TLDeciderTest handler = new TLDeciderTest();
@@ -259,8 +253,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
-        VerticleMessenger messenger = new VerticleMessenger();
-        ModuleCollection.addItems(moduleContext, messenger);
+        ModuleCollection.addItems(moduleContext, messenger, moduleHealthCheckMonitor);
 
         spiedMessagePipeline = spy(new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
                 handlerRegistry, contextLogger, contextReqs));
@@ -280,15 +273,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
-        ApplicationHealthCheck.isHealthy();
+        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureTest() throws InterruptedException {
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -296,7 +288,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -343,7 +335,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureRetryResumeTest() throws InterruptedException {
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -351,7 +343,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -364,7 +356,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(false));
 
         // Check that it retries only for the one instance that is still paused.
-        verify(mpfKafkaConsumer, atLeast(numberOfConsumers)).isMessageConsumptionPaused();
+        verify(mpfKafkaConsumer, Mockito.atLeast(numberOfConsumers)).isMessageConsumptionPaused();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
         verify(mpfKafkaConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -373,7 +365,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureBypassTest() throws InterruptedException {
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
 
         spiedMessagePipeline.start().subscribe();
@@ -382,15 +374,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
-        ApplicationHealthCheck.isHealthy();
+        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -404,8 +395,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        verifyStatic(ApplicationHealthCheck.class, atLeastOnce());
-        ApplicationHealthCheck.isHealthy();
+        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
@@ -475,7 +465,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
-        when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 

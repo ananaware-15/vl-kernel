@@ -1,13 +1,20 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
+import io.reactivex.Completable;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import java.util.Collections;
 import java.util.List;
@@ -16,14 +23,25 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 
+@SuppressWarnings("DefaultAnnotationParam")
 public class AccessControlUtilsTest {
 
     private ModuleContext moduleContext;
+    private ModuleCircuitBreakerRegistry registry;
+    private ContextLogger logger;
 
     @Before
     public void beforeEach() {
         moduleContext = ModuleContext.builder().build();
+        registry = Mockito.mock(ModuleCircuitBreakerRegistry.class);
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
+
+        TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);
+        Mockito.when(registry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(breaker);
     }
 
     @Test
@@ -48,8 +66,10 @@ public class AccessControlUtilsTest {
         assertTrue(moduleContext.getLinkingOff().contains("wv:test2:v1"));
     }
 
-    private List<TLApplicationModuleHolder> createHolderList(DnpApplicationModuleRx moduleRx) {
-        return Collections.singletonList(new DnpApplicationModuleHolderRx(moduleRx));
+    private List<TLApplicationModuleHelper> createHolderList(DnpApplicationModuleRx moduleRx) {
+        TLApplicationModuleHolder moduleHolder = new DnpApplicationModuleHolderRx(moduleRx);
+        TLApplicationModuleHelper appModule = new TLApplicationModuleHelper(moduleContext, registry, moduleHolder, logger);
+        return Collections.singletonList(appModule);
     }
 
     @TLApplicationModule(
@@ -57,11 +77,13 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
+        public Completable start(DnpContextRx context) {
+            return Completable.complete();
         }
 
         @Override
-        public void onFinish(DnpContextRx context) {
+        public Completable finish(DnpContextRx context) {
+            return Completable.complete();
         }
     }
 
@@ -71,11 +93,13 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
+        public Completable start(DnpContextRx context) {
+            return Completable.complete();
         }
 
         @Override
-        public void onFinish(DnpContextRx context) {
+        public Completable finish(DnpContextRx context) {
+            return Completable.complete();
         }
     }
 
@@ -86,11 +110,13 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
+        public Completable start(DnpContextRx context) {
+            return Completable.complete();
         }
 
         @Override
-        public void onFinish(DnpContextRx context) {
+        public Completable finish(DnpContextRx context) {
+            return Completable.complete();
         }
     }
 
@@ -101,11 +127,13 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
+        public Completable start(DnpContextRx context) {
+            return Completable.complete();
         }
 
         @Override
-        public void onFinish(DnpContextRx context) {
+        public Completable finish(DnpContextRx context) {
+            return Completable.complete();
         }
     }
 }

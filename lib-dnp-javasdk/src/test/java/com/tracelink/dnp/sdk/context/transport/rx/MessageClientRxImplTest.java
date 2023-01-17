@@ -107,6 +107,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -218,8 +219,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
-        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(Message.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class)))
+        when(adapter.uploadMessageToS3(any(Message.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean()))
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
@@ -305,8 +305,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -326,8 +326,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
@@ -357,8 +357,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -375,12 +375,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        Mockito.verify(adapter).uploadMessageToS3(any(ModuleContext.class), s3MessageCaptor.capture(),
-                any(S3ClientRx.class), any(MPFS3Helper.class));
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         assertEquals(pnwId, outgoingMessage.getContext().getHeaders().getProcessNetworkId());
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class), any(Message.class),
-                any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(Message.class),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -429,8 +429,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -450,8 +450,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                messageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                messageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = messageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
@@ -481,8 +481,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -511,15 +511,15 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        Mockito.verify(adapter).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Mockito.verify(adapter).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         assertEquals(EnvironmentUtils.getDefaultParkMessageMaxRetryCount(),
                 outgoingMessage.getRetrialConfiguration().getMaxRetryCount());
         assertEquals(EnvironmentUtils.getDefaultParkMessageBackoffSeconds(),
                 outgoingMessage.getRetrialConfiguration().getParkBackOffInSeconds());
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -542,14 +542,14 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        Mockito.verify(adapter).uploadMessageToS3(any(ModuleContext.class), s3MessageCaptor.capture(),
-                any(S3ClientRx.class), any(MPFS3Helper.class));
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message message = (Message) s3MessageCaptor.getValue();
         assertEquals(2, message.getRetrialConfiguration().getMaxRetryCount());
         assertEquals(10, message.getRetrialConfiguration().getParkBackOffInSeconds());
         assertEquals(pnwId, message.getContext().getHeaders().getProcessNetworkId());
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class), any(Message.class),
-                any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(Message.class),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -563,8 +563,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -583,8 +583,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
@@ -615,8 +615,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -628,8 +628,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -641,8 +641,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -660,8 +660,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertResult();
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
@@ -701,8 +701,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class),
                 anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class));
     }
@@ -744,8 +744,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(3)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(3)).uploadMessageToS3(any(ModuleContext.class),
-                messageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(3)).uploadMessageToS3(
+                messageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Set<String> savedMessageLicensePlates = messageCaptor.getAllValues().stream().map(message ->
                 message.getContext().getHeaders().getLicensePlate()).collect(Collectors.toSet());
         assertEquals(messageClientHeaders.getContextualOwner(), originalContextualOwnerId);
@@ -760,7 +760,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+                anyLong(), anyString(), same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -775,8 +775,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
@@ -796,7 +796,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         requestHolder.setStack(jsonStack.encode().get());
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+                anyLong(), anyString(), same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -811,8 +811,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -834,8 +834,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -846,7 +846,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(),
-                anyString(), anyString(), anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class));
+                anyString(), anyString(), anyLong(), anyString(), same(true), any(S3ClientRx.class));
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -854,8 +854,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     /**
@@ -885,7 +885,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                anyLong(), anyString(), ArgumentMatchers.same(true), any(S3ClientRx.class)))
+                anyLong(), anyString(), same(true), any(S3ClientRx.class)))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
@@ -1029,8 +1029,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void publishFactS3V2FailureTest() {
         TLObject tlObject = new HelloRequest();
-        when(adapter.uploadMessageToS3(any(ModuleContext.class), any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class)))
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class), anyBoolean()))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE, tlObject)
@@ -1040,8 +1040,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailure(error -> AWS_SERVICE_EXCEPTION.equals(error.getMessage()));
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -1058,16 +1058,16 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailure(error -> KAFKA_ERROR_THROWN.equals(error.getMessage()));
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
     @Test
     public void sendRequestS3FailureTest() {
         TLObject tlObject = new HelloRequest();
-        when(adapter.uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class)))
+        when(adapter.uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean()))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject)
@@ -1077,8 +1077,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailure(error -> AWS_SERVICE_EXCEPTION.equals(error.getMessage()));
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -1095,8 +1095,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailure(error -> KAFKA_ERROR_THROWN.equals(error.getMessage()));
 
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
@@ -1162,8 +1162,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(MPFBadRequestException.class, INVALID_PRESIGNED_URL_ERROR_MESSAGE);
 
-        verify(adapter, never()).uploadMessageToS3(any(ModuleContext.class),
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, never()).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 any(GenericTLObject.class), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), anyString(),

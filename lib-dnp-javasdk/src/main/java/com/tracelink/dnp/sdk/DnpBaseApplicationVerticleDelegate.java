@@ -23,10 +23,9 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
@@ -45,25 +44,24 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private final List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
     private long verifyRegisteredEventHandlersTimerId;
@@ -101,9 +99,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return super.onConfigChange(configMap)
                 .andThen(Maybe.defer(() -> createStartupContext(parent.moduleContext, config)))
-                .flatMapCompletable(ctx -> Single.just(appModuleHolders)
+                .flatMapCompletable(ctx -> Single.just(appModules)
                         .flatMapCompletable(appModules -> Observable.fromIterable(appModules)
-                                .flatMapCompletable(appModule -> appModule.onConfigChange(ctx))));
+                                .flatMapCompletable(appModule -> appModule.holder().onConfigChange(ctx))));
     }
 
     /**
@@ -121,7 +119,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> logRegisterError("modules", err))
-                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
+                .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
@@ -161,16 +159,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        var registry = parent.getCircuitBreakerRegistry();
         return Flowable.fromIterable(scanRecords)
                 .flatMapCompletable(record -> createModule(record)
-                        .doOnSuccess(e -> appModuleHolders.add(e))
+                        .map(holder -> new TLApplicationModuleHelper(moduleContext, registry, holder, defaultLogger))
+                        .doOnSuccess(e -> appModules.add(e))
                         .doOnError(err -> defaultLogger.error("Error While Creating Module Holder Record", err))
                         .ignoreElement()
                         // Ignore error if module fails to register
                         .onErrorComplete())
                 .doOnComplete(() ->
                         defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                                appModuleHolders.size(), getType(), moduleContext.getModuleName()));
+                                appModules.size(), getType(), moduleContext.getModuleName()));
     }
 
     protected abstract Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord);
@@ -540,21 +540,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStartup() {
-        if (CollectionUtils.isEmpty(appModuleHolders)) {
+        if (CollectionUtils.isEmpty(appModules)) {
             defaultLogger.info("No {} application modules found to start", getType());
             return Completable.complete();
         }
 
-        var appStarters = appModuleHolders.stream()
-                .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .map(moduleHolder -> createAndRegisterModuleHealthCheck(moduleHolder)
-                        .doOnError(ex -> defaultLogger.error("Failed to create or start health check on "
-                                + getType() + " " + moduleHolder, ex))
-                        .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
-                                + getType() + " " + moduleHolder))
-                        .andThen(Completable.defer(() -> startModule(moduleHolder)
-                                .doOnError(ex -> defaultLogger.error("Failed to start "
-                                        + getType() + " " + moduleHolder, ex)))))
+        var appStarters = appModules.stream()
+                .peek(module -> defaultLogger.info("Starting {}", module.toString()))
+                .map(this::startModule)
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
@@ -563,18 +556,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStop() {
-        if (appModuleHolders.size() > 0 && startupContext != null) {
-            return Observable.fromIterable(appModuleHolders)
+        if (appModules.size() > 0 && startupContext != null) {
+            return Observable.fromIterable(appModules)
                     .doOnNext(moduleHolder -> defaultLogger.info("Stopping {}", moduleHolder.toString()))
                     .flatMapCompletable(this::stopModule)
-                    .doOnError(ex -> defaultLogger.error(
-                            "Failed to stop " + getType() + " application module", ex))
-                    .onErrorComplete()
-                    .doOnComplete(() -> {
+                    .andThen(Completable.fromAction(() -> {
                         defaultLogger.info("Successfully stopped all ({}) {} application modules",
-                                appModuleHolders.size(), getType());
-                        appModuleHolders.clear();
-                    })
+                                appModules.size(), getType());
+                        appModules.clear();
+                    }))
                     .andThen(Completable.fromAction(() -> messagePipelineManager.stop().subscribe()));
         }
         return Completable.complete()
@@ -626,8 +616,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} error message handlers and processors",
-                            messageProcessors.size(), getType());
-                    messageProcessors.clear();
+                            errorMessageProcessors.size(), getType());
+                    errorMessageProcessors.clear();
                 });
     }
 
@@ -648,60 +638,20 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 });
     }
 
-    @Override
-    List<ModuleHealthCheck> getModuleHealthChecks() {
-        return moduleHealthChecks;
+    private Completable startModule(TLApplicationModuleHelper module) {
+        ModuleContext moduleContext = parent.moduleContext;
+        Supplier<Maybe<TLContext>> contextCreator = () ->
+                createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap()));
+        return module.start(contextCreator)
+                .doOnComplete(() -> moduleHealthCheckMonitor.addHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
-    private Completable startModule(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.onStart(startupContext)
-                .doOnError(e -> this.moduleHealthChecks.stream()
-                        .filter(h -> h.getModuleHash() == parent.moduleContext.moduleHash())
-                        // TLNK-48965 permanently set module health check to failed
-                        .findFirst().ifPresentOrElse(h -> h.setHealthCheckPermanently("Module start failed", e),
-                                () -> defaultLogger.error("Module start failed and no module healthcheck registered")));
-    }
-
-    private Completable createAndRegisterModuleHealthCheck(TLApplicationModuleHolder moduleHolder) {
-        CircuitBreakerOptions circuitBreakerOptions = new CircuitBreakerOptions();
-        circuitBreakerOptions.setMaxFailures(parent.moduleContext.getModuleHealthcheck().getMaxFailures());
-        circuitBreakerOptions.setTimeout(parent.moduleContext.getModuleHealthcheck().getTimeout());
-
-        return Completable.fromRunnable(() -> {
-            HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
-                    .withName(parent.moduleContext.getModuleName())
-                    .withId(parent.moduleContext.moduleHash())
-                    .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
-                    .withCircuitBreakerOptions(circuitBreakerOptions)
-                    .withModuleContext(parent.moduleContext)
-                    .withVertx(parent.getVertx())
-                    .withLogger(defaultLogger);
-
-            ModuleContext moduleContext = parent.moduleContext;
-            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(
-                    configs,
-                    parent.moduleContext,
-                    moduleHolder,
-                    () -> createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap())));
-            ApplicationHealthCheck.register(moduleHealthCheck);
-            defaultLogger.info("Registered application health check {} [{}]",
-                    configs.getName(), moduleHealthCheck.getModuleHash());
-            moduleHealthChecks.add(moduleHealthCheck);
-        });
-    }
-
-    private Completable unregisterModuleHealthCheck() {
-        return Completable.fromRunnable(() -> {
-            if (!moduleHealthChecks.isEmpty()) {
-                moduleHealthChecks.forEach(ApplicationHealthCheck::unregister);
-                moduleHealthChecks.clear();
-            }
-        });
-    }
-
-    private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
-        return unregisterModuleHealthCheck()
-                .andThen(Completable.defer(() -> moduleHolder.onFinish(startupContext)));
+    private Completable stopModule(TLApplicationModuleHelper module) {
+        ModuleContext moduleContext = parent.moduleContext;
+        Supplier<Maybe<TLContext>> contextCreator = () ->
+                createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap()));
+        return module.stop(contextCreator)
+                .doOnEvent(ex -> moduleHealthCheckMonitor.removeHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
     /**

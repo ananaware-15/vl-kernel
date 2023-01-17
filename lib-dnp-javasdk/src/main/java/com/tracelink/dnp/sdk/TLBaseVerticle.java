@@ -3,10 +3,9 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.HandlerCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -47,7 +46,6 @@ import java.util.function.Function;
 
 import static java.lang.String.format;
 
-
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
 
@@ -64,6 +62,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected ModuleContext moduleContext;
     private final VerticleMessenger verticleMessenger = new VerticleMessenger();
     private PrefixLookupManagerVertex prefixLookupManager;
+    private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
 
     protected abstract String getVerticleName();
 
@@ -73,6 +72,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected VerticleMessenger getMessenger() {
         return verticleMessenger;
+    }
+
+    protected ModuleCircuitBreakerRegistry getCircuitBreakerRegistry() {
+        return circuitBreakerRegistry;
     }
 
     /**
@@ -124,12 +127,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         // Register items with the module collection
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
+
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry,
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
-                new HandlerCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
+                circuitBreakerRegistry);
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 
         // Create logger
@@ -190,8 +195,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
-                .andThen(Completable.fromAction(() ->
-                        ResourceCircuitBreakerRegistry.getInstance().replayTransitionMessages(verticleMessenger)))
                 .andThen(Completable.defer(this::onStartup));
     }
 

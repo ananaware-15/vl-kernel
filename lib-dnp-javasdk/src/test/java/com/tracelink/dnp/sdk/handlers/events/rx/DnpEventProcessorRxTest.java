@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
@@ -11,6 +12,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -23,7 +26,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerR
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -36,6 +38,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -51,6 +54,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.hamcrest.junit.MatcherAssert;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -84,7 +88,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
@@ -128,6 +131,16 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
+    }
+
+    @After
+    public void afterEach() {
+        super.afterEach();
+
+        TLCircuitBreaker tlCircuitBreaker = ResourceCircuitBreakerRegistry.getInstance().getCircuitBreaker(TLDBClientRx.class);
+        CircuitBreaker circuitBreaker = Try.of(() -> Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class))
+                .orElseThrow(RuntimeException::new);
+        circuitBreaker.transitionToClosedState();
     }
 
     @Test
@@ -409,7 +422,13 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
         System.out.println("**** testHandlerServiceUnavailableErrorFullPipe");
-        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
+
+        // Force a circuit breaker event
+        TLCircuitBreaker tlCircuitBreaker = ResourceCircuitBreakerRegistry.getInstance().getCircuitBreaker(TLDBClientRx.class);
+        CircuitBreaker circuitBreaker = Try.of(() -> Whitebox.getInternalState(tlCircuitBreaker, CircuitBreaker.class))
+                .orElseThrow(RuntimeException::new);
+        circuitBreaker.transitionToForcedOpenState();
+
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, false);
 

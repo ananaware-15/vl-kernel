@@ -12,8 +12,6 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
@@ -22,13 +20,11 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -41,7 +37,6 @@ import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -50,7 +45,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
@@ -69,7 +63,6 @@ public class EventUtils {
             .compile("(i18n\\.(solution|app)\\.)([a-zA-Z0-9-_]+\\.)*?(i18n)", Pattern.MULTILINE);
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
-    private final DnpContextBuilder builder;
     private final JsonSchemaManager schemaManager;
 
     /**
@@ -80,7 +73,6 @@ public class EventUtils {
     public EventUtils(DnpContextBuilder builder) {
         this.vertx = builder.getVertx();
         this.defaultLogger = builder.getLogger();
-        this.builder = builder;
         this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
     }
 
@@ -93,7 +85,6 @@ public class EventUtils {
     public EventUtils(DnpContextBuilder builder, ContextLogger logger) {
         this.vertx = builder.getVertx();
         this.defaultLogger = logger;
-        this.builder = builder;
         this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
     }
 
@@ -440,31 +431,6 @@ public class EventUtils {
     }
 
     /**
-     * @param input         the input message.
-     * @param moduleContext the module context.
-     * @param <T>           the input message type.
-     * @return the input message if the application health check is healthy.
-     *         Otherwise throws a ServiceUnavailableException.
-     */
-    public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
-        int healthCheckId = moduleContext.moduleHash();
-        if (ApplicationHealthCheck.isHealthy(healthCheckId)) {
-            return Try.success(input);
-        } else {
-            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons(healthCheckId);
-            var failedHCToLog = failedHC.stream()
-                    .map(pair -> pair.getLeft() + ": '" + pair.getRight() + "'")
-                    .collect(Collectors.toList());
-            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHCToLog);
-            var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
-            return Try.failure(
-                    new ServiceTemporaryUnavailableException("The " + moduleContext.getAppName()
-                            + " service is unavailable at this time. Please try again later. "
-                            + "Failed health checks " + failedHCNames));
-        }
-    }
-
-    /**
      * Prepend the Forwarding prefix to a specified suffix to create an event prefix.
      *
      * @param suffix - suffix
@@ -506,9 +472,10 @@ public class EventUtils {
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
-                        .toMaybe()
-                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
-                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger));
+                        .onErrorResumeNext(ex ->
+                                Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger))
+                        .toMaybe();
             }
         } else {
             EventClient eventClient = new EventClientImpl(builder);
@@ -522,8 +489,9 @@ public class EventUtils {
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, eventClient, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).toMaybe()
-                        .doOnError(ex -> Maybe.error(new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex)))
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger)
+                        .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
+                        .toMaybe()
                         .map(solutionId -> new SolutionClientImpl(solutionId, eventClient, logger));
             }
         }

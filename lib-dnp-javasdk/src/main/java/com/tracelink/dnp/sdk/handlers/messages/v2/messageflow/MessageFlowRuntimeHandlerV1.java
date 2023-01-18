@@ -147,8 +147,13 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair) {
         context.log().info("Where is MF going now? : " + serviceTypePair.getLeft() + "=|="
                 + serviceTypePair.getRight());
+        //Initialize blank decider response that may optionally be populated later if not being paused.
         TLDeciderReturnV2 response = new TLDeciderReturnV2()
-                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+                //TODO DECIDER_RESPONSE should be switched to SEND_REQUEST when MessageFlow has all features implemented
+                // except when it's being paused.
+                // It should be SEND_REQUEST to either itself, a BSTPA, or end messageflow handler.
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                .withRequest(new TLRequestMessageV2());
         //TODO When End message flow and pause are both implemented, the message will always be
         // sending a response to somewhere so there will no longer be an 'if' and it can always assume
         // the pair will have the correct destination.
@@ -157,7 +162,8 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
             deciderMessage.setMessageService(serviceTypePair.getLeft());
             deciderMessage.setMessageType(serviceTypePair.getRight());
             deciderMessage.setPayload(message.getPayload());
-            response.getRequestList().add(deciderMessage);
+            response.withRequest(deciderMessage);
+            response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         }
         context.log().info("End processing for MF ID: " + message.getMessageProcessingId());
         return response;

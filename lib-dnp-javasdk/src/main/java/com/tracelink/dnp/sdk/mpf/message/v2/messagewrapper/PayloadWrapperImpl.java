@@ -93,7 +93,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public String getRequestMessageType() {
-        throw new NotImplementedException("Scatter/Gather not yet implemented");
+        return message.getMessageType();
     }
 
     @Override

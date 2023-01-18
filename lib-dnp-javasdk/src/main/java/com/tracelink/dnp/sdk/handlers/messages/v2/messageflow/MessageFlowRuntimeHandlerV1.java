@@ -152,8 +152,7 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
                 //TODO DECIDER_RESPONSE should be switched to SEND_REQUEST when MessageFlow has all features implemented
                 // except when it's being paused.
                 // It should be SEND_REQUEST to either itself, a BSTPA, or end messageflow handler.
-                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
-                .withRequest(new TLRequestMessageV2());
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         //TODO When End message flow and pause are both implemented, the message will always be
         // sending a response to somewhere so there will no longer be an 'if' and it can always assume
         // the pair will have the correct destination.
@@ -164,6 +163,8 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
             deciderMessage.setPayload(message.getPayload());
             response.withRequest(deciderMessage);
             response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        } else {
+            response.withRequest(new TLRequestMessageV2());
         }
         context.log().info("End processing for MF ID: " + message.getMessageProcessingId());
         return response;

@@ -115,9 +115,9 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
         context.log().info("MF Status after fetch: " + mfStatus);
         return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, objectType, redisClient, false)
                 .flatMap(versionAndType -> WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(
-                        context, versionAndType.getRight(),
+                        context, versionAndType.getLeft(),
                         mfStatus.getData().getStatus().getCurrentBaseState(),
-                        mfStatus.getData().getStatus().getCurrentSubState(), versionAndType.getLeft(),
+                        mfStatus.getData().getStatus().getCurrentSubState(), versionAndType.getRight(),
                         redisClient))
                 .map(nextStates -> {
                     if (nextStates.isEmpty()) {

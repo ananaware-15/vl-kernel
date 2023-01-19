@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -380,6 +380,7 @@ public class MPFErrorHandlingUtil {
                     err);
             return createMpfErrorMessage(messageV2.getContext().log(),
                     messageService,
+                    messageInError, // TODO: check
                     messageInError,
                     messageInError,
                     getTranslateClient(messageV2, disableTranslate),
@@ -443,37 +444,35 @@ public class MPFErrorHandlingUtil {
                                                                           MPFS3Client mpfS3Client) {
         return Single.fromCallable(() ->
                         messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1))
-                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(
-                                parentMessageEntry.getMessageProcessingId(),
-                                parentMessageEntry.getMessageProcessingStartedTime(),
-                                parentMessageEntry.getOwnerId(messageV2.getUpdatedHeader().getContextualOwner()),
-                                parentMessageEntry.getDataspace(messageV2.getUpdatedHeader().getDataspace()),
-                                mpfS3Client, messageV2.getContextLogger())
-                        .flatMap(parentMessage -> {
-                            if (!parentMessage.getStack().isEmpty()) {
-                                String messageService =
-                                        parentMessage.getStack().get(parentMessage.getStack().size() - 1)
-                                                .getMessageService();
+                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
+                                messageV2.getUpdatedHeader(), false, mpfS3Client, messageV2.getContextLogger())
+                        .flatMap(originalParentMessage -> {
+                            if (!originalParentMessage.getStack().isEmpty()) {
+                                String messageService = MessageUtils.getMessageServiceFromStack(originalParentMessage);
                                 messageV2.getContextLogger().info("Message with messageProcessingId: "
-                                        + parentMessage.getMessageProcessingId()
+                                        + originalParentMessage.getMessageProcessingId()
                                         + " encountered errors with downstream requests/responses. Notifying parent "
                                         + "messageService: " + messageService + ". Errors encountered were:", err);
 
-                                Single<Optional<TranslateClient>> translateClientSingle =
-                                        Single.just(getTranslateClient(messageV2, disableTranslate));
-                                return translateClientSingle
-                                        .flatMap(translateClient -> createMpfErrorMessage(messageV2.getContextLogger(),
-                                                messageService,
-                                                messageV2.getMessage(),
-                                                parentMessage,
-                                                translateClient,
-                                                parentMessage.getCurrentRetryCount() + 1,
-                                                err)
-                                                .map(message -> (MPFPayloadBase) message).map(List::of));
+                                return mpfS3Helper.getAndDecodeS3File(parentMessageEntry, messageV2.getUpdatedHeader(),
+                                                true, mpfS3Client, messageV2.getContextLogger())
+                                        .onErrorReturn(latestReadErr -> {
+                                            messageV2.getContextLogger().warn("Failed to get latest version of "
+                                                    + "message with messageProcessingId "
+                                                    + parentMessageEntry.getMessageProcessingId() + ", using version "
+                                                    + parentMessageEntry.getS3VersionId(), latestReadErr);
+                                            return originalParentMessage;
+                                        }).flatMap(latestParentMessage ->
+                                                createMpfErrorMessage(messageV2.getContextLogger(), messageService,
+                                                        messageV2.getMessage(), originalParentMessage,
+                                                        latestParentMessage,
+                                                        getTranslateClient(messageV2, disableTranslate),
+                                                        originalParentMessage.getCurrentRetryCount() + 1, err)
+                                                        .map(message -> (MPFPayloadBase) message).map(List::of));
                             } else {
                                 messageV2.getContextLogger()
                                         .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                                                parentMessage.getMessageProcessingId());
+                                                originalParentMessage.getMessageProcessingId());
                                 return Single.error(err);
                             }
                         }).onErrorResumeNext(s3Err -> {
@@ -549,21 +548,23 @@ public class MPFErrorHandlingUtil {
     /**
      * Creates the error message to be published back to the calling message service.
      *
-     * @param logger            ContextLogger
-     * @param messageService    Message Service
-     * @param messageInError    Message that errored
-     * @param requestMessage    Request message corresponding to the response message that is being created.
-     * @param translateClient   Translate Client
-     * @param currentRetryCount Current retry iteration to publish error message for
-     * @param error             Throwable error encountered
+     * @param logger                 ContextLogger
+     * @param messageService         Message Service
+     * @param messageInError         Message that errored
+     * @param originalRequestMessage Original version of the request message corresponding to the response message.
+     * @param latestRequestMessage   Latest version of the request message corresponding to the response message.
+     * @param translateClient        Translate Client
+     * @param currentRetryCount      Current retry iteration to publish error message for
+     * @param error                  Throwable error encountered
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
-                                                        Message messageInError, Message requestMessage,
+                                                        Message messageInError, Message originalRequestMessage,
+                                                        Message latestRequestMessage,
                                                         Optional<TranslateClient> translateClient,
                                                         int currentRetryCount, Throwable error) {
         return createMpfErrorResponseMessage(logger, messageService, messageInError.getPayload(), messageInError,
-                requestMessage, translateClient, currentRetryCount, error);
+                originalRequestMessage, latestRequestMessage, translateClient, currentRetryCount, error);
     }
 
     /**
@@ -585,8 +586,9 @@ public class MPFErrorHandlingUtil {
         } else {
             // DLQ message will only be saved to kafka and will null out the initiating payload and s3 details to meet
             // kafka record limit
+            // TODO: check
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
-                    messageInError, messageInError, Optional.empty(), 0, error);
+                    messageInError, messageInError, messageInError, Optional.empty(), 0, error);
         }
         return errorMessage;
     }
@@ -594,19 +596,20 @@ public class MPFErrorHandlingUtil {
     /**
      * Creates the error message to be published to the given message service.
      *
-     * @param logger            ContextLogger
-     * @param messageService    Message Service to send error message to.
-     * @param initiatingPayload Value to populate the initiatingPayload field of the error payload.
-     * @param messageInError    Message that errored
-     * @param requestMessage    Request message corresponding to the response message that is being created.
-     * @param translateClient   Translate Client
-     * @param currentRetryCount Current retry iteration to publish error message for
-     * @param error             Throwable error encountered
+     * @param logger                 ContextLogger
+     * @param messageService         Message Service to send error message to.
+     * @param initiatingPayload      Value to populate the initiatingPayload field of the error payload.
+     * @param messageInError         Message that errored
+     * @param originalRequestMessage Request message corresponding to the response message that is being created.
+     * @param translateClient        Translate Client
+     * @param currentRetryCount      Current retry iteration to publish error message for
+     * @param error                  Throwable error encountered
      * @return Single Message
      */
     private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
                                                                  String initiatingPayload, Message messageInError,
-                                                                 Message requestMessage,
+                                                                 Message originalRequestMessage,
+                                                                 Message latestRequestMessage,
                                                                  Optional<TranslateClient> translateClient,
                                                                  int currentRetryCount, Throwable error) {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
@@ -620,16 +623,17 @@ public class MPFErrorHandlingUtil {
                     Message message = MessageUtils.createResponseMessage(logger,
                                     MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
                                     errorPayload, messageInError.getContext().getHeaders(),
-                                    redisMessageType, requestMessage.getMessageProcessingId(),
-                                    requestMessage.getMessageProcessingStartedTime(),
-                                    requestMessage.determineS3MessageKey(), translateClient, requestMessage.getStack(),
-                                    requestMessage.createMessageRequestDetailForSelf())
-                            .withRetrialConfiguration(requestMessage.getRetrialConfiguration())
+                                    redisMessageType, originalRequestMessage.getMessageProcessingId(),
+                                    originalRequestMessage.getMessageProcessingStartedTime(),
+                                    originalRequestMessage.determineS3MessageKey(), translateClient,
+                                    originalRequestMessage.getStack(),
+                                    originalRequestMessage.createMessageRequestDetailForSelf())
+                            .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(messageError);
-                    return (Message) message.withS3Details(requestMessage.getS3Details()
+                    return message.withS3Details(latestRequestMessage.getS3Details()
                                     .withRequestDetails(message.getS3Details().getRequestDetails()))
-                            .withStepName(requestMessage.getStepName());
+                            .withStepName(originalRequestMessage.getStepName());
                 });
     }
 
@@ -651,7 +655,7 @@ public class MPFErrorHandlingUtil {
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
                         messageInError.getContext().getHeaders(), translateClient)
-                .map(message -> (Message) message.withMessageError(messageError)
+                .map(message -> message.withMessageError(messageError)
                         .withStepName(messageInError.getStepName()));
     }
 

@@ -48,6 +48,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -112,8 +113,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         mpfS3Client = mock(MPFS3Client.class);
         mpfS3Helper = mock(MPFS3Helper.class);
-        when(mpfS3Helper.getAndDecodeS3File(ArgumentMatchers.eq(parentDeciderMessage.getMessageProcessingId()),
-                anyLong(), anyString(), anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfS3Helper.getAndDecodeS3File(ArgumentMatchers.eq(MessageUtils.getLatestMessageStackEntry(responseMessage)),
+                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
     }
 

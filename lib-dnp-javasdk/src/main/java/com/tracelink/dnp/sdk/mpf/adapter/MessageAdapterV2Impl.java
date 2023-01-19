@@ -171,11 +171,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(uploadMessage.determineS3MessageKey())
+        Single<Pair<String, String>> s3IdAndVersionSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just(Pair.of(uploadMessage.determineS3MessageKey(), null))
                 : Json.encode(message).toSingle().flatMap(encodedMessage ->
                 mpfS3Helper.saveMPFMessageToS3(encodedMessage, uploadMessage.determineS3MessageKey(), mpfs3Client));
-        return s3IdSingle.map(id -> Pair.of(id, message));
+        return s3IdAndVersionSingle.map(idAndVersion ->
+                Pair.of(idAndVersion.getLeft(), ((Message) message).withS3VersionId(idAndVersion.getRight())));
     }
 
     /**
@@ -193,15 +194,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFS3Helper mpfS3Helper,
                                                                   boolean wasMessagePreCreated) {
         Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just("")
+        Single<Pair<String, String>> s3IdAndVersionSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just(Pair.of("", null))
                 : Json.encode(message).toSingle()
                 .flatMap(encodedMessage -> mpfS3Helper.saveMPFMessageToS3(encodedMessage,
                         uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
                         uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
                         uploadMessage.getContext().getHeaders().getDataspace(), wasMessagePreCreated ? null : false,
                         clientRx));
-        return s3IdSingle.map(id -> Pair.of(id, message));
+        return s3IdAndVersionSingle.map(idAndVersion ->
+                Pair.of(idAndVersion.getLeft(), ((Message) message).withS3VersionId(idAndVersion.getRight())));
     }
 
     /**
@@ -367,10 +369,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<MessageAdapter> retrievePayloadS3() {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(), mpfs3Client, messageLogger)
+        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(),
+                        incomingMessage.getS3VersionId(), mpfs3Client, messageLogger)
                 .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                         .map(decodedValue -> incomingMessage =
-                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())))
+                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
+                                        .withS3VersionId(incomingMessage.getS3VersionId())))
                 .map(ign -> this);
     }
 

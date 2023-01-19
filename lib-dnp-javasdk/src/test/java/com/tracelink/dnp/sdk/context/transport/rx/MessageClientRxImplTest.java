@@ -91,6 +91,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRES
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -761,7 +762,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
@@ -797,7 +798,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
@@ -886,7 +887,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                 tlObject, "AuthTokenOVERWRITE",

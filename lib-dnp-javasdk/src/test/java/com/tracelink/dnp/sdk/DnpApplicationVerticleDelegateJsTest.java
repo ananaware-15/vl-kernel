@@ -44,6 +44,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -69,6 +70,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -484,7 +486,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .thenReturn(Single.just(message.getMessage()));
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(""));
+                .thenReturn(Single.just(Pair.of("", VERSION_ID)));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
                 .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
                         .equals("applicationId:name:messagePipelineId:messageServiceType"))
@@ -515,7 +517,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .thenReturn(Single.just(message.getMessage()));
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(""));
+                .thenReturn(Single.just(Pair.of("", VERSION_ID)));
 
         message.getMessage().setMessageError(new MessageError().withErrorMessage("Error occurred")
                 .withErrorCode("400").withErrorArg("key1", "val1"));

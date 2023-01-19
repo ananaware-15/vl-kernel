@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -78,6 +78,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
@@ -114,7 +115,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
-        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
         PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
@@ -250,13 +251,15 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage = createMockDeciderMessage(contextLogger);
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(getS3IdForMessage()));
+                .thenReturn(Single.just(Pair.of(getS3IdForMessage(), VERSION_ID)));
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
-                anyString(), anyBoolean(), any(S3ClientRx.class))).thenReturn(Single.just(getS3IdForMessage()));
+                anyString(), anyBoolean(), any(S3ClientRx.class)))
+                .thenReturn(Single.just(Pair.of(getS3IdForMessage(), VERSION_ID)));
         when(mpfs3HelperImpl.saveMPFMessageToS3(anyString(), anyString(), anyString(), anyLong(),
-                anyString(), isNull(), any(S3ClientRx.class))).thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(outgoingMessage)));
+                anyString(), isNull(), any(S3ClientRx.class)))
+                .thenReturn(Single.just(Pair.of(getS3IdForMessage(), VERSION_ID)));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class))).thenReturn(Single.just(Json.encode(outgoingMessage)));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
@@ -325,8 +328,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
                 anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), anyString(), anyString(),
-                anyString(), anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(anyString(), anyString(), any(MPFS3Client.class));
     }
 
     @Test
@@ -486,7 +488,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
@@ -516,7 +518,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(spiedMessageAdapter)
                 .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
     }
 

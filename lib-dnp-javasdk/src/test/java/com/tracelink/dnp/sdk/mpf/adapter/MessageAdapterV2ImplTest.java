@@ -277,7 +277,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadMessagesToS3(List.of(outgoingMessage))
                 .test()
                 .awaitCount(1)
-                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage));
+                .assertResult(Map.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
@@ -291,7 +292,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, false)
                 .test()
                 .awaitCount(1)
-                .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
+                .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> ((Message) val.getRight()).getS3VersionId().equals(VERSION_ID));
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class));
@@ -474,6 +476,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testInitFromS3() {
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
+        String incomingVersion = "incomingS3VersionId";
+        incomingMessage.setS3VersionId(incomingVersion);
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                 moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
         try {
@@ -488,8 +492,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
-                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), eq(incomingVersion),
+                any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), any(MPFS3Client.class));
     }
@@ -500,7 +504,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage);
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        incomingMessage.setS3VersionId(null);
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), isNull(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(messageStringWithAdditionalFields));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                 moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
@@ -518,7 +523,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(spiedMessageAdapter)
                 .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), isNull(), any(MPFS3Client.class),
                 any(ContextLogger.class));
     }
 

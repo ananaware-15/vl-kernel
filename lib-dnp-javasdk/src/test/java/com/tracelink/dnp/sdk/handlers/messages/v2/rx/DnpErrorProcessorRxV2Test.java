@@ -157,7 +157,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         init();
     }
 
-
     public void init() {
         super.init();
         errorMessageHandlerRx = mock(ErrorDecider.class);
@@ -319,6 +318,59 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
     }
 
+    @Test
+    public void errorPositiveReprocessedMessageTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+
+        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+                .thenReturn(Single.just(returnSuccess));
+
+        Map<String, String> contextVars = new HashMap<>();
+        contextVars.put("errorPositiveReprocessedMessageTest-CVKey", "errorPositiveReprocessedMessageTest-CVVal");
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getMessageProcessingId()),
+                anyString(), anyString(), anyLong(), anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentMessage.withContextVariables(contextVars))));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getMessageProcessingId()),
+                anyString(), anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentMessage.withContextVariables(null))));
+
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
+
+        assertEquals(singleMessageCaptor.getValue().getContextVariables(), contextVars);
+
+        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        verify(mpfs3Helper, times(1)).getMPFMessageFromS3(
+                ArgumentMatchers.same(parentMessage.getMessageProcessingId()), anyString(), anyString(), anyLong(),
+                any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).getMPFMessageFromS3(
+                ArgumentMatchers.same(parentMessage.getMessageProcessingId()), anyString(), anyString(), anyLong(),
+                anyString(), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).getMPFMessageFromS3(ArgumentMatchers.eq(parentMessage.getS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
+                ArgumentMatchers.eq(parentMessage.getS3MessageKey()), any(MPFS3Client.class));
+        Message savedMessage = Json.decodeValue(messageCaptor.getValue(), Message.class);
+        assertEquals(savedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
+        assertEquals(savedMessage.getS3MessageKey(), parentMessage.getS3MessageKey());
+        assertEquals(savedMessage.getContextVariables().size(), 2);
+        assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
+        assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
+    }
 
     @Test
     public void errorPositivePresignedUrlTest() {

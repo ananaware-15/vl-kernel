@@ -19,6 +19,7 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import io.reactivex.Single;
 
@@ -28,7 +29,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
  * MessageFlow runtime layer
  * Created by jlamendola on 09Nov2022
  */
-public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
+public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHandlerRxV2
         <SingleMessage<? extends TLObject>> {
     private static final String END_OF_WORKFLOW = "Workflow Processing: End of Workflow (no next state)";
 
@@ -40,7 +41,7 @@ public class MessageFlowRuntimeHandlerV1  implements TLDeciderMessageHandlerRxV2
      * @param client RedisClient
      * @return itself
      */
-    public MessageFlowRuntimeHandlerV1 withRedisClient(RedisClient client) {
+    public MessageFlowRuntimeTransitionHandlerV1 withRedisClient(RedisClient client) {
         this.redisClient = client;
         return this;
     }

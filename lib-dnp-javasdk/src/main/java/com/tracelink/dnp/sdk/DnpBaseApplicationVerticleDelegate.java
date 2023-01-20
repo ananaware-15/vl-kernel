@@ -21,7 +21,7 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeMainHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
@@ -379,7 +379,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                        new MessageFlowRuntimeHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)

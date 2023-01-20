@@ -1,24 +1,20 @@
 package com.tracelink.dnp.sdk.context.worldview.request;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
-import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDBWriteOptions;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.collections4.map.HashedMap;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,19 +23,21 @@ import java.util.stream.Collectors;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 
 public class WriteBatchImpl implements WriteBatch {
-    private static final ContextLogger DEFAULT_LOGGER = DnpLoggerFactory.builder().createLogger(WriteBatchImpl.class);
     private static final TLDBWriteOptions DEFAULT_WV_OPTION = new TLDBWriteOptions();
     private Map<String, TLDBWriteOptions> deleteMap;
     private Map<FactGenerator.Action, List<String>> jsonMap;
     private TLDBWriteBatch batch;
+    private ContextLogger contextLogger ;
 
     /**
      * init WriteBatchImpl
+     * @param contextLogger logger
      */
-    public WriteBatchImpl() {
+    public WriteBatchImpl(ContextLogger contextLogger) {
         batch = new TLDBWriteBatchImpl();
         deleteMap = new HashMap<>();
         jsonMap = new HashedMap<>();
+        this.contextLogger = contextLogger;
     }
 
     public Map<FactGenerator.Action, List<String>> getJsonMap() {
@@ -179,9 +177,9 @@ public class WriteBatchImpl implements WriteBatch {
     }
 
     private List<String> addToBatchJsonMap(FactGenerator.Action type, List<String> jsons) {
-        List<String> modifiedJsons = Collections.EMPTY_LIST;
+        List<String> modifiedJsons = jsons;
         if (type.equals(FactGenerator.Action.CREATE)) {
-            modifiedJsons = jsons.stream().map(json -> injectIdInJson(json)).collect(Collectors.toList());
+            modifiedJsons = jsons.stream().map(this::injectIdInJson).collect(Collectors.toList());
         }
         if (!jsonMap.containsKey(type)) {
             jsonMap.put(type, new ArrayList<>());
@@ -203,18 +201,17 @@ public class WriteBatchImpl implements WriteBatch {
     }
 
     private String injectIdInJson(String json) {
-        return Try.of(() -> {
-            JsonNode jsonNode = JsonUtils.fromString(json);
-            ObjectNode objectNode = (ObjectNode) jsonNode;
-            JsonNode idNode = jsonNode.get(JsonAttributes.ID);
-            if (idNode == null) {
-                String id = Guid.type1();
-                objectNode.put(JsonAttributes.ID, id);
-            }
-            return JsonUtils.toJsonString(objectNode);
-        }).getOrElseGet(e -> {
-            DEFAULT_LOGGER.error("WriteBatchImpl : injectIdInJson failed.", e);
-            return null;
-        });
+        return JsonObject.fromJson(json)
+                .map(obj -> {
+                    if (!obj.containsKey(JsonAttributes.ID)) {
+                        obj.put(JsonAttributes.ID, Guid.type1());
+                    }
+                    return obj;
+                })
+                .map(JsonObject::toString)
+                .getOrElseGet(ex -> {
+                    contextLogger.error("WriteBatchImpl : injectIdInJson failed.", ex);
+                    return null;
+                });
     }
 }

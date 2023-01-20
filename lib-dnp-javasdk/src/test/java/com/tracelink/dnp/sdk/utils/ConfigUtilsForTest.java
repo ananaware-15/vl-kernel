@@ -71,6 +71,29 @@ public class ConfigUtilsForTest {
                 .build();
     }
 
+    public static ModuleContext getGeneralModuleContextJs(Class<?> ownerClass) {
+
+        Map<String, Object> cofigMap = new HashMap<>();
+        cofigMap.put("s3bucket", "default-s3bucket");
+        cofigMap.put("initialOutboundDataSpace", "default");
+        cofigMap.put("initialInternalDataSpace", "default");
+        cofigMap.put("initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
+        cofigMap.put("moduleName", "module1");
+        cofigMap.put("provider", "tracelink");
+        cofigMap.put("buildName", "build-number-1");
+        cofigMap.put("applicationName", "app1");
+
+        return ModuleContext.builder()
+                .withDeploymentName("dep1")
+                .withProvider("tracelink")
+                .withModuleName("module1")
+                .withAppName("app1")
+                .withConfigMap(cofigMap)
+                .withModuleClassLoader(ownerClass.getClassLoader())
+                .withModuleType("JAVASCRIPT")
+                .build();
+    }
+
     public static String getConfigJsonWithBusinessContext(String eventName) {
         return "{"
                 + "\"s3bucket\":\"my-bucket\","

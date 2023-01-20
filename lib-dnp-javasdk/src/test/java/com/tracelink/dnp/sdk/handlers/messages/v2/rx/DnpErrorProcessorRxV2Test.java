@@ -716,7 +716,6 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         }
     }
 
-    // TODO, distinguish that history isn't updated
     @Test
     public void errorReadingLatestMessageTest() {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong(), any(MPFS3Client.class),

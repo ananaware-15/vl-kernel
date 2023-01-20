@@ -378,14 +378,22 @@ public class MPFErrorHandlingUtil {
                     messageService,
                     currentRetryCount,
                     err);
-            return createMpfErrorMessage(messageV2.getContext().log(),
-                    messageService,
-                    messageInError, // TODO: check
-                    messageInError,
-                    messageInError,
-                    getTranslateClient(messageV2, disableTranslate),
-                    currentRetryCount,
-                    err)
+            return mpfS3Helper.getAndDecodeS3File(messageInError.determineS3MessageKey(), mpfS3Client,
+                            messageV2.getContextLogger())
+                    .onErrorReturn(readErr -> {
+                        messageV2.getContextLogger().warn("Failed to read latest s3Details for message with id "
+                                        + messageInError.determineS3MessageKey()
+                                        + ", using s3Details from the version that failed.", readErr);
+                        return messageInError;
+                    })
+                    .flatMap(latestMessage -> createMpfErrorMessage(messageV2.getContext().log(),
+                            messageService,
+                            messageInError,
+                            messageInError,
+                            latestMessage,
+                            getTranslateClient(messageV2, disableTranslate),
+                            currentRetryCount,
+                            err))
                     .map(message -> (MPFPayloadBase) message)
                     .map(List::of);
         } else if (messageInError.getMessageClass().isResponse
@@ -586,7 +594,6 @@ public class MPFErrorHandlingUtil {
         } else {
             // DLQ message will only be saved to kafka and will null out the initiating payload and s3 details to meet
             // kafka record limit
-            // TODO: check
             errorMessage = createMpfErrorResponseMessage(logger, messageInError.getMessageService(), null,
                     messageInError, messageInError, messageInError, Optional.empty(), 0, error);
         }

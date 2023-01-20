@@ -1361,7 +1361,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return write batch instance
      */
     public WriteBatch createWriteBatch() {
-        return new WriteBatchImpl();
+        return new WriteBatchImpl(this.defaultLogger);
     }
 
     private com.tracelink.wv.common.model.context.WriteContext genInternalWriteContext(WriteContextPack contextPack) {

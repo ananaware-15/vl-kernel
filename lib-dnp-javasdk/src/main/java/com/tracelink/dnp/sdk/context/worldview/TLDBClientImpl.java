@@ -286,7 +286,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     @Override
     public WriteBatch createWriteBatch() {
-        return new WriteBatchImpl();
+        return new WriteBatchImpl(this.getContextLogger());
     }
 
     @Override

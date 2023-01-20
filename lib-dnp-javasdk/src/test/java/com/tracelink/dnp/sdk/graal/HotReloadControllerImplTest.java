@@ -141,7 +141,7 @@ public class HotReloadControllerImplTest {
 
     @Test
     public void testWriteLibraryFile() throws IOException {
-        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(SCRIPT_LOCATION);
 
         // Write file

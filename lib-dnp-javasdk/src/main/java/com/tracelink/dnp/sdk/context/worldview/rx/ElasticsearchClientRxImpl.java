@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -37,7 +38,9 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
+import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
@@ -198,44 +201,88 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         Single<SearchResponse> action = initialize().toSingle(() -> {
-            var queryStringSB = new StringBuilder();
+            var aclQueryStringSB = new StringBuilder();
 
             if (isEmpty(queryObject.getSchemaId())) {
                 throw new BadRequestException(SCHEMA_ID + " cannot be empty");
             } else if (schemaValidator.getSchema(queryObject.getSchemaId()) == null) {
                 throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
             } else {
-                queryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
-            }
-
-            if (!isEmpty(queryObject.getQueryStringQuery())) {
-                queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
+                aclQueryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
             }
 
             if (!PropertiesUtils.isLocal()) {
-                queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
+                aclQueryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
             }
 
-            var queryString = queryStringSB.toString();
-            contextLogger.debug("Elasticsearch Query string query: " + queryString);
-            var queryStringBuilder =
-                    constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryString),
-                            queryObject);
-
-            var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
-
+            var queryStringSB = new StringBuilder();
+            var logicalOperator = (queryObject.getLogicalOperator() != null)
+                    ? queryObject.getLogicalOperator() : ESLogicalOperatorEnum.AND;
+            BoolQueryBuilder innerBoolQueryBuilder = QueryBuilders.boolQuery();
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
+                var innerQueryStringBuilder =
+                        constructQueryStringParams(
+                        QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                        queryObject);
+                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
+                    innerBoolQueryBuilder.should(innerQueryStringBuilder);
+                } else {
+                    innerBoolQueryBuilder.must(innerQueryStringBuilder);
+                }
+            }
             var nestedQueries = queryObject.getNestedQueries();
-            if (null != nestedQueries && !nestedQueries.isEmpty()) {
+            JsonObject nestedQueryObject = null;
+            var nestedQueryJsonString = queryObject.getNestedQuery();
+            if (null != nestedQueryJsonString && !nestedQueryJsonString.isEmpty()) {
+                nestedQueryObject = JsonObject.fromJson(nestedQueryJsonString).get();
+            }
+            var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
+            var nestedQueryPresent = (null != nestedQueryObject);
+            contextLogger.debug("nestedQueriesPresent: {}, nestedQueryPresent: {}",
+                                    nestedQueriesPresent,nestedQueryPresent);
+
+            if (nestedQueriesPresent) {
                 for (var nestedQuery : nestedQueries.entrySet()) {
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
                             QueryBuilders.queryStringQuery(nestedQuery.getValue()),
                             ScoreMode.Avg);
 
-                    boolQueryBuilder.must(nestedQueryBuilder);
+                    innerBoolQueryBuilder.must(nestedQueryBuilder);
                 }
 
+            } else if (nestedQueryPresent) {
+                var path = nestedQueryObject.getString("path");
+                var query = nestedQueryObject.getJsonObject("query");
+                var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
+                String scoreModeStr;
+                if (nestedQueryObject.getString("score_mode") == null
+                        || nestedQueryObject.getString("score_mode").isEmpty()) {
+                    scoreModeStr = "avg";
+                } else {
+                    scoreModeStr = nestedQueryObject.getString("score_mode").toLowerCase();
+                }
+                scoreModeStr = scoreModeStr.substring(0,1).toUpperCase() + scoreModeStr.substring(1);
+                var scoreMode = ScoreMode.valueOf(scoreModeStr);
+
+                contextLogger.debug("Building nested query with path: {}, query: {}, scoreMode:{}",
+                                        path,queryBuilder.toString(),scoreMode);
+                var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder, scoreMode);
+                contextLogger.debug("logicalOperator: {}", logicalOperator);
+                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
+                    innerBoolQueryBuilder.should(nestedQueryBuilder);
+                } else {
+                    innerBoolQueryBuilder.must(nestedQueryBuilder);
+                }
             }
+
+            var aclQueryString = aclQueryStringSB.toString();
+            contextLogger.debug("Elasticsearch ACL Query string query: " + aclQueryString);
+            var aclQueryStringBuilder =
+                    constructQueryStringParams(QueryBuilders.queryStringQuery(aclQueryString),queryObject);
+            var boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryStringBuilder);
+            boolQueryBuilder.must(innerBoolQueryBuilder);
+            contextLogger.debug("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())

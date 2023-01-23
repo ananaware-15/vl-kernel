@@ -247,6 +247,15 @@ public class CoreHeadersImpl implements CoreHeaders {
     }
 
     /**
+     * Change the contextual owner of this header to a different company ID
+     *
+     * @param contextualOwnerToBe the owner ID to switch to
+     */
+    public void changeContextualOwnerId(String contextualOwnerToBe) {
+        eventHeaders.withContextualOwner(contextualOwnerToBe);
+    }
+
+    /**
      * Change the processNetwork to a new processNetwork
      *
      * @param processNetworkToBe the owner ID to switch to

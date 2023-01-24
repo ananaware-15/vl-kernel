@@ -510,7 +510,7 @@ public class TLDBDelegatorTrueQueryTest {
         TLDBDelegator spiedDelegator = spy(delegator);
 
         //create the primary batch object
-        WriteBatch mainWriteBatch = new WriteBatchImpl();
+        WriteBatch mainWriteBatch = new WriteBatchImpl(logger);
         mainWriteBatch.create(List.of(DNP_USER_TO_INVALIDATE_1));
         mainWriteBatch.update(List.of(DNP_USER_TO_INVALIDATE_2));
 

@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -257,9 +258,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
     }
 
-    Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {
+    protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {
         return Single.just(imMessage.withContextLogger(
-                createLoggerForHandler(imMessage.getUpdatedHeader(), this.getClass().getCanonicalName(),
+                createLoggerForHandler(imMessage.getUpdatedHeader(), moduleContext.getModuleType()
+                                == ModuleType.JAVASCRIPT ? jsMessageHandlerInfo.getHandler()
+                                : messageHandlerRx.getClass().getCanonicalName(),
                         moduleContext)));
     }
 

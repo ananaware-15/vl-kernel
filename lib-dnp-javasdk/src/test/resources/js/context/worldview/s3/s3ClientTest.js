@@ -68,6 +68,9 @@ async function handleEvent(context, event) {
         case 'presigned':
             return await presigned(s3, event);
 
+        case 'getPresignedObjectString':
+            return await getPresignedObjectString(s3, event);
+
         case 'putPresignedObject':
             return await putPresignedObject(s3, event);
 
@@ -364,6 +367,13 @@ async function presigned(s3, event) {
     return {
         'url': url,
         'obj': new Uint8Array(obj)
+    };
+}
+
+async function getPresignedObjectString(s3, event) {
+    let str = await s3.getPresignedObjectString(event.url);
+    return {
+        'str': str
     };
 }
 

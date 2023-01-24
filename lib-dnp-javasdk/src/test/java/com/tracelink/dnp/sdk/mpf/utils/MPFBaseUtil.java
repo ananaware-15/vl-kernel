@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -859,5 +860,13 @@ public class MPFBaseUtil {
                         "|data|nestedField2|testPresignedUrl", "|data|nestedField2|anotherPresignedUrl",
                         "|data|nestedField2|macpresignedUrl", "|data|nestedField2|us_presignedurl")
                 .map(field -> payloadSchemaName + field).collect(Collectors.toList());
+    }
+
+    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV1.class).get();
+    }
+
+    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
     }
 }

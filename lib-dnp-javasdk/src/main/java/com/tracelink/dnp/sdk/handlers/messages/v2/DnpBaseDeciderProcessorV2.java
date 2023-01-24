@@ -689,9 +689,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
             Json.IMPL.decodeValueRelaxed(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
                     .flatMap(timerMessagePayload -> {
-                        List<MessageStackEntry> timerStack =
-                                new Gson().fromJson(timerMessagePayload.getData().getStack(),
-                                        new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+                        List<MessageStackEntry> timerStack = MessageTimerUtils.decodeMessageStack(timerMessagePayload);
                         if (CollectionUtils.isNotEmpty(timerStack)) {
                             timerStack.get(timerStack.size() - 1).setS3VersionId(parentVersionId);
                             return Json.encode(timerStack).map(encodedStack -> {

@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -658,15 +659,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .map(s3KeyAndVersionId -> Pair.of(message, s3KeyAndVersionId.getRight())))
                 .flatMapCompletable(messageAndVersion -> Completable.fromAction(() -> childRequests
                                 .stream().map(childRequest -> (Message) childRequest)
-                                .forEach(childRequest -> setParentVersionIdOnStack(messageAndVersion.getLeft(),
-                                        messageAndVersion.getRight())))
-                        .onErrorResumeNext(err -> {
-                            mpfIntermediateMessage.getContextLogger().warn("Failed to set version id on stack for "
-                                    + "outgoing request message with id "
-                                    + messageAndVersion.getLeft().determineS3MessageKey()
-                                    + ", will use the latest version.", err);
-                            return Completable.complete();
-                        })
+                                .forEach(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
+                                        messageAndVersion.getRight(), mpfIntermediateMessage.getContextLogger())))
                         .andThen(Completable.defer(() -> timerRequestExists
                                 ? updateChildListAndHistory(messageAndVersion.getLeft(), childRequests,
                                 deciderReturnV2.getActionType())
@@ -686,13 +680,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param outgoingMessage Outgoing message to set the versionId on the stack
      * @param parentVersionId Latest S3 version id of parent message for outgoing message
+     * @param logger          Context logger
      */
-    private void setParentVersionIdOnStack(Message outgoingMessage, String parentVersionId) {
+    private void updateParentVersionIdOnStack(Message outgoingMessage, String parentVersionId,
+                                                 ContextLogger logger) {
         if (outgoingMessage.getMessageClass().isRequest && CollectionUtils.isNotEmpty(outgoingMessage.getStack())) {
             MessageUtils.getLatestMessageStackEntry(outgoingMessage).setS3VersionId(parentVersionId);
         } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
             Json.IMPL.decodeValueRelaxed(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
-                    .map(timerMessagePayload -> {
+                    .flatMap(timerMessagePayload -> {
                         List<MessageStackEntry> timerStack =
                                 new Gson().fromJson(timerMessagePayload.getData().getStack(),
                                         new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
@@ -704,8 +700,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             }).flatMap(updatedTimerPayload ->
                                     Json.encode(updatedTimerPayload).map(outgoingMessage::withPayload));
                         } else {
-                            return outgoingMessage;
+                            return Try.ofNullable(outgoingMessage);
                         }
+                    }).getOrElseGet(err -> {
+                        logger.warn("Failed to update version id on stack for outgoing submit timer message with id"
+                                + outgoingMessage.determineS3MessageKey() + ", will use the latest version", err);
+                        return outgoingMessage;
                     });
         }
     }

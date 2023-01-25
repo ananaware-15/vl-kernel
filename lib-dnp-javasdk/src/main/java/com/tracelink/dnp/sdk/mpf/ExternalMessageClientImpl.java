@@ -93,9 +93,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          String messageType,
                                          String payload) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
-        return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
-                client.publishFactBaseUnsafe(messageType, payloadObject));
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactBaseUnsafe(messageType, payload);
     }
 
     /**
@@ -120,6 +120,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
 
     /**
      * Send a request, bypassing schema validation.
+     * This request will not have large payload support, meaning no URLs will be replaced
      *
      * @param header         - Internal request header
      * @param messageType    - Message type
@@ -133,12 +134,36 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          String messageService,
                                          TLObject payload) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
         return client.sendRequestUnsafe(messageType, messageService, payload);
     }
 
     /**
+     * Send a request with large payload support, bypassing schema validation
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload, new MessageOptions(), eventClient);
+    }
+
+    /**
      * Send a request, bypassing schema validation.
+     * This request will not have large payload support, meaning no URLs will be replaced
      *
      * @param header         - Internal request header
      * @param messageType    - Message type
@@ -154,8 +179,33 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          TLObject payload,
                                          MessageOptions messageOptions) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
         return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions);
+    }
+
+    /**
+     * Send a request with large payload support, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Message options
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions,
+                                         EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions, eventClient);
     }
 
     /**
@@ -166,41 +216,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable sendMessageUnsafe(String messageFileJson) {
-        return Json.IMPL.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
-                .flatMapCompletable(message -> validateMessageContext(message.getContext())
-                        .andThen(Completable.defer(() -> {
-                            HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
-                            ContextLogger logger =
-                                    Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-                            MessageClientRxImpl client = new MessageClientRxImpl(logger, header, moduleContext, vertx,
-                                    null, mpfContextReqsCarrier);
-                            return client.sendMessageUnsafe(message);
-                        })))
-                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
-    }
-
-    /**
-     * Validate that required fields of the message context are present.
-     *
-     * @param messageContext message context to validate
-     * @return Completable
-     */
-    private Completable validateMessageContext(MessageContext messageContext) {
-        if (Objects.isNull(messageContext)) {
-            return Completable.error(new MPFBadRequestException("Message context is null"));
-        }
-        if (Objects.isNull(messageContext.getHeaders())) {
-            return Completable.error(new MPFBadRequestException("Message context.headers is null"));
-        }
-        if (Objects.isNull(messageContext.getHeaders().getContext())) {
-            return Completable.error(new MPFBadRequestException("Message context.headers.context is null"));
-        }
-        if (Objects.isNull(messageContext.getPublishingOwnerId(messageContext.getHeaders().getContextualOwner()))
-                || Objects.isNull(messageContext.getHeaders().getDataspace())) {
-            return Completable.error(new MPFBadRequestException("Message context dataspace or "
-                    + "publishing owner id and contextual owner id is null"));
-        }
-        return Completable.complete();
+        // This needs to be connected to the impl when merged to the combined kernel
+        return Completable.error(new NotImplementedException("This feature has not been implemented as part of 23.1"));
     }
 
     /**

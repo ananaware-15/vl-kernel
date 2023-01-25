@@ -25,6 +25,8 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -54,6 +56,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -76,6 +79,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -364,8 +370,7 @@ public class MPFTestBaseHelper {
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
-        when(msgPipelineManagerRegistry.getTlMessagePipelineManager(moduleContext.getAppName()))
-                .thenReturn(messagePipelineManager);
+        when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
@@ -399,6 +404,44 @@ public class MPFTestBaseHelper {
         // Must be overridden to use MPF V1
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(true);
+    }
+
+    /**
+     * Init the mock response when MPFPayload scanner needs to call to SMDM.
+     *
+     * @param pathToFile Path to resource file with JSON response object
+     * @param eventClient Mocked Rx event client
+     */
+    public static void initGetModelObjectTreeMock(String pathToFile, EventClientRx eventClient) {
+        Path filePath = Path.of(pathToFile);
+        try {
+            String jsonStr = Files.readString(filePath);
+            MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                    io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+            Mockito.when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                    any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Init the mock response when MPFPayload scanner needs to call to SMDM.
+     *
+     * @param pathToFile Path to resource file with JSON response object
+     * @param eventClient Mocked NON Rx event client
+     */
+    public static void initGetModelObjectTreeMock(String pathToFile, EventClient eventClient) {
+        Path filePath = Path.of(pathToFile);
+        try {
+            String jsonStr = Files.readString(filePath);
+            MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                    io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+            Mockito.when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                    any(Class.class))).thenReturn(Try.success(getModelObjectTreeResponseV1));
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public static void initMetricsMocks() {

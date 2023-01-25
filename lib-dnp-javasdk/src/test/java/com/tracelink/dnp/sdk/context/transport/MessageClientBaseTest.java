@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -60,6 +61,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -77,6 +79,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -96,7 +99,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Utils.class, MPFS3Helper.class, ProducerRegistry.class, Producer.class, JsonSchemaManager.class,
-        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class})
+        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class, MPFPayloadScanner.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static MessageClientBase spiedMessageClientBase;
     private static KafkaProducer<Object, String> kafkaProducer;
@@ -144,8 +147,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(messageInternal)));
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
                 .thenReturn(Single.just(s3ClientRx));
-        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
+                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         mockStatic(MPFS3Helper.class);
@@ -186,6 +189,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         TransportClientRx clients = mock(TransportClientRx.class);
         EventClientRx eventClient = mock(EventClientRx.class);
         DnpContextRx context = mock(DnpContextRx.class);
+        when(context.log()).thenReturn(contextLogger);
 
         doReturn(clients).when(context).transport();
         doReturn(eventClient).when(clients).events();
@@ -205,6 +209,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
+
+        mockStatic(MPFPayloadScanner.class);
+        MPFPayloadScanner mpfPayloadScanner = mock(MPFPayloadScanner.class);
+        when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
+        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+                .thenReturn(Single.just(Collections.emptyList()));
     }
 
     @Test
@@ -264,12 +274,34 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
+
+    @Test
+    public void publishV2FactSuccessWithUrlsTest() {
+        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+        String payload = Json.encode(new HelloRequest());
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, payload, mock(EventClientRx.class))
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                eq(outgoingMessage.getContext().getPublishingOwnerId()),
+                eq(outgoingMessage.getMessageProcessingStartedTime()),
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+    }
+
 
     @Test
     public void publishV2FactPayloadNullTest() {

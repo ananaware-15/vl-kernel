@@ -54,6 +54,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -66,6 +68,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -91,6 +94,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final MPFS3Helper mpfS3Helper;
     protected final MPFS3Client mpfS3Client;
     protected final TLMessageHandlerRxV2 messageHandlerRx;
+    protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
@@ -118,6 +122,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext, vertx);
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
+        this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -209,8 +214,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(mpfIntermediateMessage.getContextReqs().getVaultKeyLoader())
-                //TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle to support memcache client
-                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withMessage(mpfIntermediateMessage.getMessage())
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())

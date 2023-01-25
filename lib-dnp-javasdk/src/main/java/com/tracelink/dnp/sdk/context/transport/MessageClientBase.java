@@ -332,8 +332,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Send a request, bypassing schema validation.
-     * This request will not have large payload support, meaning no URLs will be replaced.
+     * Send a request with large payload support, bypassing schema validation.
      *
      * @param messageType    - Message type
      * @param messageService - Message service
@@ -630,6 +629,7 @@ public class MessageClientBase {
      * @param message     Message to update
      * @param clientRx    Worldview S3 client
      * @param mpfS3Helper MPF S3 Helper
+     * @param holder      Object holding optional Event Clients
      * @return Single of updated message.
      */
     private Single<Message> updateMessagePayloadForUploadIfNeeded(Message message, S3ClientRx clientRx,
@@ -661,7 +661,7 @@ public class MessageClientBase {
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
-                                    + "payloadSchemaName " + message.getPayloadSchemaName());
+                                    + "payloadSchemaName " + payloadToUpdate.getRight());
                             ObjectMapper mapper = new ObjectMapper();
                             Map<String, Object> map = mapper.convertValue(payloadToUpdate.getLeft(),
                                     new TypeReference<Map<String, Object>>() {});
@@ -672,7 +672,8 @@ public class MessageClientBase {
                                     message.getContext().getHeaders().getContext().getOwnerId(),
                                     message.getMessageProcessingStartedTime(),
                                     message.getContext().getHeaders().getDataspace(),
-                                    clientRx, logger);
+                                    clientRx,
+                                    logger);
                         }))
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)

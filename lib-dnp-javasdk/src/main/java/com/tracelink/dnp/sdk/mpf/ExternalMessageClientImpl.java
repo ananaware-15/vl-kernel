@@ -8,7 +8,7 @@ import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -33,6 +33,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.Map;
 import java.util.Objects;
@@ -80,6 +81,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
 
     /**
      * Publish a fact, bypassing schema validation.
+     * This fact will not have large payload support, meaning no URLs will be replaced
      *
      * @param header      - Internal request header
      * @param messageType - Message type
@@ -94,6 +96,26 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, mpfContextReqsCarrier);
         return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
                 client.publishFactBaseUnsafe(messageType, payloadObject));
+    }
+
+    /**
+     * Publish a fact with large payload support, bypassing schema validation.
+     *
+     * @param header      - Internal request header
+     * @param messageType - Message type
+     * @param payload     - Message payload in JSON form
+     * @param eventClient - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String payload,
+                                         EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactBaseUnsafe(messageType, payload, eventClient);
     }
 
     /**

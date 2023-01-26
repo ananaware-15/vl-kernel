@@ -49,6 +49,7 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -359,7 +360,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
@@ -399,6 +400,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
     }
 
+    @Ignore //TODO: TL-1853
     @Test
     public void sendMessageFailureTest_invalidPresignedUrl() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);

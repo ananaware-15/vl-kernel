@@ -292,20 +292,20 @@ public class MessageClientBase {
      */
     private Completable publishFactBaseUnsafe(String messageType, String payload, EventClientHolder holder) {
         return Single.defer(() -> {
-                    if (StringUtils.isBlank(payload)) {
-                        return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
-                    }
-                    return TLJsonObject.tlFromJson(payload).toSingle();
-                })
-                .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
-                        .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
-                                ? NotificationMessageUtils.createFactMessageInternalUnsafe(
-                                        MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
-                                : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                        Optional.empty())
-                                .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
-                                        holder))));
+            if (StringUtils.isBlank(payload)) {
+                return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
+            }
+            return TLJsonObject.tlFromJson(payload).toSingle();
+        })
+        .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
+                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+                        ? NotificationMessageUtils.createFactMessageInternalUnsafe(
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                        .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
+                        : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
+                                Optional.empty())
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
+                                holder))));
     }
 
     /**

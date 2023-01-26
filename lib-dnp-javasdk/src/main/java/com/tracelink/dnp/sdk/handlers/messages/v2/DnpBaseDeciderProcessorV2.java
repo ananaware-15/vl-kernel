@@ -6,8 +6,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
-import com.google.common.reflect.TypeToken;
-import com.google.gson.Gson;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -39,7 +37,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -657,10 +654,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(message ->
                         mpfS3Helper.saveMPFMessageToS3(Json.encode(message).get(), s3MessageKey, mpfS3Client)
                                 .map(s3KeyAndVersionId -> Pair.of(message, s3KeyAndVersionId.getRight())))
-                .flatMapCompletable(messageAndVersion -> Completable.fromAction(() -> childRequests
-                                .stream().map(childRequest -> (Message) childRequest)
-                                .forEach(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
-                                        messageAndVersion.getRight(), mpfIntermediateMessage.getContextLogger())))
+                .flatMapCompletable(messageAndVersion -> Observable.fromIterable(childRequests)
+                        .map(childRequest -> (Message) childRequest)
+                        .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
+                                        messageAndVersion.getRight(), mpfIntermediateMessage.getContextLogger()))
                         .andThen(Completable.defer(() -> timerRequestExists
                                 ? updateChildListAndHistory(messageAndVersion.getLeft(), childRequests,
                                 deciderReturnV2.getActionType())
@@ -681,31 +678,36 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param outgoingMessage Outgoing message to set the versionId on the stack
      * @param parentVersionId Latest S3 version id of parent message for outgoing message
      * @param logger          Context logger
+     * @return Completable
      */
-    private void updateParentVersionIdOnStack(Message outgoingMessage, String parentVersionId,
+    private Completable updateParentVersionIdOnStack(Message outgoingMessage, String parentVersionId,
                                                  ContextLogger logger) {
+        Completable updateCompletable = Completable.complete();
         if (outgoingMessage.getMessageClass().isRequest && CollectionUtils.isNotEmpty(outgoingMessage.getStack())) {
-            MessageUtils.getLatestMessageStackEntry(outgoingMessage).setS3VersionId(parentVersionId);
+            updateCompletable = Completable.fromAction(() ->
+                    MessageUtils.getLatestMessageStackEntry(outgoingMessage).setS3VersionId(parentVersionId));
         } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
-            Json.IMPL.decodeValueRelaxed(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
-                    .flatMap(timerMessagePayload -> {
+            updateCompletable = Json.IMPL.decodeValueRelaxed(outgoingMessage.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV1.class).toSingle()
+                    .flatMapCompletable(timerMessagePayload -> {
                         List<MessageStackEntry> timerStack = MessageTimerUtils.decodeMessageStack(timerMessagePayload);
                         if (CollectionUtils.isNotEmpty(timerStack)) {
                             timerStack.get(timerStack.size() - 1).setS3VersionId(parentVersionId);
-                            return Json.encode(timerStack).map(encodedStack -> {
+                            return Json.encode(timerStack).toSingle().map(encodedStack -> {
                                 timerMessagePayload.getData().setStack(encodedStack);
                                 return timerMessagePayload;
-                            }).flatMap(updatedTimerPayload ->
-                                    Json.encode(updatedTimerPayload).map(outgoingMessage::withPayload));
+                            }).flatMapCompletable(updatedTimerPayload -> Json.encode(updatedTimerPayload)
+                                    .toSingle().map(outgoingMessage::withPayload).ignoreElement());
                         } else {
-                            return Try.ofNullable(outgoingMessage);
+                            return Completable.complete();
                         }
-                    }).getOrElseGet(err -> {
+                    }).onErrorResumeNext(err -> {
                         logger.warn("Failed to update version id on stack for outgoing submit timer message with id"
                                 + outgoingMessage.determineS3MessageKey() + ", will use the latest version", err);
-                        return outgoingMessage;
+                        return Completable.complete();
                     });
         }
+        return updateCompletable;
     }
 
     /**

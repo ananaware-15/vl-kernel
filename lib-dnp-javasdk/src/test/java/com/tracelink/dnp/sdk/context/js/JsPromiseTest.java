@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -180,6 +181,8 @@ public class JsPromiseTest extends JsTestBase {
     private void setupContext(Throwable ex) {
         EventClientRx event = PowerMockito.mock(EventClientRx.class);
         PowerMockito.when(event.send(anyString(), anyString())).thenReturn(Single.error(ex));
+        MPFTestBaseHelper.initGetModelObjectTreeMock("src/test/resources/data/mpf/messageclient/getModeledObjectTree.json",
+                event);
 
         TransportClientRx transport = PowerMockito.mock(TransportClientRx.class);
         PowerMockito.when(transport.events()).thenReturn(event);

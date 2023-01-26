@@ -450,8 +450,7 @@ public class MPFErrorHandlingUtil {
                                                                           Throwable err, boolean disableTranslate,
                                                                           MPFS3Helper mpfS3Helper,
                                                                           MPFS3Client mpfS3Client) {
-        return Single.fromCallable(() ->
-                        messageV2.getMessage().getStack().get(messageV2.getMessage().getStack().size() - 1))
+        return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
                                 messageV2.getUpdatedHeader(), false, mpfS3Client, messageV2.getContextLogger())
                         .flatMap(originalParentMessage -> {
@@ -607,7 +606,8 @@ public class MPFErrorHandlingUtil {
      * @param messageService         Message Service to send error message to.
      * @param initiatingPayload      Value to populate the initiatingPayload field of the error payload.
      * @param messageInError         Message that errored
-     * @param originalRequestMessage Request message corresponding to the response message that is being created.
+     * @param originalRequestMessage Original version of request message corresponding to the response message
+     * @param latestRequestMessage   Latest version of request message corresponding to the response message
      * @param translateClient        Translate Client
      * @param currentRetryCount      Current retry iteration to publish error message for
      * @param error                  Throwable error encountered

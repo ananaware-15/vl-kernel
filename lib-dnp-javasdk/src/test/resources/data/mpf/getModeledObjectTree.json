@@ -1,0 +1,2095 @@
+{
+  "isDataMeshFact": false,
+  "displayName": "Deployment Information",
+  "modelVersion": 4,
+  "isAudited": false,
+  "attributes": [
+    {
+      "name": "id"
+    },
+    {
+      "name": "ownerId"
+    },
+    {
+      "name": "contextualOwnerId"
+    },
+    {
+      "name": "dataVersion"
+    },
+    {
+      "name": "schemaVersion"
+    },
+    {
+      "name": "schemaId"
+    },
+    {
+      "name": "objectType"
+    },
+    {
+      "name": "createdByUserId"
+    },
+    {
+      "name": "creationDateTime"
+    },
+    {
+      "name": "lastUpdatedByUserId"
+    },
+    {
+      "name": "lastUpdatedDateTime"
+    },
+    {
+      "name": "currentBaseState"
+    },
+    {
+      "name": "currentSubState"
+    },
+    {
+      "name": "topLevelPreSignedUrl"
+    },
+    {
+      "name": "data",
+      "typedef": {
+        "attributes": [
+          {
+            "isDataMeshFact": false,
+            "displayName": "dataLevelPreSignedUrl",
+            "isAudited": false,
+            "name": "dataLevelPreSignedUrl",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Name",
+            "isAudited": false,
+            "name": "name",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Region",
+            "isAudited": false,
+            "name": "region",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Cluster Name",
+            "isAudited": false,
+            "name": "clusterName",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Deployment Identifier",
+            "isAudited": false,
+            "name": "deploymentIdentifier",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Deployment Status",
+            "isAudited": false,
+            "name": "deploymentStatus",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Kernel Version",
+            "isAudited": false,
+            "name": "kernelVersion",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Tldb Version",
+            "isAudited": false,
+            "name": "tldbVersion",
+            "displayIdentity": false
+          },
+          {
+            "name": "deploymentConfiguration",
+            "typedef": {
+              "attributes": [
+                {
+                  "name": "memory",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Default Memory",
+                        "isAudited": false,
+                        "name": "thirdLevelPreSignedUrl",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Request Memory",
+                        "isAudited": false,
+                        "name": "requestMemory",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "appRegistrationLabels",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "dataspace",
+                        "isAudited": false,
+                        "name": "dataspace",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "appName",
+                        "isAudited": false,
+                        "name": "appName",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "awsIamRole",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Amazon Resource Name",
+                        "isAudited": false,
+                        "name": "amazonResourceName",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Description",
+                        "isAudited": false,
+                        "name": "description",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "wvCacheConfigurationSetting",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable TLDB Data Cache",
+                        "isAudited": false,
+                        "name": "enableTLDBDataCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable WV Cache",
+                        "isAudited": false,
+                        "name": "enableWVCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "S3 Data Cache TTL",
+                        "isAudited": false,
+                        "name": "s3DataCacheTTL",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable S3 Data Cache",
+                        "isAudited": false,
+                        "name": "enableS3DataCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Cache Max Value Size",
+                        "isAudited": false,
+                        "name": "cacheMaxValueSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Cache Disabled For",
+                        "isAudited": false,
+                        "name": "cacheDisabledFor",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Direct Cache",
+                        "isAudited": false,
+                        "name": "enableDirectCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable TLDB Query Cache",
+                        "isAudited": false,
+                        "name": "enableTLDBQueryCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "S3 Data Cache Max Value Size",
+                        "isAudited": false,
+                        "name": "s3DataCacheMaxValueSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "tldb Data Cache TTL",
+                        "isAudited": false,
+                        "name": "tldbDataCacheTTL",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "tldb Query Cache TTL",
+                        "isAudited": false,
+                        "name": "tldbQueryCacheTTL",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Direct Cache TTL",
+                        "isAudited": false,
+                        "name": "directCacheTTL",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "cpu",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Request Cpu",
+                        "isAudited": false,
+                        "name": "requestcpu",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Default Cpu",
+                        "isAudited": false,
+                        "name": "defaultcpu",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "kernelConfigurationSettings",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "name": "cpu",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Default Cpu",
+                              "isAudited": false,
+                              "name": "defaultcpu",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Request Cpu",
+                              "isAudited": false,
+                              "name": "requestcpu",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "memory",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Request Memory",
+                              "isAudited": false,
+                              "name": "requestMemory",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Default Memory",
+                              "isAudited": false,
+                              "name": "defaultMemory",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "s3CircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "tldbCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "defaultHandlerCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Opt Out Resource Breakers",
+                              "isAudited": false,
+                              "name": "optOutResourceBreakers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "opaCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "kafkaCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "redisCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "elasticsearchCircuitBreaker",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Failure Rate Threshold",
+                              "isAudited": false,
+                              "name": "failureRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Minimum Number Of Calls",
+                              "isAudited": false,
+                              "name": "minimumNumberOfCalls",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Sliding Window Size",
+                              "isAudited": false,
+                              "name": "slidingWindowSize",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Wait Duration In Open State Ms",
+                              "isAudited": false,
+                              "name": "waitDurationInOpenStateMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Record Exceptions",
+                              "isAudited": false,
+                              "name": "recordExceptions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Rate Threshold",
+                              "isAudited": false,
+                              "name": "slowCallRateThreshold",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Slow Call Duration Threshold Ms",
+                              "isAudited": false,
+                              "name": "slowCallDurationThresholdMs",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permitted Number Of Calls In Half Open State",
+                              "isAudited": false,
+                              "name": "permittedNumberOfCallsInHalfOpenState",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Memory Percent For Max Heap",
+                        "isAudited": false,
+                        "name": "memoryPercentForMaxHeap",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "tldbConfigurationSettings",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "name": "memory",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Default Memory",
+                              "isAudited": false,
+                              "name": "defaultMemory",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Request Memory",
+                              "isAudited": false,
+                              "name": "requestMemory",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "name": "cpu",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Default Cpu",
+                              "isAudited": false,
+                              "name": "defaultcpu",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Request Cpu",
+                              "isAudited": false,
+                              "name": "requestcpu",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Schema Validation 4 Migration",
+                        "isAudited": false,
+                        "name": "enableSchemaValidation4Migration",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Block Apply 4 Invalid Index",
+                        "isAudited": false,
+                        "name": "raftBlockApply4InvalidIndex",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Rdb Max Write Buffer Number",
+                        "isAudited": false,
+                        "name": "raftRdbMaxWriteBufferNumber",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Background Flushes",
+                        "isAudited": false,
+                        "name": "rdsMaxBackgroundFlushes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Write Buffer Number",
+                        "isAudited": false,
+                        "name": "rdsMaxWriteBufferNumber",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Rdb Block Cache Mb",
+                        "isAudited": false,
+                        "name": "raftRdbBlockCacheMb",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "JVM Arguments",
+                        "isAudited": false,
+                        "name": "jvmArguments",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Schema Validation 4 Write",
+                        "isAudited": false,
+                        "name": "enableSchemaValidation4Write",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Raft",
+                        "isAudited": false,
+                        "name": "enableRaft",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Rdb Write Buffer Size MB",
+                        "isAudited": false,
+                        "name": "raftRdbWriteBufferSizeMB",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Level 0 File Num Compaction Trigger",
+                        "isAudited": false,
+                        "name": "rdsLevel0FileNumCompactionTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Uniqueness Validation",
+                        "isAudited": false,
+                        "name": "enableUniquenessValidation",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Log Ttl Milli",
+                        "isAudited": false,
+                        "name": "raftLogTtlMilli",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Node Count",
+                        "isAudited": false,
+                        "name": "raftNodeCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Total Ports",
+                        "isAudited": false,
+                        "name": "raftTotalPorts",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Backup Retention Count",
+                        "isAudited": false,
+                        "name": "backupRetentionCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Snapshot",
+                        "isAudited": false,
+                        "name": "snapshot",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Write Buffer Size MB",
+                        "isAudited": false,
+                        "name": "rdsMaxWriteBufferSizeMB",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Background Compactions Threads",
+                        "isAudited": false,
+                        "name": "rdsMaxBackgroundCompactionsThreads",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Subcompactions",
+                        "isAudited": false,
+                        "name": "rdsMaxSubcompactions",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Level 0 Stop Writes Trigger",
+                        "isAudited": false,
+                        "name": "rdsLevel0StopWritesTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Level 0 Slowdown Writes Trigger",
+                        "isAudited": false,
+                        "name": "rdsLevel0SlowdownWritesTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Level 0 File Num Compaction Trigger",
+                        "isAudited": false,
+                        "name": "rdsIndexLevel0FileNumCompactionTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Max Background Flushes",
+                        "isAudited": false,
+                        "name": "rdsIndexMaxBackgroundFlushes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Min Write Buffer Number To Merge",
+                        "isAudited": false,
+                        "name": "rdsIndexMinWriteBufferNumberToMerge",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Level 0 Stop Writes Trigger",
+                        "isAudited": false,
+                        "name": "rdsIndexLevel0StopWritesTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Level 0 Slowdown Writes Trigger",
+                        "isAudited": false,
+                        "name": "rdsIndexLevel0SlowdownWritesTrigger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Block Cache Mb",
+                        "isAudited": false,
+                        "name": "rdsBlockCacheMb",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Block Cache Mb",
+                        "isAudited": false,
+                        "name": "rdsIndexBlockCacheMb",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Block Size Bytes",
+                        "isAudited": false,
+                        "name": "rdsIndexBlockSizeBytes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Main Block Size Bytes",
+                        "isAudited": false,
+                        "name": "rdsMainBlockSizeBytes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Metadata Block Size Bytes",
+                        "isAudited": false,
+                        "name": "metadataBlockSizeBytes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Max Subcompactions",
+                        "isAudited": false,
+                        "name": "rdsIndexMaxSubcompactions",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "set Pin L0 Filter And Index Blocks In Cache",
+                        "isAudited": false,
+                        "name": "setPinL0FilterAndIndexBlocksInCache",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Queue Capacity Validation",
+                        "isAudited": false,
+                        "name": "queueCapacityValidation",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Max Write Buffer Number",
+                        "isAudited": false,
+                        "name": "rdsIndexMaxWriteBufferNumber",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Queue Capacity Rocks DB Write",
+                        "isAudited": false,
+                        "name": "queueCapacityRocksDBWrite",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Rocksdb Maxbatch Count",
+                        "isAudited": false,
+                        "name": "rocksdbMaxbatchCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Blocking Queue Poll Timeout Mills",
+                        "isAudited": false,
+                        "name": "blockingQueuePollTimeoutMills",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Batch Max Idle Time Millis",
+                        "isAudited": false,
+                        "name": "batchMaxIdleTimeMillis",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Min Write Buffer Number To Merge",
+                        "isAudited": false,
+                        "name": "rdsMinWriteBufferNumberToMerge",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rocksdb Minbatch Size",
+                        "isAudited": false,
+                        "name": "rocksdbMinbatchSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Queue Capacity Lucene Write",
+                        "isAudited": false,
+                        "name": "queueCapacityLuceneWrite",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Max Write Buffer Size MB",
+                        "isAudited": false,
+                        "name": "rdsIndexMaxWriteBufferSizeMB",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Index Max Background Compactions Threads",
+                        "isAudited": false,
+                        "name": "rdsIndexMaxBackgroundCompactionsThreads",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rds Max Open File",
+                        "isAudited": false,
+                        "name": "rdsMaxOpenFile",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Batch Cycle Max Time MS",
+                        "isAudited": false,
+                        "name": "batchCycleMaxTimeMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Version Check Thread Count",
+                        "isAudited": false,
+                        "name": "versionCheckThreadCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Read Manager Get Scan Workers Count",
+                        "isAudited": false,
+                        "name": "readManagerGetScanWorkersCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Slow Read Request Time Limit MS",
+                        "isAudited": false,
+                        "name": "slowReadRequestTimeLimitMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rocksdb Minbatch Count",
+                        "isAudited": false,
+                        "name": "rocksdbMinbatchCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Log Gc Idle Window",
+                        "isAudited": false,
+                        "name": "logGcIdleWindow",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Client Write Request Busy Reject MS",
+                        "isAudited": false,
+                        "name": "clientWriteRequestBusyRejectMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Netty Handle Connection Worker Thread Count",
+                        "isAudited": false,
+                        "name": "nettyHandleConnectionWorkerThreadCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "fts NRT Commit Size",
+                        "isAudited": false,
+                        "name": "ftsNRTCommitSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "High Throughput WV",
+                        "isAudited": false,
+                        "name": "highThroughputWV",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Read Manager Query Worker Count",
+                        "isAudited": false,
+                        "name": "readManagerQueryWorkersCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Client Read Request Busy Reject MS",
+                        "isAudited": false,
+                        "name": "clientReadRequestBusyRejectMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Query Paging Info Manager Cache Expiration Time Minutes",
+                        "isAudited": false,
+                        "name": "queryPagingInfoManagerCacheExpirationTimeMinutes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Query Paging Info Manager Cache Size Limit MB",
+                        "isAudited": false,
+                        "name": "queryPagingInfoManagerCacheSizeLimitMB",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Manager Wait For Leader Timeout MS",
+                        "isAudited": false,
+                        "name": "raftManagerWaitForLeaderTimeoutMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Manager Wait For Leader Interval MS",
+                        "isAudited": false,
+                        "name": "raftManagerWaitForLeaderIntervalMS",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Access Control",
+                        "isAudited": false,
+                        "name": "enableAccessControl",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Enable Metrics",
+                        "isAudited": false,
+                        "name": "raftEnableMetrics",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Server Snapshot Interval Secs",
+                        "isAudited": false,
+                        "name": "raftServerSnapshotIntervalSecs",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Discovery Refresh Interval Milli",
+                        "isAudited": false,
+                        "name": "raftDiscoveryRefreshIntervalMilli",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Enable Query Integer",
+                        "isAudited": false,
+                        "name": "enableQueryInteger",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Cpus",
+                        "isAudited": false,
+                        "name": "raftCpus",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Server Snapshot Timeout Secs",
+                        "isAudited": false,
+                        "name": "raftServerSnapshotTimeoutSecs",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Raft Max Body Size Bytes",
+                        "isAudited": false,
+                        "name": "raftMaxBodySizeBytes",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Queue Capacity Event Queue",
+                        "isAudited": false,
+                        "name": "queueCapacityEventQueue",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Backup Every Some Hour",
+                        "isAudited": false,
+                        "name": "backupEverySomeHour",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Lucene Min batch Count",
+                        "isAudited": false,
+                        "name": "luceneMinbatchCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "rocksdb Maxbatch Size",
+                        "isAudited": false,
+                        "name": "rocksdbMaxbatchSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Lucene Max batch Count",
+                        "isAudited": false,
+                        "name": "luceneMaxbatchCount",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Lucene Max batch Size",
+                        "isAudited": false,
+                        "name": "luceneMaxbatchSize",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Backup Scheduled Hour Gmt",
+                        "isAudited": false,
+                        "name": "backupScheduledHourGmt",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Lucene Min batch Size",
+                        "isAudited": false,
+                        "name": "luceneMinbatchSize",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Region",
+                  "isAudited": false,
+                  "name": "region",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Name",
+                  "isAudited": false,
+                  "name": "name",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Pod Replica Count",
+                  "isAudited": false,
+                  "name": "podReplicaCount",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Thread Pool Size",
+                  "isAudited": false,
+                  "name": "threadPoolSize",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Enable Tldb",
+                  "isAudited": false,
+                  "name": "enableTldb",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Enable OPA",
+                  "isAudited": false,
+                  "name": "enableOPA",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "JVM Arguments",
+                  "isAudited": false,
+                  "name": "jvmArguments",
+                  "displayIdentity": false
+                }
+              ]
+            }
+          },
+          {
+            "name": "applications",
+            "typedef": {
+              "attributes": [
+                {
+                  "name": "versions",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "name": "modules",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "name": "applicationConfiguration",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Name",
+                                    "isAudited": false,
+                                    "name": "name",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Configuration Value",
+                                    "isAudited": false,
+                                    "name": "configurationValue",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "dataModelUsesObjects",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Action Reference",
+                                    "isAudited": false,
+                                    "name": "actionReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Relationship Reference",
+                                    "isAudited": false,
+                                    "name": "relationshipReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "dataModelObjects",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Action Reference",
+                                    "isAudited": false,
+                                    "name": "actionReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Relationship Reference",
+                                    "isAudited": false,
+                                    "name": "relationshipReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "workflow",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "name": "workflowVersions",
+                                    "typedef": {
+                                      "attributes": [
+                                        {
+                                          "isDataMeshFact": false,
+                                          "displayName": "workflowVersion",
+                                          "isAudited": false,
+                                          "name": "workflowVersion",
+                                          "displayIdentity": false
+                                        },
+                                        {
+                                          "isDataMeshFact": false,
+                                          "displayName": "Workflow Version Identifier",
+                                          "isAudited": false,
+                                          "name": "workflowVersionIdentifier",
+                                          "displayIdentity": false
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Workflow Identifier",
+                                    "isAudited": false,
+                                    "name": "workflowIdentifier",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Version",
+                                    "isAudited": false,
+                                    "name": "objectTypeVersion",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Identifier",
+                                    "isAudited": false,
+                                    "name": "objectTypeIdentifier",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type",
+                                    "isAudited": false,
+                                    "name": "objectType",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Workflow Description",
+                                    "isAudited": false,
+                                    "name": "workflowDescription",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Module Name",
+                              "isAudited": false,
+                              "name": "moduleName",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Provider",
+                              "isAudited": false,
+                              "name": "provider",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Events",
+                              "isAudited": false,
+                              "name": "events",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Jar File",
+                              "isAudited": false,
+                              "name": "jarFile",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Message Type Service Mappings",
+                              "isAudited": false,
+                              "name": "messageTypeServiceMappings",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Application Config Map",
+                              "isAudited": false,
+                              "name": "applicationConfigMap",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Transition Condition Event Handlers",
+                              "isAudited": false,
+                              "name": "transitionConditionEventHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Post Transition Event Handlers",
+                              "isAudited": false,
+                              "name": "postTransitionEventHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Build Name",
+                              "isAudited": false,
+                              "name": "buildName",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Post Transition Message Handlers",
+                              "isAudited": false,
+                              "name": "postTransitionMessageHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Js File",
+                              "isAudited": false,
+                              "name": "jsFile",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Module Type",
+                              "isAudited": false,
+                              "name": "moduleType",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permissions",
+                              "isAudited": false,
+                              "name": "permissions",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Proxies",
+                              "isAudited": false,
+                              "name": "proxies",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Enforcement Points",
+                              "isAudited": false,
+                              "name": "enforcementPoints",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "B2b Transaction Type Version Identifier",
+                              "isAudited": false,
+                              "name": "b2bTransactionTypeVersionIdentifier",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Application Version Identifier",
+                        "isAudited": false,
+                        "name": "applicationVersionIdentifier",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "manifests",
+                  "typedef": {
+                    "attributes": [
+                      {
+                        "name": "modules",
+                        "typedef": {
+                          "attributes": [
+                            {
+                              "name": "applicationConfiguration",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Name",
+                                    "isAudited": false,
+                                    "name": "name",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Configuration Value",
+                                    "isAudited": false,
+                                    "name": "configurationValue",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "dataModelObjects",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Relationship Reference",
+                                    "isAudited": false,
+                                    "name": "relationshipReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Action Reference",
+                                    "isAudited": false,
+                                    "name": "actionReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "dataModelUsesObjects",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Relationship Reference",
+                                    "isAudited": false,
+                                    "name": "relationshipReference",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Action Reference",
+                                    "isAudited": false,
+                                    "name": "actionReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "name": "workflow",
+                              "typedef": {
+                                "attributes": [
+                                  {
+                                    "name": "workflowVersions",
+                                    "typedef": {
+                                      "attributes": [
+                                        {
+                                          "isDataMeshFact": false,
+                                          "displayName": "Workflow Version Identifier",
+                                          "isAudited": false,
+                                          "name": "workflowVersionIdentifier",
+                                          "displayIdentity": false
+                                        },
+                                        {
+                                          "isDataMeshFact": false,
+                                          "displayName": "workflowVersion",
+                                          "isAudited": false,
+                                          "name": "workflowVersion",
+                                          "displayIdentity": false
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Workflow Identifier",
+                                    "isAudited": false,
+                                    "name": "workflowIdentifier",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type",
+                                    "isAudited": false,
+                                    "name": "objectType",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Workflow Description",
+                                    "isAudited": false,
+                                    "name": "workflowDescription",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Version",
+                                    "isAudited": false,
+                                    "name": "objectTypeVersion",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Identifier",
+                                    "isAudited": false,
+                                    "name": "objectTypeIdentifier",
+                                    "displayIdentity": false
+                                  },
+                                  {
+                                    "isDataMeshFact": false,
+                                    "displayName": "Object Type Reference",
+                                    "isAudited": false,
+                                    "name": "objectTypeReference",
+                                    "displayIdentity": false
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Module Name",
+                              "isAudited": false,
+                              "name": "moduleName",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Build Name",
+                              "isAudited": false,
+                              "name": "buildName",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Events",
+                              "isAudited": false,
+                              "name": "events",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Provider",
+                              "isAudited": false,
+                              "name": "provider",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Jar File",
+                              "isAudited": false,
+                              "name": "jarFile",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Message Type Service Mappings",
+                              "isAudited": false,
+                              "name": "messageTypeServiceMappings",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Transition Condition Event Handlers",
+                              "isAudited": false,
+                              "name": "transitionConditionEventHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Post Transition Message Handlers",
+                              "isAudited": false,
+                              "name": "postTransitionMessageHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Application Config Map",
+                              "isAudited": false,
+                              "name": "applicationConfigMap",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Module Type",
+                              "isAudited": false,
+                              "name": "moduleType",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Js File",
+                              "isAudited": false,
+                              "name": "jsFile",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Post Transition Event Handlers",
+                              "isAudited": false,
+                              "name": "postTransitionEventHandlers",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Proxies",
+                              "isAudited": false,
+                              "name": "proxies",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Enforcement Points",
+                              "isAudited": false,
+                              "name": "enforcementPoints",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "B2b Transaction Type Version Identifier",
+                              "isAudited": false,
+                              "name": "b2bTransactionTypeVersionIdentifier",
+                              "displayIdentity": false
+                            },
+                            {
+                              "isDataMeshFact": false,
+                              "displayName": "Permissions",
+                              "isAudited": false,
+                              "name": "permissions",
+                              "displayIdentity": false
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Manifest Identifier",
+                        "isAudited": false,
+                        "name": "manifestIdentifier",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Manifest Number",
+                        "isAudited": false,
+                        "name": "manifestNumber",
+                        "displayIdentity": false
+                      },
+                      {
+                        "isDataMeshFact": false,
+                        "displayName": "Project Identifier",
+                        "isAudited": false,
+                        "name": "projectIdentifier",
+                        "displayIdentity": false
+                      }
+                    ]
+                  }
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Name",
+                  "isAudited": false,
+                  "name": "applicationName",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Priority",
+                  "isAudited": false,
+                  "name": "applicationPriority",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Identifier",
+                  "isAudited": false,
+                  "name": "applicationIdentifier",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "companyLinkingAllowed",
+                  "isAudited": false,
+                  "name": "companyLinkingAllowed",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "locationLinkingAllowed",
+                  "isAudited": false,
+                  "name": "locationLinkingAllowed",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Legal Entity Linking Allowed",
+                  "isAudited": false,
+                  "name": "legalEntityLinkingAllowed",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Type",
+                  "isAudited": false,
+                  "name": "applicationType",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Product Identifier",
+                  "isAudited": false,
+                  "name": "applicationProductIdentifier",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Application Display Name",
+                  "isAudited": false,
+                  "name": "applicationDisplayName",
+                  "displayIdentity": false
+                },
+                {
+                  "isDataMeshFact": false,
+                  "displayName": "Allow Process Network Creation",
+                  "isAudited": false,
+                  "name": "allowProcessNetworkCreation",
+                  "displayIdentity": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "schemaName": "deploymentInformation"
+}

@@ -26,6 +26,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -140,8 +141,7 @@ public class MessageClientBase {
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
-                    client.publishFactBaseUnsafe(messageType, payloadObject));
+            return client.publishFactBaseUnsafe(messageType, payload);
         };
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
@@ -172,7 +172,7 @@ public class MessageClientBase {
             // and set isAudited once lib-admin-utils changes are done
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return client.publishFactBaseUnsafe(messageType, dataMeshFactMessage);
+            return client.publishFactBaseUnsafe(messageType, Json.encode(dataMeshFactMessage).get());
         };
     }
 
@@ -290,15 +290,16 @@ public class MessageClientBase {
      * @return - Completable
      */
     private Completable publishFactBaseUnsafe(String messageType, String payload, EventClientHolder holder) {
-        return NotificationMessageUtils.validateFactUnsafe(messageType, payload)
-                .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
+        return TLJsonObject.tlFromJson(payload).toSingle()
+                .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
+                        .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? NotificationMessageUtils.createFactMessageInternalUnsafe(
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
-                        : NotificationMessageUtils.createFactMessageUnsafe(logger, messageType,
-                                payload, header)
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                holder)));
+                        : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
+                                        Optional.empty())
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
+                                holder))));
     }
 
     /**
@@ -351,6 +352,19 @@ public class MessageClientBase {
     }
 
     /**
+     * Send a message object, bypassing schema validation.
+     *
+     * @param message Message object to send
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(Message message) {
+        return MessageUtils.validateMessage(message)
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder())))
+                .doOnError(err -> logger.error("Failed to send message", err));
+    }
+
+    /**
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
@@ -369,7 +383,7 @@ public class MessageClientBase {
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
-                                new EventClientHolder())));
+                                false, new EventClientHolder())));
     }
 
     /**
@@ -404,7 +418,8 @@ public class MessageClientBase {
                                     + message.getMessageProcessingId(), err);
                             return message;
                         }))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, new EventClientHolder())));
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
+                        new EventClientHolder())));
     }
 
     /**
@@ -437,7 +452,7 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, holder));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder));
     }
 
     /**
@@ -479,7 +494,8 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, holder));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
+                        holder)); // was message pre created?
     }
 
     /**
@@ -582,7 +598,7 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message) {
-        return sendKafkaMessage(message, true, true, new EventClientHolder(context));
+        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context));
     }
 
     /**
@@ -594,7 +610,8 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
-                                         boolean updatePayloadForPresignedUrls, EventClientHolder holder) {
+                                         boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
+                                         EventClientHolder holder) {
         return (validatePayload
                 ? JsonSchemaManager.getInstance(moduleContext)
                 .validateJson(vertx,
@@ -610,7 +627,7 @@ public class MessageClientBase {
                                 ? updateMessagePayloadForUploadIfNeeded(message, client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage ->
-                                        adapter.uploadMessageToS3(moduleContext, message, client, mpfs3Helper)
+                                        adapter.uploadMessageToS3(message, client, mpfs3Helper, wasMessagePreCreated)
                                                 .map(uploadPair -> Pair.of(adapter, uploadPair)))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))

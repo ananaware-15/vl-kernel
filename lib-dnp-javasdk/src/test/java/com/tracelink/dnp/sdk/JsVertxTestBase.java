@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -65,7 +66,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
-        MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class})
+        MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class, MPFPayloadScanner.class})
 public class JsVertxTestBase extends JsTestBase {
 
     private final String appName;
@@ -183,14 +184,22 @@ public class JsVertxTestBase extends JsTestBase {
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
+
+        mockStatic(MPFPayloadScanner.class);
+        MPFPayloadScanner mpfPayloadScanner = mock(MPFPayloadScanner.class);
+        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+                .thenReturn(Single.just(Collections.emptyList()));
+        when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
     }
 
     @After
     public void afterEach() {
         super.afterEach();
-        jsVerticleDelegate.onStop()
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS);
+        if (jsVerticleDelegate != null) {
+            jsVerticleDelegate.onStop()
+                    .test()
+                    .awaitDone(5, TimeUnit.SECONDS);
+        }
         parentVerticle.rxStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);

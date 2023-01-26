@@ -220,7 +220,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV1FactSuccessTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientBase.publishFactBaseUnsafe(FACT_V1_MESSAGE_TYPE, new HelloRequest())
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_V1_MESSAGE_TYPE, Json.encode(new HelloRequest()))
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -234,7 +234,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishFactMessageTypeNullTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientBase.publishFactBaseUnsafe(null, new HelloRequest())
+        spiedMessageClientBase.publishFactBaseUnsafe(null, Json.encode(new HelloRequest()))
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -264,7 +264,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2FactSuccessTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, new HelloRequest())
+        spiedMessageClientBase.publishFactBaseUnsafe(FACT_MESSAGE_TYPE, Json.encode(new HelloRequest()))
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -292,8 +292,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(ModuleContext.class),
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
@@ -363,7 +363,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
         Assert.assertEquals(message, outgoingMessage);
     }
 
@@ -403,7 +403,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void sendMessageFailureTest_invalidPresignedUrl() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
+                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new MPFBadRequestException(INVALID_PRESIGNED_URL_ERROR_MESSAGE)));
         spiedMessageClientBase.sendMessageUnsafe(message)
                 .test()

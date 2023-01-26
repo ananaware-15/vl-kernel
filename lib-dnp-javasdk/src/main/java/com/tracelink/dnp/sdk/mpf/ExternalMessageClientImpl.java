@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -216,8 +217,41 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable sendMessageUnsafe(String messageFileJson) {
-        // This needs to be connected to the impl when merged to the combined kernel
-        return Completable.error(new NotImplementedException("This feature has not been implemented as part of 23.1"));
+        return Json.IMPL.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
+                .flatMapCompletable(message -> validateMessageContext(message.getContext())
+                        .andThen(Completable.defer(() -> {
+                            HeadersInternalRequestHeaderV2 header = message.getContext().getHeaders();
+                            ContextLogger logger =
+                                    Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+                            MessageClientRxImpl client = new MessageClientRxImpl(logger, header, moduleContext, vertx,
+                                    null, mpfContextReqsCarrier);
+                            return client.sendMessageUnsafe(message);
+                        })))
+                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
+    }
+
+    /**
+     * Validate that required fields of the message context are present.
+     *
+     * @param messageContext message context to validate
+     * @return Completable
+     */
+    private Completable validateMessageContext(MessageContext messageContext) {
+        if (Objects.isNull(messageContext)) {
+            return Completable.error(new MPFBadRequestException("Message context is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers is null"));
+        }
+        if (Objects.isNull(messageContext.getHeaders().getContext())) {
+            return Completable.error(new MPFBadRequestException("Message context.headers.context is null"));
+        }
+        if (Objects.isNull(messageContext.getPublishingOwnerId(messageContext.getHeaders().getContextualOwner()))
+                || Objects.isNull(messageContext.getHeaders().getDataspace())) {
+            return Completable.error(new MPFBadRequestException("Message context dataspace or "
+                    + "publishing owner id and contextual owner id is null"));
+        }
+        return Completable.complete();
     }
 
     /**

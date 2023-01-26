@@ -36,7 +36,6 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;

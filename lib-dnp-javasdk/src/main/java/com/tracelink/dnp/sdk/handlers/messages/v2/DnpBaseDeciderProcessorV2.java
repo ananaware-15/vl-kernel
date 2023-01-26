@@ -223,7 +223,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageList.addAll(timers);
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContextLogger()))
+                        mpfIntermediateMessage.getContext()))
         .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
                 ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,

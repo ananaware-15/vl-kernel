@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -66,6 +67,7 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -333,10 +335,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -395,10 +397,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -427,10 +429,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)

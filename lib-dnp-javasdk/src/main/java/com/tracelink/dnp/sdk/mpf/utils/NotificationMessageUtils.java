@@ -40,13 +40,13 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
  * Util class for notification message
  * Created by itopping 22Dec2021
  */
 public class NotificationMessageUtils {
-
 
     /**
      * The method to create a MessageInternal instance for fact message
@@ -167,7 +167,7 @@ public class NotificationMessageUtils {
      */
     public static Single<MessageType> validateFact(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
-            return Single.error(new IllegalArgumentException("messageType or payload is empty"));
+            return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
         }
 
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)

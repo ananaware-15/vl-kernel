@@ -853,13 +853,13 @@ public class MPFBaseUtil {
     }
 
     public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
-        return Stream.of("|mypresignedurl", "|wfpresignedUrl", "|dmPresignedURL",
-                        "|data|testPRESIGNEDURL", "|data|yourPresignedURL",
-                        "|data|nestedField|testPresignedUrl", "|data|nestedField|anotherPresignedUrl",
-                        "|data|nestedField|macpresignedUrl", "|data|nestedField|us_presignedurl",
-                        "|data|nestedField2|testPresignedUrl", "|data|nestedField2|anotherPresignedUrl",
-                        "|data|nestedField2|macpresignedUrl", "|data|nestedField2|us_presignedurl")
-                .map(field -> payloadSchemaName + field).collect(Collectors.toList());
+        return Stream.of("mypresignedurl", "wfpresignedUrl", "dmPresignedURL",
+                        "data|testPRESIGNEDURL", "data|yourPresignedURL",
+                        "data|nestedField|testPresignedUrl", "data|nestedField|anotherPresignedUrl",
+                        "data|nestedField|macpresignedUrl", "data|nestedField|us_presignedurl",
+                        "data|nestedField2|testPresignedUrl", "data|nestedField2|anotherPresignedUrl",
+                        "data|nestedField2|macpresignedUrl", "data|nestedField2|us_presignedurl")
+                .collect(Collectors.toList());
     }
 
     public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {

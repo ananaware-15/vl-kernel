@@ -604,7 +604,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
                         message.getContext().getHeaders().getDataspace(), false, s3ClientRx)
-                .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -620,7 +619,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
                         message.getContext().getHeaders().getDataspace(), true, s3ClientRx)
-                .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -637,7 +635,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
                         message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
-                .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -654,7 +651,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(message).get(), message.getContext().getPublishingOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
                         message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
-                .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()

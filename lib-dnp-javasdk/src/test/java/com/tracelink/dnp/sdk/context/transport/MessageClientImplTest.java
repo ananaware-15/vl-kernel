@@ -239,18 +239,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishFactV1SuccessTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-
-        spiedMessageClient.publishFact(MPFBaseUtil.FACT_V1_MESSAGE_TYPE, tlObject);
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
     public void publishV1FactMessageOptionsFailure() {
         TLObject tlObject = new HelloRequest();
         try {
@@ -332,22 +320,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
                 eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
-    }
-
-    @Test
-    public void startMessageProcessingSuccessTest() {
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(messageInternal)));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-
-        TLObject tlObject = new HelloRequest();
-
-        spiedMessageClient.startProcessing(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE);
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -591,98 +563,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishFactS3V1FailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class)))
-                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-        try {
-            spiedMessageClient.publishFact(MPFBaseUtil.FACT_V1_MESSAGE_TYPE, tlObject)
-                    .orElseThrow(e -> e);
-
-            fail("Error scenario did not produce an error.");
-        } catch (Throwable throwable) {
-            assertEquals(AWS_SERVICE_EXCEPTION, throwable.getMessage());
-        }
-
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void publishFactKafkaV1FailureTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
-                Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
-        try {
-            spiedMessageClient.publishFact(MPFBaseUtil.FACT_V1_MESSAGE_TYPE, tlObject)
-                    .orElseThrow(e -> e);
-
-            fail("Error scenario did not produce an error.");
-        } catch (Throwable throwable) {
-            assertEquals(KAFKA_ERROR_THROWN, throwable.getMessage());
-        }
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void startMessageProcessingS3FailureTest() {
-        TLObject tlObject = new HelloRequest();
-
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(messageInternal)));
-
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class)))
-                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-
-        try {
-            spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                    .orElseThrow(e -> e);
-
-            fail("Error scenario did not produce an error.");
-        } catch (Throwable throwable) {
-            assertEquals(AWS_SERVICE_EXCEPTION, throwable.getMessage());
-        }
-
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void startMessageProcessingKafkaTransactionFailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
-                Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
-
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(messageInternal)));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-        try {
-            spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                    .orElseThrow(e -> e);
-
-            fail("Error scenario did not produce an error.");
-        } catch (Throwable throwable) {
-            assertEquals(KAFKA_ERROR_THROWN, throwable.getMessage());
-        }
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
     public void publishFactS3V2FailureTest() {
         TLObject tlObject = new HelloRequest();
         when(adapter.uploadMessageToS3(any(Message.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean()))
@@ -796,7 +676,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void getMpfVersionVTest() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(false);
-        assertEquals(MPFVersion.V1, spiedMessageClient.getMpfVersion());
+        assertEquals(MPFVersion.V2, spiedMessageClient.getMpfVersion());
     }
 
     @Test

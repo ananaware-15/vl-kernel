@@ -7,15 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-
 import org.apache.commons.lang3.NotImplementedException;
-
-import io.reactivex.Completable;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -74,6 +70,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public String getPublishingAppName() {
         return message.getContext().getHeaders().getContext().getAppName();
+    }
+
+    @Override
+    public long getPublishedTime() {
+        return message.getContext().getHeaders().getContext().getTimestamp();
     }
 
     @Override

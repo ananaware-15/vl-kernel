@@ -269,9 +269,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {
         return Single.just(imMessage.withContextLogger(
-                createLoggerForHandler(imMessage.getUpdatedHeader(), moduleContext.getModuleType()
-                                == ModuleType.JAVASCRIPT ? jsMessageHandlerInfo.getHandler()
-                                : messageHandlerRx.getClass().getCanonicalName(),
+                createLoggerForHandler(imMessage.getUpdatedHeader(), jsMessageHandlerInfo != null
+                                ? jsMessageHandlerInfo.getHandler()
+                                : messageHandlerRx != null ? messageHandlerRx.getClass().getCanonicalName()
+                                : this.getClass().getCanonicalName(),
                         moduleContext)));
     }
 

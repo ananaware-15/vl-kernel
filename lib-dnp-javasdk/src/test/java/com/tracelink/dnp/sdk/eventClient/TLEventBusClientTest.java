@@ -260,7 +260,7 @@ public class TLEventBusClientTest {
                 resp -> {
                     contextLogger.info(">>>> testSend result: {}", resp.getMessage());
                     assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
-                    assertThat(resp.getMessage(), containsString("MPF Version: V1;"));
+                    assertThat(resp.getMessage(), containsString("MPF Version: V2;"));
                 });
     }
 

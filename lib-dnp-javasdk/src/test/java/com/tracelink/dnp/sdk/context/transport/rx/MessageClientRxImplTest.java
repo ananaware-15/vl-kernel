@@ -253,21 +253,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishV1FactSuccessTest() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.publishFact(FACT_V1_MESSAGE_TYPE, tlObject)
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
     public void publishV1FactFailureWrongVersionTest() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.publishFact(FACT_V1_MESSAGE_TYPE, tlObject)
@@ -391,21 +376,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
                 eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
-    }
-
-    @Test
-    public void startMessageProcessingSuccessTest() {
-        TLObject tlObject = new HelloRequest();
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                .doOnComplete(() -> System.out.println("start message processing succeeded."))
-                .doOnError(e -> System.out.println("start message processing error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertResult();
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
     }
 
     @Test
@@ -955,82 +925,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishFactS3V1FailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class)))
-                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-
-        spiedMessageClientRx.publishFact(FACT_V1_MESSAGE_TYPE, tlObject)
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailure(error -> AWS_SERVICE_EXCEPTION.equals(error.getMessage()));
-
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void publishFactKafkaTransactionV1FailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
-                Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-
-        spiedMessageClientRx.publishFact(FACT_V1_MESSAGE_TYPE, tlObject)
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailure(error -> KAFKA_ERROR_THROWN.equals(error.getMessage()));
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void startMessageProcessingS3FailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class)))
-                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                .doOnComplete(() -> System.out.println("start message processing succeeded."))
-                .doOnError(e -> System.out.println("start message processing error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailure(error -> AWS_SERVICE_EXCEPTION.equals(error.getMessage()));
-
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
-    public void startMessageProcessingKafkaTransactionFailureTest() {
-        TLObject tlObject = new HelloRequest();
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
-                Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                .doOnComplete(() -> System.out.println("start message processing succeeded."))
-                .doOnError(e -> System.out.println("start message processing error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertFailure(error -> KAFKA_ERROR_THROWN.equals(error.getMessage()));
-
-        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
-    @Test
     public void publishFactS3V2FailureTest() {
         TLObject tlObject = new HelloRequest();
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
@@ -1128,7 +1022,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void getMpfVersionV1Test() {
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        assertEquals(MPFVersion.V1, spiedMessageClientRx.getMpfVersion());
+        assertEquals(MPFVersion.V2, spiedMessageClientRx.getMpfVersion());
     }
 
     @Test
@@ -1143,12 +1037,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 moduleContext,
                 vertx,
                 eventClient, contextReqs);
-        try {
-            client.getMpfVersion();
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertEquals("MessageClient is not initialized", e.getMessage());
-        }
+        // should not error
+        assertEquals(client.getMpfVersion(), MPFVersion.V2);
     }
 
     /**

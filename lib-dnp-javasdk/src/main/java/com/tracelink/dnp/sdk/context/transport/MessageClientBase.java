@@ -69,8 +69,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -244,16 +244,7 @@ public class MessageClientBase {
      * @return Configured MPF Version
      */
     public MPFVersion getMpfVersion() {
-        if (null == context) {
-            throw new IllegalArgumentException("MessageClient is not initialized");
-        }
-        return context instanceof DnpContextRx
-                ? FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContextRx) context) ? MPFVersion.V2 : MPFVersion.V1
-                : FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContext) context) ? MPFVersion.V2 : MPFVersion.V1;
+        return MPFVersion.V2;
     }
 
     /**

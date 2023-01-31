@@ -4,10 +4,12 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -17,7 +19,6 @@ import io.reactivex.Maybe;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,7 +89,7 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .recoverWith(ex -> Try.failure(new BadRequestException("File name and contents required")))
                 .map(name -> Path.of(rootDirectory, name))
                 .mapTry(path -> checkPath(path, relativeName, requireExists))
-                .mapTry(path -> writeString(path, contents))
+                .flatMap(path -> writeString(path, contents))
                 .toCompletable();
     }
 
@@ -122,7 +123,7 @@ public class HotReloadControllerImpl implements HotReloadController {
                                 new BadRequestException("Library [" + libraryName + "] not found")))
                         .map(path -> path.resolve(relativeNameFixed))
                         .mapTry(path -> checkPath(path, relativeNameFixed, requireExists))
-                        .mapTry(path -> writeString(path, contents)))
+                        .flatMap(path -> writeString(path, contents)))
                 .toCompletable();
     }
 
@@ -190,9 +191,22 @@ public class HotReloadControllerImpl implements HotReloadController {
         return path;
     }
 
-    private static Path writeString(Path path, String contents) throws IOException {
-        return Files.writeString(path, contents, StandardCharsets.UTF_8,
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+    private Try<String> verifyCode(String contents) {
+        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION);
+        return poolSupplier.apply(JsUtils.CODE_NAME)
+                .borrowObject()
+                .flatMap(ref -> Try.success(ref)
+                        .map(ReferencedObject::data)
+                        .map(ctx -> ctx.eval(source))
+                        .mapException(ex -> new BadRequestException("JavaScript parsing error", ex))
+                        .andFinally(ref::release))
+                .map(ign -> contents);
+    }
+
+    private Try<Path> writeString(Path path, String contents) {
+        return verifyCode(contents)
+                .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
     }
 
     public static Builder builder() {

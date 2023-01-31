@@ -282,7 +282,7 @@ public class VerticleDeployer {
      * @param contextLogger         ContextLogger
      * @return TLMessageHandlerRegistry instance for that app
      */
-    private synchronized TLMessageHandlerRegistry getTlMessageHandlerRegistry(
+    protected synchronized TLMessageHandlerRegistry getTlMessageHandlerRegistry(
             Map<String, TLMessageHandlerRegistry> msgHandlerRegistries, ContextLogger contextLogger) {
         return msgHandlerRegistries.computeIfAbsent(moduleContext.getAppName(), name -> {
             contextLogger.info("Message Handler Registry is null for app {}. Creating a new one",

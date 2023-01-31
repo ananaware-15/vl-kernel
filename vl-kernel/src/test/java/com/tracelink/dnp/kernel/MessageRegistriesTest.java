@@ -16,7 +16,8 @@ public class MessageRegistriesTest {
     @Test
     public void testInitAndGet() {
         MessageRegistries.init();
-        Pair<MPFMessagePipelineManagerRegistry, Map<String, TLMessageHandlerRegistry>> info = MessageRegistries.get();
+        Pair<MPFMessagePipelineManagerRegistry, Map<String, TLMessageHandlerRegistry>> info
+                = MessageRegistries.get();
 
         assertThat(info, is(notNullValue()));
         assertThat(info.getLeft(), is(notNullValue()));

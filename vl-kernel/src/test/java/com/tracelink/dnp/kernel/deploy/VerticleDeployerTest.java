@@ -72,7 +72,7 @@ public class VerticleDeployerTest {
     }
 
     @Test
-    public void testDeploy() throws Exception {
+    public void testGetTlMessageHandlerRegistry() throws Exception {
         TLMessageHandlerRegistry registry = mock(TLMessageHandlerRegistry.class);
         PowerMockito.whenNew(TLMessageHandlerRegistry.class).withAnyArguments().thenReturn(registry);
         MessageRegistries.init();

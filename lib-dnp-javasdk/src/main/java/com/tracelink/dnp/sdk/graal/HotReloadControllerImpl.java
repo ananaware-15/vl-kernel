@@ -33,6 +33,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     private static final String NPM_DIR = "node_modules";
     private static final List<String> ALLOWED_LIBRARIES = List.of("@tracelink");
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
+    static final String VERIFY_MSG = "JavaScript syntax error: ";
 
     private final DnpContextJs context;
     private final JsEntitySet jsEntities;
@@ -191,20 +192,20 @@ public class HotReloadControllerImpl implements HotReloadController {
         return path;
     }
 
-    private Try<String> verifyCode(String contents) {
-        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION);
+    private Try<String> verifyCode(String name, String contents) {
+        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, name);
         return poolSupplier.apply(JsUtils.CODE_NAME)
                 .borrowObject()
                 .flatMap(ref -> Try.success(ref)
                         .map(ReferencedObject::data)
                         .map(ctx -> ctx.eval(source))
-                        .mapException(ex -> new BadRequestException("JavaScript parsing error", ex))
+                        .mapException(ex -> new BadRequestException(VERIFY_MSG + ex.getMessage(), ex))
                         .andFinally(ref::release))
                 .map(ign -> contents);
     }
 
     private Try<Path> writeString(Path path, String contents) {
-        return verifyCode(contents)
+        return verifyCode(path.getFileName().toString(), contents)
                 .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
     }

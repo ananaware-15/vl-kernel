@@ -146,7 +146,6 @@ public class JsUtilsTest extends JsTestBase {
         PowerMockito.mockStatic(JsUtils.class);
         PowerMockito.when(JsUtils.javaExceptionToError(any(), any(), any())).thenCallRealMethod();
         PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString())).thenReturn(null).thenCallRealMethod();
-        PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString(), anyString())).thenCallRealMethod();
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         var contextRef = ContextPoolHelper.borrowContext();

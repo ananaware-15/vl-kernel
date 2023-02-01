@@ -127,7 +127,6 @@ public class JsPromiseTest extends JsTestBase {
         PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString()))
                 .thenReturn(null).thenCallRealMethod()
                 .thenReturn(null).thenCallRealMethod();
-        PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString(), anyString())).thenCallRealMethod();
 
         runNoLibCommonsErrorsTest(" run 0");
         runNoLibCommonsErrorsTest(" run 1");

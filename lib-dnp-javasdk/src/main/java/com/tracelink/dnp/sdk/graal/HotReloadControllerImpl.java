@@ -193,7 +193,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     private Try<String> verifyCode(String name, String contents) {
-        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, name);
+        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION);
         return poolSupplier.apply(JsUtils.CODE_NAME)
                 .borrowObject()
                 .flatMap(ref -> Try.success(ref)

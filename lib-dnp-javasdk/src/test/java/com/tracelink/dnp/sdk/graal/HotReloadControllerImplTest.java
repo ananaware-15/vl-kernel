@@ -155,7 +155,7 @@ public class HotReloadControllerImplTest {
         controller.writeFile(relativeName, contents, false)
                 .test()
                 .assertError(BadRequestException.class)
-                .assertError(ex -> ex.getMessage().startsWith("JavaScript syntax error"));
+                .assertError(ex -> ex.getMessage().startsWith(HotReloadControllerImpl.VERIFY_MSG));
     }
 
     @Test
@@ -228,7 +228,7 @@ public class HotReloadControllerImplTest {
         controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)
                 .test()
                 .assertError(BadRequestException.class)
-                .assertError(ex -> ex.getMessage().startsWith("JavaScript syntax error"));
+                .assertError(ex -> ex.getMessage().startsWith(HotReloadControllerImpl.VERIFY_MSG));
     }
 
     @Test

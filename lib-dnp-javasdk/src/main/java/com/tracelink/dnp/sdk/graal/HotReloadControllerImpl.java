@@ -17,6 +17,7 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -32,8 +33,8 @@ public class HotReloadControllerImpl implements HotReloadController {
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
     private static final String NPM_DIR = "node_modules";
     private static final List<String> ALLOWED_LIBRARIES = List.of("@tracelink");
-    private static final String VERIFY_MSG_FORMAT = "JavaScript syntax error in %s: %s";
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
+    static final String VERIFY_MSG = "JavaScript error: ";
 
     private final DnpContextJs context;
     private final JsEntitySet jsEntities;
@@ -193,15 +194,16 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     private Try<String> verifyCode(Path path, String contents) {
-        String name = path.getFileName().toString();
         GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, path.toString());
         return poolSupplier.apply(JsUtils.CODE_NAME)
                 .borrowObject()
                 .flatMap(ref -> Try.success(ref)
                         .map(ReferencedObject::data)
                         .map(ctx -> ctx.eval(source))
-                        .mapException(ex -> new BadRequestException(
-                                String.format(VERIFY_MSG_FORMAT, name, ex.getMessage()), ex))
+                        .mapException(ex -> {
+                            String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
+                            return new BadRequestException(VERIFY_MSG + failure, ex);
+                        })
                         .andFinally(ref::release))
                 .map(ign -> contents);
     }

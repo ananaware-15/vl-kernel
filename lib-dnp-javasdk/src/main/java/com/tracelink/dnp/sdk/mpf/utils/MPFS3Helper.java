@@ -600,6 +600,11 @@ public class MPFS3Helper {
                             } else {
                                 // field was null, return empty
                                 contextLogger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                if (currentField != null && currentField instanceof String && !isMPFS3Location((String)currentField)) {
+                                    contextLogger.debug(() -> "Field: ["
+                                            + fieldNames.get(0)
+                                            + "] found, but does not contain MPF S3 URI, ignoring.");
+                                }
                                 return Completable.complete();
                             }
                         }

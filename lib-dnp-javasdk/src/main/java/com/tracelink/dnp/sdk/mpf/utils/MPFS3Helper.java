@@ -582,7 +582,7 @@ public class MPFS3Helper {
                 .flatMapCompletable(isEmpty -> {
                     if (!isEmpty) {
                         Object currentField = payload.get(fieldNames.get(0));
-                        if (currentField instanceof String) {
+                        if (currentField instanceof String && isMPFS3Location((String)currentField)) {
                             contextLogger.debug(() -> "Generating pre-signed URL for field: [" + currentField
                                     + "] and payload: " + payloadSchemaName);
                             payload.put(fieldNames.get(0),

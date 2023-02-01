@@ -475,7 +475,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testGeneratePresignedUrlsFromMPFS3Location() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location");
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
+                "static/1234/mpf-system/12345678/mpfs3/location");
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
@@ -493,7 +494,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testGeneratePresignedUrlsToMPFS3LocationFailure() throws Exception {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location");
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
+                "static/1234/mpf-system/12345678/mpfs3/location");
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();

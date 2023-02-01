@@ -32,8 +32,8 @@ public class HotReloadControllerImpl implements HotReloadController {
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
     private static final String NPM_DIR = "node_modules";
     private static final List<String> ALLOWED_LIBRARIES = List.of("@tracelink");
+    private static final String VERIFY_MSG_FORMAT = "JavaScript syntax error in %s: %s";
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
-    static final String VERIFY_MSG = "JavaScript syntax error: ";
 
     private final DnpContextJs context;
     private final JsEntitySet jsEntities;
@@ -192,20 +192,22 @@ public class HotReloadControllerImpl implements HotReloadController {
         return path;
     }
 
-    private Try<String> verifyCode(String name, String contents) {
-        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION);
+    private Try<String> verifyCode(Path path, String contents) {
+        String name = path.getFileName().toString();
+        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, path.toString());
         return poolSupplier.apply(JsUtils.CODE_NAME)
                 .borrowObject()
                 .flatMap(ref -> Try.success(ref)
                         .map(ReferencedObject::data)
                         .map(ctx -> ctx.eval(source))
-                        .mapException(ex -> new BadRequestException(VERIFY_MSG + ex.getMessage(), ex))
+                        .mapException(ex -> new BadRequestException(
+                                String.format(VERIFY_MSG_FORMAT, name, ex.getMessage()), ex))
                         .andFinally(ref::release))
                 .map(ign -> contents);
     }
 
     private Try<Path> writeString(Path path, String contents) {
-        return verifyCode(path.getFileName().toString(), contents)
+        return verifyCode(path, contents)
                 .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
     }

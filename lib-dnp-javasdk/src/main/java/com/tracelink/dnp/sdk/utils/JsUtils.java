@@ -82,12 +82,24 @@ public class JsUtils {
      * @return a Source object containing the javascript code.
      */
     public static GraalSource toUncachedSource(String sourceCode, String funcName) {
+        return toUncachedSource(sourceCode, funcName, CODE_NAME);
+    }
+
+    /**
+     * Load source code into a Graal Source object.
+     *
+     * @param sourceCode - The javascript source code
+     * @param funcName   - Function name of the entry point in the source code
+     * @param sourceName - Name of the source object
+     * @return a Source object containing the javascript code.
+     */
+    public static GraalSource toUncachedSource(String sourceCode, String funcName, String sourceName) {
         var code = adaptSource(sourceCode, Collections.singletonList(funcName))
                 .map(ESModuleIO.AdaptSourceResult::getCharacters)
                 .orElse("");
 
         return GraalSource.builder()
-                .withName(CODE_NAME)
+                .withName(sourceName)
                 .withCharacters(code)
                 .withCached(false)
                 .withInternal(true)

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.ResourceCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLSnapshot;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
@@ -61,6 +63,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -83,6 +87,7 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -94,7 +99,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
-@SuppressWarnings("deprecation")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
@@ -147,6 +151,82 @@ public class TLCircuitBreakerTest {
     public void afterEach() {
         breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
+    }
+
+    @Test
+    public void testAutoTransition() {
+        ContextLogger logger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        TLCircuitBreakerConfig config = new TLCircuitBreakerConfig()
+                .withMaxWaitDurationInHalfOpenStateMs(10);
+
+        TLCircuitBreaker breaker = TLCircuitBreaker.builder()
+                .withName("testAutoTransition")
+                .withType(TLCircuitBreakerType.CUSTOM)
+                .withConfig(config)
+                .withLogger(logger)
+                .withCloseCallback(ign -> {})
+                .withDependsOn(Sets.newHashSet())
+                .build();
+
+        CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
+        circuitBreaker.transitionToOpenState();
+        circuitBreaker.transitionToHalfOpenState();
+
+        TestUtils.sleep(config.getMaxWaitDurationInHalfOpenStateMs() * 2);
+
+        assertThat(circuitBreaker.getState(), is(CircuitBreaker.State.CLOSED));
+
+        {
+            // Verify "stuck HALF_OPEN" log
+            ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Object> parmCaptor = ArgumentCaptor.forClass(Object.class);
+            Mockito.verify(logger).info(msgCaptor.capture(), nameCaptor.capture(), parmCaptor.capture());
+
+            assertThat(msgCaptor.getValue(), containsString("stuck HALF_OPEN"));
+            assertThat(nameCaptor.getValue(), is(breaker.getName()));
+            assertThat(parmCaptor.getValue(), is(CircuitBreaker.State.CLOSED));
+        }
+
+        {
+            // Verify "explicit state transition" log
+            ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> depNameCaptor = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Object> parmCaptor = ArgumentCaptor.forClass(Object.class);
+            Mockito.verify(logger).info(msgCaptor.capture(), nameCaptor.capture(), depNameCaptor.capture(), parmCaptor.capture());
+
+            assertThat(msgCaptor.getValue(), containsString("explicit state transition"));
+            assertThat(nameCaptor.getValue(), is(breaker.getName()));
+            assertThat(depNameCaptor.getValue(), is("AutoTransition"));
+            assertThat(parmCaptor.getValue(), is(CircuitBreaker.State.CLOSED));
+        }
+    }
+
+    @Test
+    public void testAutoTransitionCancels() {
+        ContextLogger logger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        TLCircuitBreakerConfig config = new TLCircuitBreakerConfig()
+                .withMaxWaitDurationInHalfOpenStateMs(2000);
+
+        TLCircuitBreaker breaker = TLCircuitBreaker.builder()
+                .withName("testAutoTransition")
+                .withType(TLCircuitBreakerType.CUSTOM)
+                .withConfig(config)
+                .withLogger(logger)
+                .withCloseCallback(ign -> {})
+                .withDependsOn(Sets.newHashSet())
+                .build();
+
+        CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
+        circuitBreaker.transitionToOpenState();
+        circuitBreaker.transitionToHalfOpenState();
+        TestUtils.sleep(100);
+        circuitBreaker.transitionToClosedState();
+
+        // Verify "stuck HALF_OPEN" and "explicit state transition" did not log
+        Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any());
+        Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any(), any());
     }
 
     @Test
@@ -291,11 +371,11 @@ public class TLCircuitBreakerTest {
         logger.debug(">>> Expecting state to be HALF_OPEN");
         assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.HALF_OPEN));
 
-        // Wait a bit more, CB should return to OPEN state
-        logger.debug(">>> Waiting for state to return to OPEN");
+        // Wait a bit more, CB should auto transition to CLOSED state
+        logger.debug(">>> Waiting for state to return to CLOSED");
         TestUtils.sleep(maxWaitDurationInHalfOpenStateMs - 100);
-        logger.debug(">>> Expecting state to be OPEN");
-        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.OPEN));
+        logger.debug(">>> Expecting state to be CLOSED");
+        assertThat(circuitBreakerState.get(), is(CircuitBreaker.State.CLOSED));
     }
 
     @Test

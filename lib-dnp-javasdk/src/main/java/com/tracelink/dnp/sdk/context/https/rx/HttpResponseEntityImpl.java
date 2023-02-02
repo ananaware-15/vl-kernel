@@ -1,0 +1,55 @@
+package com.tracelink.dnp.sdk.context.https.rx;
+
+import com.tracelink.dnp.api.context.https.rx.HttpResponseEntity;
+import com.tracelink.dnp.utils.parser.JsonObject;
+
+public class HttpResponseEntityImpl implements HttpResponseEntity {
+
+    private int contentLength;
+    private String contentType;
+    private JsonObject jsonContent;
+    private String rawContent;
+
+    public HttpResponseEntityImpl() {
+    }
+
+    @Override
+    public int getContentLength() {
+        return contentLength;
+    }
+
+    public HttpResponseEntityImpl withContentLength(int contentLength) {
+        this.contentLength = contentLength;
+        return this;
+    }
+
+    @Override
+    public String getContentType() {
+        return contentType;
+    }
+
+    public HttpResponseEntityImpl withContentType(String contentType) {
+        this.contentType = contentType;
+        return this;
+    }
+
+    @Override
+    public JsonObject getJsonContent() {
+        return jsonContent;
+    }
+
+    public HttpResponseEntityImpl withJsonContent(JsonObject jsonContent) {
+        this.jsonContent = jsonContent;
+        return this;
+    }
+
+    @Override
+    public String getRawContent() {
+        return rawContent;
+    }
+
+    public HttpResponseEntityImpl withRawContent(String rawContent) {
+        this.rawContent = rawContent;
+        return this;
+    }
+}

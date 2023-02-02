@@ -193,6 +193,12 @@ public class HotReloadControllerImpl implements HotReloadController {
         return path;
     }
 
+    private Try<Path> writeString(Path path, String contents) {
+        return verifyCode(path, contents)
+                .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
+    }
+
     private Try<String> verifyCode(Path path, String contents) {
         GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, path.toString());
         return poolSupplier.apply(JsUtils.CODE_NAME)
@@ -206,12 +212,6 @@ public class HotReloadControllerImpl implements HotReloadController {
                         })
                         .andFinally(ref::release))
                 .map(ign -> contents);
-    }
-
-    private Try<Path> writeString(Path path, String contents) {
-        return verifyCode(path, contents)
-                .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
     }
 
     public static Builder builder() {

@@ -74,7 +74,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public long getPublishedTime() {
-        return message.getContext().getHeaders().getContext().getTimestamp();
+        return message.getMessagePublishedTime();
     }
 
     @Override

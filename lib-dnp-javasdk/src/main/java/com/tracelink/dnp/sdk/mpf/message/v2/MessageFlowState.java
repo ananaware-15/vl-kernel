@@ -132,4 +132,14 @@ public class MessageFlowState {
         this.executionCompleteForSstpa = executionCompleteForSstpa;
         return this;
     }
+
+    @Override
+    public String toString() {
+        return "MessageFlowState{"
+                + "currentBaseState='" + currentBaseState + '\''
+                + ", currentSubState='" + currentSubState + '\''
+                + ", messageSentForBstpa='" + messageSentForBstpa + '\''
+                + ", executionCompleteForSstpa='" + executionCompleteForSstpa + '\''
+                + '}';
+    }
 }

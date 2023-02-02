@@ -623,7 +623,8 @@ public class MPFErrorHandlingUtil {
                                     redisMessageType, requestMessage.getMessageProcessingId(),
                                     requestMessage.getMessageProcessingStartedTime(),
                                     requestMessage.determineS3MessageKey(), translateClient, requestMessage.getStack(),
-                                    requestMessage.createMessageRequestDetailForSelf())
+                                    requestMessage.createMessageRequestDetailForSelf(),
+                                    requestMessage.getMessageFlow())
                             .withRetrialConfiguration(requestMessage.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(messageError);

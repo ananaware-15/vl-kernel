@@ -414,7 +414,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         : Optional.of(translateClient),
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                s3MessageKey);
+                s3MessageKey,
+                mpfIntermediateMessage.getMessage().getMessageFlow());
     }
 
     /**

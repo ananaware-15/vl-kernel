@@ -57,6 +57,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
@@ -425,14 +426,6 @@ public class MPFController {
                             String defaultDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageType, DEFAULT_DECIDER_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultDeciderFQN);
-                            // look up if there is a message flow handler
-                            String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
-                                    .replace(messageAdapter.getMessageService(), MESSAGE_FLOW_MESSAGE_SERVICE)
-                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-                            contextLogger.info("RuntimeHandlerFQN: " + mfRuntimeDeciderFQN);
-                            messageProcessorOptional = messageProcessorOptional.isEmpty()
-                                    ? messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN)
-                                    : messageProcessorOptional;
                         } else if (messageHandlersRepo instanceof TLErrorHandlersRepo) {
                             messageAdapter.getMessageLogger().debug("Lookup default error handler for {}",
                                     messageHandlerFQN);
@@ -440,6 +433,19 @@ public class MPFController {
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
                         }
+                    }
+                    if (messageProcessorOptional.isEmpty()
+                            && (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageAdapter.getMessageClass())
+                            || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageAdapter.getMessageClass()))) {
+                        // look up if there is a message flow handler (main goes to *, sub goes to specific service)
+                        String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
+                                messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
+                                ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_SERVICE;
+                        String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
+                                .replace(messageAdapter.getMessageService(), serviceReplacement)
+                                .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                        contextLogger.info("RuntimeHandlerFQN: " + mfRuntimeDeciderFQN);
+                        messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                     }
                     if (messageProcessorOptional.isEmpty()) {
                         messageAdapter.getMessageLogger().info("Message handler {} not found, "

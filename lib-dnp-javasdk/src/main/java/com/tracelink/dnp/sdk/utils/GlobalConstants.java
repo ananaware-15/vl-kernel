@@ -29,8 +29,9 @@ public class GlobalConstants {
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
+    public static final String DEFAULT_MESSAGE_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
-    public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "*";
+    public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
     public static final String MPF_V2_FEATURE_FLAG = "TLNK_59244_MPFv2";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TLNK_59830_REDIS_SOLUTION_ID";
 }

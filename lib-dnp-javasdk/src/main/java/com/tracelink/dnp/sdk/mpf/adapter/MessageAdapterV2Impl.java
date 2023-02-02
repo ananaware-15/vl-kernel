@@ -43,6 +43,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -468,6 +469,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                     .getApplicationOwnerId(applicationOwner);
         }
         return applicationOwner;
+    }
+
+    @Override
+    public boolean hasMessageFlowState() {
+        return Objects.nonNull(incomingMessage.getMessageFlow());
     }
 
     /**

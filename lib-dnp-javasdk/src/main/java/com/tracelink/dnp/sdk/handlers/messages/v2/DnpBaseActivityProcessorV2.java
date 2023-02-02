@@ -122,7 +122,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                                mpfIntermediateMessage.getMessage().determineS3MessageKey()
+                                mpfIntermediateMessage.getMessage().determineS3MessageKey(),
+                                mpfIntermediateMessage.getMessage().getMessageFlow()
                         ))))
                 .map(Optional::of)
                 : Single.just(Optional.empty());

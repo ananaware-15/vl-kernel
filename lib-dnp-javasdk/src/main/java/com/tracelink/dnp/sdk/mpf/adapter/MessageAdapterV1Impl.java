@@ -410,6 +410,11 @@ public class MessageAdapterV1Impl implements MessageAdapter {
         return getContextualOwner();
     }
 
+    @Override
+    public boolean hasMessageFlowState() {
+        return false;
+    }
+
     /**
      * Retrieves the topic name. If message is an error, topic name is deadLetterQueue name.
      * Otherwise, fetch it from the config retriever.

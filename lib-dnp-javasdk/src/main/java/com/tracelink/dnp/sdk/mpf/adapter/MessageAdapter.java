@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -170,6 +171,13 @@ public interface MessageAdapter {
      * @return the message that should be sent to the DLQ when the incoming message fails.
      */
     Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
+
+    /**
+     * Checks if the message has a message flow state attached.
+     *
+     * @return true is MessageFlowState is not null
+     */
+    boolean hasMessageFlowState();
 
     /**
      * Processes message for the processor.

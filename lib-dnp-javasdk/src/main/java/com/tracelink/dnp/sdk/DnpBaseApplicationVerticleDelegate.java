@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeMainHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeTransitionHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
@@ -57,6 +58,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
@@ -300,7 +302,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                .andThen(Completable.defer(() -> registerMessageFlowRuntimeHandler(config)));
+                .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
+                .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
     }
 
     /**
@@ -364,22 +367,22 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     /**
-     * Register the MessageFlow runtime message handler, if a message flow is configured.
+     * Register the MessageFlow runtime main message handler, if a message flow is configured.
      *
      * @param config Config JSON
      * @return Completable when handler is registered
      */
-    private Completable registerMessageFlowRuntimeHandler(JsonObject config) {
-        defaultLogger.info("Registering Message Flow Runtime Handler");
+    private Completable registerMainMessageFlowRuntimeHandler(JsonObject config) {
+        defaultLogger.info("Registering Message Flow Runtime Main Handler");
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("decider");
         messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-        messageHandler.setMessageService(MESSAGE_FLOW_MESSAGE_SERVICE);
+        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
@@ -389,7 +392,36 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
-                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Message Handler"));
+                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Main Handler"));
+    }
+
+    /**
+     * Register the MessageFlow runtime transition message handler, if a message flow is configured.
+     *
+     * @param config Config JSON
+     * @return Completable when handler is registered
+     */
+    private Completable registerTransitionMessageFlowRuntimeHandler(JsonObject config) {
+        defaultLogger.info("Registering Message Flow Runtime Transition Handler");
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setHandlerType("decider");
+        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+        messageHandler.setMessageService(MESSAGE_FLOW_MESSAGE_SERVICE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(2);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                new MessageFlowRuntimeTransitionHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .buildRx()
+                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                        .doOnComplete(() -> messageProcessors.add(proc)))
+                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Transition Handler"));
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);

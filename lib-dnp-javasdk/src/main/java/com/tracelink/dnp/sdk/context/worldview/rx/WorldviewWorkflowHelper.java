@@ -84,6 +84,7 @@ public class WorldviewWorkflowHelper {
     private static final String WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2 =
             "workflow-manager:rebuildWorkflowDataCacheMessage:v2";
     public static final String BEGIN_STATE = "Begin";
+    public static final String END_OF_WORKFLOW = "Workflow Processing: End of Workflow (no next state)";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";

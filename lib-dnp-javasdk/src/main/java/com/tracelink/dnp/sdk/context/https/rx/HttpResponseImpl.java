@@ -12,9 +12,17 @@ public class HttpResponseImpl implements HttpResponse {
     private String reasonPhrase;
     private HttpResponseEntityImpl httpResponseEntity;
 
+    /**
+     * Create a HttpResponseImpl.
+     */
     public HttpResponseImpl() {
     }
 
+    /**
+     * Get HTTP response headers as a map.
+     *
+     * @return headers
+     */
     @Override
     public Map<String, Object> getHeaders() {
         return headers;
@@ -25,6 +33,11 @@ public class HttpResponseImpl implements HttpResponse {
         return this;
     }
 
+    /**
+     * Get HTTP response status code.
+     *
+     * @return status code
+     */
     @Override
     public int getStatusCode() {
         return statusCode;
@@ -35,6 +48,11 @@ public class HttpResponseImpl implements HttpResponse {
         return this;
     }
 
+    /**
+     * Get HTTP response reason phrase.
+     *
+     * @return reason phrase
+     */
     @Override
     public String getReasonPhrase() {
         return reasonPhrase;
@@ -45,6 +63,11 @@ public class HttpResponseImpl implements HttpResponse {
         return this;
     }
 
+    /**
+     * Get HTTP response entity containing the response payload.
+     *
+     * @return entity
+     */
     @Override
     public HttpResponseEntity getEntity() {
         return httpResponseEntity;

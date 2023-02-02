@@ -10,9 +10,17 @@ public class HttpResponseEntityImpl implements HttpResponseEntity {
     private JsonObject jsonContent;
     private String rawContent;
 
+    /**
+     * Create a HttpResponseEntityImpl.
+     */
     public HttpResponseEntityImpl() {
     }
 
+    /**
+     * Get length of HTTP response entity.
+     *
+     * @return content length
+     */
     @Override
     public int getContentLength() {
         return contentLength;
@@ -23,6 +31,11 @@ public class HttpResponseEntityImpl implements HttpResponseEntity {
         return this;
     }
 
+    /**
+     * Get type of HTTP response content, ex. application/json, multipart/form-data, etc.
+     *
+     * @return content type
+     */
     @Override
     public String getContentType() {
         return contentType;
@@ -33,6 +46,11 @@ public class HttpResponseEntityImpl implements HttpResponseEntity {
         return this;
     }
 
+    /**
+     * Get HTTP response content as a JSON object.
+     *
+     * @return response JSON content
+     */
     @Override
     public JsonObject getJsonContent() {
         return jsonContent;
@@ -43,6 +61,11 @@ public class HttpResponseEntityImpl implements HttpResponseEntity {
         return this;
     }
 
+    /**
+     * Get HTTP response content as a raw string.
+     *
+     * @return response content
+     */
     @Override
     public String getRawContent() {
         return rawContent;

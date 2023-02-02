@@ -68,6 +68,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private static MPFConfigRetriever mpfConfigRetriever;
     private TLMessagePipeline mockPipeline;
     private TLMessagePipeline mockPipeline2;
+    private ClassLoader classLoader;
 
     @BeforeClass
     public static void before() {
@@ -89,12 +90,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
 
-        ClassLoader classLoader = mock(ClassLoader.class);
+        classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
-        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         VertxUtils vertxUtils = mock(VertxUtils.class);
@@ -117,16 +116,18 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 new TLMessageHandlerRegistry()));
 
         mockPipeline = mock(TLMessagePipeline.class);
-        when(mockPipeline.start()).thenReturn(Completable.complete());
+        when(mockPipeline.start(moduleContext)).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
+        when(mockPipeline.resumeAllConsumersAndUpdateModuleContext(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
-        when(mockPipeline2.start()).thenReturn(Completable.complete());
+        when(mockPipeline2.start(any(ModuleContext.class))).thenReturn(Completable.complete());
         when(mockPipeline2.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline2.getName()).thenReturn("Pipeline-two");
         when(mockPipeline2.resumeAllConsumers(any())).thenReturn(Completable.complete());
+        when(mockPipeline2.resumeAllConsumersAndUpdateModuleContext(any())).thenReturn(Completable.complete());
         when(mockPipeline2.pauseAllConsumers(any())).thenReturn(Completable.complete());
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline, mockPipeline2);
     }
@@ -177,9 +178,12 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.START);
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        ModuleContext newModuleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(true, newModuleContext).test().assertNoErrors();
 
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline2, times(1))
+                .resumeAllConsumersAndUpdateModuleContext(newModuleContext);
     }
 
     @Test
@@ -200,10 +204,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline, times(1)).shutdown();
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(true, moduleContext)
+                .test().assertNoErrors();
 
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
+        verify(mockPipeline2, times(1))
+                .resumeAllConsumersAndUpdateModuleContext(moduleContext);
+        verify(mockPipeline2, times(1))
+                .resumeAllConsumers(TLMessagePipeline.PauseType.START);
     }
 
     @Test
@@ -223,10 +230,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(false).blockingAwait();
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(false, moduleContext).blockingAwait();
 
         verify(mockPipeline, times(1)).shutdown();
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
+        verify(mockPipeline2, times(1))
+                .resumeAllConsumersAndUpdateModuleContext(moduleContext);
         verify(mockPipeline, never()).resumeAllConsumers(TLMessagePipeline.PauseType.START);
     }
 
@@ -257,10 +265,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
-        verify(mockPipeline, times(1)).start();
+        verify(mockPipeline, times(1)).start(moduleContext);
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
-        verify(mockPipeline2, times(1)).start();
+        verify(mockPipeline2, times(1)).start(moduleContext);
         verify(mockPipeline, times(1)).shutdown();
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verify(mockPipeline2, times(1)).shutdown();

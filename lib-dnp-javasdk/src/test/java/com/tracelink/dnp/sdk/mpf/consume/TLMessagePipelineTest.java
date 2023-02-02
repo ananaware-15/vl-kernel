@@ -75,6 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NO
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -267,7 +268,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckSuccessTest() throws InterruptedException {
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
@@ -282,7 +283,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureTest() throws InterruptedException {
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -311,7 +312,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
         Thread.sleep(1000); // Publish happens on its own thread so wait for the message to propagate
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -337,7 +338,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureRetryResumeTest() throws InterruptedException {
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -368,7 +369,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
@@ -383,7 +384,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
@@ -405,7 +406,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline = spy(new TLMessagePipeline(Vertx.vertx(), moduleContext, getMockMessagePipeline(),
                 DEAD_LETTER_QUEUE, handlerRegistry, contextLogger, contextReqs));
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
 
@@ -425,7 +426,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void deployPauseSuccessTest() {
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
 
@@ -433,15 +434,19 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
-        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT).subscribe();
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        ModuleContext newModuleContext = ModuleContext.builder(config).withModuleClassLoader(mock(ClassLoader.class))
+                .build();
+        spiedMessagePipeline.resumeAllConsumersAndUpdateModuleContext(newModuleContext).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
+        assertEquals(newModuleContext, Whitebox.getInternalState(spiedMessagePipeline, "moduleContext", TLMessagePipeline.class));
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
 
     @Test
     public void multiplePausesSuccessTest() {
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
 
@@ -467,7 +472,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
 
-        spiedMessagePipeline.start().subscribe();
+        spiedMessagePipeline.start(moduleContext).subscribe();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 

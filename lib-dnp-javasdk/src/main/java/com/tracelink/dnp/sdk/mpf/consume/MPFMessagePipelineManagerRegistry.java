@@ -15,6 +15,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -86,22 +87,22 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Inform the pipeline manager registry that a manifest deployment has finished
      *
-     * @param appNames List of appNames for which deployment has finished
+     * @param moduleContexts List of ModuleContexts for which deployment has finished
      * @return Completable
      */
-    public Completable deploymentFinished(Set<String> appNames) {
-        return Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment);
+    public Completable deploymentFinished(List<ModuleContext> moduleContexts) {
+        return Observable.fromIterable(moduleContexts).flatMapCompletable(this::resumePipelinesAfterDeployment);
     }
 
     /**
      * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
-     * @param appName App name to resume manager for
+     * @param moduleContext ModuleContext to update pipeline with
      * @return Completable
      */
-    private Completable resumePipelinesAfterDeployment(String appName) {
-        return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
+    private Completable resumePipelinesAfterDeployment(ModuleContext moduleContext) {
+        return Optional.ofNullable(tlMessagePipelineManagers.get(moduleContext.getAppName()))
+                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get(), moduleContext))
                 .orElse(Completable.complete());
     }
 

@@ -38,8 +38,8 @@ public class TLMessagePipelineManager {
     private final Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFConfigRetriever mpfConfigRetriever;
-    private final ModuleContext moduleContext;
-    private final ContextLogger contextLogger;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
@@ -57,11 +57,17 @@ public class TLMessagePipelineManager {
      */
     public TLMessagePipelineManager(ModuleContext moduleContext, Vertx vertx,
                                     TLMessageHandlerRegistry messageHandlerRegistry) {
-        this.moduleContext = moduleContext;
-        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        updateModuleContextAndLogger(moduleContext);
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
+    }
+
+    private void updateModuleContextAndLogger(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        contextLogger.info("Updated moduleContext for TLMessagePipelineManager for app: %s",
+                moduleContext.getAppName());
     }
 
     public boolean hasMessagePipelines() {
@@ -160,7 +166,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
-        return tlMessagePipeline.start()
+        return tlMessagePipeline.start(moduleContext)
                 .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
@@ -220,15 +226,17 @@ public class TLMessagePipelineManager {
     /**
      * Resumes all message pipeline message consumption after a deployment.
      *
-     * @param   isAppStarted Flag to indicate whether the app has finished startup or not
+     * @param   isAppStarted        Flag to indicate whether the app has finished startup or not
+     * @param   newModuleContext    ModuleContext
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
+    Completable resumePipelinesAfterDeployment(boolean isAppStarted, ModuleContext newModuleContext) {
         return Single.fromCallable(() -> {
+            updateModuleContextAndLogger(newModuleContext);
             deploymentInProgress.set(false);
             return appStartupComplete.compareAndSet(false, isAppStarted) && isAppStarted;
         }).flatMapCompletable(resumeForStartup -> Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
+                .map(pipeline -> pipeline.resumeAllConsumersAndUpdateModuleContext(newModuleContext)
                         .andThen(resumeForStartup
                                 ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
                                 : Completable.complete())).collect(Collectors.toList())));

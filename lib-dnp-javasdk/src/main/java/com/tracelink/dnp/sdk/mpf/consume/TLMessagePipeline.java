@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
@@ -39,9 +40,9 @@ import java.util.stream.Collectors;
  */
 public class TLMessagePipeline {
     private final Vertx vertx;
-    private final ModuleContext moduleContext;
+    private ModuleContext moduleContext;
     private final MessagePipeline config;
-    private final ContextLogger contextLogger;
+    private ContextLogger contextLogger;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
@@ -119,11 +120,13 @@ public class TLMessagePipeline {
     /**
      * The method to start message pipeline
      *
+     * @param moduleContext ModuleContext to assign to pipeline
      * @return Completable
      */
-    public Completable start() {
+    public Completable start(ModuleContext moduleContext) {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
+        this.moduleContext = moduleContext;
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext, vertx);
         MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs,
                 messageHandlerRegistry, consumerConfig, mpfs3Client);
@@ -191,6 +194,20 @@ public class TLMessagePipeline {
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                 .map(TLKafkaConsumer::pauseMessageConsumption)
                 .collect(Collectors.toList()));
+    }
+
+    /**
+     * Resumes message consumption on all consumers and updates the manager's module contexts after deployment pause.
+     *
+     * @param moduleContext Module Context to update
+     * @return Completable
+     */
+    Completable resumeAllConsumersAndUpdateModuleContext(ModuleContext moduleContext) {
+        return Completable.defer(() -> {
+            this.moduleContext = moduleContext;
+            this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+            return resumeAllConsumers(PauseType.DEPLOYMENT);
+        });
     }
 
     /**

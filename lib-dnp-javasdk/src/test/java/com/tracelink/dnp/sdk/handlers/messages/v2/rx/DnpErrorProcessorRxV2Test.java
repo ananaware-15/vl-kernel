@@ -94,6 +94,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -315,7 +316,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void errorPositivePresignedUrlTest() {
-        PresignedUrlTestClass presignedUrlPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
+        String newPresignedUrlValue = "presignedUrl";
+        PresignedUrlTestClass presignedUrlPayload =
+                MPFBaseUtil.createMockTlObjectWithPresignedUrls(newPresignedUrlValue);
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
@@ -340,15 +343,13 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withTimerName("testPresignedUrlTimer2")
                         .withMsUntilExecute(1000)
                         .withPayload(presignedUrlPayload));
-
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), any(MPFS3Client.class))).thenReturn(Single.just(encodedPresignedUrlPayload));
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(errorMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
-
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         int numNestedErrorPayloads = 5;
         mpfIntermediateMessage.getMessage().setPayload(MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads,
@@ -357,7 +358,20 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
-
+        EnvironmentManagerMpfErrorPayloadV1 capturedErrorPayload =
+                (EnvironmentManagerMpfErrorPayloadV1) singleMessageCaptor.getValue().getPayload();
+        assertTrue(StringUtils.isNotBlank(capturedErrorPayload.getData().getInitiatingPayload()));
+        assertEquals(MPF_DECIDER_ERROR_MESSAGE_TYPE, capturedErrorPayload.getData().getInitiatingMessageType());
+        try {
+            PresignedUrlTestClass capturedInitiatingPayload = Json.decodeValue(MPFBaseUtil
+                            .getNestedInitiatingPayload(numNestedErrorPayloads, Json.encode(capturedErrorPayload)),
+                    PresignedUrlTestClass.class);
+            assertEquals(newPresignedUrlValue, capturedInitiatingPayload.getDmPresignedURL());
+            assertEquals(newPresignedUrlValue, capturedInitiatingPayload.getData().getYourPresignedURL());
+            assertEquals(newPresignedUrlValue, capturedInitiatingPayload.getData().getNestedField().getAnotherPresignedUrl());
+        } catch (Exception e) {
+            fail("Failed to decode and assert on initiatingPayload due to error: " + e.getMessage());
+        }
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
@@ -642,7 +656,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     anyString(), anyString(), anyLong(), any(MPFS3Client.class));
             Mockito.verify(mpfs3Helper, times(2)).getMPFMessageFromS3(anyString(), anyString(),
                     anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
-            Assert.assertTrue(e instanceof RuntimeException);
+            assertTrue(e instanceof RuntimeException);
         }
     }
 
@@ -665,7 +679,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     anyString(), anyString(), anyLong(), any(MPFS3Client.class));
             Mockito.verify(mpfs3Helper, times(2)).getMPFMessageFromS3(anyString(), anyString(),
                     anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
-            Assert.assertTrue(e.getCause() instanceof DecodeException);
+            assertTrue(e.getCause() instanceof DecodeException);
         }
     }
 
@@ -690,7 +704,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     anyString(), anyString(), anyLong(), any(MPFS3Client.class));
             Mockito.verify(mpfs3Helper, times(0)).getMPFMessageFromS3(anyString(), anyString(),
                     anyString(), anyLong(), any(MPFS3Client.class), any(ContextLogger.class));
-            Assert.assertTrue(e instanceof IllegalStateException);
+            assertTrue(e instanceof IllegalStateException);
         }
     }
 
@@ -871,7 +885,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), singleMessageCaptor.capture());
         verify(mpfs3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
                 .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(),
-                        any(MPFS3Client.class));;
+                        any(MPFS3Client.class));
     }
 
     @Test

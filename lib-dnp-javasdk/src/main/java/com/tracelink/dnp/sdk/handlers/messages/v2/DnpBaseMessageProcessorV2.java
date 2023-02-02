@@ -301,7 +301,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 payloadToUpdateAndSchemaName.getRight(), urlFields))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
-                                        payloadToUpdateAndSchemaName.getRight(), updatedInnerPayload)))
+                                        incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
     }

@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -66,7 +65,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -91,7 +89,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRES
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -101,7 +98,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -732,18 +728,18 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
+                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        Message capturedMessage = updatedMessage.getValue();
         assertEquals(capturedMessage.getS3Details().getChildList().size(), 1);
         assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
@@ -769,17 +765,17 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         JsonArray jsonStack = JsonArray.fromJson(requestHolder.getStack()).get();
         jsonStack.getJsonObject(0).put("additionalKey", "additionalValue");
         requestHolder.setStack(jsonStack.encode().get());
-        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
+                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        Message capturedMessage = Json.decodeValue(updatedMessage.getAllValues().get(0), Message.class);
+        Message capturedMessage = updatedMessage.getValue();
         assertEquals(capturedMessage.getS3Details().getChildList().size(), 1);
         assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
@@ -820,7 +816,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
                 any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(anyString(),
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString(), anyString(), anyLong(), anyString(), same(true), any(S3ClientRx.class));
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
@@ -853,7 +849,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
-        ArgumentCaptor<String> updatedMessage = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), anyString(),
                 anyLong(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentMessage)));
@@ -861,7 +857,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), VERSION_ID)));
+                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                 tlObject, "AuthTokenOVERWRITE",

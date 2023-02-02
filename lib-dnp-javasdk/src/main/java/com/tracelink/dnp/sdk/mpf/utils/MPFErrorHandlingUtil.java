@@ -367,8 +367,7 @@ public class MPFErrorHandlingUtil {
         Message messageInError = messageV2.getMessage().withStack(messageInErrorMessageStack);
         int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
         if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-            String messageService = messageInError.getStack().get(messageInError.getStack().size() - 1)
-                    .getMessageService();
+            String messageService = MessageUtils.getMessageServiceFromStack(messageInError);
             messageV2.getContext().log().error("In pod error retries exceeded for request message with "
                             + "messageProcessingId: {} exception class: {}, and exception message: {}. Error "
                             + "Message will be sent to message service: {} for retry number: {}",
@@ -452,37 +451,18 @@ public class MPFErrorHandlingUtil {
                                                                           MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), false, mpfS3Client, messageV2.getContextLogger())
-                        .flatMap(originalParentMessage -> {
-                            if (!originalParentMessage.getStack().isEmpty()) {
-                                String messageService = MessageUtils.getMessageServiceFromStack(originalParentMessage);
-                                messageV2.getContextLogger().info("Message with messageProcessingId: "
-                                        + originalParentMessage.getMessageProcessingId()
-                                        + " encountered errors with downstream requests/responses. Notifying parent "
-                                        + "messageService: " + messageService + ". Errors encountered were:", err);
-
-                                return mpfS3Helper.getAndDecodeS3File(parentMessageEntry, messageV2.getUpdatedHeader(),
-                                                true, mpfS3Client, messageV2.getContextLogger())
-                                        .onErrorReturn(latestReadErr -> {
-                                            messageV2.getContextLogger().warn("Failed to get latest version of "
-                                                    + "message with messageProcessingId "
-                                                    + parentMessageEntry.getMessageProcessingId() + ", using version "
-                                                    + parentMessageEntry.getS3VersionId(), latestReadErr);
-                                            return originalParentMessage;
-                                        }).flatMap(latestParentMessage ->
-                                                createMpfErrorMessage(messageV2.getContextLogger(), messageService,
-                                                        messageV2.getMessage(), originalParentMessage,
-                                                        latestParentMessage,
-                                                        getTranslateClient(messageV2, disableTranslate),
-                                                        originalParentMessage.getCurrentRetryCount() + 1, err)
-                                                        .map(message -> (MPFPayloadBase) message).map(List::of));
-                            } else {
-                                messageV2.getContextLogger()
-                                        .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                                                originalParentMessage.getMessageProcessingId());
-                                return Single.error(err);
-                            }
-                        }).onErrorResumeNext(s3Err -> {
+                                messageV2.getUpdatedHeader(), true, mpfS3Client, messageV2.getContextLogger())
+                        .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
+                                || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
+                                ? Single.just(latestParentMessage)
+                                : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
+                                messageV2.getUpdatedHeader(), false, mpfS3Client,
+                                messageV2.getContextLogger()))
+                                .flatMap(originalParentMessage ->
+                                        createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
+                                                latestParentMessage, err, disableTranslate)
+                                ))
+                        .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {
                                 messageV2.getContextLogger()
                                         .error("Error encountered getting and updating the message that triggered the "
@@ -491,6 +471,39 @@ public class MPFErrorHandlingUtil {
                             }
                             return Single.error(err);
                         }));
+    }
+
+    /**
+     * Create the Mpf error response message for a failed response message.
+     *
+     * @param messageV2              Intermediate message
+     * @param originalRequestMessage Original version of request corresponding to outgoing response message
+     * @param latestRequestMessage   Latest version of request corresponding to outgoing response message
+     * @param err                    Encountered error
+     * @param disableTranslate       Disable translate for handler
+     * @return Single list of single error response message
+     */
+    private static Single<List<MPFPayloadBase>> createMpfErrorMessageForFailedResponse(
+            MPFIntermediateMessageV2 messageV2, Message originalRequestMessage, Message latestRequestMessage,
+            Throwable err, boolean disableTranslate) {
+        if (!originalRequestMessage.getStack().isEmpty()) {
+            String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
+            messageV2.getContextLogger().info("Message with messageProcessingId: "
+                    + originalRequestMessage.getMessageProcessingId()
+                    + " encountered errors with downstream requests/responses. Notifying parent "
+                    + "messageService: " + messageService + ". Errors encountered were:", err);
+
+            return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
+                    messageV2.getMessage(), originalRequestMessage, latestRequestMessage,
+                    getTranslateClient(messageV2, disableTranslate),
+                    originalRequestMessage.getCurrentRetryCount() + 1, err)
+                    .map(message -> (MPFPayloadBase) message).map(List::of);
+        } else {
+            messageV2.getContextLogger()
+                    .info("Message with messageProcessingId: {} has no stack. No parent to notify",
+                            originalRequestMessage.getMessageProcessingId());
+            return Single.error(err);
+        }
     }
 
     /**

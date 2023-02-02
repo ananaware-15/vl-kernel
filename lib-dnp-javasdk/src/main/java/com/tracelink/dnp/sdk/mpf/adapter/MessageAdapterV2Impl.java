@@ -171,12 +171,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<Pair<String, String>> s3IdAndVersionSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(Pair.of(uploadMessage.determineS3MessageKey(), null))
-                : Json.encode(message).toSingle().flatMap(encodedMessage ->
-                mpfS3Helper.saveMPFMessageToS3(encodedMessage, uploadMessage.determineS3MessageKey(), mpfs3Client));
-        return s3IdAndVersionSingle.map(idAndVersion ->
-                Pair.of(idAndVersion.getLeft(), ((Message) message).withS3VersionId(idAndVersion.getRight())));
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just(uploadMessage.determineS3MessageKey())
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey(), mpfs3Client);
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
     /**
@@ -194,17 +192,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                   MPFS3Helper mpfS3Helper,
                                                                   boolean wasMessagePreCreated) {
         Message uploadMessage = (Message) message;
-        Single<Pair<String, String>> s3IdAndVersionSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(Pair.of("", null))
-                : Json.encode(message).toSingle()
-                .flatMap(encodedMessage -> mpfS3Helper.saveMPFMessageToS3(encodedMessage,
-                        uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                        uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                        uploadMessage.getContext().getHeaders().getDataspace(), wasMessagePreCreated ? null : false,
-                        clientRx));
-        return s3IdAndVersionSingle.map(idAndVersion ->
-                Pair.of(idAndVersion.getLeft(), ((Message) message).withS3VersionId(idAndVersion.getRight())));
+        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
+                ? Single.just("")
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
+                uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
+                uploadMessage.getContext().getHeaders().getDataspace(), wasMessagePreCreated ? null : false, clientRx);
+        return s3IdSingle.map(id -> Pair.of(id, message));
     }
+
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects

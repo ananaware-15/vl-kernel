@@ -44,6 +44,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -809,6 +811,12 @@ public class MPFBaseUtil {
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
                 .withContextualOwner(CONTEXTUAL_OWNER_ID);
+    }
+
+    public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,
+                                                                               String versionId) {
+        GetObjectResponse response = GetObjectResponse.builder().versionId(versionId).build();
+        return ResponseBytes.fromByteArray(response, responseString.getBytes());
     }
 
     public static List<PresignedUrlTestClass> createMockTlObjectsWithPresignedUrls(int numObjects) {

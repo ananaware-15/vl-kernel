@@ -37,7 +37,8 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -147,25 +148,17 @@ public class MPFS3Helper {
      * @param dataspace                    dataspace of the message
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @param mpfs3Client                  the mpf s3 client
-     * @param messageLogger                logger from the message being processed
-     * @return json string of object retrieved from s3
+     * @return Single of get object response containing json string of object retrieved from s3
      */
-    public Single<String> getMPFMessageFromS3(String s3ObjectId,
-                                              String ownerId,
-                                              String dataspace,
-                                              long messageProcessingStartedTime,
-                                              MPFS3Client mpfs3Client,
-                                              ContextLogger messageLogger) {
-        Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        return mpfs3Client.readV2MessageFromS3(s3ObjectId, ownerId, publishedDate, dataspace)
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                .map(responseBytes -> {
-                    String responseString = new String(responseBytes.asByteArray());
-                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
-                    return responseString;
-                });
+    public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3ObjectId,
+                                                                        String ownerId,
+                                                                        String dataspace,
+                                                                        long messageProcessingStartedTime,
+                                                                        MPFS3Client mpfs3Client) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3ObjectId, ownerId,
+                                getDateFromEpochTime(messageProcessingStartedTime), dataspace)
+                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)));
     }
 
     /**
@@ -187,15 +180,17 @@ public class MPFS3Helper {
                                               String s3VersionId,
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
-        Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        return mpfs3Client.readV2MessageFromS3(s3ObjectId, ownerId, publishedDate, dataspace, s3VersionId)
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                .map(responseBytes -> {
-                    String responseString = new String(responseBytes.asByteArray());
-                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
-                            .censorAuthZToken(responseString));
-                    return responseString;
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+                    return mpfs3Client.readV2MessageFromS3(s3ObjectId, ownerId, publishedDate, dataspace, s3VersionId)
+                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                            .map(responseBytes -> {
+                                String responseString = new String(responseBytes.asByteArray());
+                                messageLogger.debug(() -> "Response string from s3: " + MessageUtils
+                                        .censorAuthZToken(responseString));
+                                return responseString;
+                            });
                 });
     }
 
@@ -210,9 +205,9 @@ public class MPFS3Helper {
     public Single<String> getMPFMessageFromS3(String s3MessageKey,
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
-        Timer.Sample sample = Timer.start();
-        return mpfs3Client.readV2MessageFromS3(s3MessageKey)
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey)
+                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
@@ -234,9 +229,9 @@ public class MPFS3Helper {
                                               String s3VersionId,
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
-        Timer.Sample sample = Timer.start();
-        return mpfs3Client.readV2MessageFromS3(s3MessageKey, s3VersionId)
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, s3VersionId)
+                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
@@ -260,16 +255,18 @@ public class MPFS3Helper {
                                               long messageProcessingStartedTime,
                                               S3ClientRx s3Client,
                                               ContextLogger logger) {
-        Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        String fullKey = generateKeyForS3ClientRx(s3ObjectId, ownerId, publishedDate);
-        return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey)
-                .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key " + fullKey
-                        + " from s3.")))
-                .map(messageBytes -> new String(messageBytes, StandardCharsets.UTF_8))
-                .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
-                        .censorAuthZToken(responseString)));
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+                    String fullKey = generateKeyForS3ClientRx(s3ObjectId, ownerId, publishedDate);
+                    return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey)
+                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                            .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key " + fullKey
+                                    + " from s3.")))
+                            .map(messageBytes -> new String(messageBytes, StandardCharsets.UTF_8))
+                            .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
+                                    .censorAuthZToken(responseString)));
+                });
     }
 
     /**
@@ -280,29 +277,41 @@ public class MPFS3Helper {
      * @param getLatestVersion             False to get the version specified on stack entry. True to get the latest.
      * @param mpfS3Client                  the mpf s3 client
      * @param messageLogger                the logger from message being processed
-     * @return json string of object retrieved from s3
+     * @return decoded message object retrieved from s3 updated with the version that was retrieved
      */
     public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
                                               HeadersInternalRequestHeaderV2 updatedMessageContextHeaders,
                                               boolean getLatestVersion, MPFS3Client mpfS3Client,
                                               ContextLogger messageLogger) {
-        return (getLatestVersion
-                ? getMPFMessageFromS3(messageStackEntry.getMessageProcessingId(),
-                messageStackEntry.getOwnerId(updatedMessageContextHeaders.getContext().getOwnerId()),
-                messageStackEntry.getDataspace(updatedMessageContextHeaders.getDataspace()),
-                messageStackEntry.getMessageProcessingStartedTime(), mpfS3Client, messageLogger)
-                : getMPFMessageFromS3(messageStackEntry.getMessageProcessingId(),
-                messageStackEntry.getOwnerId(updatedMessageContextHeaders.getContext().getOwnerId()),
-                messageStackEntry.getDataspace(updatedMessageContextHeaders.getDataspace()),
-                messageStackEntry.getMessageProcessingStartedTime(), messageStackEntry.getS3VersionId(), mpfS3Client,
-                messageLogger))
-                .map(responseString ->
-                        com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
-                                .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " id: " + messageStackEntry.getMessageProcessingId() + ", time: "
-                                        + messageStackEntry.getMessageProcessingStartedTime()
-                                        + (getLatestVersion ? "" : " and version: "
-                                        + messageStackEntry.getS3VersionId()))));
+        Single<Message> decodedMessage;
+        if (getLatestVersion) {
+            decodedMessage = getMPFMessageFromS3(messageStackEntry.getMessageProcessingId(),
+                    messageStackEntry.getOwnerId(updatedMessageContextHeaders.getContext().getOwnerId()),
+                    messageStackEntry.getDataspace(updatedMessageContextHeaders.getDataspace()),
+                    messageStackEntry.getMessageProcessingStartedTime(), mpfS3Client)
+                    .flatMap(responseBytes -> {
+                        String responseString = new String(responseBytes.asByteArray());
+                        String versionId = responseBytes.response().versionId();
+                        messageLogger.debug(() -> "Response string from s3 for version [" + versionId + "]: "
+                                + MessageUtils.censorAuthZToken(responseString));
+                        return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
+                                        Message.class)
+                                .toSingle()
+                                .onErrorResumeNext(ex -> Single.error(new DecodeException("Failed to decode s3 file to "
+                                        + "Message class with id: " + messageStackEntry.getMessageProcessingId()
+                                        + ", time: " + messageStackEntry.getMessageProcessingStartedTime()
+                                        + ", and version: " + messageStackEntry.getS3VersionId())))
+                                .map(message -> message.withS3VersionId(versionId));
+                    });
+        } else {
+            decodedMessage = getAndDecodeS3File(
+                    messageStackEntry.getMessageProcessingId(), messageStackEntry.getMessageProcessingStartedTime(),
+                    messageStackEntry.getOwnerId(updatedMessageContextHeaders.getContext().getOwnerId()),
+                    messageStackEntry.getDataspace(updatedMessageContextHeaders.getDataspace()),
+                    messageStackEntry.getS3VersionId(), mpfS3Client, messageLogger)
+                    .map(message -> message.withS3VersionId(messageStackEntry.getS3VersionId()));
+        }
+        return decodedMessage;
     }
 
     /**
@@ -315,7 +324,7 @@ public class MPFS3Helper {
      * @param s3VersionId                  s3 version id of object to get
      * @param mpfS3Client                  the mpf s3 client
      * @param messageLogger                the logger from message being processed
-     * @return json string of object retrieved from s3
+     * @return decoded message object retrieved from s3
      */
     public Single<Message> getAndDecodeS3File(String s3ObjectId, long messageProcessingStartedTime,
                                               String ownerId, String dataspace, String s3VersionId,
@@ -325,7 +334,8 @@ public class MPFS3Helper {
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " id: " + s3ObjectId + " and time: " + messageProcessingStartedTime)));
+                                        + " id: " + s3ObjectId + ", time: " + messageProcessingStartedTime + ", and "
+                                        + "version: " + s3VersionId)));
     }
 
     /**
@@ -448,26 +458,29 @@ public class MPFS3Helper {
     }
 
     /**
-     * Saves the given MPF V2 Message to s3 using mpf s3 client.
+     * Saves the given MPF V2 Message to s3 using mpf s3 client and updates the message with new version id.
      *
-     * @param messagePayloadJson message payload json to store in s3
-     * @param s3MessageKey       file key where message will be stored in s3
-     * @param mpfs3Client        the mpf s3 client
+     * @param message      message to store in s3
+     * @param s3MessageKey file key where message will be stored in s3
+     * @param mpfs3Client  the mpf s3 client
      * @return full s3 key and version id of the object that was stored
      */
-    public Single<Pair<String, String>> saveMPFMessageToS3(String messagePayloadJson,
-                                                           String s3MessageKey,
-                                                           MPFS3Client mpfs3Client) {
-        Timer.Sample sample = Timer.start();
-        return mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes())
-                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                .map(resp -> Pair.of(s3MessageKey, resp.versionId()));
+    public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey, MPFS3Client mpfs3Client) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
+                        .flatMap(messagePayloadJson ->
+                                mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes()))
+                        .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer)))
+                .map(resp -> {
+                    message.setS3VersionId(resp.versionId());
+                    return s3MessageKey;
+                });
     }
 
     /**
-     * Saves the given MPF V2 Message to s3 using worldview S3 client.
+     * Saves the given MPF V2 Message to s3 using worldview S3 client and updates the message with new version id.
      *
-     * @param messagePayloadJson           message payload json to store in s3
+     * @param message                      message to store in s3
      * @param ownerId                      owner id of the message
      * @param messageProcessingId          message processing ID
      * @param messageProcessingStartedTime UTC time that message processing was started
@@ -476,26 +489,33 @@ public class MPFS3Helper {
      * @param clientRx                     Worldview S3 Client
      * @return full s3 key and version id of the object that was stored
      */
-    public Single<Pair<String, String>> saveMPFMessageToS3(String messagePayloadJson,
-                                                           String ownerId,
-                                                           String messageProcessingId,
-                                                           long messageProcessingStartedTime,
-                                                           String dataspace,
-                                                           Boolean messageExists,
-                                                           S3ClientRx clientRx) {
-        Timer.Sample sample = Timer.start();
-        String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-        String fullKey = generateKeyForS3ClientRx(messageProcessingId, ownerId, publishedDate);
-        return (Objects.isNull(messageExists)
-                ? clientRx.doesObjectExist(S3TypeEnum.STATIC, fullKey)
-                : Single.just(messageExists))
-                .flatMap(isUpdate -> isUpdate
-                        ? clientRx.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
-                        messagePayloadJson.getBytes())
-                        : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey, messagePayloadJson.getBytes()))
-                .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                .map(resp -> Pair.of(MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate, dataspace),
-                        resp.versionId()));
+    public Single<String> saveMPFMessageToS3(Message message,
+                                             String ownerId,
+                                             String messageProcessingId,
+                                             long messageProcessingStartedTime,
+                                             String dataspace,
+                                             Boolean messageExists,
+                                             S3ClientRx clientRx) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
+                    String fullKey = generateKeyForS3ClientRx(messageProcessingId, ownerId, publishedDate);
+                    return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle().flatMap(messagePayloadJson ->
+                            (Objects.isNull(messageExists)
+                                    ? clientRx.doesObjectExist(S3TypeEnum.STATIC, fullKey)
+                                    : Single.just(messageExists))
+                                    .flatMap(isUpdate -> isUpdate
+                                            ? clientRx.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
+                                            messagePayloadJson.getBytes())
+                                            : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
+                                            messagePayloadJson.getBytes()))
+                                    .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                                    .map(resp -> {
+                                        message.setS3VersionId(resp.versionId());
+                                        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate,
+                                                dataspace);
+                                    }));
+                });
     }
 
     /**

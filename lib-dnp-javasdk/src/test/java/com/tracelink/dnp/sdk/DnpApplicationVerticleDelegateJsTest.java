@@ -485,9 +485,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
         PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Pair.of("", VERSION_ID)));
+                .thenReturn(Single.just(""));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
                 .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
                         .equals("applicationId:name:messagePipelineId:messageServiceType"))
@@ -501,7 +501,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
                 .assertValue(list -> {
-                    Message savedMessage = Json.decodeValue(captor.getValue(), Message.class);
+                    Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
@@ -516,9 +516,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
         PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Pair.of("", VERSION_ID)));
+                .thenReturn(Single.just(""));
 
         message.getMessage().setMessageError(new MessageError().withErrorMessage("Error occurred")
                 .withErrorCode("400").withErrorArg("key1", "val1"));

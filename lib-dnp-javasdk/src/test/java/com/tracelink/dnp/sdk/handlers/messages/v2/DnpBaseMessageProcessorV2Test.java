@@ -8,10 +8,14 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandle
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
+import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -32,6 +36,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -55,7 +61,8 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     public void beforeEach() {
         message.setPayloadSchemaName(TestMpfMessageV2.class.getName());
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
-        intermediateMessageV2.withContextLogger(UnitTestUtils.createUnitTestLogger(getClass()));
+        intermediateMessageV2.withContextLogger(UnitTestUtils.createUnitTestLogger(getClass()))
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
 
         JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
@@ -105,7 +112,44 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testPopulateLogger() {
+        PowerMockito.mockStatic(PojoSchemaUtils.class);
+        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        processor.populateLogger(intermediateMessageV2)
+                .doOnSuccess(msg -> {
+                    assertThat(msg.getContextLogger().getName(),
+                            is("com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2Test.MessageHandlerV2"));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testPopulateLoggerJs() {
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContextJs(this.getClass());
+        DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
+        processor.populateLogger(intermediateMessageV2)
+                .doOnSuccess(msg -> {
+                    assertThat(msg.getContextLogger().getName(),
+                            is("/js/handler.js"));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
+        MessageHandler messageHandlerJs = new MessageHandler();
+        messageHandlerJs.setHandlerType("error");
+        messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandlerJs.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
+        messageHandlerJs.setHandlerStyle(HandlerStyle.RX);
+        messageHandlerJs.setHandlerVersion(2);
+        messageHandlerJs.setHandler("/js/handler.js");
+        messageHandlerJs.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(messageHandler)
@@ -113,6 +157,28 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         .withModuleConfig(new JsonObject())
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(messageHandler));
+
+        return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
+    }
+
+    private DnpNotificationProcessorRxV2 createJsProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
+        MessageHandler messageHandlerJs = new MessageHandler();
+        messageHandlerJs.setHandlerType("error");
+        messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandlerJs.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
+        messageHandlerJs.setHandlerStyle(HandlerStyle.RX);
+        messageHandlerJs.setHandlerVersion(2);
+        messageHandlerJs.setHandler("/js/handler.js");
+        messageHandlerJs.setDisableTranslation(false);
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(messageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(new JsonObject())
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withJsHandlerInfo(messageHandlerJs)
                         .withScanRecord(createScanRecord(messageHandler));
 
         return new DnpNotificationProcessorRxV2(messageProcessorBuilder);

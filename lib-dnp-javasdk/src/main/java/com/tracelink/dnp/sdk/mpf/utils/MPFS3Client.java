@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -67,6 +67,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 /**
  * Class that holds the AWS S3 async client with increased concurrency, used
@@ -418,8 +419,9 @@ public class MPFS3Client {
      * @param dataspace             the dataspace
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String ownerId,
-                                                               String processingStartedDate, String dataspace) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
+                                                                        String processingStartedDate,
+                                                                        String dataspace) {
         // handle empty relativeKey, ownerId, or processingStartedDate
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -431,9 +433,50 @@ public class MPFS3Client {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
         String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        return readV2MessageFromS3(fullKey);
+    }
+
+    /**
+     * Reads a v2 message file from S3
+     *
+     * @param keyRelative           the key
+     * @param ownerId               the ownerId of the message
+     * @param processingStartedDate the UTC date when message processing started for this message.
+     * @param dataspace             the dataspace
+     * @param versionId             the version id of the message object in s3 to read
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
+                                                                        String processingStartedDate, String dataspace,
+                                                                        String versionId) {
+        // handle empty relativeKey, ownerId, or processingStartedDate
+        if (isEmpty(keyRelative)) {
+            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+        }
+        if (isEmpty(ownerId)) {
+            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
+        }
+        if (isEmpty(processingStartedDate)) {
+            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
+        }
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        return readV2MessageFromS3(fullKey, versionId);
+    }
+
+    /**
+     * Reads a v2 message file from S3
+     *
+     * @param fullS3Key full s3 key of object to read from s3
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
+        // handle empty fullS3Key
+        if (isEmpty(fullS3Key)) {
+            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+        }
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
-                .key(fullKey);
+                .key(fullS3Key);
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
@@ -445,9 +488,10 @@ public class MPFS3Client {
      * Reads a v2 message file from S3
      *
      * @param fullS3Key full s3 key of object to read from s3
+     * @param versionId version of object to read from s3
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String fullS3Key) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId) {
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
@@ -455,6 +499,9 @@ public class MPFS3Client {
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullS3Key);
+        if (isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());

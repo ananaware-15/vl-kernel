@@ -270,7 +270,7 @@ public class RequestMessageUtils {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(Json.encode(parentMessage).get(),
+                    return mpfs3Helper.saveMPFMessageToS3(parentMessage,
                             parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
                                     .getContextualOwner()), parentMessage.getMessageProcessingId(),
                             parentMessage.getMessageProcessingStartedTime(),

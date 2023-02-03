@@ -44,6 +44,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -69,6 +70,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -483,7 +485,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
         PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(""));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
@@ -499,7 +501,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
                 .assertValue(list -> {
-                    Message savedMessage = Json.decodeValue(captor.getValue(), Message.class);
+                    Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
@@ -514,7 +516,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
         PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
-        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(""));
 

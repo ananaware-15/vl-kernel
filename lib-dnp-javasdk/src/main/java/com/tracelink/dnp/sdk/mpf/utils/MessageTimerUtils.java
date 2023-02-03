@@ -1,13 +1,13 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -19,6 +19,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
@@ -27,6 +28,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -215,10 +217,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      Set<String> duplicateName) {
 
         if (!duplicateName.add(timerName)) {
-            logger.warn(
-                    String.format(timerName + " repeated for timers, timers with"
-                            + " same name will get overridden! \n"
-                            + "Assign different names to timer to avoid this behavior"));
+            logger.warn(timerName + " repeated for timers, timers with"
+                    + " same name will get overridden! \n"
+                    + "Assign different names to timer to avoid this behavior");
         }
         WeakReference<List<TimeUnit>> intervalTypeList = new WeakReference<>(
                 Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS));
@@ -266,4 +267,15 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         }
     }
 
+    /**
+     * Decode message stack from submit timer message payload.
+     *
+     * @param timerMessagePayload Submit timer message payload to decode stack from.
+     * @return Decoded message stack
+     */
+    public static List<MessageStackEntry> decodeMessageStack(
+            MessageServiceManagerTimerMessagePayloadV1 timerMessagePayload) {
+        return new Gson().fromJson(timerMessagePayload.getData().getStack(),
+                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+    }
 }

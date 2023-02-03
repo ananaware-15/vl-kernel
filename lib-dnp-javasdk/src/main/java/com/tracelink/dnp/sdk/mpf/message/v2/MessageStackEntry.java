@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -21,6 +21,7 @@ public class MessageStackEntry {
     private String ownerId;
     private String applicationOwnerId;
     private String dataspace;
+    private String s3VersionId;
     private String originatingTLRegion;
     private String originatingApplication;
 
@@ -70,7 +71,6 @@ public class MessageStackEntry {
     public void setMessageType(String messageType) {
         this.messageType = messageType;
     }
-
 
     /**
      * With message type message stack entry.
@@ -198,7 +198,6 @@ public class MessageStackEntry {
         this.ownerId = ownerId;
     }
 
-
     /**
      * With owner id partition in s3 that message is saved at
      *
@@ -237,7 +236,6 @@ public class MessageStackEntry {
     public void setApplicationOwnerId(String applicationOwnerId) {
         this.applicationOwnerId = applicationOwnerId;
     }
-
 
     /**
      * With application owner id of the corresponding message
@@ -278,7 +276,6 @@ public class MessageStackEntry {
         this.dataspace = dataspace;
     }
 
-
     /**
      * With dataspace
      *
@@ -287,6 +284,35 @@ public class MessageStackEntry {
      */
     public MessageStackEntry withDataspace(String dataspace) {
         this.dataspace = dataspace;
+        return this;
+    }
+
+    /**
+     * Gets s3 version id that message was last saved with.
+     *
+     * @return the s3 version id
+     */
+    public String getS3VersionId() {
+        return s3VersionId;
+    }
+
+    /**
+     * Sets s3 version id that message was last saved with.
+     *
+     * @param s3VersionId the s3 version id
+     */
+    public void setS3VersionId(String s3VersionId) {
+        this.s3VersionId = s3VersionId;
+    }
+
+    /**
+     * With s3 version id that message was last saved with.
+     *
+     * @param s3VersionId the s3 version id
+     * @return the message stack entry
+     */
+    public MessageStackEntry withS3VersionId(String s3VersionId) {
+        this.s3VersionId = s3VersionId;
         return this;
     }
 
@@ -363,6 +389,7 @@ public class MessageStackEntry {
                 .withOwnerId(ownerId)
                 .withApplicationOwnerId(applicationOwnerId)
                 .withDataspace(dataspace)
+                .withS3VersionId(s3VersionId)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withOriginatingApplication(originatingApplication);
     }

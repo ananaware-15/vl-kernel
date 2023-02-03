@@ -104,7 +104,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = long.class, description = "Publishing Time"))
     @HostAccess.Export
     public long getPublishingTime() {
-        return message.getContext().getHeaders().getContext().getTimestamp();
+        return message.getMessagePublishedTime();
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

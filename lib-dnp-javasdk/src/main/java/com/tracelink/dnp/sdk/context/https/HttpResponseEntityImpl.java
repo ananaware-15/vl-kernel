@@ -1,6 +1,6 @@
-package com.tracelink.dnp.sdk.context.https.rx;
+package com.tracelink.dnp.sdk.context.https;
 
-import com.tracelink.dnp.api.context.https.rx.HttpResponseEntity;
+import com.tracelink.dnp.api.context.https.HttpResponseEntity;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 public class HttpResponseEntityImpl implements HttpResponseEntity {

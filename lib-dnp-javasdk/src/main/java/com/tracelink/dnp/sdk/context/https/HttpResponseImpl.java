@@ -1,7 +1,7 @@
-package com.tracelink.dnp.sdk.context.https.rx;
+package com.tracelink.dnp.sdk.context.https;
 
-import com.tracelink.dnp.api.context.https.rx.HttpResponse;
-import com.tracelink.dnp.api.context.https.rx.HttpResponseEntity;
+import com.tracelink.dnp.api.context.https.HttpResponse;
+import com.tracelink.dnp.api.context.https.HttpResponseEntity;
 
 import java.util.Map;
 

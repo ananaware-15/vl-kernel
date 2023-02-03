@@ -224,6 +224,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+
     @Test
     public void testExecuteFromCacheWithTimeout() {
         JavaScriptClientRx jsClient = createJavaScriptClient();

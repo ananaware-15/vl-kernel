@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.https.rx;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.https.rx.HttpResponse;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.sdk.context.https.HttpResponseImpl;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -36,7 +37,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
             vertxHttpClient = vertx.createHttpClient();
         }).doOnComplete(() -> initialized = true).doOnError(ex -> {
-
+            System.out.println("Failed to initialize HTTP Client: " + ex.getMessage());
         });
     }
 

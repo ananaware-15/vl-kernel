@@ -463,7 +463,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 ? Optional.empty()
                                 : Optional.of(translateClient),
                         stack,
-                        tlRequestMessage.getMessageOptions())
+                        tlRequestMessage.getMessageOptions(),
+                        mpfIntermediateMessage.getMessage().getMessageFlow())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

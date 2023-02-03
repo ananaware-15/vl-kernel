@@ -196,7 +196,8 @@ public class NotificationMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId, translateClient, new ArrayList<>());
+                                    redisMessageType, messageProcessingId, translateClient, new ArrayList<>(),
+                                    null);
                         }
                 );
     }

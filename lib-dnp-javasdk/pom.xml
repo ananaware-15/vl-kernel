@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.13.0-integration-TLNK-16966-message-flow-system-must-pr-SNAPSHOT</version>
+            <version>4.14.0-integration-TLNK-16966-message-flow-system-must-pr-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.72.0-integration-TLNK-16966-message-flow-system-must-pr-SNAPSHOT</version>
+            <version>1.73.0-integration-TLNK-16966-message-flow-system-must-pr-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

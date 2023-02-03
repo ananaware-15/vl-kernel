@@ -736,12 +736,14 @@ public class MessageUtils {
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
+     * @param messageFlow         - messageFlow information
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
-                                        Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+                                        Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
+                                        MessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -756,6 +758,7 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
+                .withMessageFlow(messageFlow)
                 //.withDestinationTLRegion(null) //TODO update for cross-region functionality
                 //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
                 .withContextVariables(new HashMap<>())

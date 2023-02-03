@@ -341,7 +341,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions());
+                translateClient, new ArrayList<>(), new MessageOptions(), null);
     }
 
 
@@ -362,7 +362,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions);
+                translateClient, new ArrayList<>(), messageOptions, null);
     }
 
     /**
@@ -376,13 +376,14 @@ public class RequestMessageUtils {
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
+     * @param messageFlow     - Message flow info
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions) {
+                                                       MessageOptions messageOptions, MessageFlowState messageFlow) {
         return Completable.fromCallable(() -> {
             validateMessageOptions(messageOptions);
             populateRetrialDefaultsIfNeeded(messageOptions);
@@ -393,7 +394,7 @@ public class RequestMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, messageProcessingId, translateClient, stack)
+                                            redisMessageType, messageProcessingId, translateClient, stack, messageFlow)
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));

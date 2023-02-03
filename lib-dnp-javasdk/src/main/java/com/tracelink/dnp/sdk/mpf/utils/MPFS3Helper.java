@@ -582,7 +582,7 @@ public class MPFS3Helper {
                 .flatMapCompletable(isEmpty -> {
                     if (!isEmpty) {
                         Object currentField = payload.get(fieldNames.get(0));
-                        if (currentField instanceof String) {
+                        if (currentField instanceof String && isMPFS3Location((String)currentField)) {
                             contextLogger.debug(() -> "Generating pre-signed URL for field: [" + currentField
                                     + "] and payload: " + payloadSchemaName);
                             payload.put(fieldNames.get(0),
@@ -598,8 +598,15 @@ public class MPFS3Helper {
                                 return generatePreSignedUrlAndReplaceUri(fieldNames, (Map<String, Object>) currentField,
                                         mpfs3Client, payloadSchemaName);
                             } else {
-                                // field was null, return empty
-                                contextLogger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                // if currentField is string, then isMpfS3Location is false based on above logic
+                                if (currentField != null && currentField instanceof String) {
+                                    contextLogger.debug(() -> "Field: ["
+                                            + fieldNames.get(0)
+                                            + "] found, but does not contain MPF S3 URI, ignoring.");
+                                } else {
+                                    // field was null, return empty
+                                    contextLogger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                }
                                 return Completable.complete();
                             }
                         }

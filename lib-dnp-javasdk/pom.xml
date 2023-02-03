@@ -128,8 +128,8 @@
         </dependency>
 
         <dependency>
-            <artifactId>netty-nio-client</artifactId>
             <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
             <version>${awssdk.version}</version>
             <exclusions>
                 <exclusion>
@@ -137,6 +137,11 @@
                     <artifactId>netty-codec-http</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sts</artifactId>
+            <version>${awssdk.version}</version>
         </dependency>
 
         <dependency>
@@ -180,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.48.0</version>
+            <version>1.49.0</version>
         </dependency>
 
         <dependency>
@@ -310,7 +315,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.29.0</version>
+            <version>5.30.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

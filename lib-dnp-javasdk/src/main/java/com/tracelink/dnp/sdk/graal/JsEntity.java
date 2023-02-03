@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 public class JsEntity {
-    private static final String NOOP_FUNCTION = "__noop";
+    public static final String NOOP_FUNCTION = "__noop";
 
     private final String sourceCodeLocation;
     private final List<String> defaultExports;

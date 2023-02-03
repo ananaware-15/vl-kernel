@@ -367,32 +367,33 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        Map<String, ModuleContext> previousArtifactToModuleContext
+        Map<String, String> previousArtifactToAppName
                 = Optional.ofNullable(configChange.getPreviousConfiguration())
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList())
                 .stream()
-                .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, mc -> mc));
+                .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, ModuleContext::getAppName));
 
         Map<String, ModuleContext> artifactToModuleContext = moduleContextList
                 .stream()
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, mc -> mc));
 
-        HashMap<String, ModuleContext> affectedApps = new HashMap<>();
+        Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
         List<String> undeployList = new ArrayList<>();
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToModuleContext.containsKey(deploymentId)) {
                 undeployList.add(deploymentId);
-                String appName = previousArtifactToModuleContext.get(deploymentId).getAppName();
+                String appName = previousArtifactToAppName.get(deploymentId);
                 if (!StringUtils.isBlank(appName)) {
                     kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for undeployment");
-                    affectedApps.put(appName, previousArtifactToModuleContext.get(deploymentId));
+                    affectedApps.add(appName);
                 } else {
                     kernelLogger.warn("App name is blank for artifact {}", deploymentId);
                 }
             }
         });
 
+        Map<String, ModuleContext> appsToResumePipelines = new HashMap<>(); // Map of App name to moduleContext
         Set<String> deployArtifactList = new HashSet<>();
         artifactToModuleContext.keySet().forEach(deploymentId -> {
             if (!mapArtifactToDeployIdAndIsoGroup.containsKey(deploymentId)) {
@@ -400,7 +401,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 String appName = artifactToModuleContext.get(deploymentId).getAppName();
                 if (!StringUtils.isBlank(appName)) {
                     kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for deployment");
-                    affectedApps.put(appName, artifactToModuleContext.get(deploymentId));
+                    affectedApps.add(appName);
+                    ModuleContext mc = artifactToModuleContext.get(deploymentId);
+                    appsToResumePipelines.put(mc.getAppName(), mc);
                 } else {
                     kernelLogger.warn("App name is blank for artifact {}", deploymentId);
                 }
@@ -441,14 +444,23 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .sequential()
                 .ignoreElements();
 
-        List<ModuleContext> affectedAppsContexts = new ArrayList<>(affectedApps.values());
-        return triggerDeploymentStarted(affectedApps.keySet())
+        // Add remaining apps that had one or more builds undeployed and none deployed, but still
+        // have at least one active build
+        moduleContextList.forEach(mc -> {
+            if (affectedApps.contains(mc.getAppName())
+                    && !appsToResumePipelines.containsKey(mc.getAppName())) {
+                kernelLogger.debug(() -> "Adding " + mc.getAppName() + " to list of affected apps for pipeline resume");
+                appsToResumePipelines.put(mc.getAppName(), mc);
+            }
+        });
+        List<ModuleContext> moduleContextsToResume = new ArrayList<>(appsToResumePipelines.values());
+        return triggerDeploymentStarted(affectedApps)
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"))
-                .flatMap(dd -> triggerDeploymentFinished(affectedAppsContexts).andThen(Single.just(dd)))
-                .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedAppsContexts).andThen(Single.error(ex)));
+                .flatMap(dd -> triggerDeploymentFinished(moduleContextsToResume).andThen(Single.just(dd)))
+                .onErrorResumeNext(ex -> triggerDeploymentFinished(moduleContextsToResume).andThen(Single.error(ex)));
     }
 
     private Single<List<String>> createUndeployWork(Collection<String> artifactsToUndeploy) {

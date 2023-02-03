@@ -1,10 +1,16 @@
 package com.tracelink.dnp.sdk.context.https.rx;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.https.rx.HttpResponse;
+import com.tracelink.dnp.api.context.https.HttpResponse;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.https.HttpResponseEntityImpl;
 import com.tracelink.dnp.sdk.context.https.HttpResponseImpl;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.MultiMap;
@@ -15,16 +21,28 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 
+import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
 
     private HttpClient vertxHttpClient;
+    private ModuleContext moduleContext;
+    private ContextLogger logger;
     private boolean initialized;
 
     private static final int PORT = 8080; // TODO FIX
 
-    public HttpsClientRxImpl() {
+    /**
+     * Construct a HttpsClientRxImpl.
+     *
+     * @param moduleContext - module context
+     * @param logger        - logger
+     */
+    public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger) {
+        this.moduleContext = moduleContext;
+        this.logger = logger;
     }
 
     /**
@@ -50,9 +68,15 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @return HTTPS response
      */
     public Single<HttpResponse> post(String host, String path, JsonObject data) {
+        Timer.Sample sample = Timer.start();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        Timer timer = metricRegistry.timer(this.getClass(), "https");
+
         return vertxHttpClient.rxRequest(HttpMethod.POST, PORT, host, path)
                 .flatMap(req -> req.rxSend(data.toString()))
-                .map(this::convertVertxResponseToTlResponse);
+                .flatMap(resp -> convertVertxResponseToTlResponse(resp).toSingle())
+                .doOnError(ex -> logError(host, path, ex))
+                .doFinally(() -> sample.stop(timer));
     }
 
     /**
@@ -68,17 +92,54 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         RequestOptions requestOptions = new RequestOptions();
         requestOptions.setHost(host);
         requestOptions.setURI(path);
-        requestOptions.setHeaders(convertHeadersIntoVertxMultiMap(headers));
+        requestOptions.setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
+
+        Timer.Sample sample = Timer.start();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        Timer timer = metricRegistry.timer(this.getClass(), "https");
+
         return vertxHttpClient.rxRequest(requestOptions)
                 .flatMap(req -> req.rxSend(data.toString()))
-                .map(this::convertVertxResponseToTlResponse);
+                .flatMap(resp -> convertVertxResponseToTlResponse(resp).toSingle())
+                .doOnError(ex -> logError(host, path, ex))
+                .doFinally(() -> sample.stop(timer));
     }
 
-    private HttpResponse convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {
-        return new HttpResponseImpl();
+    private Try<HttpResponse> convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {
+        HttpClientResponse body = vertxResponse.body();
+        String rawContent = body.toString();
+        return JsonObject.fromJson(rawContent)
+                .map(json -> new HttpResponseEntityImpl()
+                        .withContentLength(Integer.parseInt(body.getHeader("Content-Length")))
+                        .withContentType(body.getHeader("Content-Type"))
+                        .withRawContent(body.toString())
+                        .withJsonContent(json))
+                .map(entity -> new HttpResponseImpl()
+                        .withStatusCode(vertxResponse.statusCode())
+                        .withHeaders(convertVertxMultiMapIntoMap(vertxResponse.headers()))
+                        .withReasonPhrase(vertxResponse.statusMessage())
+                        .withEntity(entity));
     }
 
-    private MultiMap convertHeadersIntoVertxMultiMap(Map<String, Object> headers) {
-        return new HeadersMultiMap();
+    private MultiMap convertHeadersMapIntoVertxMultiMap(Map<String, Object> headers) { // TODO convert to return try
+        Map<String, String> headersStringMap;
+        try {
+            headersStringMap = headers.entrySet().stream()
+                    .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));
+        } catch (Exception ex) {
+            logger.warn("Failed to cast headers map values into strings", ex);
+            headersStringMap = new HashMap<>();
+        }
+        MultiMap multiMap = new HeadersMultiMap();
+        multiMap.addAll(headersStringMap);
+        return multiMap;
+    }
+
+    private Map<String, Object> convertVertxMultiMapIntoMap(io.vertx.reactivex.core.MultiMap headers) {
+        return headers.entries().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private void logError(String host, String path, Throwable ex) {
+        logger.error(String.format("Failed to send HTTPS request @ %s/%s", host, path), ex);
     }
 }

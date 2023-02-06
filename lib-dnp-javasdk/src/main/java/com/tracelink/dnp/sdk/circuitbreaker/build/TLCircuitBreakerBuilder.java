@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.build;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 
 import java.util.Set;
 import java.util.function.Consumer;
@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
 
     private String name;
-    private CircuitBreakerConfig.Builder configBuilder;
+    private TLCircuitBreakerConfig config;
     private TLCircuitBreakerType type;
     private Set<String> dependsOn;
     private ContextLogger logger;
@@ -29,12 +29,12 @@ public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
         return self();
     }
 
-    public CircuitBreakerConfig.Builder getConfigBuilder() {
-        return configBuilder;
+    public TLCircuitBreakerConfig getConfig() {
+        return config;
     }
 
-    public B withConfigBuilder(CircuitBreakerConfig.Builder configBuilder) {
-        this.configBuilder = configBuilder;
+    public B withConfig(TLCircuitBreakerConfig config) {
+        this.config = config;
         return self();
     }
 

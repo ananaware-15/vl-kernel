@@ -316,9 +316,9 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     private void cancelAutoTransition() {
-        logger.debug("Circuit Breaker [{}] cancelling auto transition", getName());
         ScheduledFuture<?> future = autoTransition.getAndSet(null);
         if (future != null && !future.isDone()) {
+            logger.debug("Circuit Breaker [{}] cancelling auto transition", getName());
             future.cancel(true);
         }
     }

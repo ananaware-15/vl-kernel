@@ -267,7 +267,6 @@
 <!--            <groupId>io.vertx</groupId>-->
 <!--            <artifactId>vertx-opentracing</artifactId>-->
 <!--        </dependency>-->
-
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-config</artifactId>

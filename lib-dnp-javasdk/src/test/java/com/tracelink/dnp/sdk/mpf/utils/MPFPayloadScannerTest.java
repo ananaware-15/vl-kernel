@@ -6,12 +6,18 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
-import com.tracelink.dnp.utils.parser.Json;
-import io.vertx.core.json.JsonObject;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -22,10 +28,18 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockTlObjectWithPresignedUrls;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getPresignedUrlTestClassFieldNames;
-import static org.junit.Assert.assertTrue;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Test class for MPFPayloadScanner.
@@ -39,6 +53,12 @@ import static org.mockito.Mockito.mock;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     private ContextLogger contextLogger;
+    private DnpContextRx contextRx;
+    private DnpContext context;
+    private TransportClientRx transportClientRx;
+    private TransportClient transportClient;
+    private EventClientRx eventClientRx;
+    private EventClient eventClient;
 
     @BeforeClass
     public static void before() {
@@ -58,50 +78,101 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() {
         contextLogger = mock(ContextLogger.class);
+        contextRx = mock(DnpContextRx.class);
+        transportClientRx = mock(TransportClientRx.class);
+        eventClientRx = mock(EventClientRx.class);
+        when(contextRx.log()).thenReturn(contextLogger);
+        when(contextRx.transport()).thenReturn(transportClientRx);
+        when(transportClientRx.events()).thenReturn(eventClientRx);
+        context = mock(DnpContext.class);
+        transportClient = mock(TransportClient.class);
+        eventClient = mock(EventClient.class);
+        when(context.log()).thenReturn(contextLogger);
+        when(context.transport()).thenReturn(transportClient);
+        when(transportClient.events()).thenReturn(eventClient);
     }
 
     @Test
-    public void testFindPresignedUrlsSuccess() {
-        PresignedUrlTestClass testObject = createMockTlObjectWithPresignedUrls("non-empty string");
-        assertTrue(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(getPresignedUrlTestJavaPayload(testObject),
-                        "testFindPresignedUrlsSuccessJava", contextLogger)
-                .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJava")));
-        assertTrue(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(getPresignedUrlTestJsPayload(testObject),
-                        "testFindPresignedUrlsSuccessJs", contextLogger)
-                .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")));
+    public void testFindPresignedUrlsSuccess() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
+        String jsonStr = Files.readString(filePath);
+        MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
+
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, PAYLOAD_SCHEMA_NAME)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+
+        // Run scan again to confirm value is read from cache instead of event call to SMDM
+        reset(eventClientRx);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, PAYLOAD_SCHEMA_NAME)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClientRx, times(0)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }
 
     @Test
-    public void testFindPresignedUrlBlank() {
-        PresignedUrlTestClass testObject = createMockTlObjectWithPresignedUrls("");
-        PresignedUrlTestClass nonEmptyTestObject = createMockTlObjectWithPresignedUrls("non-empty string");
-        assertTrue(MPFPayloadScanner.getInstance().findAllNonBlankPresignedUrlFields(
-                        getPresignedUrlTestJavaPayload(testObject), "testFindPresignedUrlBlankJava", contextLogger)
-                .isEmpty());
-        assertTrue(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(getPresignedUrlTestJavaPayload(nonEmptyTestObject),
-                        "testFindPresignedUrlBlankJava", contextLogger)
-                .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlBlankJava")));
+    public void testFindPresignedUrlsNonRxSuccess() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
+        String jsonStr = Files.readString(filePath);
+        MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+        when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Try.success(getModelObjectTreeResponseV1));
 
-        assertTrue(MPFPayloadScanner.getInstance().findAllNonBlankPresignedUrlFields(
-                        getPresignedUrlTestJsPayload(testObject), "testFindPresignedUrlBlankJs", contextLogger)
-                .isEmpty());
-        assertTrue(MPFPayloadScanner.getInstance()
-                .findAllNonBlankPresignedUrlFields(getPresignedUrlTestJsPayload(nonEmptyTestObject),
-                        "testFindPresignedUrlsSuccessJs", contextLogger)
-                .containsAll(getPresignedUrlTestClassFieldNames("testFindPresignedUrlsSuccessJs")));
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema2")
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClient, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+
+        // Run scan again to confirm value is read from cache instead of event call to SMDM
+        reset(eventClient);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema2")
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClient, times(0)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }
 
-    private GenericTLObject getPresignedUrlTestJavaPayload(PresignedUrlTestClass testObject) {
-        String encodedString = Json.encode(testObject).get();
-        return Json.IMPL.decodeValueRelaxed(encodedString, GenericTLObject.class).get();
-    }
+    @Test
+    public void testFindPresignedUrlsNoneFoundSuccess() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModelObjectTreeNoUrls.json");
+        String jsonStr = Files.readString(filePath);
+        MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
 
-    private GenericTLObject getPresignedUrlTestJsPayload(PresignedUrlTestClass testObject) {
-        JsonObject jsonObject = new JsonObject(Json.encode(testObject).get());
-        return new GenericTLObject(jsonObject.getMap());
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, APP_NAME + ":payload:v4")
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 0);
     }
 }
 

@@ -97,7 +97,11 @@ public class TLMessagePipeline {
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
-                .forEach(value -> activePauseTypes.put(value, 0));
+                .forEach(value -> {
+                    contextLogger.info("TLMessagePipeline() Adding pauseType: {}", value.name());
+                    activePauseTypes.put(value, 0);
+                });
+        contextLogger.info("Adding start pause");
         activePauseTypes.put(PauseType.START, 1);
     }
 
@@ -185,6 +189,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable pauseAllConsumers(PauseType pauseType) {
+        contextLogger.info("pauseAllConsumers() Adding pauseType: {}", pauseType.name());
         activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
         areConsumersPaused = true;
 
@@ -233,6 +238,8 @@ public class TLMessagePipeline {
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
 
+        contextLogger.info("resumeAllConsumers() activePauseTypes.size() = {}", activePauseTypes.size());
+
         activePauseTypes.entrySet()
                 .stream()
                 .filter(e -> e.getValue() > 0)
@@ -256,6 +263,7 @@ public class TLMessagePipeline {
      * @param pauseType PauseType to clear
      */
     public void clearPauseType(PauseType pauseType) {
+        contextLogger.info("Clearing pause type: {}", pauseType.name());
         activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
     }
 

@@ -96,7 +96,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
                     // 1 for startup, 7 event processors, 3 message processors, 2 error processors.
-                    Mockito.verify(verticle, Mockito.times(13)).getMemcachedClientDelegateMap();
+                    Mockito.verify(verticle, Mockito.times(15)).getMemcachedClientDelegateMap();
                 })
                 .test()
                 .assertNoErrors();

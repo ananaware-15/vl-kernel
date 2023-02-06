@@ -133,6 +133,27 @@ public class TestData {
     public boolean equals(Object obj) {
         if (obj instanceof TestData) {
             TestData other = (TestData) obj;
+            if (!other.getPresignedUrlNot().equals(this.getPresignedUrlNot())) {
+                System.out.print("data.presignedUrlNot values do not match");
+            }
+            if (!other.getTestPRESIGNEDURL().equals(this.getTestPRESIGNEDURL())) {
+                System.out.print("data.testPRESIGNEDURL values do not match");
+            }
+            if (!other.getNestedField2().equals(this.getNestedField2())) {
+                System.out.print("data.nestedField2 values do not match");
+            }
+            if (!other.getNestedField().equals(this.getNestedField())) {
+                System.out.print("data.nestedField values do not match");
+            }
+            if (!other.getField1().equals(this.getField1())) {
+                System.out.print("data.field1 values do not match");
+            }
+            if (!other.getNestedNoUrlField().equals(this.getNestedNoUrlField())) {
+                System.out.print("data.nestedNoUrlField values do not match");
+            }
+            if (!other.getYourPresignedURL().equals(this.getYourPresignedURL())) {
+                System.out.print("data.yourPresignedURL values do not match");
+            }
             return other.getPresignedUrlNot().equals(this.getPresignedUrlNot())
                     && other.getTestPRESIGNEDURL().equals(this.getTestPRESIGNEDURL())
                     && other.getNestedField2().equals(this.getNestedField2())

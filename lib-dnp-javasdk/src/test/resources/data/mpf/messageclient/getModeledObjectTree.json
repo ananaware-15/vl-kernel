@@ -1,0 +1,164 @@
+{
+  "isDataMeshFact": false,
+  "displayName": "Deployment Information",
+  "modelVersion": 4,
+  "isAudited": false,
+  "attributes": [
+    {
+      "name": "id"
+    },
+    {
+      "name": "ownerId"
+    },
+    {
+      "name": "contextualOwnerId"
+    },
+    {
+      "name": "dataVersion"
+    },
+    {
+      "name": "schemaVersion"
+    },
+    {
+      "name": "schemaId"
+    },
+    {
+      "name": "objectType"
+    },
+    {
+      "name": "createdByUserId"
+    },
+    {
+      "name": "creationDateTime"
+    },
+    {
+      "name": "lastUpdatedByUserId"
+    },
+    {
+      "name": "lastUpdatedDateTime"
+    },
+    {
+      "name": "wfpresignedUrl"
+    },
+    {
+      "name": "mypresignedurl"
+    },
+    {
+      "name": "dmPresignedURL"
+    },
+    {
+      "name": "data",
+      "typedef": {
+        "attributes": [
+          {
+            "isDataMeshFact": false,
+            "displayName": "testPRESIGNEDURL",
+            "isAudited": false,
+            "name": "testPRESIGNEDURL",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "yourPresignedURL",
+            "isAudited": false,
+            "name": "yourPresignedURL",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Region",
+            "isAudited": false,
+            "name": "region",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Cluster Name",
+            "isAudited": false,
+            "name": "clusterName",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Deployment Identifier",
+            "isAudited": false,
+            "name": "deploymentIdentifier",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Deployment Status",
+            "isAudited": false,
+            "name": "deploymentStatus",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Kernel Version",
+            "isAudited": false,
+            "name": "kernelVersion",
+            "displayIdentity": false
+          },
+          {
+            "isDataMeshFact": false,
+            "displayName": "Tldb Version",
+            "isAudited": false,
+            "name": "tldbVersion",
+            "displayIdentity": false
+          },
+          {
+            "name": "nestedField",
+            "typedef": {
+              "attributes": [
+                {
+                  "name": "testPresignedUrl"
+                },
+                {
+                  "name": "anotherPresignedUrl"
+                },
+                {
+                  "name": "macpresignedUrl"
+                },
+                {
+                  "name": "us_presignedurl"
+                },
+                {
+                  "name": "field1"
+                }
+              ]
+            }
+          },
+          {
+            "name": "nestedField2",
+            "typedef": {
+              "attributes": [
+                {
+                  "name": "testPresignedUrl"
+                },
+                {
+                  "name": "field2"
+                },
+                {
+                  "name": "anotherPresignedUrl"
+                },
+                {
+                  "name": "macpresignedUrl"
+                },
+                {
+                  "name": "us_presignedurl"
+                }
+              ]
+            }
+          },
+          {
+            "name": "presignedUrlNot"
+          },
+          {
+            "name": "nestedNoUrlField"
+          }
+        ]
+      }
+    }
+  ],
+  "schemaName": "deploymentInformation"
+}

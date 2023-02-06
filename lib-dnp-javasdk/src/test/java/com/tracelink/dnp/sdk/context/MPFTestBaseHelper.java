@@ -115,6 +115,7 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
+    private static final String DATASPACE = "default";
 
 
     @Before
@@ -184,22 +185,25 @@ public class MPFTestBaseHelper {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    ,DATASPACE
                     ,logger
-                    ,events ,"en_US","en-US");
+                    , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    ,DATASPACE
                     ,logger
-                    ,events ,"en_US","en-US");
+                    , events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
         } else {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    ,DATASPACE
                     ,logger
-                    ,events,"en_US","en-US");
+                    , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
     }
@@ -269,6 +273,7 @@ public class MPFTestBaseHelper {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    ,DATASPACE
                     ,logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
@@ -276,6 +281,7 @@ public class MPFTestBaseHelper {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    , DATASPACE
                     ,logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
@@ -283,8 +289,9 @@ public class MPFTestBaseHelper {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
+                    ,DATASPACE
                     ,logger
-                    ,events,"en_US","en-US");
+                    , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
 

@@ -61,6 +61,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
     private static final String DE_LANG = "de";
     private static final String USER_TOKEN_LANGUAGE_DE = "de";
     private static final String USER_TOKEN_LOCALE_DE = "de";
+    private static final String DATASPACE = "default";
 
     @Before
     public void beforeEach()
@@ -69,7 +70,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, dnpContext.transport().events(),
                 EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
@@ -242,7 +244,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testEmptyLanguageKey_TranslateWithTokenLanguage() {
-        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz", dnpContext.transport().events(),
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, dnpContext.transport().events(),
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
@@ -329,7 +332,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
     @Test
     public void testInvalidIETFLanguageKeyV2() {
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+                DATASPACE, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -582,13 +585,13 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
@@ -794,7 +797,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
     @Test
     public void testInvalidIETFLanguageKey() {
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+                DATASPACE, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -970,13 +973,13 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS,
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)

@@ -232,7 +232,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                             new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
                     translateClientInitTimer.record(() ->
                             this.translateClient = new TranslateClientImpl(builder,
-                                    solutionClient.id(), transportClient.events(),
+                                    solutionClient.id(), this.headers.event().dataSpace(), transportClient.events(),
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
                     return this;
                 })

@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRequestHeaderV1;
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
@@ -48,6 +49,7 @@ import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -452,12 +454,17 @@ public class EventUtils {
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
                                                                  ContextLogger logger,
                                                                  Boolean isRx) {
+        // HERE is where we want to change
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
         HeaderContextV2 headerContext = header.getContext();
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
+        String dataspace = header.getDataspace();
+
+        boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
+                false, SolutionIdCache.getStartupContext());
 
         if (isRx) {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
@@ -466,15 +473,18 @@ public class EventUtils {
                     DISABLE_SOLUTION_ID_LOOKUP_KEY,
                     false);
             logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-            if (disableSolutionIdLookup) {
+            // Only use the solution id in the helm charts,
+            // if disableSolutionIdLookup is true and the feature flag is turned off
+            if (disableSolutionIdLookup && ! useRedisForSolutionIdLookup) {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, eventClientRx, logger));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger)
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
+                        dataspace, eventClientRx, logger)
                         .onErrorResumeNext(ex ->
                                 Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
-                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClientRx, logger))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx, logger))
                         .toMaybe();
             }
         } else {
@@ -484,15 +494,15 @@ public class EventUtils {
                     DISABLE_SOLUTION_ID_LOOKUP_KEY,
                     false);
             logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-            if (disableSolutionIdLookup) {
+            if (disableSolutionIdLookup && ! useRedisForSolutionIdLookup) {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, eventClient, logger));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient, logger));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger)
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient, logger)
                         .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
                         .toMaybe()
-                        .map(solutionId -> new SolutionClientImpl(solutionId, eventClient, logger));
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient, logger));
             }
         }
     }

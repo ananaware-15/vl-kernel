@@ -238,7 +238,7 @@ public class TLMessagePipeline {
         areConsumersPaused = activePauseTypes.values().stream()
                 .anyMatch(count -> count > 0);
 
-        contextLogger.info("resumeAllConsumers() activePauseTypes.size() = {}", activePauseTypes.size());
+        activePauseTypes.forEach((key, value) -> contextLogger.info("{} has a count of: {}", key.name(), value));
 
         activePauseTypes.entrySet()
                 .stream()

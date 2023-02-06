@@ -103,7 +103,7 @@ public class PayloadWrapperImplJs {
             parameters = {},
             returnType = @JsReturnType(type = long.class, description = "Publishing Time"))
     @HostAccess.Export
-    public long getPublishingTime() {
+    public long getPublishedTime() {
         return message.getMessagePublishedTime();
     }
 

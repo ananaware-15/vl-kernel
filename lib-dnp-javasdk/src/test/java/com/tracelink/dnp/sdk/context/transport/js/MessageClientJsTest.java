@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -66,6 +67,7 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -128,35 +130,6 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testPublishFactV1Success() {
-        String type = "publishFact";
-        Hello hello = new Hello();
-
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-
-        asyncExecuteV1(type, hello)
-                .doOnSuccess(resp -> {
-                    assertThat(resp, is(not(emptyOrNullString())));
-
-                    Map<String, Object> map =
-                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    assertThat(map.get("type"), is(type));
-                    assertThat(map.get("success"), is(true));
-                    assertThat(map.get("error"), is(nullValue()));
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    @Test(timeout = TIMEOUT)
     public void getMpfVersionV1Test() {
         String type = "getMpfVersion";
         Hello hello = new Hello();
@@ -171,7 +144,7 @@ public class MessageClientJsTest extends JsTestBase {
                     assertThat(map.get("type"), is(type));
                     assertThat(map.get("success"), is(true));
                     assertThat(map.get("error"), is(nullValue()));
-                    assertThat(map.get("version"), is("V1"));
+                    assertThat(map.get("version"), is("V2"));
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -273,7 +246,7 @@ public class MessageClientJsTest extends JsTestBase {
     public void testPublishFactV1Failure() {
         String type = "publishFact";
         Hello hello = new Hello();
-        String exceptionMessage = "Test exception";
+        String exceptionMessage = "App is configured for MPF V2 but is attempting to publish a V1 message";
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
@@ -333,41 +306,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testStartMessageProcessingSuccess() {
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
-        String type = "startMessageProcessing";
-        Map<String, Object> hello = Map.of("data",
-                ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
-
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.just(getMockRecordMetadata()));
-
-        asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)
-                .doOnSuccess(resp -> {
-                    assertThat(resp, is(not(emptyOrNullString())));
-
-                    Map<String, Object> map =
-                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    assertThat(map.get("type"), is(type));
-                    assertThat(map.get("success"), is(true));
-                    assertThat(map.get("error"), is(nullValue()));
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -395,10 +337,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -427,43 +369,10 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class));
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void testStartMessageProcessingFailure() {
-        String type = "startMessageProcessing";
-        Hello hello = new Hello();
-        String exceptionMessage = "Test exception";
-
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));
-
-        asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)
-                .doOnSuccess(resp -> {
-                    assertThat(resp, is(not(emptyOrNullString())));
-
-                    Map<String, Object> map =
-                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    assertThat(map.get("type"), is(type));
-                    assertThat(map.get("success"), is(false));
-                    assertThat(map.get("error"), is(not(nullValue())));
-
-                    Map<String, Object> error = (Map<String, Object>) map.get("error");
-                    assertThat(error.get("message"), is(exceptionMessage));
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)

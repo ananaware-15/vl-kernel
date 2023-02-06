@@ -24,6 +24,7 @@ import java.util.List;
 public class Message extends BaseMessageDetail<Message> implements MPFPayloadBase {
     private String s3MessageFile;
     private String s3MessageKey;
+    private String s3VersionId;
     private MessageRetrialConfiguration retrialConfiguration;
     private MessageError messageError;
     private int currentRetryCount;
@@ -98,6 +99,35 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     public Message withS3MessageKey(String s3MessageKey) {
         this.s3MessageKey = s3MessageKey;
+        return this;
+    }
+
+    /**
+     * Gets s3 version id.
+     *
+     * @return the s3 version id
+     */
+    public String getS3VersionId() {
+        return s3VersionId;
+    }
+
+    /**
+     * Sets s3 version id.
+     *
+     * @param s3VersionId the s3 version id
+     */
+    public void setS3VersionId(String s3VersionId) {
+        this.s3VersionId = s3VersionId;
+    }
+
+    /**
+     * With s3 version id message.
+     *
+     * @param s3VersionId the s3 version id
+     * @return the message
+     */
+    public Message withS3VersionId(String s3VersionId) {
+        this.s3VersionId = s3VersionId;
         return this;
     }
 

@@ -130,7 +130,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     @Test
     public void testPopulateLoggerJs() {
         moduleContext = ConfigUtilsForTest.getGeneralModuleContextJs(this.getClass());
-        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)
                 .doOnSuccess(msg -> {
                     assertThat(msg.getContextLogger().getName(),
@@ -142,6 +142,27 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
+        MessageHandler messageHandlerJs = new MessageHandler();
+        messageHandlerJs.setHandlerType("error");
+        messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        messageHandlerJs.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
+        messageHandlerJs.setHandlerStyle(HandlerStyle.RX);
+        messageHandlerJs.setHandlerVersion(2);
+        messageHandlerJs.setHandler("/js/handler.js");
+        messageHandlerJs.setDisableTranslation(false);
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(messageHandler)
+                        .withVertx(vertx)
+                        .withModuleConfig(new JsonObject())
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(messageHandler));
+
+        return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
+    }
+
+    private DnpNotificationProcessorRxV2 createJsProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
         MessageHandler messageHandlerJs = new MessageHandler();
         messageHandlerJs.setHandlerType("error");
         messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);

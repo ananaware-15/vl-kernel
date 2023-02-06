@@ -115,6 +115,24 @@ public class PresignedUrlTestClass implements TLObject {
     public boolean equals(Object obj) {
         if (obj instanceof PresignedUrlTestClass) {
             PresignedUrlTestClass other = (PresignedUrlTestClass) obj;
+            if (!other.getData().equals(this.getData())) {
+                System.out.print("data values do not match");
+            }
+            if (!other.getMypresignedurl().equals(this.getMypresignedurl())) {
+                System.out.print("mypresignedurl values do not match");
+            }
+            if (!other.getDmPresignedURL().equals(this.getDmPresignedURL())) {
+                System.out.print("dmPresignedURL values do not match");
+            }
+            if (!other.getWfpresignedUrl().equals(this.getWfpresignedUrl())) {
+                System.out.print("wfpresignedUrl values do not match");
+            }
+            if (!other.getId().equals(this.getId())) {
+                System.out.print("id values do not match");
+            }
+            if (!other.getObjectType().equals(this.getObjectType())) {
+                System.out.print("objectType values do not match");
+            }
             return other.getData().equals(this.getData())
                     && other.getMypresignedurl().equals(this.getMypresignedurl())
                     && other.getDmPresignedURL().equals(this.getDmPresignedURL())

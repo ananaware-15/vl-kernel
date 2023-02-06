@@ -279,6 +279,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         }))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
+                    isProcessing.set(0);
                     return th instanceof CommitFailedException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();

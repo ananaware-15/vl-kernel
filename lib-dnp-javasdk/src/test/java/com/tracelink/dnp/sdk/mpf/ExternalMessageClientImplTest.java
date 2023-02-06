@@ -84,7 +84,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         final String payload = "{}";
 
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        PowerMockito.when(messageClient.publishFactBaseUnsafe(anyString(), any(TLObject.class)))
+        PowerMockito.when(messageClient.publishFactBaseUnsafe(anyString(), anyString()))
                 .thenReturn(Completable.complete());
         PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
 

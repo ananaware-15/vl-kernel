@@ -10,8 +10,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -33,14 +35,18 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
 public class ExternalMessageClientImpl implements ExternalMessageClient {
+    static final String EXPIRED_URL_CONTENTS = "<Message>Request has expired</Message>";
 
     private final Vertx vertx;
     private final ModuleContext moduleContext;
@@ -226,6 +232,102 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                             return client.sendMessageUnsafe(message);
                         })))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
+    }
+
+    /**
+     * Send a message object with large payload support, bypassing schema validation.
+     *
+     * @param messageFileJson Message object to send, in JSON form
+     * @param eventClientRx   Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(String messageFileJson, EventClientRx eventClientRx) {
+        return decodeAndUpdateMessage(messageFileJson, headers -> headers.getContext().getAuthzToken())
+                .flatMapCompletable(message -> sendMessageUnsafeBase(message, eventClientRx))
+                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
+    }
+
+
+    /**
+     * Send a message object contained/referenced by an outboundMpfMessage payload, bypassing schema validation.
+     *
+     * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema
+     * @param outboundMpfMessage OutboundMpfMessage payload containing message object to send
+     * @param getAuthzToken      Function to get authz token for outgoing message given message context headers
+     * @return Completable
+     */
+    @Override
+    public Completable sendMessageUnsafe(DnpContextRx dnpContextRx,
+                                         ForwardingOutboundMpfMessageV1 outboundMpfMessage,
+                                         Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+        return getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)
+                .flatMap(messageFileJson -> decodeAndUpdateMessage(messageFileJson, getAuthzToken))
+                .flatMapCompletable(message -> sendMessageUnsafeBase(message, dnpContextRx.transport().events()))
+                .doOnError(err -> dnpContextRx.log().error("Failed to send message", err));
+    }
+
+    /**
+     * If presignedS3MessageFile is provided, retrieves the message file on S3, otherwise will use the appS3Message.
+     * If there is a failure getting the pre-signed object, will return a retry-able error.
+     *
+     * @param dnpContextRx       DNP Context, to read message file from s3 if presignedS3MessageFile is present
+     * @param outboundMpfMessage Payload either containing the encoded message file or a pre-signed url referencing it
+     * @return Single of json-encoded message file corresponding to the outboundMpfMessage payload.
+     */
+    private Single<String> getMessageFileJsonFromOutboundMpfMessage(DnpContextRx dnpContextRx,
+                                                                    ForwardingOutboundMpfMessageV1 outboundMpfMessage) {
+        return Single.fromCallable(() -> StringUtils.isBlank(outboundMpfMessage.getData().getPresignedS3MessageFile()))
+                .flatMap(presignedS3MessageFileIsBlank -> presignedS3MessageFileIsBlank
+                        ? Single.just(outboundMpfMessage.getData().getAppS3Message())
+                        : dnpContextRx.worldview().s3()
+                        .getPresignedObjectBytes(outboundMpfMessage.getData().getPresignedS3MessageFile())
+                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                        .flatMap(presignedMessageContents -> {
+                            Single<String> messageFileJson;
+                            if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
+                                messageFileJson = Single.error(
+                                        new MPFRetryableException("Request for presignedS3MessageFile has expired"));
+                            } else {
+                                messageFileJson = Single.just(presignedMessageContents);
+                            }
+                            return messageFileJson;
+                        })
+                        .onErrorResumeNext(err ->
+                                Single.error(new MPFRetryableException("Failed to access presignedS3MessageFile"))));
+    }
+
+    /**
+     * Decode the messageFileJson and update the authz token using the return from the given function.
+     *
+     * @param messageFileJson Json-encoded message object to decode
+     * @param getAuthzToken   Function to get authz token for outgoing message given message context headers
+     * @return Message, updated with authz token returned from given getAuthzToken function.
+     */
+    private Single<Message> decodeAndUpdateMessage(String messageFileJson,
+                                                   Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+        return Json.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
+                .flatMap(decodedMessage -> validateMessageContext(decodedMessage.getContext())
+                        .andThen(Completable.defer(() -> Completable.fromAction(() ->
+                                decodedMessage.getContext().getHeaders().getContext().setAuthzToken(
+                                        getAuthzToken.apply(decodedMessage.getContext().getHeaders())))))
+                        .toSingleDefault(decodedMessage));
+    }
+
+    /**
+     * Send a message object with large payload support, bypassing schema validation.
+     *
+     * @param message       Message object to send
+     * @param eventClientRx Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    private Completable sendMessageUnsafeBase(Message message, EventClientRx eventClientRx) {
+        return Single.fromCallable(() -> message.getContext().getHeaders())
+                .flatMapCompletable(header -> {
+                    ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+                    MessageClientRxImpl client = new MessageClientRxImpl(logger, header, moduleContext, vertx,
+                            null, mpfContextReqsCarrier);
+                    return client.sendMessageUnsafe(message, eventClientRx);
+                });
     }
 
     /**

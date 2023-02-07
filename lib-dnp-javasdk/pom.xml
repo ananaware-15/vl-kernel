@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.72.0</version>
+            <version>1.73.0-integration-TL-1988-enhance-send-message-unsafe-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -772,6 +772,7 @@
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                         <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>
+                        <param>schemas/types/forwarding:outboundMpfMessage:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>

@@ -3,8 +3,15 @@ package com.tracelink.dnp.sdk.mpf;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
-import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -44,12 +51,22 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class})
 public class ExternalMessageClientImplTest extends ContextTestHelper {
+    private DnpContextRx dnpContextRx;
+    private S3ClientRx s3ClientRx;
+    private MessageClientRxImpl messageClientRx;
+    private EventClientRx eventClientRx;
+    private Message message;
 
     @BeforeClass
     public static void beforeAll() {
@@ -73,9 +90,30 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        dnpContextRx = mock(DnpContextRx.class);
+        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
+        s3ClientRx = mock(S3ClientRx.class);
+        TransportClientRx transportClientRx = mock(TransportClientRx.class);
+        eventClientRx = mock(EventClientRx.class);
+        ContextLogger logger = mock(ContextLogger.class);
+
+        when(dnpContextRx.worldview()).thenReturn(worldviewClientRx);
+        when(worldviewClientRx.s3()).thenReturn(s3ClientRx);
+        when(dnpContextRx.transport()).thenReturn(transportClientRx);
+        when(transportClientRx.events()).thenReturn(eventClientRx);
+        when(dnpContextRx.log()).thenReturn(logger);
+
+        messageClientRx = PowerMockito.mock(MessageClientRxImpl.class);
+        PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
+        PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class), any(EventClientRx.class)))
+                .thenReturn(Completable.complete());
+        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
+
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
+
+        message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
     }
 
     @Test
@@ -100,34 +138,24 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
-    public void testSendMessageUnsafe() throws Exception {
-        final Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-
-        MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        PowerMockito.when(messageClient.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
-        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
-
+    public void testSendMessageUnsafe() {
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message)))
                 .test()
                 .assertNoErrors();
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        Mockito.verify(messageClient, Mockito.times(1)).sendMessageUnsafe(messageCaptor.capture());
+        Mockito.verify(messageClientRx, times(1)).sendMessageUnsafe(messageCaptor.capture());
         Message capturedMessage = messageCaptor.getValue();
         assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
         assertEquals(message.getPayload(), capturedMessage.getPayload());
         assertEquals(message.getMessageType(), capturedMessage.getMessageType());
         assertEquals(message.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(message.getContext().getHeaders().getContext().getAuthzToken(),
+                capturedMessage.getContext().getHeaders().getContext().getAuthzToken());
     }
 
     @Test
-    public void testSendMessageUnsafe_missingContextFields() throws Exception {
-        final Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-
-        MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        PowerMockito.when(messageClient.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
-        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClient);
-
+    public void testSendMessageUnsafe_missingContextFields() {
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message.clone().withContext(null))))
                 .test()
@@ -139,7 +167,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage)))
                 .test()
-                .assertError(err -> err.getCause().getMessage().equals( "Message context.headers is null"));
+                .assertError(err -> err.getCause().getMessage().equals("Message context.headers is null"));
 
         clonedMessage = message.clone();
         clonedMessage.getContext().getHeaders().setContext(null);
@@ -166,6 +194,159 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage4)))
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testSendMessageUnsafeWithLargePayload() {
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message), eventClientRx))
+                .test()
+                .assertNoErrors();
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        Mockito.verify(messageClientRx, times(1))
+                .sendMessageUnsafe(messageCaptor.capture(), any(EventClientRx.class));
+        Message capturedMessage = messageCaptor.getValue();
+        assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(message.getPayload(), capturedMessage.getPayload());
+        assertEquals(message.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(message.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(message.getContext().getHeaders().getContext().getAuthzToken(),
+                capturedMessage.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testSendMessageUnsafeWithLargePayload_missingContext() {
+        createClient()
+                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message.clone().withContext(null)),
+                        eventClientRx))
+                .test()
+                .assertError(err -> err.getCause().getMessage().equals("Message context is null"));
+    }
+
+    @Test
+    public void testSendMessageUnsafeAppS3Message() {
+        String newAuthzToken = "testSendMessageUnsafeAppS3Message-authzToken";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withAppS3Message(Json.encode(message)));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertNoErrors();
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        Mockito.verify(messageClientRx, times(1))
+                .sendMessageUnsafe(messageCaptor.capture(), any(EventClientRx.class));
+        Message capturedMessage = messageCaptor.getValue();
+        assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(message.getPayload(), capturedMessage.getPayload());
+        assertEquals(message.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(message.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(newAuthzToken, capturedMessage.getContext().getHeaders().getContext().getAuthzToken());
+    }
+
+    @Test
+    public void testSendMessageUnsafeAppS3Message_missingContextHeaders() {
+        message.getContext().setHeaders(null);
+        String newAuthzToken = "testSendMessageUnsafeAppS3Message_missingContextHeaders-authzToken";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withAppS3Message(Json.encode(message)));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertError(err -> err.getMessage().equals("Message context.headers is null"));
+        Mockito.verify(messageClientRx, times(0))
+                .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
+        Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
+    }
+
+    @Test
+    public void testSendMessagePresignedS3MessageFile() {
+        String newAuthzToken = "testSendMessagePresignedS3MessageFile-authzToken";
+        String presignedUrl = "testSendMessagePresignedS3MessageFile-presignedUrl";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withPresignedS3MessageFile(presignedUrl));
+        when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
+                .thenReturn(Single.just(Json.encode(message).getBytes()));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertNoErrors();
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        Mockito.verify(messageClientRx, times(1))
+                .sendMessageUnsafe(messageCaptor.capture(), any(EventClientRx.class));
+        Message capturedMessage = messageCaptor.getValue();
+        assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(message.getPayload(), capturedMessage.getPayload());
+        assertEquals(message.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(message.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(newAuthzToken, capturedMessage.getContext().getHeaders().getContext().getAuthzToken());
+        verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
+    }
+
+    @Test
+    public void testSendMessagePresignedS3MessageFile_requestExpired() {
+        String newAuthzToken = "testSendMessagePresignedS3MessageFile_requestExpired-authzToken";
+        String presignedUrl = "testSendMessagePresignedS3MessageFile_requestExpired-presignedUrl";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withPresignedS3MessageFile(presignedUrl));
+        when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
+                .thenReturn(Single.just(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS.getBytes()));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertError(MPFRetryableException.class);
+        Mockito.verify(messageClientRx, times(0))
+                .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
+        Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
+        verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
+    }
+
+    @Test
+    public void testSendMessagePresignedS3MessageFile_errorGettingPresignedObject() {
+        String newAuthzToken = "testSendMessagePresignedS3MessageFile_errorGettingPresignedObject-authzToken";
+        String presignedUrl = "testSendMessagePresignedS3MessageFile_errorGettingPresignedObject-presignedUrl";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withPresignedS3MessageFile(presignedUrl));
+        when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
+                .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes")));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertError(MPFRetryableException.class);
+        Mockito.verify(messageClientRx, times(0))
+                .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
+        Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
+        verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
+    }
+
+    @Test
+    public void testSendMessagePresignedS3MessageFile_missingContextHeadersContext() {
+        String newAuthzToken = "testSendMessagePresignedS3MessageFile_missingContextHeadersContext-authzToken";
+        String presignedUrl = "testSendMessagePresignedS3MessageFile_missingContextHeadersContext-presignedUrl";
+        ForwardingOutboundMpfMessageV1 outboundMpfMessage = new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withPresignedS3MessageFile(presignedUrl));
+        message.getContext().getHeaders().setContext(null);
+        when(s3ClientRx.getPresignedObjectBytes(eq(presignedUrl)))
+                .thenReturn(Single.just(Json.encode(message).getBytes()));
+
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, outboundMpfMessage, headerV2 -> newAuthzToken))
+                .test()
+                .assertError(err -> err.getMessage().equals("Message context.headers.context is null"));
+        Mockito.verify(messageClientRx, times(0))
+                .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
+        Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
+        verify(s3ClientRx, times(1)).getPresignedObjectBytes(eq(presignedUrl));
     }
 
     @Test

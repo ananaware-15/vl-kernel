@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -147,14 +146,25 @@ public class RequestMessageUtils {
     public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                        && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
+                .flatMap(existingMessageType -> checkInvalidDeciderResponseClass(existingMessageType)
                         ? Single.error(new MPFBadRequestException("Invalid messageType "
                         + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
                         : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));
+    }
+
+    /**
+     * Checks if the message class is not decider response or messageFlow response.
+     *
+     * @param existingMessageType Type to examine
+     * @return true if not decider or messageFlow response class
+     */
+    private static boolean checkInvalidDeciderResponseClass(MessageType existingMessageType) {
+        return null != existingMessageType.getMessageClass()
+                && !(existingMessageType.getMessageClass() == MessageType.MessageClass.DECIDER_RESPONSE
+                || existingMessageType.getMessageClass() == MessageType.MessageClass.MESSAGEFLOW_RESPONSE);
     }
 
     /**

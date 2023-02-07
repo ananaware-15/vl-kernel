@@ -48,8 +48,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -454,7 +454,6 @@ public class EventUtils {
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
                                                                  ContextLogger logger,
                                                                  Boolean isRx) {
-        // HERE is where we want to change
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -463,46 +462,50 @@ public class EventUtils {
         String ownerId = headerContext.getOwnerId();
         String dataspace = header.getDataspace();
 
-        boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
-                false, SolutionIdCache.getStartupContext());
+        boolean disableSolutionIdLookup = MapUtils.getBoolean(
+                builder.getModuleContext().getConfigMap(),
+                DISABLE_SOLUTION_ID_LOOKUP_KEY,
+                false);
+        logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+
+        boolean ignoreSolutionIdLookupException = MapUtils.getBoolean(
+                builder.getModuleContext().getConfigMap(),
+                IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION,
+                false);
 
         if (isRx) {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
-            boolean disableSolutionIdLookup = MapUtils.getBoolean(
-                    builder.getModuleContext().getConfigMap(),
-                    DISABLE_SOLUTION_ID_LOOKUP_KEY,
-                    false);
-            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
             // Only use the solution id in the helm charts,
             // if disableSolutionIdLookup is true and the feature flag is turned off
-            if (disableSolutionIdLookup && ! useRedisForSolutionIdLookup) {
+            if (disableSolutionIdLookup) {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx, logger));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx,
+                        logger, ignoreSolutionIdLookupException));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                        dataspace, eventClientRx, logger)
+                        dataspace, eventClientRx, logger, ignoreSolutionIdLookupException)
                         .onErrorResumeNext(ex ->
                                 Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
-                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx, logger))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
+                                logger, ignoreSolutionIdLookupException))
                         .toMaybe();
             }
         } else {
             EventClient eventClient = new EventClientImpl(builder);
-            boolean disableSolutionIdLookup = MapUtils.getBoolean(
-                    builder.getModuleContext().getConfigMap(),
-                    DISABLE_SOLUTION_ID_LOOKUP_KEY,
-                    false);
             logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-            if (disableSolutionIdLookup && ! useRedisForSolutionIdLookup) {
+            if (disableSolutionIdLookup) {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient, logger));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient,
+                        logger, ignoreSolutionIdLookupException));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient, logger)
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
+                        logger, ignoreSolutionIdLookupException)
                         .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
                         .toMaybe()
-                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient, logger));
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
+                                logger, ignoreSolutionIdLookupException));
             }
         }
     }

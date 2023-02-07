@@ -231,8 +231,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                     policyClientInitTimer.record(() -> this.policyClient =
                             new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
                     translateClientInitTimer.record(() ->
-                            this.translateClient = new TranslateClientImpl(builder,
-                                    solutionClient.id(), this.headers.event().dataSpace(), transportClient.events(),
+                            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                                    this.headers.event().dataSpace(),
+                                    solutionClient.isIgnoreSolutionIdLookupException(), transportClient.events(),
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
                     return this;
                 })

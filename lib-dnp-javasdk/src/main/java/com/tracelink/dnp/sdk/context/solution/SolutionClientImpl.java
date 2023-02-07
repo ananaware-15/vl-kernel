@@ -19,6 +19,7 @@ public class SolutionClientImpl implements SolutionClient {
 
     private final String solutionId;
     private final String dataspace;
+    private boolean ignoreSolutionIdLookupException;
     private EventClient eventClient;
     private EventClientRx eventClientRx;
     private final ContextLogger logger;
@@ -26,15 +27,18 @@ public class SolutionClientImpl implements SolutionClient {
     /**
      * Construct a SolutionClientImpl.
      *
-     * @param solutionId    - Solution ID
-     * @param dataspace     - dataspace
-     * @param eventClientRx - Rx eventClient
-     * @param logger        - Context Logger
+     * @param solutionId                        - Solution ID
+     * @param dataspace                         - dataspace
+     * @param eventClientRx                     - Rx eventClient
+     * @param logger                            - Context Logger
+     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
      */
 
-    public SolutionClientImpl(String solutionId, String dataspace, EventClientRx eventClientRx, ContextLogger logger) {
+    public SolutionClientImpl(String solutionId, String dataspace, EventClientRx eventClientRx,
+                              ContextLogger logger, Boolean ignoreSolutionIdLookupException) {
         this.solutionId = solutionId;
         this.dataspace = dataspace;
+        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
         this.eventClientRx = eventClientRx;
         this.logger = logger;
     }
@@ -42,16 +46,23 @@ public class SolutionClientImpl implements SolutionClient {
     /**
      * Construct a SolutionClientImpl.
      *
-     * @param solutionId  - Solution ID
-     * @param dataspace   - dataspace
-     * @param eventClient - nonRxEventClient
-     * @param logger      - Context Logger
+     * @param solutionId                        - Solution ID
+     * @param dataspace                         - dataspace
+     * @param eventClient                       - nonRxEventClient
+     * @param logger                            - Context Logger
+     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
      */
-    public SolutionClientImpl(String solutionId, String dataspace, EventClient eventClient, ContextLogger logger) {
+    public SolutionClientImpl(String solutionId, String dataspace, EventClient eventClient,
+                              ContextLogger logger, Boolean ignoreSolutionIdLookupException) {
         this.solutionId = solutionId;
         this.dataspace = dataspace;
+        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
         this.eventClient = eventClient;
         this.logger = logger;
+    }
+
+    public boolean isIgnoreSolutionIdLookupException() {
+        return ignoreSolutionIdLookupException;
     }
 
     /**
@@ -83,13 +94,15 @@ public class SolutionClientImpl implements SolutionClient {
     public String id(String serviceId) {
         if (Objects.nonNull(eventClientRx)) {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
-                            .getSolutionId(serviceId, dataspace, eventClientRx, logger))
+                            .getSolutionId(serviceId, dataspace, eventClientRx,
+                                    logger, ignoreSolutionIdLookupException))
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
-            return SolutionIdCache.getSolutionId(serviceId, dataspace, eventClient, logger)
+            return SolutionIdCache.getSolutionId(serviceId, dataspace, eventClient,
+                    logger, ignoreSolutionIdLookupException)
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))

@@ -59,6 +59,7 @@ import static org.mockito.Mockito.doReturn;
 @PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
 public class EventUtilsTest extends JavaTestBase {
     private static final String DATASPACE = "default";
+    private static final Boolean ignoreSolutionIdLookupException = true;
 
     @Before
     public void beforeEach() throws Exception {
@@ -68,7 +69,7 @@ public class EventUtilsTest extends JavaTestBase {
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
         TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, dnpContext.transport().events(), "en_US", "en-US");
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }

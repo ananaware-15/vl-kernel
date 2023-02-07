@@ -116,6 +116,7 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
+    private static final Boolean ignoreSolutionIdLookupException = true;
 
 
     @Before
@@ -186,7 +187,7 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     ,DATASPACE
-                    ,logger
+                    , ignoreSolutionIdLookupException, logger
                     , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
@@ -194,7 +195,8 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     ,DATASPACE
-                    ,logger
+                    ,ignoreSolutionIdLookupException
+                    , logger
                     , events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
         } else {
@@ -202,7 +204,7 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     ,DATASPACE
-                    ,logger
+                    , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
@@ -274,7 +276,7 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     ,DATASPACE
-                    ,logger
+                    , ignoreSolutionIdLookupException, logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
@@ -282,7 +284,7 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     , DATASPACE
-                    ,logger
+                    , ignoreSolutionIdLookupException, logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
         } else {
@@ -290,7 +292,7 @@ public class MPFTestBaseHelper {
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
                     ,DATASPACE
-                    ,logger
+                    , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }

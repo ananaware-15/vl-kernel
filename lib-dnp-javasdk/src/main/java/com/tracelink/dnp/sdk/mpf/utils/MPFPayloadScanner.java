@@ -27,6 +27,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -158,7 +159,8 @@ public class MPFPayloadScanner implements TLCache {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer));
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
         });
     }
 
@@ -175,7 +177,8 @@ public class MPFPayloadScanner implements TLCache {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer));
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
         });
     }
 
@@ -206,6 +209,21 @@ public class MPFPayloadScanner implements TLCache {
     private Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName,
                                                        List<String> fields) {
         return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+    }
+
+    /**
+     * Swallow error from Retrieving/caching and return empty list.
+     *
+     * @param err               Throwable error
+     * @param payloadSchemaName Payload Schema Name
+     * @return Single of empty list
+     */
+    private Single<List<String>> handleGetFieldsError(Throwable err, String payloadSchemaName) {
+        return Single.fromCallable(() -> {
+            contextLogger.error("Error retrieving and caching pre-signed URL fields for payload: "
+                    + payloadSchemaName + ". No pre-signed URLs will be copied", err);
+            return Collections.emptyList();
+        });
     }
 
     /**

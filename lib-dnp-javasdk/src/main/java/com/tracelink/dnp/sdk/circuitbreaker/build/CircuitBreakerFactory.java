@@ -76,7 +76,7 @@ public class CircuitBreakerFactory {
                 breakerName, Json.encode(config)));
 
         TLCircuitBreaker circuitBreaker = builder
-                .withConfigBuilder(config.toResilience4jConfigBuilder())
+                .withConfig(config)
                 .withDependsOn(config.getDependsOnNames())
                 .withLogger(logger)
                 .withName(breakerName)

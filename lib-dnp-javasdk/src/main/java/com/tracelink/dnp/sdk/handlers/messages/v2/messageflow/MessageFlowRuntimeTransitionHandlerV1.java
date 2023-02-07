@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -14,6 +16,8 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.List;
 
 import io.reactivex.Single;
 
@@ -46,17 +50,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
         context.log().info("MESSAGE FLOW RUNTIME transition handler this time");
         context.log().info("Message processing ID: " + message.getMessageProcessingId());
 
-        String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
-        context.log().info("Payload schema name: " + payloadSchemaName);
-        //Chop off the ':v1.json' in a safe way
-        String[] objectTypeParts = payloadSchemaName.split(":");
-        String objectType = objectTypeParts.length >= 2
-                ? String.join(":", objectTypeParts[0], objectTypeParts[1])
-                : payloadSchemaName;
-        context.log().info("Object type name: " + objectType);
-
         MessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
-        return transitionMessageFlow(context, objectType, mfStatus)
+        return transitionMessageFlow(context, mfStatus)
                 .flatMap(updatedStatus -> {
                     context.log().info("MF Status after next states: " + updatedStatus);
                     ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(updatedStatus);
@@ -73,15 +68,16 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
      * Transitions a message flow to the next state.
      *
      * @param context    DNP Context
-     * @param objectType Object type FQN
      * @param mfStatus   Current state information
      * @return Updated state information
      */
-    private Single<MessageFlowState> transitionMessageFlow(
-            DnpContextRx context, String objectType, MessageFlowState mfStatus) {
+    private Single<MessageFlowState> transitionMessageFlow(DnpContextRx context, MessageFlowState mfStatus) {
         context.log().info("MF Status after fetch: " + mfStatus);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, objectType, redisClient, false)
-                .flatMap(versionAndType -> WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                context, mfStatus.getWorkflowObjectType(), redisClient, false)
+                .flatMap(versionAndType -> StringUtils.isEmpty(versionAndType.getLeft())
+                        ? handleNoWfVersionFound(context, mfStatus)
+                        : WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(
                         context, versionAndType.getLeft(), mfStatus.getCurrentBaseState(),
                         mfStatus.getCurrentSubState(), versionAndType.getRight(), redisClient))
                 .map(nextStates -> {
@@ -98,6 +94,23 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
                     }
                     return mfStatus;
                 });
+    }
+
+    /**
+     * Handles the error that a workflow wasn't found for a message flow that was triggered.
+     *
+     * @param context DNP context
+     * @param mfStatus Message flow info
+     * @return Error that the workflow is missing
+     */
+    private Single<List<WorkflowUtils.WorkflowState>> handleNoWfVersionFound(
+            DnpContextRx context, MessageFlowState mfStatus) {
+        String cacheKey = String.join(
+                ":", context.headers().event().contextualOwner(), mfStatus.getWorkflowObjectType());
+        context.log().error("No workflow version found in cache for company/prometheus:object [{}]"
+                        + " - Terminating message flow.", cacheKey);
+        return Single.error(new NotFoundException("No workflow version found in cache for message flow: "
+                + cacheKey));
     }
 
     /**

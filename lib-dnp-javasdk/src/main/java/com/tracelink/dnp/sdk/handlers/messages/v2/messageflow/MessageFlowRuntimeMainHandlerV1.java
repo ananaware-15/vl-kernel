@@ -81,8 +81,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
                 .withPayload(message.getPayload());
         if (startingMessageFlow) {
             context.log().info("/*-+-*/ Start the flow");
-            //This is not a response, but first request to this handler. Initialize Begin state for the MessageFlow.
-            messageFlow = new MessageFlowState().withCurrentBaseState(BEGIN_STATE);
+            messageFlow = beginMessageFlow(context, message);
             ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
         } else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getMessageSentForBstpa())) {
             context.log().info("/*-+-*/ i should never get here oops");
@@ -101,5 +100,26 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
             //TODO ^ remove this in TL-3067
         }
         return deciderMessage;
+    }
+
+    /**
+     * Initializes the message flow state.
+     *
+     * @param context DNP Context
+     * @param message Message being processed
+     * @return Begin state for messageFlow
+     */
+    private static MessageFlowState beginMessageFlow(DnpContextRx context, SingleMessage<? extends TLObject> message) {
+        String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
+        context.log().info("Payload schema name: " + payloadSchemaName);
+        //Chop off the ':v1.json' in a safe way
+        String[] objectTypeParts = payloadSchemaName.split(":");
+        String objectType = objectTypeParts.length >= 2
+                ? String.join(":", objectTypeParts[0], objectTypeParts[1])
+                : payloadSchemaName;
+        context.log().info("Object type name: " + objectType);
+        //This is not a response, but first request to this handler. Initialize Begin state for the MessageFlow.
+        return new MessageFlowState().withCurrentBaseState(BEGIN_STATE)
+                .withWorkflowObjectType(objectType);
     }
 }

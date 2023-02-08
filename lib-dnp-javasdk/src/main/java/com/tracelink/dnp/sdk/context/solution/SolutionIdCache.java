@@ -527,8 +527,9 @@ public class SolutionIdCache {
                                                     Boolean useRedisForSolutionIdLookup,
                                                     Boolean ignoreSolutionIdLookupException) {
         if (StringUtils.isEmpty(solutionId)) {
-            // if we did not get the above solution id from redis, it means we should still be going to NOS
-            if (!useRedisForSolutionIdLookup) {
+            // if we did not get the above solution id from redis,
+            // And this is not a helm app (ignoreSolutionIdLookupException should be true for helm apps)
+            if (!useRedisForSolutionIdLookup && ! ignoreSolutionIdLookupException) {
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id
@@ -582,8 +583,9 @@ public class SolutionIdCache {
                                                     Boolean useRedisForSolutionIdLookup,
                                                     Boolean ignoreSolutionIdLookupException) {
         if (StringUtils.isEmpty(solutionId)) {
-            // if we did not get the above solution id from redis, it means we should still be going to NOS
-            if (!useRedisForSolutionIdLookup) {
+            // if we did not get the above solution id from redis,
+            // And this is not a helm app (ignoreSolutionIdLookupException should be true for helm apps)
+            if (!useRedisForSolutionIdLookup && !ignoreSolutionIdLookupException ) {
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClient, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id

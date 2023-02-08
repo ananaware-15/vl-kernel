@@ -90,6 +90,7 @@ public class TLCircuitBreaker implements Closeable {
      * @param metricDisplayName - Name to be used when creating the metrics
      */
     public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
     }
 

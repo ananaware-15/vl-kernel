@@ -256,7 +256,7 @@ public class MPFController {
         // If destination message service doesn't exist, skip the message.
         if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
                 || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
-            //TODO TLNK-35970 Add logic to skip message if service isn't linked to application via
+            //TODO TL-3083 Add logic to skip message if service isn't linked to application via
             // applicationProvidesWorkflowMessageService
             // For now, never skip message flow messages and try to process them.
         } else if (!StringUtils.isEmpty(messageService)

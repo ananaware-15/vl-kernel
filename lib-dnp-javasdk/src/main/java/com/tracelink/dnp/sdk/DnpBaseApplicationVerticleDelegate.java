@@ -302,6 +302,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
+                //TODO TL-3083 Only register message flow if the application has a relationship to MFService
                 .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
                 .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
     }

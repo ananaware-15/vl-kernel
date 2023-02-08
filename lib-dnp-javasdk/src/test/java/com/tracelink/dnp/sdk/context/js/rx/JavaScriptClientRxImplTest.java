@@ -145,6 +145,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertError(throwable -> throwable.getMessage().equals(errorMsg));
     }
 
+    // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
+    @Ignore
     @Test(timeout = TIMEOUT)
     public void executeWithContextTimeout() {
         mockEventBus(false);

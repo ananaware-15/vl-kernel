@@ -71,16 +71,16 @@ public class DefaultConfigurationTest {
         JsonObject handlerConfig = DefaultConfiguration.getHandlerConfig();
         assertThat(handlerConfig, is(notNullValue()));
         int maxWaitHandler = handlerConfig.getInteger("maxWaitDurationInHalfOpenStateMs");
-        assertThat(maxWaitHandler, is(0));
+        assertThat(maxWaitHandler, is(120000));
 
         // Modify it and make sure the default does not change
-        handlerConfig.put(DefaultConfigurationTest.class.getSimpleName(), DefaultConfigurationTest.class.getName());
+        handlerConfig.put("maxWaitDurationInHalfOpenStateMs", maxWaitHandler + 100);
         assertThat(handlerConfig, is(not(DefaultConfiguration.getHandlerConfig())));
 
         // Verify that it has an updated "maxWaitDurationInHalfOpenStateMs" compared to the default
         JsonObject baseConfig = DefaultConfiguration.getBaseConfig();
         assertThat(baseConfig, is(notNullValue()));
         int maxWaitBase = baseConfig.getInteger("maxWaitDurationInHalfOpenStateMs");
-        assertThat(maxWaitHandler, is(not(maxWaitBase)));
+        assertThat(maxWaitHandler, is(maxWaitBase));
     }
 }

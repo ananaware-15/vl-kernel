@@ -41,18 +41,14 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().info("/*-+-*/ MESSAGE FLOW RUNTIME");
-        context.log().info("Message processing ID: " + message.getMessageProcessingId());
-        context.log().info("Message: " + message.getPayload().toString());
-        context.log().info("MessageWrapper: " + message.getPayloadWrapper().toString());
-
+        context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
         MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         boolean startingMessageFlow = Objects.isNull(messageFlow);
         TLDeciderReturnV2 response = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         TLRequestMessageV2 deciderMessage = handleMessageFlowDelegation(
                 context, message, messageFlow, startingMessageFlow, response);
-        context.log().info("/*-+-*/ Decider message output: {} && {} && {}", deciderMessage.getMessageType(),
+        context.log().debug("Decider message output: {} && {} && {}", deciderMessage.getMessageType(),
                 deciderMessage.getMessageService(), response.getActionType());
         response.withRequest(deciderMessage);
 
@@ -80,17 +76,18 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
                 .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE)
                 .withPayload(message.getPayload());
         if (startingMessageFlow) {
-            context.log().info("/*-+-*/ Start the flow");
+            context.log().debug("Start the messageFlow for: {}", message.getMessageProcessingId());
             messageFlow = beginMessageFlow(context, message);
             ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
         } else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getMessageSentForBstpa())) {
-            context.log().info("/*-+-*/ i should never get here oops");
+            context.log().warn("A decider response has made it into the message flow runtime despite the final"
+                    + " state already being reached. This will result in an error.");
             //Reset the request - end of workflow message handler returned to us when they shouldn't.
             //This ends the chain.
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         } else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getCurrentBaseState())) {
-            context.log().info("/*-+-*/ we be done");
+            context.log().debug("Message flow is ending for: {}", messageFlow.getWorkflowObjectType());
             messageFlow.setMessageSentForBstpa(END_OF_WORKFLOW);
             ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
             //TODO TL-3067 Send a message back to the configured type when a workflow is done
@@ -111,13 +108,13 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
      */
     private static MessageFlowState beginMessageFlow(DnpContextRx context, SingleMessage<? extends TLObject> message) {
         String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
-        context.log().info("Payload schema name: " + payloadSchemaName);
+        context.log().debug("MF Payload schema name: {}", payloadSchemaName);
         //Chop off the ':v1.json' in a safe way
         String[] objectTypeParts = payloadSchemaName.split(":");
         String objectType = objectTypeParts.length >= 2
                 ? String.join(":", objectTypeParts[0], objectTypeParts[1])
                 : payloadSchemaName;
-        context.log().info("Object type name: " + objectType);
+        context.log().debug("MF Object type name: {}", objectType);
         //This is not a response, but first request to this handler. Initialize Begin state for the MessageFlow.
         return new MessageFlowState().withCurrentBaseState(BEGIN_STATE)
                 .withWorkflowObjectType(objectType);

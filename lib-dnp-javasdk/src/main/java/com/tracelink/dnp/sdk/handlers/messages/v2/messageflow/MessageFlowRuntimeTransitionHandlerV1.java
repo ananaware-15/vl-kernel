@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -47,13 +46,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().info("MESSAGE FLOW RUNTIME transition handler this time");
-        context.log().info("Message processing ID: " + message.getMessageProcessingId());
+        context.log().debug("MESSAGE FLOW RUNTIME transition handler this time");
 
         MessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         return transitionMessageFlow(context, mfStatus)
                 .flatMap(updatedStatus -> {
-                    context.log().info("MF Status after next states: " + updatedStatus);
+                    context.log().debug("MF Status after next states: {}", updatedStatus);
                     ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(updatedStatus);
                     if (StringUtils.equals(END_OF_WORKFLOW, updatedStatus.getCurrentBaseState())) {
                         return endOfWorkflow(context, message);
@@ -72,7 +70,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
      * @return Updated state information
      */
     private Single<MessageFlowState> transitionMessageFlow(DnpContextRx context, MessageFlowState mfStatus) {
-        context.log().info("MF Status after fetch: " + mfStatus);
+        context.log().debug("MF Status after fetch: {}", mfStatus);
         return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
                 context, mfStatus.getWorkflowObjectType(), redisClient, false)
                 .flatMap(versionAndType -> StringUtils.isEmpty(versionAndType.getLeft())
@@ -82,12 +80,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
                         mfStatus.getCurrentSubState(), versionAndType.getRight(), redisClient))
                 .map(nextStates -> {
                     if (nextStates.isEmpty()) {
-                        context.log().info("MF NO NEXT STATE WE'RE DONE");
+                        context.log().debug("MF NO NEXT STATE WE'RE DONE");
                         mfStatus.setCurrentBaseState(END_OF_WORKFLOW);
                     } else {
                         //TODO TL-3066 add pause logic if there's more than one state in the list.
                         // assume the first state in the list is the next state.
-                        context.log().info("Get next state result: " + nextStates);
+                        context.log().debug("Get next state result: {}", nextStates);
                         WorkflowUtils.WorkflowState nextState = nextStates.get(0);
                         mfStatus.setCurrentBaseState(nextState.getBaseState());
                         mfStatus.setCurrentSubState(nextState.getSubState());
@@ -123,7 +121,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
      */
     private Single<Pair<String, String>> continueWorkflow(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().info("Message flow for {} is continuing...", message.getMessageProcessingId());
+        context.log().debug("Message flow for {} is continuing...", message.getMessageProcessingId());
         //TODO TL-3068 Add logic to determine if BSTPA exists and set message type/service accordingly.
         return Single.just(
                 Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
@@ -138,7 +136,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
      */
     private Single<Pair<String, String>> endOfWorkflow(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().info("Message flow for {} is ENDING!!", message.getMessageProcessingId());
+        context.log().debug("Message flow for {} is ENDING!!", message.getMessageProcessingId());
         return Single.just(
                 Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
     }
@@ -153,8 +151,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
      */
     private static TLDeciderReturnV2 formatMessageFlowReturn(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair) {
-        context.log().info("Where is MF going now? : " + serviceTypePair.getLeft() + "=|="
-                + serviceTypePair.getRight());
+        context.log().debug("Where is MF going now? : {}=|={}",
+                serviceTypePair.getLeft(), serviceTypePair.getRight());
         //DECIDER_RESPONSE here to main handler to continue workflow or to send message to end workflow handler.
         // If BSTPA is being invoked, check message type and update action to SEND_REQUEST accordingly.
         TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
@@ -169,7 +167,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
             // If pause happens, something else happens entirely.
             response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         }
-        context.log().info("End processing for MF ID: " + message.getMessageProcessingId());
+        context.log().debug("End processing for MF ID: " + message.getMessageProcessingId());
         return response;
     }
 }

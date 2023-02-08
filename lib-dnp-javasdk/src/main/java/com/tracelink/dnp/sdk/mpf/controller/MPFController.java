@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -366,7 +365,6 @@ public class MPFController {
                     MPFMessageClass messageClass = messageAdapter.getMessageClass();
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
-                                contextLogger.info("FQNs: " + msgHandlerFQNs);
                                 TLMessageHandlersRepo repository;
                                 switch (messageClass) {
                                     case FACT:
@@ -444,7 +442,6 @@ public class MPFController {
                         String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
                                 .replace(messageAdapter.getMessageService(), serviceReplacement)
                                 .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-                        contextLogger.info("RuntimeHandlerFQN: " + mfRuntimeDeciderFQN);
                         messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                     }
                     if (messageProcessorOptional.isEmpty()) {

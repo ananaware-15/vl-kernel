@@ -47,6 +47,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAM
 
 public class ExternalMessageClientImpl implements ExternalMessageClient {
     static final String EXPIRED_URL_CONTENTS = "<Message>Request has expired</Message>";
+    static final String INVALID_NULL_OUTBOUND_DATA = "outboundMpfMessage or its data is empty";
+    static final String INVALID_BLANK_OUTBOUND_FIELDS =
+            "Both outboundMpfMessage.data.appS3Message and outboundMpfMessage.data.presignedS3MessageFile are blank";
 
     private final Vertx vertx;
     private final ModuleContext moduleContext;
@@ -260,10 +263,33 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     public Completable sendMessageUnsafe(DnpContextRx dnpContextRx,
                                          ForwardingOutboundMpfMessageV1 outboundMpfMessage,
                                          Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
-        return getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)
+        return validateOutboundMpfMessage(outboundMpfMessage)
+                .andThen(Single.defer(() -> getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)))
                 .flatMap(messageFileJson -> decodeAndUpdateMessage(messageFileJson, getAuthzToken))
                 .flatMapCompletable(message -> sendMessageUnsafeBase(message, dnpContextRx.transport().events()))
                 .doOnError(err -> dnpContextRx.log().error("Failed to send message", err));
+    }
+
+    /**
+     * Validate that presignedS3Message or appS3Message is populated on the outboundMpfMessage with the message to send.
+     *
+     * @param outboundMpfMessageV1 OutboundMpfMessage object to validate
+     * @return Completable indicating success of validation
+     */
+    private Completable validateOutboundMpfMessage(ForwardingOutboundMpfMessageV1 outboundMpfMessageV1) {
+        return Single.fromCallable(() -> Objects.isNull(outboundMpfMessageV1)
+                        || Objects.isNull(outboundMpfMessageV1.getData()))
+                .flatMapCompletable(dataFieldIsNotProvided -> {
+                    Completable validationResult = Completable.complete();
+                    if (dataFieldIsNotProvided) {
+                        validationResult = Completable.error(new IllegalArgumentException(INVALID_NULL_OUTBOUND_DATA));
+                    } else if (StringUtils.isBlank(outboundMpfMessageV1.getData().getPresignedS3MessageFile())
+                            && StringUtils.isBlank(outboundMpfMessageV1.getData().getAppS3Message())) {
+                        validationResult =
+                                Completable.error(new IllegalArgumentException(INVALID_BLANK_OUTBOUND_FIELDS));
+                    }
+                    return validationResult;
+                });
     }
 
     /**

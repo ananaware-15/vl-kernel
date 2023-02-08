@@ -350,6 +350,30 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
+    public void testSendMessage_missingOutboundMpfMessageFields() {
+        String newAuthzToken = "n/a";
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, null, headerV2 -> newAuthzToken))
+                .test()
+                .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_NULL_OUTBOUND_DATA));
+        createClient()
+                .flatMapCompletable(client ->
+                        client.sendMessageUnsafe(dnpContextRx, new ForwardingOutboundMpfMessageV1(), headerV2 -> newAuthzToken))
+                .test()
+                .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_NULL_OUTBOUND_DATA));
+        createClient().flatMapCompletable(client -> client.sendMessageUnsafe(dnpContextRx,
+                        new ForwardingOutboundMpfMessageV1().withData(new Data()
+                                .withDestinationTLRegion("targetRegion")), headerV2 -> newAuthzToken))
+                .test()
+                .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_BLANK_OUTBOUND_FIELDS));
+        Mockito.verify(messageClientRx, times(0))
+                .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
+        Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
+        verify(s3ClientRx, times(0)).getPresignedObjectBytes(anyString());
+    }
+
+    @Test
     public void testTimerPublishFact() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
         TimerFactHolder timerFactHolder = new TimerFactHolder(messageClient,

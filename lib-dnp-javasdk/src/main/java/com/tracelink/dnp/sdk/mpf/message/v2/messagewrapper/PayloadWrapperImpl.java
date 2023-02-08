@@ -15,6 +15,8 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.Objects;
+
 /**
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
@@ -117,7 +119,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {
         MessageFlowState state = message.getMessageFlow();
-        return Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
+        return Objects.isNull(state) ? Pair.of("", "")
+                : Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
     }
 
     /**

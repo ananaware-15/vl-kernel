@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -17,6 +18,7 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Objects;
 
 import io.reactivex.Single;
 
@@ -49,7 +51,9 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHa
         context.log().debug("MESSAGE FLOW RUNTIME transition handler this time");
 
         MessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
-        return transitionMessageFlow(context, mfStatus)
+        return Objects.isNull(mfStatus) ? Single.error(new BadRequestException(
+                "Message flow transition handler invoked with null MessageFlowState"))
+                : transitionMessageFlow(context, mfStatus)
                 .flatMap(updatedStatus -> {
                     context.log().debug("MF Status after next states: {}", updatedStatus);
                     ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(updatedStatus);

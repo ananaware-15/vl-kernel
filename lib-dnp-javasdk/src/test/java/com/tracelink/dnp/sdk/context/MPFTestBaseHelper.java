@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -82,6 +83,7 @@ import org.powermock.reflect.Whitebox;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,6 +117,10 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
+
+    protected TLObject transformablePayload = new TLObject() {
+        Map<String, String> keyValues = new HashMap<>();
+    };
 
 
     @Before

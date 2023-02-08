@@ -431,10 +431,11 @@ public class ModuleCircuitBreakerRegistryTest {
         assertThat(breaker1, is(notNullValue()));
 
         // Create a custom breaker
-        String customBreakerName = "toggle-breaker";
+        String customBreakerName = "demo-app.demo-module.demo-build-name.1.2.3.moduleHealthCheck";
         TLToggleCircuitBreaker toggleBreaker = registry.getCustomCircuitBreaker(
                 customBreakerName, TLToggleCircuitBreaker.class, true);
         assertThat(toggleBreaker, is(notNullValue()));
+        assertThat(toggleBreaker.getDisplayName(), is("moduleHealthCheck"));
 
         // Create second topic breaker
         TLCircuitBreaker breaker2 = registry.getCircuitBreaker(topic2);

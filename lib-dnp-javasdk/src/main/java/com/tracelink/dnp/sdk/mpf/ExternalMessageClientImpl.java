@@ -238,20 +238,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
-     * Send a message object with large payload support, bypassing schema validation.
-     *
-     * @param messageFileJson Message object to send, in JSON form
-     * @param eventClientRx   Used to make event call to retrieve the payload schema
-     * @return Completable
-     */
-    public Completable sendMessageUnsafe(String messageFileJson, EventClientRx eventClientRx) {
-        return decodeAndUpdateMessage(messageFileJson, headers -> headers.getContext().getAuthzToken())
-                .flatMapCompletable(message -> sendMessageUnsafeBase(message, eventClientRx))
-                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException("Failed to send message", err)));
-    }
-
-
-    /**
      * Send a message object contained/referenced by an outboundMpfMessage payload, bypassing schema validation.
      *
      * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema

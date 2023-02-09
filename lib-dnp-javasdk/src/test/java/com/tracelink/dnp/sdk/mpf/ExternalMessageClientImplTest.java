@@ -65,7 +65,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     private DnpContextRx dnpContextRx;
     private S3ClientRx s3ClientRx;
     private MessageClientRxImpl messageClientRx;
-    private EventClientRx eventClientRx;
     private Message message;
 
     @BeforeClass
@@ -94,7 +93,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
         s3ClientRx = mock(S3ClientRx.class);
         TransportClientRx transportClientRx = mock(TransportClientRx.class);
-        eventClientRx = mock(EventClientRx.class);
+        EventClientRx eventClientRx = mock(EventClientRx.class);
         ContextLogger logger = mock(ContextLogger.class);
 
         when(dnpContextRx.worldview()).thenReturn(worldviewClientRx);
@@ -194,33 +193,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(finalClonedMessage4)))
                 .test()
                 .assertNoErrors();
-    }
-
-    @Test
-    public void testSendMessageUnsafeWithLargePayload() {
-        createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message), eventClientRx))
-                .test()
-                .assertNoErrors();
-        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        Mockito.verify(messageClientRx, times(1))
-                .sendMessageUnsafe(messageCaptor.capture(), any(EventClientRx.class));
-        Message capturedMessage = messageCaptor.getValue();
-        assertEquals(message.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
-        assertEquals(message.getPayload(), capturedMessage.getPayload());
-        assertEquals(message.getMessageType(), capturedMessage.getMessageType());
-        assertEquals(message.getMessageService(), capturedMessage.getMessageService());
-        assertEquals(message.getContext().getHeaders().getContext().getAuthzToken(),
-                capturedMessage.getContext().getHeaders().getContext().getAuthzToken());
-    }
-
-    @Test
-    public void testSendMessageUnsafeWithLargePayload_missingContext() {
-        createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(Json.encode(message.clone().withContext(null)),
-                        eventClientRx))
-                .test()
-                .assertError(err -> err.getCause().getMessage().equals("Message context is null"));
     }
 
     @Test

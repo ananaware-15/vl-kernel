@@ -308,6 +308,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                         : dnpContextRx.worldview().s3()
                         .getPresignedObjectBytes(outboundMpfMessage.getData().getPresignedS3MessageFile())
                         .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                        .onErrorResumeNext(err -> Single.error(
+                                new MPFRetryableException("Failed to access presignedS3MessageFile").initCause(err))))
                         .flatMap(presignedMessageContents -> {
                             Single<String> messageFileJson;
                             if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
@@ -317,9 +319,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 messageFileJson = Single.just(presignedMessageContents);
                             }
                             return messageFileJson;
-                        })
-                        .onErrorResumeNext(err ->
-                                Single.error(new MPFRetryableException("Failed to access presignedS3MessageFile"))));
+                        });
     }
 
     /**

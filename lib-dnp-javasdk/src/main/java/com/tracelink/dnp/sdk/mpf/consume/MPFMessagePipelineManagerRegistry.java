@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;

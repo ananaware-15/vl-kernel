@@ -63,6 +63,11 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
+    /**
+     * Update the PipelineManager's ModuleContext and ContextLogger
+     *
+     * @param moduleContext ModuleContext to update with
+     */
     private void updateModuleContextAndLogger(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());

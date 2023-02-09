@@ -519,7 +519,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger.debug(() -> "No affected apps to trigger for deployment finished");
             return Completable.complete();
         }
-        kernelLogger.debug(() -> "Triggering deployment finished for the following apps"
+        kernelLogger.debug(() -> "Triggering deployment finished for the following apps: "
                 + StringUtils.join(affectedApps.keySet(), ","));
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
         return pipelineManagerRegistry.deploymentFinished(new ArrayList<>(affectedApps.values()))

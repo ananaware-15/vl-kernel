@@ -41,18 +41,20 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLDeciderMessageHandlerR
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
-        MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
-        boolean startingMessageFlow = Objects.isNull(messageFlow);
-        TLDeciderReturnV2 response = new TLDeciderReturnV2()
-                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        TLRequestMessageV2 deciderMessage = handleMessageFlowDelegation(
-                context, message, messageFlow, startingMessageFlow, response);
-        context.log().debug("Decider message output: {} && {} && {}", deciderMessage.getMessageType(),
-                deciderMessage.getMessageService(), response.getActionType());
-        response.withRequest(deciderMessage);
+        return Single.fromCallable(() -> {
+            context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
+            MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
+            boolean startingMessageFlow = Objects.isNull(messageFlow);
+            TLDeciderReturnV2 response = new TLDeciderReturnV2()
+                    .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+            TLRequestMessageV2 deciderMessage = handleMessageFlowDelegation(
+                    context, message, messageFlow, startingMessageFlow, response);
+            context.log().debug("Decider message output: {} && {} && {}", deciderMessage.getMessageType(),
+                    deciderMessage.getMessageService(), response.getActionType());
+            response.withRequest(deciderMessage);
 
-        return Single.just(response);
+            return response;
+        });
     }
 
     /**

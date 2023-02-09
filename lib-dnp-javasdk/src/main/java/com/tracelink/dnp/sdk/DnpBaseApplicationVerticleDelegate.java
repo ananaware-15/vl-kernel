@@ -58,8 +58,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
@@ -379,7 +379,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MessageHandler messageHandler = new MessageHandler();
         messageHandler.setHandlerType("decider");
         messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-        messageHandler.setMessageService(DEFAULT_DECIDER_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);

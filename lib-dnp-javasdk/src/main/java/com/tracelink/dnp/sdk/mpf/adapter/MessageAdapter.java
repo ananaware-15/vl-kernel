@@ -12,8 +12,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -123,11 +121,11 @@ public interface MessageAdapter {
     String getContextualOwner();
 
     /**
-     * Getter for application owner for default error message handler.
+     * Getter for application owner for default message handler.
      *
-     * @return owner id for default error message handler.
+     * @return owner id for default message handler.
      */
-    String getDefaultErrorMessageHandlerOwner();
+    String getDefaultMessageHandlerOwner();
 
     /**
      * Getter for message logger.

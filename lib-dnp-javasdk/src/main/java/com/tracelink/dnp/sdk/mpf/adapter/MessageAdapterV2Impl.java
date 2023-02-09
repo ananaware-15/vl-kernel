@@ -462,7 +462,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public String getDefaultErrorMessageHandlerOwner() {
+    public String getDefaultMessageHandlerOwner() {
         String applicationOwner = getContextualOwner();
         if (CollectionUtils.isNotEmpty(incomingMessage.getStack())) {
             applicationOwner = incomingMessage.getStack().get(incomingMessage.getStack().size() - 1)

@@ -56,7 +56,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
@@ -438,7 +438,7 @@ public class MPFController {
                         // look up if there is a message flow handler (main goes to *, sub goes to specific service)
                         String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
                                 messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
-                                ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_SERVICE;
+                                ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
                         String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
                                 .replace(messageAdapter.getMessageService(), serviceReplacement)
                                 .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
@@ -473,7 +473,7 @@ public class MPFController {
                 Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
                                 messageAdapter.getMessageClass(), moduleContext.getPrefix(),
-                                messageAdapter.getDefaultErrorMessageHandlerOwner())
+                                messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
     }
@@ -491,7 +491,7 @@ public class MPFController {
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
                         messageAdapter.getMessageService(), moduleContext.getPrefix(),
-                        messageAdapter.getDefaultErrorMessageHandlerOwner())
+                        messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

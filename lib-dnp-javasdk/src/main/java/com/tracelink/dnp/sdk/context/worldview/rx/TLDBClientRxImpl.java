@@ -147,9 +147,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
-                dnpContext, JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.OBJECT_TYPE), redisClient,
-                        bypassWorkflow)
+        return JsonObject.fromJson(modifiedJson)
+                .map(obj -> obj.getString(JsonAttributes.OBJECT_TYPE))
+                .toSingle()
+                .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                        dnpContext, objType, redisClient, bypassWorkflow))
                 .flatMap(typeAndVersion -> WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                         bypassWorkflow, condition, redisClient, typeAndVersion))
                 .flatMap(writeJson -> {

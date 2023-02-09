@@ -782,11 +782,12 @@ public class WorldviewWorkflowHelper {
     public static Single<List<String>> beginMultipleTransitions(DnpContextRx context,
                                                                 BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
-                .flatMapSingle(modifiedJson ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context,
-                                JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.OBJECT_TYPE),
-                                bulkOperationHelper.getRedisClient(),
-                                bulkOperationHelper.isBypassWorkflow())
+                .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson)
+                                .map(obj -> obj.getString(JsonAttributes.OBJECT_TYPE))
+                                .toSingle()
+                                .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                                        context, objType, bulkOperationHelper.getRedisClient(),
+                                        bulkOperationHelper.isBypassWorkflow()))
                                 .flatMap(typeAndVersion ->
                                         WorldviewWorkflowHelper
                                 .beginTransition(modifiedJson, context, bulkOperationHelper.isBypassWorkflow(),

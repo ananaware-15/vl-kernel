@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -30,6 +31,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
@@ -127,6 +129,26 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testFindPresignedUrlsSError() throws Exception {
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.error(new ServiceTemporaryUnavailableException("No handlers")));
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, "schema3")
+                .test()
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        // Run scan again to confirm value was not cached
+        reset(eventClientRx);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, "schema3")
+                .test()
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+    }
+
+    @Test
     public void testFindPresignedUrlsNonRxSuccess() throws Exception {
         Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
         String jsonStr = Files.readString(filePath);
@@ -157,6 +179,26 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
                 .assertValue(val -> val.contains("topLevelPreSignedUrl"));
 
         verify(eventClient, times(0)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+    }
+
+    @Test
+    public void testFindPresignedUrlsNonRxError() throws Exception {
+        when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Try.failure(new ServiceTemporaryUnavailableException("No handlers")));
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema4")
+                .test()
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
+        verify(eventClient, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        // Run scan again to confirm value was not cached
+        reset(eventClient);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema4")
+                .test()
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
+        verify(eventClient, times(1)).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }
 

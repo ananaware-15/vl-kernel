@@ -25,7 +25,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -46,6 +49,7 @@ public class TLCircuitBreaker implements Closeable {
     private final Consumer<TLCircuitBreaker> closeCallback;
     private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
+    private final AtomicReference<ScheduledFuture<?>> autoTransition = new AtomicReference<>();
     private TLCircuitBreakerMetrics circuitBreakerMetrics;
 
     /**
@@ -54,7 +58,8 @@ public class TLCircuitBreaker implements Closeable {
      * @param builder - Circuit breaker builder
      */
     public TLCircuitBreaker(TLCircuitBreakerBuilder<?> builder) {
-        this.circuitBreaker = createCircuitBreaker(builder.getName(), builder.getConfigBuilder());
+        this.circuitBreaker = createCircuitBreaker(builder.getName(),
+                builder.getConfig().toResilience4jConfigBuilder());
         this.type = builder.getType();
         this.logger = builder.getLogger();
         this.dependsOn = SetUtils.emptyIfNull(builder.getDependsOn());
@@ -63,6 +68,19 @@ public class TLCircuitBreaker implements Closeable {
 
         // Remove ourselves from the dependency list
         this.dependsOn.remove(builder.getName());
+
+        long waitDuration = builder.getConfig().getMaxWaitDurationInHalfOpenStateMs();
+        if (waitDuration > 0) {
+            circuitBreaker.getEventPublisher().onStateTransition(evt -> {
+                if (evt.getStateTransition().getToState() == CircuitBreaker.State.HALF_OPEN) {
+                    // Schedule an auto-transition
+                    setupAutoTransition(waitDuration);
+                } else if (evt.getStateTransition().getFromState() == CircuitBreaker.State.HALF_OPEN) {
+                    // Moving away from HALF_OPEN state, cancel the auto-transition task if it exists
+                    cancelAutoTransition();
+                }
+            });
+        }
     }
 
     /**
@@ -72,6 +90,7 @@ public class TLCircuitBreaker implements Closeable {
      * @param metricDisplayName - Name to be used when creating the metrics
      */
     public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
     }
 
@@ -280,6 +299,29 @@ public class TLCircuitBreaker implements Closeable {
      */
     protected CircuitBreaker createCircuitBreaker(String name, CircuitBreakerConfig.Builder configBuilder) {
         return CircuitBreaker.of(name, configBuilder.build());
+    }
+
+    private void setupAutoTransition(long waitDuration) {
+        logger.debug("Circuit Breaker [{}] setup auto transition for {} ms", getName(), waitDuration);
+        CircuitBreakerSchedulerFactory schedulerFactory = CircuitBreakerSchedulerFactory.getInstance();
+        ScheduledExecutorService executorService = schedulerFactory.getScheduler();
+        ScheduledFuture<?> future =
+                executorService.schedule(this::performAutoTransition, waitDuration, TimeUnit.MILLISECONDS);
+        autoTransition.set(future);
+    }
+
+    private void performAutoTransition() {
+        CircuitBreaker.State state = CircuitBreaker.State.CLOSED;
+        logger.info("Circuit Breaker [{}] stuck HALF_OPEN, transitioning to {}", getName(), state);
+        setStateSafe(state, "AutoTransition");
+    }
+
+    private void cancelAutoTransition() {
+        ScheduledFuture<?> future = autoTransition.getAndSet(null);
+        if (future != null && !future.isDone()) {
+            logger.debug("Circuit Breaker [{}] cancelling auto transition", getName());
+            future.cancel(true);
+        }
     }
 
     /**

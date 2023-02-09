@@ -13,10 +13,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
-import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.worldview.js.s3.JsS3Type;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -100,6 +97,14 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getPublishingAppName() {
         return message.getContext().getHeaders().getContext().getAppName();
+    }
+
+    @JsFunction(description = "Get the time when the message was published",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Publishing Time"))
+    @HostAccess.Export
+    public long getPublishedTime() {
+        return message.getMessagePublishedTime();
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

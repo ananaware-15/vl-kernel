@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -817,7 +817,6 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .populateS3MessageKeyForSelf();
     }
@@ -868,7 +867,6 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
     }
 
@@ -879,8 +877,18 @@ public class MessageUtils {
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
+        return getLatestMessageStackEntry(message).getMessageService();
+    }
+
+    /**
+     * Gets the latest stack entry from stack
+     *
+     * @param message Message with stack to get latest entry from
+     * @return message stack entry from top of stack
+     */
+    public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();
-        return stack.get(stack.size() - 1).getMessageService();
+        return stack.get(stack.size() - 1);
     }
 
     /**

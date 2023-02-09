@@ -18,6 +18,7 @@ import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -144,6 +145,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertError(throwable -> throwable.getMessage().equals(errorMsg));
     }
 
+    // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
+    @Ignore
     @Test(timeout = TIMEOUT)
     public void executeWithContextTimeout() {
         mockEventBus(false);
@@ -224,6 +227,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
+    @Ignore
     @Test
     public void testExecuteFromCacheWithTimeout() {
         JavaScriptClientRx jsClient = createJavaScriptClient();

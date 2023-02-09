@@ -124,9 +124,9 @@ public class TLMessagePipeline {
      * @return Completable
      */
     public Completable start(ModuleContext moduleContext) {
+        updateModuleContextAndLogger(moduleContext);
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
-        this.moduleContext = moduleContext;
         MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext, vertx);
         MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs,
                 messageHandlerRegistry, consumerConfig, mpfs3Client);
@@ -204,10 +204,19 @@ public class TLMessagePipeline {
      */
     Completable resumeAllConsumersAndUpdateModuleContext(ModuleContext moduleContext) {
         return Completable.defer(() -> {
-            this.moduleContext = moduleContext;
-            this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+            updateModuleContextAndLogger(moduleContext);
             return resumeAllConsumers(PauseType.DEPLOYMENT);
         });
+    }
+
+    /**
+     * Update the ModuleContext and ContextLogger.
+     *
+     * @param moduleContext ModuleContext to update with
+     */
+    private void updateModuleContextAndLogger(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
     }
 
     /**

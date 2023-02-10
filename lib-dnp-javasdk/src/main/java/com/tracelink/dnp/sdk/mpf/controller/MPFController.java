@@ -491,12 +491,13 @@ public class MPFController {
      * @return pair of message handler FQN (with the prefix) and owner id
      */
     private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
-        String owner = messageAdapter.getContextualOwner();
+        String owner = messageAdapter.getDefaultMessageHandlerOwner();
+        String messageType = messageAdapter.getMessageType();
+        String messageService = messageAdapter.getMessageService();
         return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
+                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
                 : Single.just(Pair.of(moduleContext.getPrefix() + StringUtils.joinWith(
-                        COLON_DELIMITER, messageAdapter.getMessageService(), messageAdapter.getMessageType()),
-                        messageAdapter.getDefaultMessageHandlerOwner()));
+                        COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**

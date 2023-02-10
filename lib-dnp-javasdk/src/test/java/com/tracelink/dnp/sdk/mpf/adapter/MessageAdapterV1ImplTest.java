@@ -91,7 +91,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
@@ -259,7 +258,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any(), anyString(), anyString())).thenReturn(
+                anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);

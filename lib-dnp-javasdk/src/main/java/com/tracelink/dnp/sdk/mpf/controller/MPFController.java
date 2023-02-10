@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -325,7 +326,14 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
+        if (DeciderMessageUtils.isMessageFlowClass(messageClass)) {
+            return includePrefixForFqnForMessageFlow(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
             // Means this is pub sub for fact
             if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
                 messageServices = messageHandlerRegistry.getNotificationHandlers()
@@ -336,7 +344,6 @@ public class MPFController {
                         .map(Set::of)
                         .orElseGet(Set::of);
             }
-
             return Observable.fromIterable(messageServices)
                     .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
                     .toMap(Pair::getLeft, Pair::getRight);
@@ -472,10 +479,24 @@ public class MPFController {
                 ? Single.just(
                 Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
-                                messageAdapter.getMessageClass(), moduleContext.getPrefix(),
-                                messageAdapter.getDefaultMessageHandlerOwner())
+                                messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
+    }
+
+    /**
+     * Gets the prefix for a message flow handler.
+     *
+     * @param messageAdapter message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getContextualOwner();
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
+                : Single.just(Pair.of(moduleContext.getPrefix()
+                                + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()),
+                        messageAdapter.getDefaultMessageHandlerOwner()));
     }
 
     /**

@@ -380,7 +380,7 @@ public class MPFTestBaseHelper {
 
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any(), anyString(), anyString())).thenReturn(
+                anyString(), any())).thenReturn(
                 Single.just(Pair.of("prefix", "ownerId")));
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));

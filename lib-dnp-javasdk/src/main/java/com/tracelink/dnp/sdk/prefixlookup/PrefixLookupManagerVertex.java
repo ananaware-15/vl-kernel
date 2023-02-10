@@ -386,19 +386,16 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * Retrieves all possible prefixes for the service, then goes through them in order and uses the first it finds.
      * Priority is prefix with ownerId, then ownerId with wildcard, then prometheus ID, then prometheus ID with wildcard
      *
-     * @param appName             - The application name
-     * @param owner               - The application owner
-     * @param messageService      - The target message service
-     * @param messageType         - The target message type
-     * @param messageClass        - MessageClass for type
-     * @param moduleContextPrefix - prefix associated with the module context
-     * @param defaultOwner        - Owner id that would be used for default error message handler.
+     * @param appName        - The application name
+     * @param owner          - The application owner
+     * @param messageService - The target message service
+     * @param messageType    - The target message type
+     * @param messageClass   - MessageClass for type
      * @return the pair of prefix for message handler and owner id
      */
     public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
                                                             String messageService, String messageType,
-                                                            MPFMessageClass messageClass, String moduleContextPrefix,
-                                                            String defaultOwner) {
+                                                            MPFMessageClass messageClass) {
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageClass);
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
@@ -430,10 +427,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     } else if (isDecider && !isEmpty(results.get(prefixKeys.get(PROM_KEY_WILD)))) {
                         prefix = results.get(prefixKeys.get(PROM_KEY_WILD));
                         ownerId = PROMETHEUS_OWNER_ID;
-
-                    } else if (DeciderMessageUtils.isMessageFlowClass(messageClass)) {
-                        prefix = moduleContextPrefix;
-                        ownerId = defaultOwner;
 
                     } else {
                         throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH,

@@ -29,7 +29,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
  * MessageFlow runtime layer
  * Created by jlamendola on 09Nov2022
  */
-public class MessageFlowRuntimeTransitionHandlerV1 implements TLDeciderMessageHandlerRxV2
+public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRuntimeHandlerRx
         <SingleMessage<? extends TLObject>> {
 
     private RedisClient redisClient;

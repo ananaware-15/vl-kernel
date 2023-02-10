@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -376,9 +377,11 @@ public class MPFController {
                                     case ACTIVITY_RESPONSE:
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
+                                        repository = messageHandlerRegistry.getDeciderHandlers();
+                                        break;
                                     case MESSAGEFLOW_REQUEST:
                                     case MESSAGEFLOW_RESPONSE:
-                                        repository = messageHandlerRegistry.getDeciderHandlers();
+                                        repository = messageHandlerRegistry.getMessageFlowHandlers();
                                         break;
                                     case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getErrorHandlers();
@@ -430,19 +433,16 @@ public class MPFController {
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
+                        } else if (messageHandlersRepo instanceof TLMessageFlowHandlersRepo) {
+                            // look up if there is a message flow handler (main goes to *, sub goes to specific service)
+                            String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
+                                    messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
+                                    ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
+                            String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), serviceReplacement)
+                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                         }
-                    }
-                    if (messageProcessorOptional.isEmpty()
-                            && (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageAdapter.getMessageClass())
-                            || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageAdapter.getMessageClass()))) {
-                        // look up if there is a message flow handler (main goes to *, sub goes to specific service)
-                        String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
-                                messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
-                                ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
-                        String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
-                                .replace(messageAdapter.getMessageService(), serviceReplacement)
-                                .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-                        messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                     }
                     if (messageProcessorOptional.isEmpty()) {
                         messageAdapter.getMessageLogger().info("Message handler {} not found, "

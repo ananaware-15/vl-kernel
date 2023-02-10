@@ -377,7 +377,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerMainMessageFlowRuntimeHandler(JsonObject config) {
         defaultLogger.info("Registering Message Flow Runtime Main Handler");
         MessageHandler messageHandler = new MessageHandler();
-        messageHandler.setHandlerType("decider");
+        messageHandler.setHandlerType("messageFlow");
         messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
         messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);
@@ -407,7 +407,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerTransitionMessageFlowRuntimeHandler(JsonObject config) {
         defaultLogger.info("Registering Message Flow Runtime Transition Handler");
         MessageHandler messageHandler = new MessageHandler();
-        messageHandler.setHandlerType("decider");
+        messageHandler.setHandlerType("messageFlow");
         messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
         messageHandler.setMessageService(MESSAGE_FLOW_MESSAGE_SERVICE);
         messageHandler.setHandlerStyle(HandlerStyle.RX);

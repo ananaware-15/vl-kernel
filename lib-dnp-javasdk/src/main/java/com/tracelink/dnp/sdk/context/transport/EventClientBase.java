@@ -601,7 +601,7 @@ public class EventClientBase {
             return Single.error(new NotFoundException(message));
         }
         String tlRegionNotFoundMessage = "Current TL Region not found.";
-        return prefixLookupManager.getTlRegionFromRedis(currentAwsRegion, logger)
+        return prefixLookupManager.getTlRegionFromRedis(currentAwsRegion)
                 .flatMap(currentTlRegion -> {
                     if (StringUtils.isEmpty(currentTlRegion)) {
                         logger.warn(tlRegionNotFoundMessage);

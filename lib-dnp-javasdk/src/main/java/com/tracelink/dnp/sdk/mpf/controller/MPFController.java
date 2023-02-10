@@ -494,8 +494,8 @@ public class MPFController {
         String owner = messageAdapter.getContextualOwner();
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : Single.just(Pair.of(moduleContext.getPrefix()
-                                + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()),
+                : Single.just(Pair.of(moduleContext.getPrefix() + StringUtils.joinWith(
+                        COLON_DELIMITER, messageAdapter.getMessageService(), messageAdapter.getMessageType()),
                         messageAdapter.getDefaultMessageHandlerOwner()));
     }
 

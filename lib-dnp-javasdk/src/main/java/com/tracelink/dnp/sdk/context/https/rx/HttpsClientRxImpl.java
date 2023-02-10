@@ -32,8 +32,6 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private ContextLogger logger;
     private boolean initialized;
 
-    private static final int PORT = 8080; // TODO FIX
-
     /**
      * Construct a HttpsClientRxImpl.
      *
@@ -51,12 +49,33 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @return Completable when the client is initialized
      */
     public Completable initialize() {
-        return Completable.fromAction(() -> {
-            Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
-            vertxHttpClient = vertx.createHttpClient();
-        }).doOnComplete(() -> initialized = true).doOnError(ex -> {
+        Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
+        return initialize(vertx.createHttpClient());
+    }
+
+    /**
+     * Initialize the HTTPS Client with a Vert.X client.
+     *
+     * @return Completable when the client is initialized
+     */
+    public Completable initialize(HttpClient httpClient) {
+        Completable initializer = null;
+        if (httpClient != null) {
+            initializer = Completable.fromAction(() -> {
+                Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
+                vertxHttpClient = vertx.createHttpClient();
+            });
+        }
+        else {
+            initializer = Completable.fromAction(() -> {
+                Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
+                vertxHttpClient = vertx.createHttpClient();
+            });
+        }
+        initializer.doOnComplete(() -> initialized = true).doOnError(ex -> {
             System.out.println("Failed to initialize HTTP Client: " + ex.getMessage());
         });
+        return initializer;
     }
 
     /**
@@ -72,7 +91,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         Timer timer = metricRegistry.timer(this.getClass(), "https");
 
-        return vertxHttpClient.rxRequest(HttpMethod.POST, PORT, host, path)
+        return vertxHttpClient.rxRequest(HttpMethod.POST, host, path)
                 .flatMap(req -> req.rxSend(data.toString()))
                 .flatMap(resp -> convertVertxResponseToTlResponse(resp).toSingle())
                 .doOnError(ex -> logError(host, path, ex))

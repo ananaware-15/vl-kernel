@@ -45,11 +45,11 @@ public class TLMessageFlowHandlersRepo extends TLMessageHandlersRepo {
     /**
      * Get a MessageFlow processor based on its FQN
      *
-     * @param errorHandlerFQN - MessageFlow handler FQN
+     * @param messageFlowHandlerFQN - MessageFlow handler FQN
      * @return Optional of DnpMessageFlowProcessor
      */
-    public Optional<DnpMessageFlowProcessorRx> getMessageFlowHandler(String errorHandlerFQN) {
-        return super.getMessageHandler(errorHandlerFQN)
+    public Optional<DnpMessageFlowProcessorRx> getMessageFlowHandler(String messageFlowHandlerFQN) {
+        return super.getMessageHandler(messageFlowHandlerFQN)
                 .map(messageProcessor -> (DnpMessageFlowProcessorRx) messageProcessor);
     }
 }

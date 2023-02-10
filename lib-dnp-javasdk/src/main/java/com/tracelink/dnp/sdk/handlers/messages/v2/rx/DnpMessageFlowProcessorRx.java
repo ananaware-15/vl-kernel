@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -12,9 +12,10 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
 import io.reactivex.Completable;
 
+
 /**
- * The class for reactive decider processor
- * Created by itopping 22Dec2021
+ * The type Dnp message flow processor rx.
+ * @author jlamendola
  */
 public class DnpMessageFlowProcessorRx extends DnpDeciderProcessorRxV2 {
 

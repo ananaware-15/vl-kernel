@@ -56,7 +56,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final Vertx vertx;
-    private final ContextLogger contextLogger;
+    private ContextLogger contextLogger;
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
@@ -467,6 +467,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 return !(kafkaConsumer.demand() > 0 || isProcessing());
             }
         });
+    }
+
+    @Override
+    public void updateModuleContextAndLogger(ModuleContext moduleContext) {
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        mpfController.updateModuleContextAndLogger(moduleContext);
     }
 
     /**

@@ -62,8 +62,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
-    private final ModuleContext moduleContext;
-    private final ContextLogger contextLogger;
+    private ModuleContext moduleContext;
+    private ContextLogger contextLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFContextReqsCarrier contextReqs;
@@ -89,8 +89,7 @@ public class MPFController {
     public MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
                          TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
-        this.moduleContext = moduleContext;
-        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        updateModuleContextAndLogger(moduleContext);
         this.prefixLookupManager = contextReqs.getPrefixLookupManager();
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextReqs = contextReqs;
@@ -114,6 +113,16 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), "message.skip",
                     Pair.of("message.class", messageClass.name())));
         }
+    }
+
+    /**
+     * Update the ModuleContext and ContextLogger
+     *
+     * @param moduleContext ModuleContext to update with
+     */
+    public void updateModuleContextAndLogger(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
     }
 
     /**

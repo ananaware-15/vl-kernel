@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -63,4 +64,11 @@ public interface TLKafkaConsumer {
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
     Single<Boolean> isMessageConsumptionPaused();
+
+    /**
+     * Update the ModuleContext and ContextLogger for the consumer and its underlying MPFController.
+     *
+     * @param moduleContext ModuleContext to update with
+     */
+    void updateModuleContextAndLogger(ModuleContext moduleContext);
 }

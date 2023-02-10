@@ -217,6 +217,7 @@ public class TLMessagePipeline {
     private void updateModuleContextAndLogger(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
+        mpfKafkaConsumers.forEach(consumer -> consumer.updateModuleContextAndLogger(moduleContext));
     }
 
     /**

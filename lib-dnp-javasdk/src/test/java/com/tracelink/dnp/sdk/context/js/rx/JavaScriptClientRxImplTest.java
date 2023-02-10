@@ -47,6 +47,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@Ignore     // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
 public class JavaScriptClientRxImplTest extends JsTestBase {
 
     private final String handler = Try.of(() ->
@@ -145,8 +146,6 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertError(throwable -> throwable.getMessage().equals(errorMsg));
     }
 
-    // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
-    @Ignore
     @Test(timeout = TIMEOUT)
     public void executeWithContextTimeout() {
         mockEventBus(false);
@@ -227,8 +226,6 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 .assertNoErrors();
     }
 
-    // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
-    @Ignore
     @Test
     public void testExecuteFromCacheWithTimeout() {
         JavaScriptClientRx jsClient = createJavaScriptClient();

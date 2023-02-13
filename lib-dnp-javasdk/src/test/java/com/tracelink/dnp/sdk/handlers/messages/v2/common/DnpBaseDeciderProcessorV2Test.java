@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.common;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -38,6 +39,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.when;
 
 /**
  * The test class for DnpBaseDeciderProcessor
@@ -117,6 +123,9 @@ public class DnpBaseDeciderProcessorV2Test {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
+        ContextLogger logger = Mockito.mock(ContextLogger.class);
+        when(tlContext.log()).thenReturn(logger);
+        doNothing().when(logger).info(anyString());
         DnpMessageProcessorV2Builder builder = (DnpMessageProcessorV2Builder)
                 new DnpMessageProcessorV2Builder()
                         .withVertx(vertx)

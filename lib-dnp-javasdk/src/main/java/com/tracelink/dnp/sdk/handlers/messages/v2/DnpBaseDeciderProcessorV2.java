@@ -56,6 +56,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
@@ -132,6 +133,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(payload -> {
                     if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
                             || payload.getMessage().getMessageClass() == DECIDER_RESPONSE
+                            || payload.getMessage().getMessageClass() == MESSAGEFLOW_RESPONSE
                             || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
                         if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
                             return Single.error(new IllegalStateException("Message stack is empty for response message"
@@ -192,6 +194,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         // If receiving a response, the latest stack entry is the message to update for response or childlist.
         if (mpfIntermediateMessage.getMessage().getMessageClass() == ACTIVITY_RESPONSE
                 || mpfIntermediateMessage.getMessage().getMessageClass() == DECIDER_RESPONSE
+                || mpfIntermediateMessage.getMessage().getMessageClass() == MESSAGEFLOW_RESPONSE
                 || mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE) {
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
@@ -435,7 +438,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         : Optional.of(translateClient),
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                s3MessageKey);
+                s3MessageKey,
+                mpfIntermediateMessage.getMessage().getMessageFlow());
     }
 
     /**
@@ -461,7 +465,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 ? Optional.empty()
                                 : Optional.of(translateClient),
                         stack,
-                        tlRequestMessage.getMessageOptions())
+                        tlRequestMessage.getMessageOptions(),
+                        mpfIntermediateMessage.getMessage().getMessageFlow())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

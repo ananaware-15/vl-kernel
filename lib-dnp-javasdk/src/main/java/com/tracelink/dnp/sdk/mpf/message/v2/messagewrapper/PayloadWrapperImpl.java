@@ -11,8 +11,11 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.Objects;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -101,5 +104,42 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public MessageRetrialConfiguration getRetryConfiguration() {
         return message.getRetrialConfiguration();
+    }
+
+    @Override
+    public String getPayloadSchemaName() {
+        return message.getPayloadSchemaName();
+    }
+
+    @Override
+    public String getMessageService() {
+        return message.getMessageService();
+    }
+
+    @Override
+    public Pair<String, String> getCurrentMessageFlowState() {
+        MessageFlowState state = message.getMessageFlow();
+        return Objects.isNull(state) ? Pair.of("", "")
+                : Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
+    }
+
+    /**
+     * Method to update the message flow state. The SDK should be the only place this can be modified, downstream
+     * apps should only be able to read the current state values.
+     *
+     * @param state object to update
+     */
+    public void updateMessageFlowState(MessageFlowState state) {
+        message.setMessageFlow(state);
+    }
+
+    /**
+     * Method to get the message flow state. The SDK should be the only place this can be modified, downstream
+     * apps should not have access to the whole object to prevent them from modifying states.
+     *
+     * @return state object to read
+     */
+    public MessageFlowState getMessageFlowState() {
+        return message.getMessageFlow();
     }
 }

@@ -560,7 +560,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(false));
         when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
-        when(adapterErrorV2.getDefaultErrorMessageHandlerOwner()).thenReturn(OWNER_ID_2);
+        when(adapterErrorV2.getDefaultMessageHandlerOwner()).thenReturn(OWNER_ID_2);
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordErrorMessageV2())
                 .test()
                 .awaitCount(1)
@@ -570,7 +570,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(adapterErrorV2, atLeastOnce()).getDefaultErrorMessageHandlerOwner();
+        verify(adapterErrorV2, atLeastOnce()).getDefaultMessageHandlerOwner();
         verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterErrorV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

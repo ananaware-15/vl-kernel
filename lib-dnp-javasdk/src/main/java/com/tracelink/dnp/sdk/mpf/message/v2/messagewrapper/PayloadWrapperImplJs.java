@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
@@ -121,6 +122,42 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public Value getMessageError() {
         return new JsWrapper().wrapForJavaScript(messageError);
+    }
+
+    @JsFunction(description = "Get the PayloadSchemaName for a message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Payload schema name"))
+    @HostAccess.Export
+    public String getPayloadSchemaName() {
+        return message.getPayloadSchemaName();
+    }
+
+    @JsFunction(description = "Get the MessageService for a message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Message service"))
+    @HostAccess.Export
+    public String getMessageService() {
+        return message.getMessageService();
+    }
+
+    /**
+     * This would not compile without a javadoc comment.
+     *
+     * @return Array of base state, sub state
+     */
+    @JsFunction(description = "Get the Base and sub state for a message flow",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = String.class, isArray = true, description = "Message flow Base/Sub State"))
+    @HostAccess.Export
+    public String[] getCurrentMessageFlowState() {
+        String[] baseSubState = {"", ""};
+        MessageFlowState state = message.getMessageFlow();
+        if (Objects.nonNull(state)) {
+            baseSubState[0] = state.getCurrentBaseState();
+            baseSubState[1] = state.getCurrentSubState();
+        }
+        return baseSubState;
     }
 
     @JsFunction(description = "Get the ID for the request that spawned the message. Only used in Scatter/Gather",

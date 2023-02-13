@@ -346,7 +346,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
-                        .withScanRecord(createScanRecord(errorDeciderHandler)).withPipelineManager(pipelineManager);
+                        .withScanRecord(createScanRecord(errorDeciderHandler))
+                        .withPipelineManager(pipelineManager);
         DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
                 new ErrorDeciderTestProcessorV2(messageProcessorV2Builder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DECIDER_ERROR_MESSAGE_TYPE,

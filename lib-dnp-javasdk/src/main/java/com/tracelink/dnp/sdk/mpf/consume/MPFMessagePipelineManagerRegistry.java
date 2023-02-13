@@ -60,8 +60,6 @@ public class MPFMessagePipelineManagerRegistry {
      * @param currentDeployment List of currently deployed modules
      */
     public void updateModuleContexts(List<ModuleContext> currentDeployment) {
-        List<TLMessagePipelineManager> staleManagers = tlMessagePipelineManagers.values().stream()
-                .filter(TLMessagePipelineManager::isModuleContextStale).collect(Collectors.toList());
         tlMessagePipelineManagers.forEach((appName, manager) -> {
             if (manager.isModuleContextStale()) {
                 Optional<ModuleContext> newModuleContext = currentDeployment.stream()

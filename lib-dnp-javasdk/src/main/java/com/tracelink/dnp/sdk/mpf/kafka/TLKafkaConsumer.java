@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 

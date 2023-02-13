@@ -10,8 +10,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -52,7 +50,6 @@ import io.micrometer.core.instrument.Counter;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -498,7 +495,7 @@ public class MPFController {
         String messageService = messageAdapter.getMessageService();
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
-                : Single.just(Pair.of(moduleContext.getPrefix() + StringUtils.joinWith(
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getPrefix() + StringUtils.joinWith(
                         COLON_DELIMITER, messageService, messageType), owner));
     }
 
@@ -513,7 +510,7 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(pipelineManager.getModuleContext(), owner,
+                : prefixLookupManager.getErrorMsgHandlerPrefix(pipelineManager.getModuleContext().getAppName(), owner,
                         messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
                         messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()

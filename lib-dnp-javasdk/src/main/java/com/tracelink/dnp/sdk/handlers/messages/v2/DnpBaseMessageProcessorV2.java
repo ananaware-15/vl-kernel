@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -123,7 +124,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
-        this.mpfS3Client = new MPFS3Client(defaultLogger, moduleContext, vertx);
+        this.mpfS3Client = new MPFS3Client(builder.getPipelineManager());
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();

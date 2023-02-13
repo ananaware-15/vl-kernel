@@ -378,30 +378,33 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .stream()
                 .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, mc -> mc));
 
-        Map<String, ModuleContext> affectedApps = new HashMap<>();
+        Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
         List<String> undeployList = new ArrayList<>();
         mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
             if (!artifactToModuleContext.containsKey(deploymentId)) {
                 undeployList.add(deploymentId);
-                ModuleContext mc = previousArtifactToModuleContext.get(deploymentId);
-                if (!StringUtils.isBlank(mc.getAppName())) {
-                    kernelLogger.debug(() -> "Adding " + mc.getAppName()
-                            + " to list of affected apps for undeployment");
-                    affectedApps.put(mc.getAppName(), mc);
+                String appName = previousArtifactToModuleContext.get(deploymentId).getAppName();
+                if (!StringUtils.isBlank(appName)) {
+                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for undeployment");
+                    MessageRegistries.get().getLeft().handleManifestUndeploy(appName,
+                            previousArtifactToModuleContext.get(deploymentId).getManifestId());
+                    affectedApps.add(appName);
                 } else {
                     kernelLogger.warn("App name is blank for artifact {}", deploymentId);
                 }
             }
         });
 
+        MessageRegistries.get().getLeft().updateModuleContexts(moduleContextList);
+
         Set<String> deployArtifactList = new HashSet<>();
         artifactToModuleContext.keySet().forEach(deploymentId -> {
             if (!mapArtifactToDeployIdAndIsoGroup.containsKey(deploymentId)) {
                 deployArtifactList.add(deploymentId);
-                ModuleContext mc = artifactToModuleContext.get(deploymentId);
-                if (!StringUtils.isBlank(mc.getAppName())) {
-                    kernelLogger.debug(() -> "Adding " + mc.getAppName() + " to list of affected apps for deployment");
-                    affectedApps.put(mc.getAppName(), mc);
+                String appName = artifactToModuleContext.get(deploymentId).getAppName();
+                if (!StringUtils.isBlank(appName)) {
+                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for deployment");
+                    affectedApps.add(appName);
                 } else {
                     kernelLogger.warn("App name is blank for artifact {}", deploymentId);
                 }
@@ -442,7 +445,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .sequential()
                 .ignoreElements();
 
-        return triggerDeploymentStarted(affectedApps.keySet())
+        return triggerDeploymentStarted(affectedApps)
                 .andThen(undeployWork)
                 .flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
@@ -514,15 +517,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @param affectedApps  ModuleContexts of apps which need to be resumed after deployment
      * @return Completable
      */
-    private Completable triggerDeploymentFinished(Map<String, ModuleContext> affectedApps) {
+    private Completable triggerDeploymentFinished(Set<String> affectedApps) {
         if (affectedApps.isEmpty()) {
             kernelLogger.debug(() -> "No affected apps to trigger for deployment finished");
             return Completable.complete();
         }
         kernelLogger.debug(() -> "Triggering deployment finished for the following apps: "
-                + StringUtils.join(affectedApps.keySet(), ","));
+                + StringUtils.join(affectedApps, ","));
         MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MessageRegistries.get().getLeft();
-        return pipelineManagerRegistry.deploymentFinished(new ArrayList<>(affectedApps.values()))
+        return pipelineManagerRegistry.deploymentFinished(affectedApps)
                 .doOnComplete(() -> kernelLogger.debug(() -> "Triggered resume after MPF deployment finished"))
                 .doOnError(ex -> kernelLogger.error("Failed to trigger resume after MPF deployment finished", ex));
     }

@@ -64,11 +64,4 @@ public interface TLKafkaConsumer {
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
     Single<Boolean> isMessageConsumptionPaused();
-
-    /**
-     * Update the ModuleContext and ContextLogger for the consumer and its underlying MPFController.
-     *
-     * @param moduleContext ModuleContext to update with
-     */
-    void updateModuleContextAndLogger(ModuleContext moduleContext);
 }

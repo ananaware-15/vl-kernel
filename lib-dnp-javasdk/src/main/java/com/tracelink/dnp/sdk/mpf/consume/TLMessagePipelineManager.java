@@ -47,6 +47,7 @@ public class TLMessagePipelineManager {
     private static final long CONFIG_CHECK_INTERVAL = 5000;
     private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -68,11 +69,25 @@ public class TLMessagePipelineManager {
      *
      * @param moduleContext ModuleContext to update with
      */
-    private void updateModuleContextAndLogger(ModuleContext moduleContext) {
+    protected void updateModuleContextAndLogger(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         contextLogger.info("Updated moduleContext for TLMessagePipelineManager for app: {}",
                 moduleContext.getAppName());
+        moduleContextIsStale.set(false);
+    }
+
+    /**
+     * Mark the module context as stale if the module context belongs to the manifest being undeployed.
+     *
+     * @param manifestId ID of manifest being undeployed
+     */
+    protected void handleManifestUndeploy(String manifestId) {
+        if (manifestId.equals(moduleContext.getManifestId())) {
+            contextLogger.info("Manifest {} was undeployed and is associated with the TLMessagePipelineManager "
+                    + "for app {}. The ModuleContext is now stale", manifestId, moduleContext.getAppName());
+            moduleContextIsStale.set(true);
+        }
     }
 
     public boolean hasMessagePipelines() {
@@ -157,8 +172,7 @@ public class TLMessagePipelineManager {
     }
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
-        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
-                messageHandlerRegistry, contextLogger, contextReqs);
+        return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName);
     }
 
     /**
@@ -171,7 +185,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {
-        return tlMessagePipeline.start(moduleContext)
+        return tlMessagePipeline.start()
                 .doOnError(err -> contextLogger.error("Fail to start message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doOnComplete(() -> messagePipelines.put(tlMessagePipeline.getName(), tlMessagePipeline));
@@ -232,16 +246,14 @@ public class TLMessagePipelineManager {
      * Resumes all message pipeline message consumption after a deployment.
      *
      * @param   isAppStarted        Flag to indicate whether the app has finished startup or not
-     * @param   newModuleContext    ModuleContext
      * @return Completable
      */
-    Completable resumePipelinesAfterDeployment(boolean isAppStarted, ModuleContext newModuleContext) {
+    Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
         return Single.fromCallable(() -> {
-            updateModuleContextAndLogger(newModuleContext);
             deploymentInProgress.set(false);
             return appStartupComplete.compareAndSet(false, isAppStarted) && isAppStarted;
         }).flatMapCompletable(resumeForStartup -> Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.resumeAllConsumersAndUpdateModuleContext(newModuleContext)
+                .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
                         .andThen(resumeForStartup
                                 ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
                                 : Completable.complete())).collect(Collectors.toList())));
@@ -333,5 +345,69 @@ public class TLMessagePipelineManager {
      */
     protected boolean isPausedForStartup() {
         return !appStartupComplete.get();
+    }
+
+    /**
+     * Indicate whether the pipeline managers module context is stale or not.
+     *
+     * @return true if ModuleContext is stale, else false
+     */
+    protected boolean isModuleContextStale() {
+        return moduleContextIsStale.get();
+    }
+
+    /**
+     * Get the pipeline manager's moduleContext
+     *
+     * @return ModuleContext
+     */
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    /**
+     * Get the pipeline manager's ContextLogger
+     *
+     * @return ContextLogger
+     */
+    public ContextLogger getContextLogger() {
+        return contextLogger;
+    }
+
+    /**
+     * Get the pipeline manager's Vertx
+     *
+     * @return Vertx
+     */
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    /**
+     * Get the pipeline manager's ContextReqs
+     *
+     * @return MPFContextReqsCarrier
+     */
+    public MPFContextReqsCarrier getContextReqs() {
+        return contextReqs;
+    }
+
+    /**
+     * Get the pipeline manager's message handler registry
+     *
+     * @return TLMessageHandlerRegistry
+     */
+    public TLMessageHandlerRegistry getMessageHandlerRegistry() {
+        return messageHandlerRegistry;
+    }
+
+    /**
+     * USED FOR UNIT TESTING ONLY
+     * ContextReqs will be set in the start() method
+     *
+     * @param contextReqs MPFContextReqsCarrier
+     */
+    public void setContextReqs(MPFContextReqsCarrier contextReqs) {
+        this.contextReqs = contextReqs;
     }
 }

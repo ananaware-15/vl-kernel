@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 /**
  * Class to provide a TLMessagePipelineManager per application,
@@ -41,6 +42,39 @@ public class MPFMessagePipelineManagerRegistry {
             throw new IllegalStateException("No TLMessagePipelineManager found for app: " + appName);
         }
         return manager;
+    }
+
+    /**
+     * Notify pipeline manager for a given app that a manifest has been undeployed.
+     *
+     * @param appName       App which manifest is being undeployed for
+     * @param manifestId    Manifest being undeployed
+     */
+    public void handleManifestUndeploy(String appName, String manifestId) {
+        tlMessagePipelineManagers.get(appName).handleManifestUndeploy(manifestId);
+    }
+
+    /**
+     * Update the module context for any pipeline managers with a stale module context.
+     *
+     * @param currentDeployment List of currently deployed modules
+     */
+    public void updateModuleContexts(List<ModuleContext> currentDeployment) {
+        List<TLMessagePipelineManager> staleManagers = tlMessagePipelineManagers.values().stream()
+                .filter(TLMessagePipelineManager::isModuleContextStale).collect(Collectors.toList());
+        tlMessagePipelineManagers.forEach((appName, manager) -> {
+            if (manager.isModuleContextStale()) {
+                Optional<ModuleContext> newModuleContext = currentDeployment.stream()
+                        .filter(mc -> appName.equals(mc.getAppName())).findFirst();
+                if (newModuleContext.isPresent()) {
+                    manager.updateModuleContextAndLogger(newModuleContext.get());
+                } else {
+                    manager.getContextLogger().warn("Unable to find a deployed ModuleContext for app {}. "
+                            + "The TLMessagePipelineManager's ModuleContext will remain stale until a new manifest "
+                            + "is deployed.", appName);
+                }
+            }
+        });
     }
 
     /**
@@ -86,22 +120,22 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Inform the pipeline manager registry that a manifest deployment has finished
      *
-     * @param moduleContexts List of ModuleContexts for which deployment has finished
+     * @param appNames List of appNames for which deployment has finished
      * @return Completable
      */
-    public Completable deploymentFinished(List<ModuleContext> moduleContexts) {
-        return Observable.fromIterable(moduleContexts).flatMapCompletable(this::resumePipelinesAfterDeployment);
+    public Completable deploymentFinished(Set<String> appNames) {
+        return Observable.fromIterable(appNames).flatMapCompletable(this::resumePipelinesAfterDeployment);
     }
 
     /**
      * Signal the pipeline manager to resume pipelines after deployment if the manager exists
      *
-     * @param moduleContext ModuleContext to update pipeline with
+     * @param appName App name to resume manager for
      * @return Completable
      */
-    private Completable resumePipelinesAfterDeployment(ModuleContext moduleContext) {
-        return Optional.ofNullable(tlMessagePipelineManagers.get(moduleContext.getAppName()))
-                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get(), moduleContext))
+    private Completable resumePipelinesAfterDeployment(String appName) {
+        return Optional.ofNullable(tlMessagePipelineManagers.get(appName))
+                .map(manager -> manager.resumePipelinesAfterDeployment(appStartupComplete.get()))
                 .orElse(Completable.complete());
     }
 

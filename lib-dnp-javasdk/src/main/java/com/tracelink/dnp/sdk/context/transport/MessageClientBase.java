@@ -16,6 +16,7 @@ import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
@@ -59,6 +60,8 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.services.kafka.model.BadRequestException;
+
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -269,6 +272,38 @@ public class MessageClientBase {
      */
     public Completable publishFactBaseUnsafe(String messageType, String payload, EventClientRx eventClient) {
         return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(eventClient));
+    }
+
+    /**
+     * Method used to publish multi-region fact from external message client with large payload support to avoid schema validation.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @param eventClient - Rx event client
+     * @param messageOptions  - message options with destination region for message
+     * @return - Completable
+     */
+    public Completable publishFactBaseMultiRegion(String messageType, String payload,
+                                                  EventClientRx eventClient, AdminMessageOptions messageOptions) {
+        return Single.defer(() -> {
+                    if (StringUtils.isBlank(payload)) {
+                        return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
+                    }
+                    return TLJsonObject.tlFromJson(payload).toSingle();
+                })
+                .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
+                        .flatMapCompletable(redisMessageType -> {
+                            if (redisMessageType.getMessageClass() == null) {
+                                throw new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY);
+                            } else {
+                                return NotificationMessageUtils.createOutboundMpfFactMessage(logger,
+                                        messageType, payloadObject, header, Optional.empty())
+                                        .flatMapCompletable(messageInternalV2 ->
+                                                sendKafkaMessage(messageInternalV2, false,
+                                                        true, false,
+                                                        new EventClientHolder(eventClient)));
+                            }
+                        }));
     }
 
     /**

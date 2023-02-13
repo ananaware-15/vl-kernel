@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -118,6 +119,27 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Publish a fact with large payload support, bypassing schema validation.
+     *
+     * @param header      - Internal request header
+     * @param messageType - Message type
+     * @param payload     - Message payload in JSON form
+     * @param eventClient - Used to make event call to retrieve the payload schema
+     * @param messageOptions - message options with destination region for message
+     * @return Completable
+     */
+    @Override
+    public Completable publishFactMultiRegion(HeadersInternalRequestHeaderV2 header,
+                                         String messageType,
+                                         String payload,
+                                         EventClientRx eventClient, AdminMessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactBaseMultiRegion(messageType, payload, eventClient, messageOptions);
+    }
+
+    /**
      * Send a request, bypassing schema validation.
      * This request will not have large payload support, meaning no URLs will be replaced
      *
@@ -201,6 +223,28 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                          TLObject payload,
                                          MessageOptions messageOptions,
                                          EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions, eventClient);
+    }
+
+    /**
+     * Send a Multi-Region request with large payload support, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Admin Message options
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestMultiRegion(HeadersInternalRequestHeaderV2 header, String messageType,
+                                       String messageService, TLObject payload,
+                                       AdminMessageOptions messageOptions,
+                                       EventClientRx eventClient) {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
                 mpfContextReqsCarrier);

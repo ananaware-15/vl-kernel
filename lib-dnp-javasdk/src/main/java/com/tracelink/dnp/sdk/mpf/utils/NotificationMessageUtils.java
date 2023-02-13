@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -26,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 
 import io.reactivex.Completable;
@@ -199,6 +202,29 @@ public class NotificationMessageUtils {
                                     redisMessageType, messageProcessingId, translateClient, new ArrayList<>());
                         }
                 );
+    }
+
+    /**
+     * The method to create an Multi-Region Outbound Mpf Fact Message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createOutboundMpfFactMessage(ContextLogger logger, String messageType, TLObject payload,
+                                                    HeadersInternalRequestHeaderV2 header,
+                                                    Optional<TranslateClient> translateClient) {
+        return createFactMessage(logger, messageType, payload, header, translateClient)
+                .flatMap(factMessage -> Json.encode(factMessage).toSingle()
+                        .flatMap(factJson -> RequestMessageUtils.createRequestMessage(logger,
+                                "FORWARDING_TYPE", "FORWARDING_SERVICE",
+                                new ForwardingOutboundMpfMessageV1()
+                                        .withData(new Data().withAppS3Message(factJson)),
+                                header, translateClient)));
+
     }
 
     /**

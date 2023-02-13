@@ -118,6 +118,10 @@ public class HttpsClientRxImplTest extends TestCase {
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 
+    public void testPost_Failure() {
+
+    }
+
     public void testPostWithHeaders() {
 
     }

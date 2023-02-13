@@ -140,8 +140,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                         .withHeaders(convertVertxMultiMapIntoMap(vertxResponse.headers()))
                         .withReasonPhrase(vertxResponse.statusMessage())
                         .withEntity(entity));
-                return response.doOnError(ex ->
-                        logger.error("Failed to convert Vert.x response to TL response", ex));
+        return response.doOnError(ex ->
+                logger.error("Failed to convert Vert.x response to TL response", ex));
     }
 
     private MultiMap convertHeadersMapIntoVertxMultiMap(Map<String, Object> headers) { // TODO convert to return try
@@ -162,14 +162,14 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         return headers.entries().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    private void logRequest(String host, String path, JsonObject data, Map<String, Object> headers) {
+    private void logRequest(String host, String path, JsonObject data, Map<String, Object> customHeaders) {
         Try.run(() -> {
-            logger.debug(String.format("Sending HTTPS request @ %s/%s: %s", host, path, data.toString()));
-            if (headers != null) {
-                Map<String, String> stringMap = headers.entrySet().stream()
+            logger.debug(String.format("Sending HTTPS request @ %s/%s [%s]", host, path, data.toString()));
+            if (customHeaders != null) {
+                Map<String, String> stringMap = customHeaders.entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));
                 HashMap<String, String> stringHashMap = (HashMap<String, String>) stringMap;
-                logger.debug(stringHashMap.toString());
+                logger.debug("Custom headers provided: " + stringHashMap.toString());
             } else {
                 logger.debug("Header override not provided.");
             }

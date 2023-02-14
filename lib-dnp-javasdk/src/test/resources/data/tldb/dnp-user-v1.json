@@ -3,6 +3,7 @@
   "schemaId": "wv:dnp-user-schema",
   "schemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "wv:dnp-user-schema",
   "data": {
     "username": "wei",
     "age": 29,

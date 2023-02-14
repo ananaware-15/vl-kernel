@@ -21,6 +21,9 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
+import com.tracelink.dnp.featureflags.FeatureFlags;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -33,6 +36,7 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -69,6 +73,7 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -79,6 +84,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -225,7 +231,11 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMapMaybe(ctx -> createSolutionClient(builder, metricRegistry, logger))
+                .flatMap(ctx -> initializeFeatureToggleClient(this, metricRegistry))
+                .flatMapMaybe(ctx -> {
+                    SolutionIdCache.getStartupContextRx(this);
+                    return createSolutionClient(builder, metricRegistry, logger);
+                })
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     policyClientInitTimer.record(() -> this.policyClient =
@@ -306,6 +316,15 @@ public class DnpContextRxImpl implements DnpContextRx {
         return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient)
                 .toSingle()
                 .doOnEvent((ign, ex) -> sample.stop(secretClientInitTimer));
+    }
+
+    private Single<DnpContextRxImpl> initializeFeatureToggleClient(DnpContextRxImpl dnpContextRx,
+                                                                   DefaultMetricRegistry metricRegistry) {
+        Timer featureToggleClientInitTimer = metricRegistry.timer(this.getClass(), "featureToggleClientInit");
+        var sample = Timer.start();
+        return FeatureToggleClient.initialize(dnpContextRx)
+                .doOnEvent(ign -> sample.stop(featureToggleClientInitTimer))
+                .toSingleDefault(dnpContextRx);
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,

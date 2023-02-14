@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.solution;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -26,8 +28,7 @@ public class SolutionClientImpl implements SolutionClient {
 
     /**
      * Construct a SolutionClientImpl.
-     *
-     * @param solutionId                        - Solution ID
+     *  @param solutionId                       - Solution ID
      * @param dataspace                         - dataspace
      * @param eventClientRx                     - Rx eventClient
      * @param logger                            - Context Logger
@@ -45,8 +46,7 @@ public class SolutionClientImpl implements SolutionClient {
 
     /**
      * Construct a SolutionClientImpl.
-     *
-     * @param solutionId                        - Solution ID
+     *  @param solutionId                       - Solution ID
      * @param dataspace                         - dataspace
      * @param eventClient                       - nonRxEventClient
      * @param logger                            - Context Logger

@@ -21,16 +21,17 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
+import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
 
 import io.reactivex.Single;
 
 
+import org.apache.commons.collections4.MapUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -64,7 +65,8 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class, TLRedisClientRegistry.class, FeatureToggleClient.class})
+@PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class,
+        MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class SolutionIdCacheTest {
     private static final String SOLUTION_ID_BY_SERVICE = "solutionId_service";
@@ -105,15 +107,14 @@ public class SolutionIdCacheTest {
         return testDocList;
     }
 
-
     private DnpContextRx dnpContextRx;
     private DnpContext dnpContext;
+    private ConfigurationClientImpl configurationClient;
     private Headers headers;
     private EventHeaders eventHeaders;
     private EventClientRx mockedEventClientRx;
     private EventClient mockedEventClient;
     private SolutionIdUtils solutionIdUtils;
-    private boolean ignoreSolutionIdLookupException;
 
 
     @BeforeClass
@@ -161,8 +162,16 @@ public class SolutionIdCacheTest {
         PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
 
-        SolutionIdCache.setStartupContext(dnpContextRx);
-        ignoreSolutionIdLookupException = false;
+        configurationClient = mock(ConfigurationClientImpl.class);
+
+        when(dnpContext.configuration()).thenReturn(configurationClient);
+
+        mockStatic(MapUtils.class);
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
+                .thenReturn(true);
+
+        SolutionIdCache.getStartupContextRx(dnpContextRx);
+        SolutionIdCache.getStartupContext(dnpContext);
 
         // Mock Redis Client
 
@@ -201,10 +210,21 @@ public class SolutionIdCacheTest {
 
     @Test
     public void nonKeyNotFoundErrorFromRedisNonRx() {
-        when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
-                mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+                mockedEventClient, mockedContextLogger,  false)
+                .toSingle()
+                .test()
+                .assertError(InternalServerErrorException.class);
+    }
+
+    @Test
+    public void nonKeyNotFoundErrorFromRedisNonRxIgnoreTrue() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClient, mockedContextLogger,  true)
                 .toSingle()
                 .test()
                 .assertNoErrors();
@@ -212,17 +232,17 @@ public class SolutionIdCacheTest {
 
     @Test
     public void nonKeyNotFoundErrorFromRedisRx() {
-        when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), eq(DATASPACE)))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
-                mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+                mockedEventClientRx, mockedContextLogger,  false)
                 .test()
-                .assertNoErrors();
+                .assertError(InternalServerErrorException.class);
     }
 
     @Test
     public void redisFoundValidSolutionIdUsingServiceIdNonRx() {
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
@@ -236,7 +256,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingServiceIdRx() {
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
@@ -250,7 +270,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingProcessNetworkIdNonRx() {
-        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
                     CacheStats cacheStats = getStats();
@@ -265,7 +285,7 @@ public class SolutionIdCacheTest {
     @Test
     
     public void redisFoundValidSolutionIdUsingProcessNetworkIdRx() {
-        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
                     CacheStats cacheStats = getStats();
@@ -279,7 +299,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingAppNameOwnerIdNonRx() {
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -293,7 +313,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingAppNameOwnerIdRx() {
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -307,7 +327,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundThreeTimesNonRxCacheHitsAndMissesNonRx() {
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -315,7 +335,7 @@ public class SolutionIdCacheTest {
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(SolutionIdCache.getSize(), is(1L));
                 })
-                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException))
+                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item that was just loaded to cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -323,7 +343,7 @@ public class SolutionIdCacheTest {
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(SolutionIdCache.getSize(), is(1L));
                 })
-                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException))
+                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved another item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -338,7 +358,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundThreeTimesNonRxCacheHitsAndMissesRx() {
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -347,7 +367,7 @@ public class SolutionIdCacheTest {
                     assertThat(SolutionIdCache.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, "", DATASPACE, 
-                        mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException))
+                        mockedEventClientRx, mockedContextLogger,  false))
                 .doOnSuccess(id -> { // retrieved item that was just loaded to cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -356,7 +376,7 @@ public class SolutionIdCacheTest {
                     assertThat(SolutionIdCache.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, "", DATASPACE,
-                        mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException))
+                        mockedEventClientRx, mockedContextLogger,  false))
                 .doOnSuccess(id -> { // retrieved another item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -370,9 +390,10 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundBaseSolutionCorruptedNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, "","", DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
@@ -380,7 +401,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundBaseSolutionCorruptedNonRxIgnore() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  true)
                 .toSingle()
@@ -390,16 +411,16 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundBaseSolutionCorruptedRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), eq(DATASPACE)))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
 
     @Test
     public void redisFoundBaseSolutionCorruptedRxIgnore() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), eq(DATASPACE)))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  true)
                 .test()
@@ -408,9 +429,9 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundCustomerSolutionCorruptedNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
@@ -418,7 +439,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundCustomerSolutionCorruptedNonRxIgnore() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  true)
                 .toSingle()
@@ -428,16 +449,16 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundCustomerSolutionCorruptedRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
 
     @Test
     public void redisFoundCustomerSolutionCorruptedRxIgnore() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
         getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  true)
                 .test()
@@ -446,9 +467,9 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundNoSolutionFoundNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .toSingle()
                 .test()
                 .assertNoErrors();
@@ -456,20 +477,20 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisFoundNoSolutionFoundRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }
 
     @Test
     public void redisNoKeyFoundPopulationInProgressNonRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(IN_PROGRESS.value()));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
@@ -477,24 +498,27 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundPopulationInProgressRx() {
-        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(IN_PROGRESS.value()));
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
-                .assertError(SolutionIdLookupException.class);
+                 .assertError(SolutionIdLookupException.class);
     }
 
 
     @Test
     public void NoRedisNOSAppNameNonRx() {
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
+                .thenReturn(true);
+
         PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_APPNAME_OWNER));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -513,7 +537,7 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                     CacheStats cacheStats = getStats();
@@ -527,26 +551,28 @@ public class SolutionIdCacheTest {
 
     @Test
     public void NoRedisNOSServiceIdNonRx() {
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
+                .thenReturn(true);
         PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_SERVICE));
 
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false)
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(SolutionIdCache.getSize(), is(1L)); })
-                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException))
+                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(1L));
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(SolutionIdCache.getSize(), is(1L)); })
-                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException))
+                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
@@ -565,7 +591,7 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionIdUsingServiceId( eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(SOLUTION_ID_BY_SERVICE));
 
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
@@ -573,7 +599,7 @@ public class SolutionIdCacheTest {
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(SolutionIdCache.getSize(), is(1L));
                 })
-                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                         .doOnSuccess(id -> { // retrieved item not yet in cache
                             assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                             CacheStats cacheStats = getStats();
@@ -581,7 +607,7 @@ public class SolutionIdCacheTest {
                             assertThat(cacheStats.missCount(), is(1L));
                             assertThat(SolutionIdCache.getSize(), is(1L));
                         }))
-                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+                .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                         .doOnSuccess(id -> { // retrieved item not yet in cache
                             assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                             CacheStats cacheStats = getStats();
@@ -594,13 +620,14 @@ public class SolutionIdCacheTest {
     }
 
     @Test
+    //THIS ONE
     public void NoRedisNOSAppNameErrorNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -616,14 +643,14 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
 
     @Test
     public void NoRedisNOSAppNameEmptyNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
@@ -632,7 +659,7 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertNoErrors();
     }
@@ -644,31 +671,31 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }
 
     @Test
     public void NoRedisNOSAppNameSolutionIdExceptionNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertNoErrors();
     }
 
     @Test
     public void NoRedisNOSAppNameBadRequestExceptionNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new BadRequestException("error")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertNoErrors();
     }
@@ -680,7 +707,7 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }
@@ -692,18 +719,18 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionId(eq(APP_NAME_1), eq(OWNER_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new BadRequestException("error")));
 
-        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }
 
     @Test
     public void NoRedisNOSServiceIdErrorNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new InternalServerErrorException("Doesnt matter")));
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -715,19 +742,19 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new InternalServerErrorException("Doesnt matter")));
 
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
 
     @Test
     public void NoRedisNOSServiceIdEmptyNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.success(""));
 
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertNoErrors();
     }
@@ -739,19 +766,19 @@ public class SolutionIdCacheTest {
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.just(""));
 
-        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }
 
     @Test
     public void NoRedisNOSServiceIdSolutionIdExceptionNonRx() {
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClient.class), any()))
                 .thenReturn(Try.failure(new SolutionIdLookupException("error")));
 
-        getSolutionId(SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  ignoreSolutionIdLookupException).toSingle()
+        getSolutionId(SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false).toSingle()
                 .test()
                 .assertNoErrors();
     }
@@ -762,7 +789,7 @@ public class SolutionIdCacheTest {
                 .thenReturn(false);
         when(NetworkAdminClient.getSolutionIdUsingServiceId(eq(SERVICE_ID), isA(EventClientRx.class), any()))
                 .thenReturn(Single.error(new SolutionIdLookupException("error")));
-        getSolutionId(SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  ignoreSolutionIdLookupException)
+        getSolutionId(SERVICE_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertNoErrors();
     }

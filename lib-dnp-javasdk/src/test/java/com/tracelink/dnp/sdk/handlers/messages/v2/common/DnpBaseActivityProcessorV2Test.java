@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.common;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -39,6 +41,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 /**
  * The test class for DnpBaseActivityProcessor
  */
@@ -52,6 +57,7 @@ public class DnpBaseActivityProcessorV2Test {
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
+    private TLMessagePipelineManager pipelineManager;
 
     @BeforeClass
     public static void before() {
@@ -76,6 +82,9 @@ public class DnpBaseActivityProcessorV2Test {
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
         MetricTestUtils.setupRegistry();
+        pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
     }
 
     @After
@@ -116,13 +125,14 @@ public class DnpBaseActivityProcessorV2Test {
     @Test
     public void registerUnregisterTest() {
 
-        TLContext tlContext = Mockito.mock(TLContext.class);
+        TLContext tlContext = mock(TLContext.class);
         DnpMessageProcessorV2Builder messageProcessorBuilder = (DnpMessageProcessorV2Builder)
                 new DnpMessageProcessorV2Builder()
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withPipelineManager(pipelineManager);
         DnpBaseActivityProcessorV2 dnpBaseActivityProcessor1 =
                 new ActivityTestProcessorV2(messageProcessorBuilder, "a1");
         DnpBaseActivityProcessorV2 dnpBaseActivityProcessor2 =
@@ -145,7 +155,8 @@ public class DnpBaseActivityProcessorV2Test {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withPipelineManager(pipelineManager);
         DnpBaseActivityProcessorV2 dnpBaseActivityProcessor1 =
                 new ActivityTestProcessorV2(messageProcessorBuilder, "a1");
         PowerMockito.mockStatic(System.class);

@@ -106,7 +106,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class
 })
 public class MPFTestBaseHelper {
-    protected static ModuleContext moduleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
+    protected static ModuleContext moduleContext = ModuleContext.builder()
+            .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;

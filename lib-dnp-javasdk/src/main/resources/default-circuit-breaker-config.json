@@ -58,7 +58,6 @@
     ]
   },
   "handler": {
-    "maxWaitDurationInHalfOpenStateMs": 0,
     "optOutResourceBreakers": []
   }
 }

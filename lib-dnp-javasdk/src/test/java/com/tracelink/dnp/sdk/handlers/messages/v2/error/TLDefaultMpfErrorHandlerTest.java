@@ -42,6 +42,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 @PrepareForTest({
@@ -113,14 +114,17 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
-        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393");
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
-        defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV1> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+
+        defaultMpfErrorHandler.processMessage(context, spyPayload)
                 .test()
                 .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
                 .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getPublishedTime() == 10)
                 .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()

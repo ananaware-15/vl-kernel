@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -135,13 +136,11 @@ public class OpaCircuitBreakerTest {
     }
 
     private void createCircuitBreaker() {
-        CircuitBreakerConfig.Builder configBuilder = CircuitBreakerConfig.custom();
-
         OpaCircuitBreaker.builder()
                 .withName(getClass().getSimpleName())
                 .withLogger(logger)
                 .withType(TLCircuitBreakerType.RESOURCE)
-                .withConfigBuilder(configBuilder)
+                .withConfig(new TLCircuitBreakerConfig())
                 .withCloseCallback(this::closeCallback)
                 .build();
     }

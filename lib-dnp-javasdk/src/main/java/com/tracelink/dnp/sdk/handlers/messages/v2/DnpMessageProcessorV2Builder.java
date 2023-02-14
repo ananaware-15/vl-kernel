@@ -20,9 +20,11 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderErrorMessageProcessorRxV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -89,6 +91,19 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
     }
 
     /**
+     * Pass TLMessageFlowHandlerRx to reactive message processor
+     *
+     * @param messageFlowHandlerRx - reactive message handler
+     * @return DnpMessageProcessorV2Builder
+     */
+    public DnpMessageProcessorV2Builder withMessageHandler(TLMessageFlowRuntimeHandlerRx messageFlowHandlerRx) {
+        preflightCheckMessageHandlerNotAssigned();
+        messageHandlerRx = messageFlowHandlerRx;
+        messageHandlerType = MessageHandlerType.MESSAGE_FLOW_RX;
+        return this;
+    }
+
+    /**
      * The method to check which type of message handler that scanned,
      * use the type of the message handler to create corresponding message handler processor
      *
@@ -96,7 +111,9 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
      * @return DnpMessageProcessorBuilder
      */
     public DnpMessageProcessorV2Builder withMessageHandler(Object messageHandler) {
-        if (messageHandler instanceof TLDeciderMessageHandlerRxV2) {
+        if (messageHandler instanceof TLMessageFlowRuntimeHandlerRx) {
+            return withMessageHandler((TLMessageFlowRuntimeHandlerRx) messageHandler);
+        } else if (messageHandler instanceof TLDeciderMessageHandlerRxV2) {
             return withMessageHandler((TLDeciderMessageHandlerRxV2) messageHandler);
         } else if (messageHandler instanceof TLActivityMessageHandlerRxV2) {
             return withMessageHandler((TLActivityMessageHandlerRxV2) messageHandler);
@@ -141,6 +158,9 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
                 break;
             case ERROR_RX:
                 messageProcessor = new DnpDeciderErrorMessageProcessorRxV2(this);
+                break;
+            case MESSAGE_FLOW_RX:
+                messageProcessor = new DnpMessageFlowProcessorRx(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

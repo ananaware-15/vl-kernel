@@ -9,9 +9,11 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -388,12 +390,13 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param owner          - The application owner
      * @param messageService - The target message service
      * @param messageType    - The target message type
-     * @param isDecider      - Whether is a decider or not
+     * @param messageClass   - MessageClass for type
      * @return the pair of prefix for message handler and owner id
      */
     public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
                                                             String messageService, String messageType,
-                                                            boolean isDecider) {
+                                                            MPFMessageClass messageClass) {
+        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageClass);
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }

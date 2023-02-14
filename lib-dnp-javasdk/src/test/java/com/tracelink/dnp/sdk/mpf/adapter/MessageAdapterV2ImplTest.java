@@ -247,7 +247,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(
+                anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);
@@ -535,7 +535,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testGetDefaultErrorMessageHandlerOwner() {
-        assertEquals(spiedMessageAdapter.getDefaultErrorMessageHandlerOwner(), OWNER_ID);
+        assertEquals(spiedMessageAdapter.getDefaultMessageHandlerOwner(), OWNER_ID);
 
         List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
@@ -544,7 +544,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(OWNER_ID_2));
 
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
@@ -553,7 +553,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(new ArrayList<>()), moduleContext, contextLogger,
@@ -561,7 +561,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
         MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(null), moduleContext, contextLogger,
@@ -569,7 +569,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
-                .assertValue(messageAdapter -> messageAdapter.getDefaultErrorMessageHandlerOwner()
+                .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
     }
 

@@ -12,10 +12,40 @@ package com.tracelink.dnp.sdk.mpf.message.v2;
  */
 public class MessageFlowState {
 
+    private String workflowObjectType;
     private String currentBaseState;
     private String currentSubState;
     private String messageSentForBstpa;
     private String executionCompleteForSstpa;
+
+    /**
+     * Gets workflow object type.
+     *
+     * @return the workflow object type
+     */
+    public String getWorkflowObjectType() {
+        return workflowObjectType;
+    }
+
+    /**
+     * Sets workflow object type.
+     *
+     * @param workflowObjectType the workflow object type
+     */
+    public void setWorkflowObjectType(String workflowObjectType) {
+        this.workflowObjectType = workflowObjectType;
+    }
+
+    /**
+     * With workflow object type.
+     *
+     * @param workflowObjectType the workflow object type
+     * @return the message flow state
+     */
+    public MessageFlowState withWorkflowObjectType(String workflowObjectType) {
+        this.workflowObjectType = workflowObjectType;
+        return this;
+    }
 
     /**
      * Gets current base state.
@@ -131,5 +161,16 @@ public class MessageFlowState {
     public MessageFlowState withExecutionCompleteForSstpa(String executionCompleteForSstpa) {
         this.executionCompleteForSstpa = executionCompleteForSstpa;
         return this;
+    }
+
+    @Override
+    public String toString() {
+        return "MessageFlowState{"
+                + "workflowObjectType='" + workflowObjectType + '\''
+                + ", currentBaseState='" + currentBaseState + '\''
+                + ", currentSubState='" + currentSubState + '\''
+                + ", messageSentForBstpa='" + messageSentForBstpa + '\''
+                + ", executionCompleteForSstpa='" + executionCompleteForSstpa + '\''
+                + '}';
     }
 }

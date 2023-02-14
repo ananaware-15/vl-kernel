@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -54,9 +55,12 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -259,9 +263,14 @@ public class MPFController {
      */
     private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
         String messageService = messageAdapter.getMessageService();
-
+        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (!StringUtils.isEmpty(messageService)
+        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
+            //TODO TL-3083 Add logic to skip message if service isn't linked to application via
+            // applicationProvidesWorkflowMessageService
+            // For now, never skip message flow messages and try to process them.
+        } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             messageAdapter.getMessageLogger()
@@ -276,7 +285,6 @@ public class MPFController {
                             .map(Object::toString).collect(Collectors.joining(", ")));
             messageAdapter.setSkipMessage(true);
         }
-        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
@@ -327,7 +335,14 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
+        if (DeciderMessageUtils.isMessageFlowClass(messageClass)) {
+            return includePrefixForFqnForMessageFlow(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
             // Means this is pub sub for fact
             if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
                 messageServices = messageHandlerRegistry.getNotificationHandlers()
@@ -338,7 +353,6 @@ public class MPFController {
                        .map(Set::of)
                        .orElseGet(Set::of);
             }
-
             return Observable.fromIterable(messageServices)
                     .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
                     .toMap(Pair::getLeft, Pair::getRight);
@@ -380,6 +394,10 @@ public class MPFController {
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
+                                        break;
+                                    case MESSAGEFLOW_REQUEST:
+                                    case MESSAGEFLOW_RESPONSE:
+                                        repository = messageHandlerRegistry.getMessageFlowHandlers();
                                         break;
                                     case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getErrorHandlers();
@@ -431,6 +449,15 @@ public class MPFController {
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
+                        } else if (messageHandlersRepo instanceof TLMessageFlowHandlersRepo) {
+                            // look up if there is a message flow handler (main goes to *, sub goes to specific service)
+                            String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
+                                    messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
+                                    ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
+                            String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), serviceReplacement)
+                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
@@ -456,14 +483,30 @@ public class MPFController {
         String messageType = messageAdapter.getMessageType();
         String appName = moduleContext.getAppName();
         String owner = messageAdapter.getContextualOwner();
-        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageAdapter.getMessageClass());
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
                 Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
-                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
+                                messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
+    }
+
+    /**
+     * Gets the prefix for a message flow handler.
+     *
+     * @param messageAdapter message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getDefaultMessageHandlerOwner();
+        String messageType = messageAdapter.getMessageType();
+        String messageService = messageAdapter.getMessageService();
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
+                : Single.just(Pair.of(moduleContext.getPrefix() + StringUtils.joinWith(
+                        COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**
@@ -479,7 +522,7 @@ public class MPFController {
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
                 : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
                         messageAdapter.getMessageService(), moduleContext.getPrefix(),
-                        messageAdapter.getDefaultErrorMessageHandlerOwner())
+                        messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

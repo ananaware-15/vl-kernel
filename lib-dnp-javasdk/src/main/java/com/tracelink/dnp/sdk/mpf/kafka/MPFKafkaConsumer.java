@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -60,6 +59,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
+    private final OffsetTracker offsetTracker;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
@@ -106,6 +106,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.config = config;
         this.mpfController = mpfController;
+        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
+                config.getBatchIntervalMs(), contextLogger);
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
@@ -266,7 +268,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record),
+                        .flatMapSingle(record -> wrapMetricInSingle(
+                                mpfController.processConsumerRecord(record, offsetTracker),
                                 messageProcessingTimer)
                                 .map(hasProcessed -> record))
                         // TODO: TLNK-48569 Optimize to process by topic-partition
@@ -337,7 +340,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param records list of KafkaConsumerRecords
      * @return a Completable
      */
-    private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
+    protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Single.fromCallable(isConsumerClosed::get)
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.fromAction(() -> contextLogger.info("{} messages were processed, but will not"

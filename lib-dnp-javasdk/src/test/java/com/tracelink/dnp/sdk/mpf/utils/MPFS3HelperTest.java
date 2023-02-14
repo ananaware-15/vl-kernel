@@ -641,7 +641,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testSaveToS3_wvS3ClientCreate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        Message message = MPFBaseUtil.createMockV2Message(MPFBaseUtil.messageProcessingId, contextLogger);
         String expectedVersionId = "testSaveToS3_wvS3ClientCreate-versionId";
         when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
@@ -660,7 +660,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testSaveToS3_wvS3ClientUpdate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        Message message = MPFBaseUtil.createMockV2Message(MPFBaseUtil.messageProcessingId, contextLogger);
         String expectedVersionId = "testSaveToS3_wvS3ClientUpdate-versionId";
         when(s3ClientRx.updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
@@ -679,7 +679,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testSaveToS3_wvS3ClientUnknownCreate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        Message message = MPFBaseUtil.createMockV2Message(MPFBaseUtil.messageProcessingId, contextLogger);
         String expectedVersionId = "testSaveToS3_wvS3ClientUnknownCreate-versionId";
         when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
@@ -699,7 +699,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     @Test
     public void testSaveToS3_wvS3ClientUnknownUpdate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        Message message = MPFBaseUtil.createMockV2Message(MPFBaseUtil.messageProcessingId, contextLogger);
         String expectedVersionId = "testSaveToS3_wvS3ClientUnknownUpdate-versionId";
         when(s3ClientRx.updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));

@@ -21,6 +21,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.regex.Matcher;
@@ -164,5 +165,10 @@ public class TLDefaultMpfErrorHandler implements
             timerName = DnpUtils.uuid();
         }
         return timerName;
+    }
+
+    @Override
+    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
+        //dummy implementation. do nothing.
     }
 }

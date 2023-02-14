@@ -162,7 +162,7 @@ public class MPFErrorHandlingUtil {
      * @param logger ContextLogger
      * @return Publisher to control retry
      */
-    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger) {
+    public static Function<Flowable<Throwable>, Publisher<?>>  mpfRetryFunctionV2(ContextLogger logger) {
         return errors -> {
             ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                     .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)

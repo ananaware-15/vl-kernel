@@ -462,7 +462,7 @@ public class MPFBaseUtil {
         return dnpMessageHeaderInternal;
     }
 
-    public static Message createMockV2Message(ContextLogger contextLogger) {
+    public static Message createMockV2Message(String messageProcessingId, ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry();

@@ -148,6 +148,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
             System.out.println("processMessage v2.");
             return null;
         }
+
+        @Override
+        public void preCommitHook(List<Pair<String, String>> list) {
+
+        }
     }
 
     public static class DeciderTestProcessorV2 extends DnpDeciderProcessorRxV2 {

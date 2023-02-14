@@ -25,6 +25,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -35,6 +36,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -194,6 +197,11 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         public Single<TLNotificationReturnV2> processMessage(DnpContextRx context,
                                                              SingleMessage<TLObject> message) {
             return Single.just(new TLNotificationReturnV2());
+        }
+
+        @Override
+        public void preCommitHook(List<Pair<String, String>> list) {
+
         }
     }
 }

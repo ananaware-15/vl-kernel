@@ -63,6 +63,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -515,5 +516,10 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
                 + " Message handler FQN is " + getFQN()
                 + ", incoming message type is " + ((Message) message).getMessageType()))
                 : Completable.complete();
+    }
+
+    @Override
+    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
+        //dummy implementation. do nothing.
     }
 }

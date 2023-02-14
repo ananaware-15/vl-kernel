@@ -626,4 +626,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .map(message::withPayload)
                         .toSingle());
     }
+
+    @Override
+    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
+        messageHandlerRx.preCommitHook(messageProcessingIdTypePairs);
+    }
 }

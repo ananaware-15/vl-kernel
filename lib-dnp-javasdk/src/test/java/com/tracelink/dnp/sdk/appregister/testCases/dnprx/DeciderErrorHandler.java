@@ -14,6 +14,9 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.List;
 
 @TLMPFDeciderErrorHandler(
         messageService = "foo:message-service:v1"
@@ -23,5 +26,10 @@ public class DeciderErrorHandler implements TLErrorMessageHandlerRxV2<SingleMess
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TestMpfMessageV2> message) {
         return null;
+    }
+
+    @Override
+    public void preCommitHook(List<Pair<String, String>> list) {
+
     }
 }

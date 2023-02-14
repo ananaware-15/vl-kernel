@@ -101,7 +101,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
     @Test
     public void testSendMessageUnsafe() throws Exception {
-        final Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        final Message message = MPFBaseUtil.createMockV2Message(MPFBaseUtil.messageProcessingId, contextLogger);
 
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
         PowerMockito.when(messageClient.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());

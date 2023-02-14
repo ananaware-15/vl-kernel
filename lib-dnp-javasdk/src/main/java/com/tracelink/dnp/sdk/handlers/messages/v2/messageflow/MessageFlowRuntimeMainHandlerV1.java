@@ -11,9 +11,11 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 
+import java.util.List;
 import java.util.Objects;
 
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
@@ -55,6 +57,11 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
 
             return response;
         });
+    }
+
+    @Override
+    public void preCommitHook(List<Pair<String, String>> list) {
+        // Default implementation: no-ops
     }
 
     /**

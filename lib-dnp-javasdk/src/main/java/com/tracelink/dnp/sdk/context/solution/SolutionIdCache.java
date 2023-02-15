@@ -303,7 +303,7 @@ public class SolutionIdCache {
                 FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, startupContextRx);
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
-            logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
+            logger.info("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
             if (ignoreSolutionIdLookupException) {
                 return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
                         .onErrorResumeNext(ex -> handleRedisError(ex, logger, ignoreSolutionIdLookupException))
@@ -592,7 +592,10 @@ public class SolutionIdCache {
         if (StringUtils.isEmpty(solutionId)) {
             // ONLY use NOS to get the solution id if we didnt go to redis before,
             // AND this isnt a base app (ignoreSolutionIdLookupException is true)
+            logger.info("Empty solution id. use redis value: "
+                    + useRedisForSolutionIdLookup + " ignoreValue: " + ignoreSolutionIdLookupException);
             if (!(useRedisForSolutionIdLookup || ignoreSolutionIdLookupException)) {
+                logger.info("Using NOS to get solution id");
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id
@@ -601,6 +604,7 @@ public class SolutionIdCache {
                         .toMaybe();
             } else {
                 // If we did go to redis, or this is a base app return an empty solution id
+                logger.info("returning empty string for solution id");
                 return Maybe.just(EMPTY);
             }
         } else { // We got something back from Redis

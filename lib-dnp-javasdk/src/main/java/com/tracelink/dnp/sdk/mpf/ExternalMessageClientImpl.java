@@ -257,7 +257,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
         var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
                 mpfContextReqsCarrier);
-        return client.sendRequestUnsafe(messageType, messageService, payload, messageOptions, eventClient);
+        return client.sendRequestMultiRegion(messageType, messageService, payload, messageOptions, eventClient);
     }
 
     /**

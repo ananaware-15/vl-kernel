@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -18,6 +19,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -43,6 +46,8 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_REQUEST_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_REQUEST_TYPE;
 
 /**
  * Util class for decider message
@@ -410,6 +415,46 @@ public class RequestMessageUtils {
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
+    }
+
+    /**
+     * The method to create a Multi-Region Message instance for send request message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param messageService  - message service
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param stack           - message stack to persist
+     * @param messageOptions  - Message config options
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createOutboundMpfRequestMessage(ContextLogger logger, String messageType,
+                                                                  String messageService, TLObject payload,
+                                                                  HeadersInternalRequestHeaderV2 header,
+                                                                  Optional<TranslateClient> translateClient,
+                                                                  List<MessageStackEntry> stack,
+                                                                  AdminMessageOptions messageOptions) {
+        return Completable.fromCallable(() -> {
+            validateMessageOptions(messageOptions);
+            populateRetrialDefaultsIfNeeded(messageOptions);
+            updateProcessNetworkIdIfNeeded(header, messageOptions);
+            return Completable.complete();
+        }).andThen(Single.defer(() -> MessageUtils.getMessageType(messageType)
+                .map(redisMessageType -> {
+                            String guid = Guid.type1();
+                            String messageProcessingId = generateRequestId(messageService, guid);
+                            return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
+                                            redisMessageType, messageProcessingId, translateClient, stack)
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                        }
+                ).flatMap(requestMessage -> Json.encode(requestMessage).toSingle().flatMap(requestJson ->
+                        createRequestMessage(logger, FORWARDING_REQUEST_TYPE, FORWARDING_REQUEST_SERVICE,
+                                new ForwardingOutboundMpfMessageV1().withData(
+                                        new Data().withAppS3Message(requestJson)
+                                                .withDestinationTLRegion(messageOptions.getDestinationRegion())),
+                                header, translateClient)))));
     }
 
     /**

@@ -43,6 +43,7 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_FACT_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
@@ -206,29 +207,6 @@ public class NotificationMessageUtils {
     }
 
     /**
-     * The method to create an Multi-Region Outbound Mpf Fact Message
-     *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @return Message object for sending a fact
-     */
-    public static Single<Message> createOutboundMpfFactMessage(ContextLogger logger, String messageType, TLObject payload,
-                                                    HeadersInternalRequestHeaderV2 header,
-                                                    Optional<TranslateClient> translateClient) {
-        return createFactMessage(logger, messageType, payload, header, translateClient)
-                .flatMap(factMessage -> Json.encode(factMessage).toSingle()
-                        .flatMap(factJson -> RequestMessageUtils.createRequestMessage(logger,
-                                "FORWARDING_TYPE", "FORWARDING_SERVICE",
-                                new ForwardingOutboundMpfMessageV1()
-                                        .withData(new Data().withAppS3Message(factJson)),
-                                header, translateClient)));
-
-    }
-
-    /**
      * The method to create a Message instance for publish fact message
      *
      * @param logger          - contextLogger to log errors
@@ -248,5 +226,31 @@ public class NotificationMessageUtils {
             updateProcessNetworkIdIfNeeded(header, messageOptions);
             return Completable.complete();
         }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient)));
+    }
+
+    /**
+     * The method to create a Multi-Region Outbound Mpf Fact Message
+     *
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param destinationTLRegion  - Destination region for message
+     * @return Message object for sending a fact
+     */
+    public static Single<Message> createOutboundMpfFactMessage(ContextLogger logger,
+                                                               String messageType, TLObject payload,
+                                                               HeadersInternalRequestHeaderV2 header,
+                                                               Optional<TranslateClient> translateClient,
+                                                               String destinationTLRegion) {
+        return createFactMessage(logger, messageType, payload, header, translateClient)
+                .flatMap(factMessage -> Json.encode(factMessage).toSingle()
+                        .flatMap(factJson -> createFactMessage(logger,
+                                FORWARDING_FACT_TYPE, new ForwardingOutboundMpfMessageV1()
+                                        .withData(new Data().withAppS3Message(factJson)
+                                                .withDestinationTLRegion(destinationTLRegion)),
+                                header, translateClient)));
+
     }
 }

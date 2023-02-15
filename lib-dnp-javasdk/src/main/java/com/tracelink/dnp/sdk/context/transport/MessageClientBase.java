@@ -28,7 +28,6 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -60,7 +59,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.services.kafka.model.BadRequestException;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -73,6 +71,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
@@ -275,38 +274,6 @@ public class MessageClientBase {
     }
 
     /**
-     * Method used to publish multi-region fact from external message client with large payload support to avoid schema validation.
-     *
-     * @param messageType - message type
-     * @param payload     - payload
-     * @param eventClient - Rx event client
-     * @param messageOptions  - message options with destination region for message
-     * @return - Completable
-     */
-    public Completable publishFactBaseMultiRegion(String messageType, String payload,
-                                                  EventClientRx eventClient, AdminMessageOptions messageOptions) {
-        return Single.defer(() -> {
-                    if (StringUtils.isBlank(payload)) {
-                        return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
-                    }
-                    return TLJsonObject.tlFromJson(payload).toSingle();
-                })
-                .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
-                        .flatMapCompletable(redisMessageType -> {
-                            if (redisMessageType.getMessageClass() == null) {
-                                throw new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY);
-                            } else {
-                                return NotificationMessageUtils.createOutboundMpfFactMessage(logger,
-                                        messageType, payloadObject, header, Optional.empty())
-                                        .flatMapCompletable(messageInternalV2 ->
-                                                sendKafkaMessage(messageInternalV2, false,
-                                                        true, false,
-                                                        new EventClientHolder(eventClient)));
-                            }
-                        }));
-    }
-
-    /**
      * The general method to publish a Fact, which can be used by both rx and nonRx message client. This version accepts
      * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
      * jumpbox. You should probably use the safe version instead.
@@ -332,6 +299,37 @@ public class MessageClientBase {
                                 Optional.empty())
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
+    }
+
+    /**
+     * Method used to publish multi-region fact from external message client
+     * with large payload support to avoid schema validation.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @param eventClient - Rx event client
+     * @param messageOptions  - message options with destination region for message
+     * @return - Completable
+     */
+    public Completable publishFactBaseMultiRegion(String messageType, String payload,
+                                                  EventClientRx eventClient, AdminMessageOptions messageOptions) {
+        return Single.defer(() -> {
+            if (StringUtils.isBlank(payload)) {
+                return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
+            }
+            return TLJsonObject.tlFromJson(payload).toSingle();
+        }).flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
+                .flatMapCompletable(redisMessageType -> {
+                    if (redisMessageType.getMessageClass() == null) {
+                        throw new IllegalArgumentException(MESSAGE_CLASS_MISSING);
+                    } else {
+                        return NotificationMessageUtils.createOutboundMpfFactMessage(logger, messageType,
+                                        payloadObject, header, Optional.empty(), messageOptions.getDestinationRegion())
+                                .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2,
+                                        false, true,
+                                        false, new EventClientHolder(eventClient)));
+                    }
+                }));
     }
 
     /**
@@ -381,6 +379,28 @@ public class MessageClientBase {
                                          EventClientRx eventClient) {
         return sendRequestBase(messageType, messageService, payload, messageOptions, false,
                 new EventClientHolder(eventClient));
+    }
+
+    /**
+     * Send a request with large payload support, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @param messageOptions - Admin Message options
+     * @param eventClient    - Rx Event Client
+     * @return Completable
+     */
+    public Completable sendRequestMultiRegion(String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         AdminMessageOptions messageOptions,
+                                         EventClientRx eventClient) {
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
+                .andThen(Single.defer(() -> RequestMessageUtils.createOutboundMpfRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty(), new ArrayList<>(), messageOptions)))
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, false, true, false,
+                        new EventClientHolder(eventClient)));
     }
 
     /**

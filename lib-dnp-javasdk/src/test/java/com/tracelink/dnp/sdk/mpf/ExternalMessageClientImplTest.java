@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.mpf;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -10,16 +11,19 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -41,8 +45,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.time.Instant;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_FACT_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -50,22 +56,25 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class})
+@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class, MessageUtils.class})
 public class ExternalMessageClientImplTest extends ContextTestHelper {
     private DnpContextRx dnpContextRx;
     private S3ClientRx s3ClientRx;
     private MessageClientRxImpl messageClientRx;
     private Message message;
+    protected static MPFConfigRetriever mpfConfigRetriever;
 
     @BeforeClass
     public static void beforeAll() {
@@ -106,7 +115,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class), any(EventClientRx.class)))
                 .thenReturn(Completable.complete());
-        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
+        //PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
 
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
@@ -132,6 +141,42 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
         createClient()
                 .flatMapCompletable(client -> client.publishFactUnsafe(header, messageType, payload))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testPublishFactMultiRegion() {
+        final String messageType = "ut:test:v1";
+        final String payload = "{}";
+
+        HeaderContextV2 headerContext = new HeaderContextV2()
+                .withOwnerId(uuid());
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext);
+        AdminMessageOptions messageOptions = new AdminMessageOptions();
+        messageOptions.setDestinationRegion("destinationRegion");
+        messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(1));
+        EventClientRx eventClientRx = mock(EventClientRx.class);
+
+
+        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
+        mockStatic(MPFConfigRetriever.class);
+        PowerMockito.when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        PowerMockito.when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
+                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageType(messageType))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+        PowerMockito.when(mpfConfigRetriever.getConfigForMessageType(FORWARDING_FACT_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+
+        mockStatic(MessageUtils.class);
+        PowerMockito.when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+        PowerMockito.when(MessageUtils.getTimeNow()).thenReturn(Instant.now().toEpochMilli());
+
+        createClient()
+                .flatMapCompletable(client -> client.publishFactMultiRegion(header, messageType, payload, eventClientRx, messageOptions))
                 .test()
                 .assertNoErrors();
     }

@@ -55,5 +55,9 @@ public enum MessageHandlerType {
     /**
      * TLErrorMessageHandlerJs
      */
-    ERROR_JS;
+    ERROR_JS,
+    /**
+     * TLMessageFlowRuntimeHandlerRx
+     */
+    MESSAGE_FLOW_RX;
 }

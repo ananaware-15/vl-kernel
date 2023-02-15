@@ -664,7 +664,7 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions()).blockingGet()
+                        new MessageOptions(), null).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
     }
@@ -691,7 +691,7 @@ public class MPFBaseUtil {
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
-                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE))
+                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
                 .blockingGet();
     }
 
@@ -704,7 +704,7 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
-                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE))
+                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
                 .blockingGet();
     }
 
@@ -725,7 +725,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions()).blockingGet();
+                new MessageOptions(), null).blockingGet();
     }
 
     public static Message createMockActivityResponseMessage(ContextLogger logger, String messageProcessingId) {
@@ -745,7 +745,8 @@ public class MPFBaseUtil {
         headers.setContextualOwner(OWNER_ID_2);
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
-                        DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions())
+                        DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
+                        null)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;

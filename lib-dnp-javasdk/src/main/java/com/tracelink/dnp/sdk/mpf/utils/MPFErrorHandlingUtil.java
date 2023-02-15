@@ -647,7 +647,8 @@ public class MPFErrorHandlingUtil {
                                     originalRequestMessage.getMessageProcessingStartedTime(),
                                     originalRequestMessage.determineS3MessageKey(), translateClient,
                                     originalRequestMessage.getStack(),
-                                    originalRequestMessage.createMessageRequestDetailForSelf())
+                                    originalRequestMessage.createMessageRequestDetailForSelf(),
+                                    originalRequestMessage.getMessageFlow())
                             .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                             .withCurrentRetryCount(currentRetryCount)
                             .withMessageError(messageError);

@@ -113,6 +113,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         requestOptions.setHost(host);
         requestOptions.setURI(path);
         requestOptions.setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
+        requestOptions.setMethod(HttpMethod.POST);
 
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);

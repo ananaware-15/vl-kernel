@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+import io.vertx.core.VertxException;
+import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.buffer.Buffer;
@@ -16,38 +18,40 @@ import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.core.http.HttpClientResponse;
 import junit.framework.TestCase;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.hamcrest.Matchers;
 import org.junit.Assert;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.AbstractMap;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(PowerMockRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
+        "javax.management.*", "sun.security.ssl.*"})
 @PrepareForTest({DefaultMetricRegistry.class, Timer.class})
 public class HttpsClientRxImplTest extends TestCase {
 
-    private ModuleContext mockedModuleContext;
-    private ContextLogger mockedContextLogger;
-    private HttpClient mockedVertxHttpClient;
-
     private static final int RESPONSE_CODE = 200;
-    private static final String HEADER_VALUE = "1000";
+    private static final String HOST = "tracelink.com";
+    private static final String PATH = "/browse";
+    private static final String REQ_CUSTOM_HEADER_KEY = "Authorization";
+    private static final String REQ_CUSTOM_HEADER_VALUE = "Bearer XYZ";
+    private static final String RESP_HEADER_VALUE = "1000";
     private static final String REASON_PHRASE = "OK";
     private static final String RAW_JSON_RESPONSE_BODY = "{\"message\":\"OK\"}";
+    private static final String VERTX_EXCEPTION_MESSAGE = "Failed to connect to server foo-bar";
+    private static final JsonObject DATA = new JsonObject().put("testData", "data");
 
-    private HttpsClientRx mockHttpsClientForPost(boolean success) {
-        mockedModuleContext = Mockito.mock(ModuleContext.class);
-        mockedContextLogger = Mockito.mock(ContextLogger.class);
+    private Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success) {
+        ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
+        ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
         HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger);
 
         HttpClientResponse mockedVertxHttpClientResponse = Mockito.mock(HttpClientResponse.class);
@@ -57,7 +61,7 @@ public class HttpsClientRxImplTest extends TestCase {
         Mockito.when(mockedVertxHeaders.entries()).thenReturn(headers);
 
         Mockito.when(mockedVertxHttpClientResponse.headers()).thenReturn(mockedVertxHeaders);
-        Mockito.when(mockedVertxHttpClientResponse.getHeader(Mockito.isA(String.class))).thenReturn(HEADER_VALUE);
+        Mockito.when(mockedVertxHttpClientResponse.getHeader(Mockito.isA(String.class))).thenReturn(RESP_HEADER_VALUE);
         Mockito.when(mockedVertxHttpClientResponse.statusCode()).thenReturn(RESPONSE_CODE);
         Mockito.when(mockedVertxHttpClientResponse.statusMessage()).thenReturn(REASON_PHRASE);
 
@@ -66,10 +70,15 @@ public class HttpsClientRxImplTest extends TestCase {
         Mockito.when(mockedVertxHttpClientResponse.rxBody()).thenReturn(Single.just(mockedBuffer));
 
         HttpClientRequest mockedVertxHttpClientRequest = Mockito.mock(HttpClientRequest.class);
-        Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
-                .thenReturn(Single.just(mockedVertxHttpClientResponse));
 
-        mockedVertxHttpClient = Mockito.mock(HttpClient.class);
+        if (success) {
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+                    .thenReturn(Single.just(mockedVertxHttpClientResponse));
+        } else {
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+                    .thenReturn(Single.error(new VertxException(VERTX_EXCEPTION_MESSAGE)));
+        }
+        HttpClient mockedVertxHttpClient = Mockito.mock(HttpClient.class);
         Mockito.when(mockedVertxHttpClient
                 .rxRequest(Mockito.any(), Mockito.isA(String.class), Mockito.isA(String.class)))
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
@@ -77,7 +86,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
 
         httpsClientRx.initialize(mockedVertxHttpClient).subscribe();
-        return httpsClientRx;
+        return Triple.of(httpsClientRx, mockedVertxHttpClient, mockedVertxHttpClientRequest);
     }
 
     private void mockMetrics() {
@@ -93,21 +102,41 @@ public class HttpsClientRxImplTest extends TestCase {
                 .thenReturn(mockedDefaultMetricRegistry);
     }
 
-    public void testPost_Success() throws InterruptedException {
+    public void testPostSuccess() throws InterruptedException {
         mockMetrics();
-        HttpsClientRx httpsClientRx = mockHttpsClientForPost(true);
+        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(true);
+        HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
-        JsonObject data = new JsonObject().put("testData", "data");
-        httpsClientRx.post("tracelink.com", "browse", data)
+        httpsClientRx.post(HOST, PATH, DATA)
                 .doOnSuccess(res -> {
+                    // Ensure response is correct
                     Assert.assertThat(res.getStatusCode(), Matchers.is(RESPONSE_CODE));
                     Assert.assertThat(res.getReasonPhrase(), Matchers.is(REASON_PHRASE));
                     HttpResponseEntity entity = res.getEntity();
-                    Assert.assertThat(entity.getContentLength(), Matchers.is(Integer.valueOf(HEADER_VALUE)));
-                    Assert.assertThat(entity.getContentType(), Matchers.is(HEADER_VALUE));
+                    Assert.assertThat(entity.getContentLength(), Matchers.is(Integer.valueOf(RESP_HEADER_VALUE)));
+                    Assert.assertThat(entity.getContentType(), Matchers.is(RESP_HEADER_VALUE));
                     Assert.assertThat(entity.getRawContent(), Matchers.is(RAW_JSON_RESPONSE_BODY));
                     Assert.assertThat(entity.getJsonContent(),
                             Matchers.is(JsonObject.fromJson(RAW_JSON_RESPONSE_BODY).orElse(new JsonObject())));
+
+                    // Ensure Vert.x HTTP APIs are called with correct arguments
+                    ArgumentCaptor<HttpMethod> httpMethodCaptor = ArgumentCaptor.forClass(HttpMethod.class);
+                    ArgumentCaptor<String> hostCaptor = ArgumentCaptor.forClass(String.class);
+                    ArgumentCaptor<String> pathCaptor = ArgumentCaptor.forClass(String.class);
+                    ArgumentCaptor<String> reqBodyCaptor = ArgumentCaptor.forClass(String.class);
+
+                    HttpClient mockedHttpClient = clientTriple.getMiddle();
+                    HttpClientRequest mockedHttpClientRequest = clientTriple.getRight();
+
+                    Mockito.verify(mockedHttpClient)
+                            .rxRequest(httpMethodCaptor.capture(), hostCaptor.capture(), pathCaptor.capture());
+
+                    Assert.assertThat(httpMethodCaptor.getValue(), Matchers.is(HttpMethod.POST));
+                    Assert.assertThat(hostCaptor.getValue(), Matchers.is(HOST));
+                    Assert.assertThat(pathCaptor.getValue(), Matchers.is(PATH));
+
+                    Mockito.verify(mockedHttpClientRequest).rxSend(reqBodyCaptor.capture());
+                    Assert.assertThat(reqBodyCaptor.getValue(), Matchers.is(DATA.toString()));
                 })
                 .doOnError(ex -> {
                     System.out.println("Failed to POST request: " + ex.getMessage());
@@ -118,11 +147,68 @@ public class HttpsClientRxImplTest extends TestCase {
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 
-    public void testPost_Failure() {
+    public void testPostSuccess_CustomHeaders() throws InterruptedException {
+        mockMetrics();
+        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(true);
+        HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
+        Map<String, Object> customHeaders = new HashMap<>();
+        customHeaders.put(REQ_CUSTOM_HEADER_KEY, REQ_CUSTOM_HEADER_VALUE);
+        httpsClientRx.post(HOST, PATH, DATA, customHeaders)
+                .doOnSuccess(res -> {
+                    // Ensure response is correct
+                    Assert.assertThat(res.getStatusCode(), Matchers.is(RESPONSE_CODE));
+                    Assert.assertThat(res.getReasonPhrase(), Matchers.is(REASON_PHRASE));
+                    HttpResponseEntity entity = res.getEntity();
+                    Assert.assertThat(entity.getContentLength(), Matchers.is(Integer.valueOf(RESP_HEADER_VALUE)));
+                    Assert.assertThat(entity.getContentType(), Matchers.is(RESP_HEADER_VALUE));
+                    Assert.assertThat(entity.getRawContent(), Matchers.is(RAW_JSON_RESPONSE_BODY));
+                    Assert.assertThat(entity.getJsonContent(),
+                            Matchers.is(JsonObject.fromJson(RAW_JSON_RESPONSE_BODY).orElse(new JsonObject())));
+
+                    // Ensure Vert.x HTTP APIs are called with correct arguments
+                    ArgumentCaptor<RequestOptions> requestOptionsCaptor = ArgumentCaptor.forClass(RequestOptions.class);
+                    ArgumentCaptor<String> reqBodyCaptor = ArgumentCaptor.forClass(String.class);
+
+                    HttpClient mockedHttpClient = clientTriple.getMiddle();
+                    HttpClientRequest mockedHttpClientRequest = clientTriple.getRight();
+
+                    Mockito.verify(mockedHttpClient).rxRequest(requestOptionsCaptor.capture());
+                    RequestOptions requestOptions = requestOptionsCaptor.getValue();
+
+                    Assert.assertThat(requestOptions.getMethod(), Matchers.is(HttpMethod.POST));
+                    Assert.assertThat(requestOptions.getHost(), Matchers.is(HOST));
+                    Assert.assertThat(requestOptions.getURI(), Matchers.is(PATH));
+
+                    Mockito.verify(mockedHttpClientRequest).rxSend(reqBodyCaptor.capture());
+                    Assert.assertThat(reqBodyCaptor.getValue(), Matchers.is(DATA.toString()));
+                })
+                .doOnError(ex -> {
+                    System.out.println("Failed to POST request: " + ex.getMessage());
+                    Assert.fail();
+                })
+                .test()
+                .assertNoErrors()
+                .await(5000, TimeUnit.MILLISECONDS);
     }
 
-    public void testPostWithHeaders() {
+    public void testPostFailure() throws InterruptedException {
+        mockMetrics();
+        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(false);
+        HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
+        httpsClientRx.post(HOST, PATH, DATA)
+                .doOnSuccess(res -> {
+                    System.out.println("POST request wrongly succeeded.");
+                    Assert.fail();
+                })
+                .doOnError(ex -> {
+                    // Ensure correct exception is thrown
+                    System.out.println("Failed to POST request: " + ex.getMessage());
+                    Assert.assertThat(ex, Matchers.instanceOf(VertxException.class));
+                    Assert.assertThat(ex.getMessage(), Matchers.is(VERTX_EXCEPTION_MESSAGE));
+                })
+                .test()
+                .await(5000, TimeUnit.MILLISECONDS);
     }
 }

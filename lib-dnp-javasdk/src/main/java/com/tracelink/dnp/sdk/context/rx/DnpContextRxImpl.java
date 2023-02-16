@@ -231,7 +231,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                //.flatMap(ctx -> initializeFeatureToggleClient(this, metricRegistry))
                 .flatMapMaybe(ctx -> {
                     SolutionIdCache.setStartupContextRx(this);
                     return createSolutionClient(builder, metricRegistry, logger);
@@ -316,15 +315,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient)
                 .toSingle()
                 .doOnEvent((ign, ex) -> sample.stop(secretClientInitTimer));
-    }
-
-    private Single<DnpContextRxImpl> initializeFeatureToggleClient(DnpContextRxImpl dnpContextRx,
-                                                                   DefaultMetricRegistry metricRegistry) {
-        Timer featureToggleClientInitTimer = metricRegistry.timer(this.getClass(), "featureToggleClientInit");
-        var sample = Timer.start();
-        return FeatureToggleClient.initialize(dnpContextRx)
-                .doOnEvent(ign -> sample.stop(featureToggleClientInitTimer))
-                .toSingleDefault(dnpContextRx);
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,

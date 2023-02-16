@@ -131,19 +131,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private Single<HttpResponse> convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {
         Single<Buffer> bufferSingle = vertxResponse.rxBody();
         Single<HttpResponse> response = bufferSingle
-                .flatMap(buffer -> Try.of(buffer::toString).flatMap(bufferString -> {
-                    if (StringUtils.isEmpty(bufferString)) {
-                        logger.debug("Response body is empty.");
-                        return Try.success(new JsonObject());
-                    } else {
-                        return JsonObject.fromJson(bufferString);
-                    }
-                }).toSingle())
-                .map(json -> new HttpResponseEntityImpl()
+                .map(buffer -> new HttpResponseEntityImpl()
                         .withContentLength(Integer.parseInt(vertxResponse.getHeader("Content-Length")))
                         .withContentType(vertxResponse.getHeader("Content-Type"))
-                        .withRawContent(json.toString())
-                        .withJsonContent(json))
+                        .withRawContent(buffer.toString())
+                        .withJsonContent(JsonObject.fromJson(buffer.toString()).orElse((JsonObject) null)))
                 .map(entity -> new HttpResponseImpl()
                         .withStatusCode(vertxResponse.statusCode())
                         .withHeaders(convertVertxMultiMapIntoMap(vertxResponse.headers()))
@@ -173,12 +165,12 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
     private void logRequest(String host, String path, JsonObject data, Map<String, Object> customHeaders) {
         Try.run(() -> {
-            logger.debug(String.format("Sending HTTPS request @ %s/%s [%s]", host, path, data.toString()));
+            logger.info(String.format("Sending HTTPS request @ %s/%s [%s]", host, path, data.toString()));
             if (customHeaders != null) {
                 Map<String, String> stringMap = customHeaders.entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));
                 HashMap<String, String> stringHashMap = (HashMap<String, String>) stringMap;
-                logger.debug("Custom headers provided: " + stringHashMap.toString());
+                logger.info("Custom headers provided: " + stringHashMap.toString());
             } else {
                 logger.debug("Header override not provided.");
             }

@@ -83,8 +83,8 @@ public class OffsetTracker {
      * @param consumerRecord the record whose handler was just called on
      */
     public void postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        contextLogger.info("MPF_BATCH: Post processing message for:" +
-                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString());
+        contextLogger.info("MPF_BATCH: Post processing message for:"
+                + tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString());
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
         if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
                 || (tracker.previousKey(consumerRecord).equals(commitPointer))) {

@@ -231,9 +231,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMap(ctx -> initializeFeatureToggleClient(this, metricRegistry))
+                //.flatMap(ctx -> initializeFeatureToggleClient(this, metricRegistry))
                 .flatMapMaybe(ctx -> {
-                    SolutionIdCache.getStartupContextRx(this);
+                    SolutionIdCache.setStartupContextRx(this);
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {

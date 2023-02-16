@@ -170,8 +170,8 @@ public class SolutionIdCacheTest {
         when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(true);
 
-        SolutionIdCache.getStartupContextRx(dnpContextRx);
-        SolutionIdCache.getStartupContext(dnpContext);
+        SolutionIdCache.setStartupContextRx(dnpContextRx);
+        SolutionIdCache.setStartupContext(dnpContext);
 
         // Mock Redis Client
 

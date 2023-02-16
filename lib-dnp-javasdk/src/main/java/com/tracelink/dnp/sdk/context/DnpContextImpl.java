@@ -156,7 +156,7 @@ public class DnpContextImpl implements DnpContext {
                     return this;
                 })
                 .flatMapMaybe(dnpContext -> {
-                    SolutionIdCache.getStartupContext(this);
+                    SolutionIdCache.setStartupContext(this);
                     return EventUtils.createSolutionClient(builder, logger, false);
                 })
                 .map(solutionClient -> {

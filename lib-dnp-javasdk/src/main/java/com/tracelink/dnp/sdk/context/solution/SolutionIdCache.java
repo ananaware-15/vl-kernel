@@ -74,9 +74,8 @@ public class SolutionIdCache {
      * And it should only be called by the DnpContextRxImpl after first initializing the FeatureFlagClient
      *
      * @param context   DnpContextRx
-     * @return DnpContextRx the DnpContextRx
      */
-    public static DnpContextRx getStartupContextRx(DnpContextRx context) {
+    public static void setStartupContextRx(DnpContextRx context) {
         if (startupContextRx == null) {
             synchronized (LOCK) {
                 if (startupContextRx == null) {
@@ -84,7 +83,14 @@ public class SolutionIdCache {
                 }
             }
         }
+    }
+
+    public static DnpContextRx getStartupContextRx() {
         return startupContextRx;
+    }
+
+    public static DnpContext getStartupContext() {
+        return startupContext;
     }
 
     /**
@@ -93,9 +99,8 @@ public class SolutionIdCache {
      * And it should only be called by the DnpContextImpl after first initializing the FeatureFlagClient
      *
      * @param context   DnpContext
-     * @return DnpContext the DnpContext
      */
-    public static DnpContext getStartupContext(DnpContext context) {
+    public static void setStartupContext(DnpContext context) {
         if (startupContext == null) {
             synchronized (LOCK) {
                 if (startupContext == null) {
@@ -103,7 +108,6 @@ public class SolutionIdCache {
                 }
             }
         }
-        return startupContext;
     }
 
     /**
@@ -300,7 +304,7 @@ public class SolutionIdCache {
                                                        Boolean ignoreSolutionIdLookupException) {
 
         boolean useRedisForSolutionIdLookup =
-                FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, startupContextRx);
+                FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, getStartupContextRx());
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             logger.info("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
@@ -355,7 +359,7 @@ public class SolutionIdCache {
                                                        String ownerId,
                                                        Boolean ignoreSolutionIdLookupException) {
 
-        ConfigurationClient configurationClient = startupContext.configuration();
+        ConfigurationClient configurationClient = getStartupContext().configuration();
         Map configMap = ((ConfigurationClientImpl) configurationClient).getConfigMap();
 
         // If the config map is non null, then use the value in the config map if it is there

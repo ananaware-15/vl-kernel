@@ -134,6 +134,7 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.assertThat(requestOptions.getHost(), Matchers.is(HOST));
                     Assert.assertThat(requestOptions.getURI(), Matchers.is(PATH));
                     Assert.assertThat(requestOptions.isSsl(), Matchers.is(true));
+                    Assert.assertThat(requestOptions.getPort(), Matchers.is(HttpsClientRxImpl.HTTPS_STANDARD_PORT));
 
                     Mockito.verify(mockedHttpClientRequest).rxSend(reqBodyCaptor.capture());
                     Assert.assertThat(reqBodyCaptor.getValue(), Matchers.is(DATA.toString()));
@@ -180,6 +181,8 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.assertThat(requestOptions.getHost(), Matchers.is(HOST));
                     Assert.assertThat(requestOptions.getURI(), Matchers.is(PATH));
                     Assert.assertThat(requestOptions.isSsl(), Matchers.is(true));
+                    Assert.assertThat(requestOptions.getPort(), Matchers.is(HttpsClientRxImpl.HTTPS_STANDARD_PORT));
+
                     io.vertx.core.MultiMap capturedCustomHeaders = requestOptions.getHeaders();
                     var header = capturedCustomHeaders.get(REQ_CUSTOM_HEADER_KEY);
                     Assert.assertThat(header, Matchers.notNullValue());

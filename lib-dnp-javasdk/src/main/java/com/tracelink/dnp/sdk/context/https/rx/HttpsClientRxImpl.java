@@ -21,7 +21,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -33,6 +32,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private ModuleContext moduleContext;
     private ContextLogger logger;
     private boolean initialized;
+
+    protected static final int HTTPS_STANDARD_PORT = 443;
+    private static final String HTTPS_TIMER_NAME = "https";
+    private static final String CONTENT_LENGTH_KEY = "Content-Length";
+    private static final String CONTENT_TYPE_KEY = "Content-Type";
 
     /**
      * Construct a HttpsClientRxImpl.
@@ -87,14 +91,15 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         logRequest(host, path, data, null);
 
         RequestOptions requestOptions = new RequestOptions()
+                .setSsl(true)
                 .setHost(host)
+                .setPort(HTTPS_STANDARD_PORT)
                 .setURI(path)
-                .setMethod(HttpMethod.POST)
-                .setSsl(true);
+                .setMethod(HttpMethod.POST);
 
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer timer = metricRegistry.timer(this.getClass(), "https");
+        Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER_NAME);
 
         return vertxHttpClient.rxRequest(requestOptions)
                 .flatMap(req -> req.rxSend(data.toString()))
@@ -117,15 +122,16 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         logRequest(host, path, data, headers);
 
         RequestOptions requestOptions = new RequestOptions()
+                .setSsl(true)
                 .setHost(host)
+                .setPort(HTTPS_STANDARD_PORT)
                 .setURI(path)
                 .setMethod(HttpMethod.POST)
-                .setHeaders(convertHeadersMapIntoVertxMultiMap(headers))
-                .setSsl(true);
+                .setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
 
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer timer = metricRegistry.timer(this.getClass(), "https");
+        Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER_NAME);
 
         return vertxHttpClient.rxRequest(requestOptions)
                 .flatMap(req -> req.rxSend(data.toString()))
@@ -139,8 +145,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         Single<Buffer> bufferSingle = vertxResponse.rxBody();
         Single<HttpResponse> response = bufferSingle
                 .map(buffer -> new HttpResponseEntityImpl()
-                        .withContentLength(Integer.parseInt(vertxResponse.getHeader("Content-Length")))
-                        .withContentType(vertxResponse.getHeader("Content-Type"))
+                        .withContentLength(Integer.parseInt(vertxResponse.getHeader(CONTENT_LENGTH_KEY)))
+                        .withContentType(vertxResponse.getHeader(CONTENT_TYPE_KEY))
                         .withRawContent(buffer.toString())
                         .withJsonContent(JsonObject.fromJson(buffer.toString()).orElse((JsonObject) null)))
                 .map(entity -> new HttpResponseImpl()

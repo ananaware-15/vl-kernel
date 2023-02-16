@@ -55,6 +55,7 @@ public class OffsetTracker {
      */
     public void appendRecord(KafkaConsumerRecord<String, String> consumerRecord,
                              Pair<String, String> messageProcessingIdTypePair) {
+        contextLogger.info("MPF_BATCH: Append record to tracker" + messageProcessingIdTypePair.toString());
         tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
 
     }
@@ -67,6 +68,7 @@ public class OffsetTracker {
      */
     public void setHandlers(KafkaConsumerRecord<String, String> consumerRecord,
                             Set<TLMessageProcessor> messageProcessors) {
+        contextLogger.info("MPF_BATCH: Set handlers:" + messageProcessors.stream().map(TLMessageProcessor::getFQN));
         tracker.get(consumerRecord).setHandlers(messageProcessors);
         tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
     }
@@ -81,6 +83,8 @@ public class OffsetTracker {
      * @param consumerRecord the record whose handler was just called on
      */
     public void postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
+        contextLogger.info("MPF_BATCH: Post processing message for:" +
+                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString());
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
         if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
                 || (tracker.previousKey(consumerRecord).equals(commitPointer))) {

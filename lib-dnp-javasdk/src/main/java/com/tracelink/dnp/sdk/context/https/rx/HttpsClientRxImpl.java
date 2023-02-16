@@ -21,6 +21,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -130,7 +131,14 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private Single<HttpResponse> convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {
         Single<Buffer> bufferSingle = vertxResponse.rxBody();
         Single<HttpResponse> response = bufferSingle
-                .flatMap(buffer -> JsonObject.fromJson(buffer.toString()).toSingle())
+                .flatMap(buffer -> Try.of(buffer::toString).flatMap(bufferString -> {
+                    if (StringUtils.isEmpty(bufferString)) {
+                        logger.debug("Response body is empty.");
+                        return Try.success(new JsonObject());
+                    } else {
+                        return JsonObject.fromJson(bufferString);
+                    }
+                }).toSingle())
                 .map(json -> new HttpResponseEntityImpl()
                         .withContentLength(Integer.parseInt(vertxResponse.getHeader("Content-Length")))
                         .withContentType(vertxResponse.getHeader("Content-Type"))

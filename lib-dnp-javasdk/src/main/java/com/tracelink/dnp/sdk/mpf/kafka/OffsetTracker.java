@@ -105,6 +105,9 @@ public class OffsetTracker {
     private void executePreCommitHookAndCommitRecords() {
         try {
             if (lock.tryLock()) {
+                contextLogger.info(String.format("MPF_BATCH: Execute commit for %d messages starting from %s",
+                        batchSizeCounter,
+                        tracker.get(tracker.firstKey()).getMessageProcessingIdTypePair()));
                 var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
                 var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
                 var currentMessage = tracker.firstKey();

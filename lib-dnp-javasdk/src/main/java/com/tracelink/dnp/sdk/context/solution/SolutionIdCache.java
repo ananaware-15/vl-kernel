@@ -356,21 +356,11 @@ public class SolutionIdCache {
                                                        Boolean ignoreSolutionIdLookupException) {
 
         ConfigurationClient configurationClient = startupContext.configuration();
-        Map configMap = null;
+        Map configMap = ((ConfigurationClientImpl) configurationClient).getConfigMap();
 
-        try {
-            configMap = ((ConfigurationClientImpl) configurationClient).getConfigMap();
-
-        } catch (ClassCastException exception) {
-            logger.error("If we get a class cast exception then fix it");
-        }
-
-        if (Objects.isNull(configMap)) {
-            configMap = new HashMap();
-        }
-
-        boolean useRedisForSolutionIdLookup = MapUtils.getBoolean(
-                configMap, USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false);
+        // If the config map is non null, then use the value in the config map if it is there
+        boolean useRedisForSolutionIdLookup = (Objects.nonNull(configMap))
+                && MapUtils.getBoolean(configMap, USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false);
         if (useRedisForSolutionIdLookup) {
             logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
             if (ignoreSolutionIdLookupException) {

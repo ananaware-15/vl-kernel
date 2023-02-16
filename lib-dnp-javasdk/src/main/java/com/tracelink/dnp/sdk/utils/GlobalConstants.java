@@ -34,4 +34,7 @@ public class GlobalConstants {
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TLNK_59830_REDIS_SOLUTION_ID";
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
+
+    public static final String FORWARDING_OUTBOUND_MESSAGE_TYPE = "forwarding:outbound-request-messageType:v1";
+    public static final String FORWARDING_OUTBOUND_MESSAGE_SERVICE = "forwarding:outbound-request-messageService";
 }

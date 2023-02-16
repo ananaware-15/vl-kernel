@@ -90,10 +90,14 @@ public class MPFBaseUtil {
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
 
+    public static final String FORWARDING_OUTBOUND_MESSAGE_TYPE = "forwarding:outbound-request-messageType:v1";
+
     public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE_ONE = APP_NAME + ":decider-service-one:v1";
     public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
+
+    public static final String FORWARDING_OUTBOUND_MESSAGE_SERVICE = "forwarding:outbound-request-messageService";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
             "message-service-manager:submit-message-timer:v1";

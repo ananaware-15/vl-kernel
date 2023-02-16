@@ -22,6 +22,8 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -68,6 +70,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
@@ -292,6 +296,34 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(legacyMessage.getStack()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()));
+    }
+
+    @Test
+    public void activityPositiveTest_forwardingOutboundTest() {
+        Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
+                .withMessageType(FORWARDING_OUTBOUND_MESSAGE_TYPE)
+                .withMessageService(FORWARDING_OUTBOUND_MESSAGE_SERVICE);
+        MPFIntermediateMessageV2 outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+
+        ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
+        forwardingMessagePayload.setData(
+                new Data()
+                    .withDestinationTLRegion("eu-central-1")
+                    .withAppS3Message("messageFileContents")
+        );
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_TYPE);
+        returnSuccess.setResponsePayload(forwardingMessagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(outboundIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
     }
 
     @Test

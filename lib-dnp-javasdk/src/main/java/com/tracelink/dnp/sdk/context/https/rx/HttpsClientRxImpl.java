@@ -86,11 +86,17 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     public Single<HttpResponse> post(String host, String path, JsonObject data) {
         logRequest(host, path, data, null);
 
+        RequestOptions requestOptions = new RequestOptions()
+                .setHost(host)
+                .setURI(path)
+                .setMethod(HttpMethod.POST)
+                .setSsl(true);
+
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         Timer timer = metricRegistry.timer(this.getClass(), "https");
 
-        return vertxHttpClient.rxRequest(HttpMethod.POST, host, path)
+        return vertxHttpClient.rxRequest(requestOptions)
                 .flatMap(req -> req.rxSend(data.toString()))
                 .doOnSuccess(this::logResponse)
                 .flatMap(this::convertVertxResponseToTlResponse)
@@ -110,11 +116,12 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     public Single<HttpResponse> post(String host, String path, JsonObject data, Map<String, Object> headers) {
         logRequest(host, path, data, headers);
 
-        RequestOptions requestOptions = new RequestOptions();
-        requestOptions.setHost(host);
-        requestOptions.setURI(path);
-        requestOptions.setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
-        requestOptions.setMethod(HttpMethod.POST);
+        RequestOptions requestOptions = new RequestOptions()
+                .setHost(host)
+                .setURI(path)
+                .setMethod(HttpMethod.POST)
+                .setHeaders(convertHeadersMapIntoVertxMultiMap(headers))
+                .setSsl(true);
 
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);

@@ -29,7 +29,11 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.*;
+import java.util.AbstractMap;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(PowerMockRunner.class)
@@ -79,9 +83,6 @@ public class HttpsClientRxImplTest extends TestCase {
                     .thenReturn(Single.error(new VertxException(VERTX_EXCEPTION_MESSAGE)));
         }
         HttpClient mockedVertxHttpClient = Mockito.mock(HttpClient.class);
-        Mockito.when(mockedVertxHttpClient
-                .rxRequest(Mockito.any(), Mockito.isA(String.class), Mockito.isA(String.class)))
-                .thenReturn(Single.just(mockedVertxHttpClientRequest));
         Mockito.when(mockedVertxHttpClient.rxRequest(Mockito.any(RequestOptions.class)))
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
 
@@ -120,20 +121,19 @@ public class HttpsClientRxImplTest extends TestCase {
                             Matchers.is(JsonObject.fromJson(RAW_JSON_RESPONSE_BODY).orElse(new JsonObject())));
 
                     // Ensure Vert.x HTTP APIs are called with correct arguments
-                    ArgumentCaptor<HttpMethod> httpMethodCaptor = ArgumentCaptor.forClass(HttpMethod.class);
-                    ArgumentCaptor<String> hostCaptor = ArgumentCaptor.forClass(String.class);
-                    ArgumentCaptor<String> pathCaptor = ArgumentCaptor.forClass(String.class);
+                    ArgumentCaptor<RequestOptions> requestOptionsCaptor = ArgumentCaptor.forClass(RequestOptions.class);
                     ArgumentCaptor<String> reqBodyCaptor = ArgumentCaptor.forClass(String.class);
 
                     HttpClient mockedHttpClient = clientTriple.getMiddle();
                     HttpClientRequest mockedHttpClientRequest = clientTriple.getRight();
 
-                    Mockito.verify(mockedHttpClient)
-                            .rxRequest(httpMethodCaptor.capture(), hostCaptor.capture(), pathCaptor.capture());
+                    Mockito.verify(mockedHttpClient).rxRequest(requestOptionsCaptor.capture());
+                    RequestOptions requestOptions = requestOptionsCaptor.getValue();
 
-                    Assert.assertThat(httpMethodCaptor.getValue(), Matchers.is(HttpMethod.POST));
-                    Assert.assertThat(hostCaptor.getValue(), Matchers.is(HOST));
-                    Assert.assertThat(pathCaptor.getValue(), Matchers.is(PATH));
+                    Assert.assertThat(requestOptions.getMethod(), Matchers.is(HttpMethod.POST));
+                    Assert.assertThat(requestOptions.getHost(), Matchers.is(HOST));
+                    Assert.assertThat(requestOptions.getURI(), Matchers.is(PATH));
+                    Assert.assertThat(requestOptions.isSsl(), Matchers.is(true));
 
                     Mockito.verify(mockedHttpClientRequest).rxSend(reqBodyCaptor.capture());
                     Assert.assertThat(reqBodyCaptor.getValue(), Matchers.is(DATA.toString()));
@@ -179,6 +179,11 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.assertThat(requestOptions.getMethod(), Matchers.is(HttpMethod.POST));
                     Assert.assertThat(requestOptions.getHost(), Matchers.is(HOST));
                     Assert.assertThat(requestOptions.getURI(), Matchers.is(PATH));
+                    Assert.assertThat(requestOptions.isSsl(), Matchers.is(true));
+                    io.vertx.core.MultiMap capturedCustomHeaders = requestOptions.getHeaders();
+                    var header = capturedCustomHeaders.get(REQ_CUSTOM_HEADER_KEY);
+                    Assert.assertThat(header, Matchers.notNullValue());
+                    Assert.assertThat(header, Matchers.is(REQ_CUSTOM_HEADER_VALUE));
 
                     Mockito.verify(mockedHttpClientRequest).rxSend(reqBodyCaptor.capture());
                     Assert.assertThat(reqBodyCaptor.getValue(), Matchers.is(DATA.toString()));

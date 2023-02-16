@@ -145,7 +145,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         Single<Buffer> bufferSingle = vertxResponse.rxBody();
         Single<HttpResponse> response = bufferSingle
                 .map(buffer -> new HttpResponseEntityImpl()
-                        .withContentLength(Integer.parseInt(vertxResponse.getHeader(CONTENT_LENGTH_KEY)))
+                        .withContentLength(Try.of(() -> Integer.parseInt(vertxResponse.getHeader(CONTENT_LENGTH_KEY)))
+                                .orElse(0))
                         .withContentType(vertxResponse.getHeader(CONTENT_TYPE_KEY))
                         .withRawContent(buffer.toString())
                         .withJsonContent(JsonObject.fromJson(buffer.toString()).orElse((JsonObject) null)))
@@ -178,7 +179,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
     private void logRequest(String host, String path, JsonObject data, Map<String, Object> customHeaders) {
         Try.run(() -> {
-            logger.info(String.format("Sending HTTPS request @ %s/%s [%s]", host, path, data.toString()));
+            logger.info(String.format("Sending HTTPS request @ %s%s [%s]", host, path, data.toString()));
             if (customHeaders != null) {
                 Map<String, String> stringMap = customHeaders.entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));

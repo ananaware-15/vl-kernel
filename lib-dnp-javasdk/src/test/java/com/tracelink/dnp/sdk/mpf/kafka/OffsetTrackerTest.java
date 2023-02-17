@@ -105,8 +105,8 @@ public class OffsetTrackerTest {
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
-        verify(processor1, times(1)).preCommitHook(anyList());
-        verify(processor2, times(1)).preCommitHook(anyList());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+        verify(processor2, times(1)).preCommitHook(any(), anyList());
     }
 
     @Test
@@ -128,7 +128,7 @@ public class OffsetTrackerTest {
                 new MessageProcessor(entry.getKey(), Set.copyOf(entry.getValue()))).collect(Collectors.toList());
         pool.invokeAll(tasks);
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(1)).preCommitHook(anyList());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
 
         messageHandlers = batch2.stream()
                 .collect(Collectors.toMap(Triple::getLeft, record -> messageProcessors));
@@ -136,13 +136,13 @@ public class OffsetTrackerTest {
                 new MessageProcessor(entry.getKey(), Set.copyOf(entry.getValue()))).collect(Collectors.toList());
         pool.invokeAll(tasks);
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(5)).preCommitHook(anyList());
+        verify(processor1, times(5)).preCommitHook(any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
         Thread.sleep(1200);
         assertNull(offsetTracker.getCommitPointer());
-        verify(processor1, times(6)).preCommitHook(anyList());
+        verify(processor1, times(6)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
     }
 

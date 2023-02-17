@@ -519,7 +519,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
+    public void preCommitHook(ContextLogger logger, List<Pair<String, String>> messageProcessingIdTypePairs) {
         //dummy implementation. do nothing.
     }
 }

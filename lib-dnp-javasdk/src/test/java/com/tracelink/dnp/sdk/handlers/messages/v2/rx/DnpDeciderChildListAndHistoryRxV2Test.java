@@ -277,11 +277,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 
     @TLMessageHandler(
@@ -294,11 +289,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
-        }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
         }
     }
 

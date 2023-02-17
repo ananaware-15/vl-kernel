@@ -132,7 +132,8 @@ public class OffsetTracker {
                     }
                     commitCounter++;
                 }
-                messageHandlers.forEach(TLMessageProcessor::preCommitHook);
+                messageHandlers.forEach((handler, messageIdTypePairs) -> handler
+                        .preCommitHook(contextLogger, messageIdTypePairs));
                 kafkaConsumer.consumerCommit(consumerRecords);
 
                 if (batchSizeCounter >= batchMaxSize) {

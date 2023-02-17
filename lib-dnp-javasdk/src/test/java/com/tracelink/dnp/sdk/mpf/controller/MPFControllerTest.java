@@ -200,11 +200,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage mpfMessage) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 
     public static class DeciderTestProcessorV1 extends DnpDeciderProcessorRxV1 {

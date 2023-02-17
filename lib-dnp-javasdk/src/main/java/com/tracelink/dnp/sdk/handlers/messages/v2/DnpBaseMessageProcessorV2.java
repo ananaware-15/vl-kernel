@@ -628,7 +628,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
-        messageHandlerRx.preCommitHook(messageProcessingIdTypePairs);
+    public void preCommitHook(ContextLogger contextLogger, List<Pair<String, String>> messageProcessingIdTypePairs) {
+        messageHandlerRx.preCommitHook(contextLogger, messageProcessingIdTypePairs);
     }
 }

@@ -66,11 +66,6 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair));
     }
 
-    @Override
-    public void preCommitHook(List<Pair<String, String>> list) {
-        // Default implementation: no-ops
-    }
-
     /**
      * Transitions a message flow to the next state.
      *

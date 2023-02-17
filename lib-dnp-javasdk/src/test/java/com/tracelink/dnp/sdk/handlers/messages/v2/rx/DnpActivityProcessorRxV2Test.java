@@ -598,10 +598,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         public Single<TLActivityReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-        }
     }
 
     @TLMessageHandler(
@@ -610,15 +606,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
             disableTranslation = true
     )
     public static class DisableTranslateActivity implements TLActivityMessageHandlerRxV2<TLObject> {
-
         @Override
         public Single<TLActivityReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
-        }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
         }
     }
 }

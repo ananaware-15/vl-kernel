@@ -198,10 +198,5 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                                                              SingleMessage<TLObject> message) {
             return Single.just(new TLNotificationReturnV2());
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 }

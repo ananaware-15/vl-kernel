@@ -166,9 +166,4 @@ public class TLDefaultMpfErrorHandler implements
         }
         return timerName;
     }
-
-    @Override
-    public void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs) {
-        //dummy implementation. do nothing.
-    }
 }

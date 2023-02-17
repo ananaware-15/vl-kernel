@@ -704,11 +704,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                                                              SingleMessage<TLObject> payload) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 
     @TLMessageHandler(
@@ -722,11 +717,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         public Single<TLNotificationReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                                   SingleMessage<TLObject> payload) {
             return null;
-        }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
         }
     }
 }

@@ -27,9 +27,4 @@ public class DeciderErrorHandler implements TLErrorMessageHandlerRxV2<SingleMess
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TestMpfMessageV2> message) {
         return null;
     }
-
-    @Override
-    public void preCommitHook(List<Pair<String, String>> list) {
-
-    }
 }

@@ -438,11 +438,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
                                                         SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 }
 

@@ -1080,10 +1080,5 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
         }
-
-        @Override
-        public void preCommitHook(List<Pair<String, String>> list) {
-
-        }
     }
 }

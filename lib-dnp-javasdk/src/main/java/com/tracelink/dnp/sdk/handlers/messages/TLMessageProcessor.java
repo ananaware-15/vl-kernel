@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -77,10 +78,12 @@ public interface TLMessageProcessor {
     /**
      * Batch processing support. This method passes all messages that are ready for processing
      *
+     * @param contextLogger ContextLogger
      * @param messageProcessingIdTypePairs List of message identifier consists of a message processing id
-     *                                     and a message type
+     *                                     and a message typ
+
      */
-    void preCommitHook(List<Pair<String, String>> messageProcessingIdTypePairs);
+    void preCommitHook(ContextLogger contextLogger, List<Pair<String, String>> messageProcessingIdTypePairs);
 
     /**
      * Get FQN for message handlers

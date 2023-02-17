@@ -21,7 +21,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.HashMap;
@@ -30,10 +29,10 @@ import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
 
-    private HttpClient vertxHttpClient;
+    //private HttpClient vertxHttpClient;
     private ModuleContext moduleContext;
     private ContextLogger logger;
-    private boolean initialized;
+    private Vertx vertx;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     private static final String HTTPS_TIMER_NAME = "https";
@@ -46,39 +45,10 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @param moduleContext - module context
      * @param logger        - logger
      */
-    public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger) {
+    public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger, Vertx vertx) {
         this.moduleContext = moduleContext;
         this.logger = logger;
-    }
-
-    /**
-     * Initialize the HTTPS Client.
-     *
-     * @return Completable when the client is initialized
-     */
-    public Completable initialize() {
-        Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
-        return initialize(vertx.createHttpClient());
-    }
-
-    /**
-     * Initialize the HTTPS Client with a Vert.X client.
-     *
-     * @param httpClient - Vert.x HttpClient
-     * @return Completable when the client is initialized
-     */
-    public Completable initialize(HttpClient httpClient) {
-        Completable initializer;
-        if (httpClient != null) {
-            initializer = Completable.fromAction(() -> vertxHttpClient = httpClient);
-        } else {
-            initializer = Completable.fromAction(() -> {
-                Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
-                vertxHttpClient = vertx.createHttpClient();
-            });
-        }
-        return initializer.doOnComplete(() -> initialized = true).doOnError(ex ->
-                logger.error("Failed to initialize HTTP Client", ex));
+        this.vertx = vertx;
     }
 
     /**
@@ -120,12 +90,16 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER_NAME);
 
+        HttpClient vertxHttpClient = vertx.createHttpClient();
         return vertxHttpClient.rxRequest(requestOptions)
                 .flatMap(req -> req.rxSend(data.toString()))
                 .doOnSuccess(this::logResponse)
                 .flatMap(this::convertVertxResponseToTlResponse)
                 .doOnError(ex -> logError(host, path, ex))
-                .doFinally(() -> sample.stop(timer));
+                .doFinally(() -> {
+                    vertxHttpClient.close();
+                    sample.stop(timer);
+                });
     }
 
     private Single<HttpResponse> convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {

@@ -247,10 +247,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.worldviewClient = wv;
                     return this;
                 })
-                .flatMap(ctx -> {
-                    this.httpsClient = new HttpsClientRxImpl(builder.getModuleContext(), builder.getLogger());
-                    var httpsClientImpl = (HttpsClientRxImpl) this.httpsClient;
-                    return httpsClientImpl.initialize().andThen(Maybe.just(this));
+                .map(ctx -> {
+                    this.httpsClient = new HttpsClientRxImpl(
+                            builder.getModuleContext(), builder.getLogger(), builder.getVertx());
+                    return this;
                 })
                 .flatMap(this::validateFieldsMaybe)
                 .doOnEvent((resp, err) -> contextInitializeSample.stop(contextInitializeTimer));

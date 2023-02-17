@@ -12,6 +12,7 @@ import io.vertx.core.VertxException;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.reactivex.core.MultiMap;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
@@ -54,10 +55,6 @@ public class HttpsClientRxImplTest extends TestCase {
     private static final JsonObject DATA = new JsonObject().put("testData", "data");
 
     private Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success) {
-        ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
-        ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
-        HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger);
-
         HttpClientResponse mockedVertxHttpClientResponse = Mockito.mock(HttpClientResponse.class);
         MultiMap mockedVertxHeaders = Mockito.mock(MultiMap.class);
         Map.Entry<String, String> headerEntry = new AbstractMap.SimpleEntry<String, String>("foo", "bar");
@@ -86,7 +83,13 @@ public class HttpsClientRxImplTest extends TestCase {
         Mockito.when(mockedVertxHttpClient.rxRequest(Mockito.any(RequestOptions.class)))
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
 
-        httpsClientRx.initialize(mockedVertxHttpClient).subscribe();
+        Vertx mockedVertx = Mockito.mock(Vertx.class);
+        Mockito.when(mockedVertx.createHttpClient()).thenReturn(mockedVertxHttpClient);
+
+        ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
+        ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
+        HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger, mockedVertx);
+
         return Triple.of(httpsClientRx, mockedVertxHttpClient, mockedVertxHttpClientRequest);
     }
 
@@ -144,6 +147,10 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.fail();
                 })
                 .test()
+                .assertValue(resp -> { // ensure client is closed at the end
+                    Mockito.verify(clientTriple.getMiddle()).close();
+                    return true;
+                })
                 .assertNoErrors()
                 .await(5000, TimeUnit.MILLISECONDS);
     }
@@ -196,6 +203,10 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.fail();
                 })
                 .test()
+                .assertValue(resp -> { // ensure client is closed at the end
+                    Mockito.verify(clientTriple.getMiddle()).close();
+                    return true;
+                })
                 .assertNoErrors()
                 .await(5000, TimeUnit.MILLISECONDS);
     }
@@ -217,6 +228,10 @@ public class HttpsClientRxImplTest extends TestCase {
                     Assert.assertThat(ex.getMessage(), Matchers.is(VERTX_EXCEPTION_MESSAGE));
                 })
                 .test()
+                .assertError(ex -> { // ensure client is closed at the end, even on error
+                    Mockito.verify(clientTriple.getMiddle()).close();
+                    return true;
+                })
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 }

@@ -8,10 +8,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -23,13 +21,13 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -74,8 +72,6 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-
-    private final Vertx vertx;
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
@@ -88,7 +84,7 @@ public class MPFS3Client {
     private final String dynamicBucketName;
     private final String staticBucketName;
     private final String transferBucketName;
-    private final ContextLogger contextLogger;
+    private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -105,13 +101,12 @@ public class MPFS3Client {
     /**
      * Constructor for MPFS3Client
      *
-     * @param contextLogger the contextLogger
-     * @param moduleContext the moduleContext
-     * @param vertx         vertx
+     * @param pipelineManager   Pipeline Manager for app
      */
-    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
-        this.vertx = vertx;
-        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+    public MPFS3Client(TLMessagePipelineManager pipelineManager) {
+        this.pipelineManager = pipelineManager;
+        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
+                .getConfig(pipelineManager.getContextLogger(), pipelineManager.getModuleContext());
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
@@ -121,7 +116,6 @@ public class MPFS3Client {
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
-        this.contextLogger = contextLogger;
     }
 
     /**
@@ -319,7 +313,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        return vertx.rxExecuteBlocking(promise ->
+        return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
                                 .onSuccess(putObjectResponse -> Try.run(inputStream::close)
@@ -517,7 +511,8 @@ public class MPFS3Client {
      * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
      */
     public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
-        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
+        pipelineManager.getContextLogger()
+                .debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
         return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
                 ? Single.just(false)
                 : Single.fromCallable(() ->

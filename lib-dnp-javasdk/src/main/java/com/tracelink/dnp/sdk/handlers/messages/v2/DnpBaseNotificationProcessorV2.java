@@ -150,8 +150,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
-                                        tlRequestMessage.getMessageOptions()
-                                )))).toList());
+                                        tlRequestMessage.getMessageOptions(),
+                                        mpfIntermediateMessage.getMessage().getMessageFlow())))).toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

@@ -1,19 +1,19 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
-
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
+import org.apache.commons.collections4.ListUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
 public class WorldviewBatchWriteResultImpl implements BatchWriteResult {
-    private List<WriteResultEntry> documents;
-    private List<String> deletedKeys;
-    private long dbTxId;
+    private final List<WriteResultEntry> documents;
+    private final List<String> deletedKeys;
+    private final long dbTxId;
 
     /**
      * Constructor.
@@ -28,7 +28,7 @@ public class WorldviewBatchWriteResultImpl implements BatchWriteResult {
                 .stream()
                 .map(WorldviewWriteResultEntryImpl::new)
                 .collect(Collectors.toList());
-        this.deletedKeys = batchWriteResult.getDeletedKeys();
+        this.deletedKeys = ListUtils.emptyIfNull(batchWriteResult.getDeletedKeys());
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 
@@ -48,7 +48,7 @@ public class WorldviewBatchWriteResultImpl implements BatchWriteResult {
                         .equalsIgnoreCase(WvUtils.QUERY_SCOPE_SCHEMA_ID)) : true)
                 .map(WorldviewWriteResultEntryImpl::new)
                 .collect(Collectors.toList());
-        this.deletedKeys = batchWriteResult.getDeletedKeys();
+        this.deletedKeys = ListUtils.emptyIfNull(batchWriteResult.getDeletedKeys());
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 

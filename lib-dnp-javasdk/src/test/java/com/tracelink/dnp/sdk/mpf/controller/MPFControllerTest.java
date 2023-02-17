@@ -54,6 +54,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -330,6 +331,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
+        TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
+        handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
+
+        TLMessagePipelineManager pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
+        pipelineManager.setContextReqs(contextReqs);
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
@@ -338,16 +346,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
-                        .withScanRecord(createScanRecord(errorDeciderHandler));
+                        .withScanRecord(createScanRecord(errorDeciderHandler))
+                        .withPipelineManager(pipelineManager);
         DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
                 new ErrorDeciderTestProcessorV2(messageProcessorV2Builder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DECIDER_ERROR_MESSAGE_TYPE,
                         PREFIX + DECIDER_MESSAGE_SERVICE);
-
-        TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
-        handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
         handlerRegistry.getErrorHandlers().addErrorHandler(dnpBaseDeciderErrorMessageProcessorV2);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -417,8 +421,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         mpfs3Client = mock(MPFS3Client.class);
 
-        MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs, handlerRegistry,
-                consumerConfig, mpfs3Client);
+        MPFController mpfController = new MPFController(pipelineManager, consumerConfig, mpfs3Client);
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);
@@ -558,7 +561,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(false));
         when(adapterErrorV2.getMessageClass()).thenReturn(MPFMessageClass.ERROR_RESPONSE);
-        when(adapterErrorV2.getDefaultErrorMessageHandlerOwner()).thenReturn(OWNER_ID_2);
+        when(adapterErrorV2.getDefaultMessageHandlerOwner()).thenReturn(OWNER_ID_2);
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordErrorMessageV2())
                 .test()
                 .awaitCount(1)
@@ -568,7 +571,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV1, never()).uploadMessagesToS3(anyList());
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(adapterErrorV2, atLeastOnce()).getDefaultErrorMessageHandlerOwner();
+        verify(adapterErrorV2, atLeastOnce()).getDefaultMessageHandlerOwner();
         verify(adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterErrorV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

@@ -76,7 +76,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             });
         }
         return initializer.doOnComplete(() -> initialized = true).doOnError(ex ->
-                System.out.println("Failed to initialize HTTP Client: " + ex.getMessage()));
+                logger.error("Failed to initialize HTTP Client", ex));
     }
 
     /**

@@ -21,6 +21,8 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -88,25 +90,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * @return HTTPS response
      */
     public Single<HttpResponse> post(String host, String path, JsonObject data) {
-        logRequest(host, path, data, null);
-
-        RequestOptions requestOptions = new RequestOptions()
-                .setSsl(true)
-                .setHost(host)
-                .setPort(HTTPS_STANDARD_PORT)
-                .setURI(path)
-                .setMethod(HttpMethod.POST);
-
-        Timer.Sample sample = Timer.start();
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER_NAME);
-
-        return vertxHttpClient.rxRequest(requestOptions)
-                .flatMap(req -> req.rxSend(data.toString()))
-                .doOnSuccess(this::logResponse)
-                .flatMap(this::convertVertxResponseToTlResponse)
-                .doOnError(ex -> logError(host, path, ex))
-                .doFinally(() -> sample.stop(timer));
+        return post(host, path, data, new HashMap<>());
     }
 
     /**
@@ -126,8 +110,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 .setHost(host)
                 .setPort(HTTPS_STANDARD_PORT)
                 .setURI(path)
-                .setMethod(HttpMethod.POST)
-                .setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
+                .setMethod(HttpMethod.POST);
+
+        if (MapUtils.isNotEmpty(headers)) {
+            requestOptions.setHeaders(convertHeadersMapIntoVertxMultiMap(headers));
+        }
 
         Timer.Sample sample = Timer.start();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -159,18 +146,22 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 logger.error("Failed to convert Vert.x response to TL response", ex));
     }
 
-    private MultiMap convertHeadersMapIntoVertxMultiMap(Map<String, Object> headers) { // TODO convert to return try
-        Map<String, String> headersStringMap;
-        try {
-            headersStringMap = headers.entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue()));
-        } catch (Exception ex) {
-            logger.warn("Failed to cast headers map values into strings", ex);
-            headersStringMap = new HashMap<>();
-        }
-        MultiMap multiMap = new HeadersMultiMap();
-        multiMap.addAll(headersStringMap);
-        return multiMap;
+    private MultiMap convertHeadersMapIntoVertxMultiMap(Map<String, Object> headers) {
+        return Try.of(() -> headers.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> (String) entry.getValue())))
+                .recoverWith(ex -> {
+                    logger.warn("Failed to cast headers map values into strings", ex);
+                    return Try.success(new HashMap<>());
+                })
+                .map(headersStringMap -> {
+                    MultiMap multiMap = new HeadersMultiMap();
+                    multiMap.addAll(headersStringMap);
+                    return multiMap;
+                })
+                .getOrElseGet(ex -> {
+                    logger.error("Failed to create Vert.x MultiMap", ex);
+                    return new HeadersMultiMap();
+                });
     }
 
     private Map<String, Object> convertVertxMultiMapIntoMap(io.vertx.reactivex.core.MultiMap headers) {

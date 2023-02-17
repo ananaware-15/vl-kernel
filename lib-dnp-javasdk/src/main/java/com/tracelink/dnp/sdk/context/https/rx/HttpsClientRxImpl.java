@@ -41,6 +41,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      *
      * @param moduleContext - module context
      * @param logger        - logger
+     * @param vertx         - Vert.x instance
      */
     public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger, Vertx vertx) {
         this.moduleContext = moduleContext;

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.https.rx;
 
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.https.HttpResponse;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -11,7 +10,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.MultiMap;
 import io.vertx.core.http.HttpMethod;
@@ -29,7 +27,6 @@ import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
 
-    //private HttpClient vertxHttpClient;
     private ModuleContext moduleContext;
     private ContextLogger logger;
     private Vertx vertx;

@@ -11,7 +11,7 @@ public class HttpResponseEntityImpl implements HttpResponseEntity {
     private String rawContent;
 
     /**
-     * Create a HttpResponseEntityImpl.
+     * Construct a HttpResponseEntityImpl.
      */
     public HttpResponseEntityImpl() {
     }

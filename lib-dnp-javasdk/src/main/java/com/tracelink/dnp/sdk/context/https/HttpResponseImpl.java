@@ -13,7 +13,7 @@ public class HttpResponseImpl implements HttpResponse {
     private HttpResponseEntityImpl httpResponseEntity;
 
     /**
-     * Create a HttpResponseImpl.
+     * Construct a HttpResponseImpl.
      */
     public HttpResponseImpl() {
     }

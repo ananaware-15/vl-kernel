@@ -3,10 +3,8 @@ package com.tracelink.dnp.sdk.context.https.js;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
-
-import java.util.Map;
 
 @JsClass(displayName = "HttpResponseEntity")
 public class HttpResponseEntityJs {
@@ -28,7 +26,7 @@ public class HttpResponseEntityJs {
      * @return content length
      */
     @HostAccess.Export
-    @JsProperty(type = Map.class, name = "contentLength", description = "Gets the content length")
+    @JsProperty(type = String.class, name = "contentLength", description = "Gets the content length")
     @JsonProperty("contentLength")
     public int getContentLength() {
         return contentLength;
@@ -46,7 +44,7 @@ public class HttpResponseEntityJs {
      */
     @HostAccess.Export
     @JsonProperty("contentLength")
-    @JsProperty(type = Map.class, name = "contentType", description = "Gets the content type")
+    @JsProperty(type = String.class, name = "contentType", description = "Gets the content type")
     public String getContentType() {
         return contentType;
     }
@@ -62,7 +60,7 @@ public class HttpResponseEntityJs {
      * @return response JSON content
      */
     @HostAccess.Export
-    @JsProperty(type = Map.class, name = "jsonContent", description = "Gets the JSON content")
+    @JsProperty(type = JsonObject.class, name = "jsonContent", description = "Gets the JSON content")
     @JsonProperty("jsonContent")
     public JsonObject getJsonContent() {
         return jsonContent;
@@ -79,7 +77,7 @@ public class HttpResponseEntityJs {
      * @return response content
      */
     @HostAccess.Export
-    @JsProperty(type = Map.class, name = "raw content", description = "Gets the raw content")
+    @JsProperty(type = String.class, name = "rawContent", description = "Gets the raw content")
     @JsonProperty("rawContent")
     public String getRawContent() {
         return rawContent;

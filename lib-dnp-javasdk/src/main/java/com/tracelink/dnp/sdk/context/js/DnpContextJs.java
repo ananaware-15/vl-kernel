@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
+import com.tracelink.dnp.sdk.context.https.js.HttpsClientJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
@@ -44,6 +45,7 @@ public class DnpContextJs implements TLContext {
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
     private final TranslateClient translateClient;
+    private final HttpsClientJs httpsClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
@@ -69,6 +71,7 @@ public class DnpContextJs implements TLContext {
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
+        this.httpsClient = new HttpsClientJs(delegate.https(), jsJava);
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -94,6 +97,7 @@ public class DnpContextJs implements TLContext {
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
         this.translateClient = contextJs.translateClient;
+        this.httpsClient = contextJs.httpsClient;
         this.moduleContext = contextJs.moduleContext;
         this.dnpContextRx = contextJs.dnpContextRx;
     }
@@ -258,6 +262,16 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public TranslateClient translate() {
         return translateClient;
+    }
+
+    @JsFunction(description = "Returns the HTTPS client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = HttpsClientJs.class,
+                    description = "The HTTPS client instance."))
+    @HostAccess.Export
+    public HttpsClientJs https() {
+        return httpsClient;
     }
 
     public DnpContextRx contextRx() {

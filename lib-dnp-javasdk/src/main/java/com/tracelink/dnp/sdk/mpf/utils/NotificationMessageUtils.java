@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -43,7 +43,7 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_FACT_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
@@ -231,26 +231,21 @@ public class NotificationMessageUtils {
     /**
      * The method to create a Multi-Region Outbound Mpf Fact Message
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param destinationTLRegion  - Destination region for message
-     * @return Message object for sending a fact
+     * @param factMessage         - multi-region fact message to wrap with outbound message
+     * @param logger              - contextLogger to log errors
+     * @param translateClient     - translateClient
+     * @param destinationTLRegion - Destination region for message
+     * @return Outbound message object for sending a multi-region fact
      */
-    public static Single<Message> createOutboundMpfFactMessage(ContextLogger logger,
-                                                               String messageType, TLObject payload,
-                                                               HeadersInternalRequestHeaderV2 header,
+    public static Single<Message> createOutboundMpfFactMessage(Message factMessage, ContextLogger logger,
                                                                Optional<TranslateClient> translateClient,
                                                                String destinationTLRegion) {
-        return createFactMessage(logger, messageType, payload, header, translateClient)
-                .flatMap(factMessage -> Json.encode(factMessage).toSingle()
-                        .flatMap(factJson -> createFactMessage(logger,
-                                FORWARDING_FACT_TYPE, new ForwardingOutboundMpfMessageV1()
-                                        .withData(new Data().withAppS3Message(factJson)
-                                                .withDestinationTLRegion(destinationTLRegion)),
-                                header, translateClient)));
+        return Json.encode(factMessage).toSingle()
+                .flatMap(factJson -> createFactMessage(logger,
+                        FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, new ForwardingOutboundMpfMessageV1()
+                                .withData(new Data().withAppS3Message(factJson)
+                                        .withDestinationTLRegion(destinationTLRegion)),
+                        factMessage.getContext().getHeaders(), translateClient));
 
     }
 }

@@ -57,6 +57,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
@@ -348,6 +349,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
 
+        when(mpfConfigRetriever.getConfigForMessageService(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE))
+                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
@@ -356,6 +360,12 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getOutboundFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);

@@ -4,14 +4,16 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -20,10 +22,10 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.transport.MessageClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -45,10 +47,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.time.Instant;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_FACT_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -56,23 +59,23 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class, MessageUtils.class})
+@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class})
 public class ExternalMessageClientImplTest extends ContextTestHelper {
     private DnpContextRx dnpContextRx;
+    private DnpContext dnpContext;
     private S3ClientRx s3ClientRx;
     private MessageClientRxImpl messageClientRx;
+    private MessageClientImpl messageClient;
     private Message message;
     protected static MPFConfigRetriever mpfConfigRetriever;
 
@@ -115,7 +118,25 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class), any(EventClientRx.class)))
                 .thenReturn(Completable.complete());
-        //PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
+        when(messageClientRx.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class)))
+                .thenReturn(Completable.complete());
+        when(messageClientRx.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
+                any(AdminMessageOptions.class))).thenReturn(Completable.complete());
+        PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
+        when(transportClientRx.messages()).thenReturn(messageClientRx);
+
+        dnpContext = mock(DnpContext.class);
+        TransportClient transportClient = mock(TransportClient.class);
+        messageClient = mock(MessageClientImpl.class);
+
+        when(dnpContext.log()).thenReturn(logger);
+        when(dnpContext.transport()).thenReturn(transportClient);
+        when(transportClient.messages()).thenReturn(messageClient);
+
+        when(messageClient.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class)))
+                .thenReturn(Completable.complete());
+        when(messageClient.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
+                any(AdminMessageOptions.class))).thenReturn(Completable.complete());
 
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
@@ -146,39 +167,61 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     @Test
-    public void testPublishFactMultiRegion() {
-        final String messageType = "ut:test:v1";
-        final String payload = "{}";
-
-        HeaderContextV2 headerContext = new HeaderContextV2()
-                .withOwnerId(uuid());
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                .withContext(headerContext);
-        AdminMessageOptions messageOptions = new AdminMessageOptions();
-        messageOptions.setDestinationRegion("destinationRegion");
-        messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(1));
-        EventClientRx eventClientRx = mock(EventClientRx.class);
-
-
-        mpfConfigRetriever = PowerMockito.mock(MPFConfigRetriever.class);
-        mockStatic(MPFConfigRetriever.class);
-        PowerMockito.when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
-        PowerMockito.when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
-        PowerMockito.when(mpfConfigRetriever.getConfigForMessageType(messageType))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
-        PowerMockito.when(mpfConfigRetriever.getConfigForMessageType(FORWARDING_FACT_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
-
-
-        mockStatic(MessageUtils.class);
-        PowerMockito.when(MessageUtils.getMessageType(anyString())).thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
-        PowerMockito.when(MessageUtils.getTimeNow()).thenReturn(Instant.now().toEpochMilli());
-
+    public void testPublishFactAdminMessageOptions() {
         createClient()
-                .flatMapCompletable(client -> client.publishFactMultiRegion(header, messageType, payload, eventClientRx, messageOptions))
+                .flatMapCompletable(client -> client.publishFact(dnpContextRx, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), null))
                 .test()
                 .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFact(dnpContextRx, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()))
+                .test()
+                .assertNoErrors();
+        verify(messageClientRx, times(2)).publishFactAdminBase(eq(FACT_MESSAGE_TYPE),
+                any(TLObject.class), any(AdminMessageOptions.class));
+
+        createClient()
+                .flatMapCompletable(client -> client.publishFact(dnpContext, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), null).toCompletable())
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFact(dnpContext, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()).toCompletable())
+                .test()
+                .assertNoErrors();
+        verify(messageClient, times(2)).publishFactAdminBase(eq(FACT_MESSAGE_TYPE),
+                any(TLObject.class), any(AdminMessageOptions.class));
+    }
+
+    @Test
+    public void testSendRequestAdminMessageOptions() {
+        createClient()
+                .flatMapCompletable(client -> client.sendRequest(dnpContextRx, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), null))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.sendRequest(dnpContextRx, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()))
+                .test()
+                .assertNoErrors();
+        verify(messageClientRx, times(2)).sendRequestAdminBase(eq(DECIDER_MESSAGE_TYPE),
+                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class));
+
+        createClient()
+                .flatMapCompletable(client -> client.sendRequest(dnpContext, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), null).toCompletable())
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.sendRequest(dnpContext, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()).toCompletable())
+                .test()
+                .assertNoErrors();
+        verify(messageClient, times(2)).sendRequestAdminBase(eq(DECIDER_MESSAGE_TYPE),
+                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class));
     }
 
     @Test

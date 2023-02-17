@@ -7,6 +7,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.MessageClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
@@ -29,7 +31,9 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -130,22 +134,39 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Publish a fact with large payload support, bypassing schema validation.
      *
-     * @param header      - Internal request header
-     * @param messageType - Message type
-     * @param payload     - Message payload in JSON form
-     * @param eventClient - Used to make event call to retrieve the payload schema
+     * @param dnpContextRx   - DNP Context Rx
+     * @param messageType    - Message type
+     * @param payload        - Message payload in JSON form
      * @param messageOptions - message options with destination region for message
      * @return Completable
      */
     @Override
-    public Completable publishFactMultiRegion(HeadersInternalRequestHeaderV2 header,
-                                         String messageType,
-                                         String payload,
-                                         EventClientRx eventClient, AdminMessageOptions messageOptions) {
-        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
-                mpfContextReqsCarrier);
-        return client.publishFactBaseMultiRegion(messageType, payload, eventClient, messageOptions);
+    public Completable publishFact(DnpContextRx dnpContextRx,
+                                   String messageType,
+                                   TLObject payload,
+                                   AdminMessageOptions messageOptions) {
+        return ((MessageClientRxImpl) dnpContextRx.transport().messages())
+                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions))
+                .doOnError(err -> dnpContextRx.log().error("Failed to publish fact with admin message options", err));
+    }
+
+    /**
+     * Publish a fact with large payload support, bypassing schema validation.
+     *
+     * @param dnpContext     - DNP Context
+     * @param messageType    - Message type
+     * @param payload        - Message payload in JSON form
+     * @param messageOptions - message options with destination region for message
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> publishFact(DnpContext dnpContext,
+                                 String messageType,
+                                 TLObject payload,
+                                 AdminMessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(((MessageClientImpl) dnpContext.transport().messages())
+                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions)))
+                .onFailure(err -> dnpContext.log().error("Failed to publish fact with admin message options", err));
     }
 
     /**
@@ -239,25 +260,52 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
-     * Send a Multi-Region request with large payload support, bypassing schema validation.
+     * Send a request message with admin message options
      *
-     * @param header         - Internal request header
+     * @param dnpContextRx   - DNP Context rx
      * @param messageType    - Message type
      * @param messageService - Message service
      * @param payload        - Message payload
      * @param messageOptions - Admin Message options
-     * @param eventClient    - Used to make event call to retrieve the payload schema
      * @return Completable
      */
-    @Override
-    public Completable sendRequestMultiRegion(HeadersInternalRequestHeaderV2 header, String messageType,
-                                       String messageService, TLObject payload,
-                                       AdminMessageOptions messageOptions,
-                                       EventClientRx eventClient) {
-        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
-        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
-                mpfContextReqsCarrier);
-        return client.sendRequestMultiRegion(messageType, messageService, payload, messageOptions, eventClient);
+    public Completable sendRequest(DnpContextRx dnpContextRx, String messageType, String messageService,
+                                   TLObject payload, AdminMessageOptions messageOptions) {
+        return ((MessageClientRxImpl) dnpContextRx.transport().messages())
+                .sendRequestAdminBase(messageType, messageService, payload,
+                        populateAdminMessageOptionDefaults(messageOptions))
+                .doOnError(err -> dnpContextRx.log().error("Failed to send request with admin message options", err));
+    }
+
+    /**
+     * Send a request message with admin message options
+     *
+     * @param dnpContext     - DNP Context
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Admin Message options
+     * @return Try that indicates success or failure of the operation
+     */
+    public Try<Void> sendRequest(DnpContext dnpContext, String messageType, String messageService,
+                                   TLObject payload, AdminMessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(((MessageClientImpl) dnpContext.transport().messages())
+                .sendRequestAdminBase(messageType, messageService, payload,
+                        populateAdminMessageOptionDefaults(messageOptions)))
+                .onFailure(err -> dnpContext.log().error("Failed to send request with admin message options", err));
+    }
+
+    /**
+     * Default any missing values for provided admin message options.
+     *
+     * @param messageOptions Admin message options to populate defaults for.
+     * @return Admin message options with defaulted values.
+     */
+    private AdminMessageOptions populateAdminMessageOptionDefaults(AdminMessageOptions messageOptions) {
+        if (Objects.isNull(messageOptions)) {
+            messageOptions = new AdminMessageOptions();
+        }
+        return messageOptions;
     }
 
     /**

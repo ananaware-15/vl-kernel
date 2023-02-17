@@ -759,8 +759,8 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                //.withDestinationTLRegion(null) //TODO TL-2854 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-2854 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -816,8 +816,8 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                //.withDestinationTLRegion(null) //TODO TL-1998 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-1998 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -868,8 +868,8 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                //.withDestinationTLRegion(null) //TODO TL-2040 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-2040 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())

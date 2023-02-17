@@ -103,12 +103,13 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private Single<HttpResponse> convertVertxResponseToTlResponse(HttpClientResponse vertxResponse) {
         Single<Buffer> bufferSingle = vertxResponse.rxBody();
         Single<HttpResponse> response = bufferSingle
+                .map(Buffer::toString)
                 .map(buffer -> new HttpResponseEntityImpl()
                         .withContentLength(Try.of(() -> Integer.parseInt(vertxResponse.getHeader(CONTENT_LENGTH_KEY)))
                                 .orElse(0))
                         .withContentType(vertxResponse.getHeader(CONTENT_TYPE_KEY))
-                        .withRawContent(buffer.toString())
-                        .withJsonContent(JsonObject.fromJson(buffer.toString()).orElse((JsonObject) null)))
+                        .withRawContent(buffer)
+                        .withJsonContent(JsonObject.fromJson(buffer).orElse((JsonObject) null)))
                 .map(entity -> new HttpResponseImpl()
                         .withStatusCode(vertxResponse.statusCode())
                         .withHeaders(convertVertxMultiMapIntoMap(vertxResponse.headers()))

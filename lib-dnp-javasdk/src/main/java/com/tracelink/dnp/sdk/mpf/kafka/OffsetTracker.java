@@ -97,16 +97,17 @@ public class OffsetTracker {
 
     /**
      * Iterate through eligible records up until the batchMaxSize or the commitPointer, whichever comes first,
-     * and build a map of handlers and their messages and a list of records to be commited, and then:
+     * and build a map of handlers and their messages and a list of records to be committed, and then:
      * 1. Execute preCommitHook(s) across handlers
      * 2. Commit records through MPFKafkaConsumer
      *
      */
     private void executePreCommitHookAndCommitRecords() {
+        if (tracker.size() == 0) {
+            contextLogger.info(String.format("MPF_BATCH: Tracker size %d", tracker.size()));
+            return;
+        }
         try {
-            if (tracker.size() == 0) {
-                return;
-            }
             if (lock.tryLock()) {
                 contextLogger.info(String.format("MPF_BATCH: Execute commit for %d messages starting from %s",
                         batchSizeCounter,

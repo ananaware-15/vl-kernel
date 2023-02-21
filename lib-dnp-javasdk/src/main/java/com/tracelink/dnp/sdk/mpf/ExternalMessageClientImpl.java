@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.EventClientHolder;
 import com.tracelink.dnp.sdk.context.transport.MessageClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -132,6 +133,46 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Publish a fact with admin message options, bypassing schema validation.
+     * This fact will not have large payload support, meaning no URLs will be replaced
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param payload        - Message payload in JSON form
+     * @param messageOptions - Admin message options
+     * @return Completable
+     */
+    @Override
+    public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header, String messageType, TLObject payload,
+                                         AdminMessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions),
+                false, new EventClientHolder());
+    }
+
+    /**
+     * Publish a fact with large payload support and admin message options, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param payload        - Message payload in JSON form
+     * @param messageOptions - Admin message options
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header, String messageType, TLObject payload,
+                                         AdminMessageOptions messageOptions, EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions),
+                false, new EventClientHolder(eventClient));
+    }
+
+    /**
      * Publish a fact with large payload support, bypassing schema validation.
      *
      * @param dnpContextRx   - DNP Context Rx
@@ -146,7 +187,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                    TLObject payload,
                                    AdminMessageOptions messageOptions) {
         return ((MessageClientRxImpl) dnpContextRx.transport().messages())
-                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions))
+                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions),
+                        true, new EventClientHolder(dnpContextRx))
                 .doOnError(err -> dnpContextRx.log().error("Failed to publish fact with admin message options", err));
     }
 
@@ -165,7 +207,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                  TLObject payload,
                                  AdminMessageOptions messageOptions) {
         return ScheduledRxUtils.tryFromCompletable(((MessageClientImpl) dnpContext.transport().messages())
-                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions)))
+                .publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions),
+                        true, new EventClientHolder(dnpContext)))
                 .onFailure(err -> dnpContext.log().error("Failed to publish fact with admin message options", err));
     }
 
@@ -260,6 +303,49 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Send a request with admin message options, bypassing schema validation.
+     * This request will not have large payload support, meaning no URLs will be replaced
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Admin message options
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header, String messageType,
+                                         String messageService, TLObject payload, AdminMessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestAdminBase(messageType, messageService, payload,
+                populateAdminMessageOptionDefaults(messageOptions), false, new EventClientHolder());
+    }
+
+    /**
+     * Send a request with large payload support and admin message options, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Admin message options
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header, String messageType,
+                                         String messageService, TLObject payload, AdminMessageOptions messageOptions,
+                                         EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestAdminBase(messageType, messageService, payload,
+                populateAdminMessageOptionDefaults(messageOptions), false, new EventClientHolder(eventClient));
+    }
+
+    /**
      * Send a request message with admin message options
      *
      * @param dnpContextRx   - DNP Context rx
@@ -273,7 +359,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                    TLObject payload, AdminMessageOptions messageOptions) {
         return ((MessageClientRxImpl) dnpContextRx.transport().messages())
                 .sendRequestAdminBase(messageType, messageService, payload,
-                        populateAdminMessageOptionDefaults(messageOptions))
+                        populateAdminMessageOptionDefaults(messageOptions), true, new EventClientHolder(dnpContextRx))
                 .doOnError(err -> dnpContextRx.log().error("Failed to send request with admin message options", err));
     }
 
@@ -288,10 +374,10 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Try that indicates success or failure of the operation
      */
     public Try<Void> sendRequest(DnpContext dnpContext, String messageType, String messageService,
-                                   TLObject payload, AdminMessageOptions messageOptions) {
+                                 TLObject payload, AdminMessageOptions messageOptions) {
         return ScheduledRxUtils.tryFromCompletable(((MessageClientImpl) dnpContext.transport().messages())
                 .sendRequestAdminBase(messageType, messageService, payload,
-                        populateAdminMessageOptionDefaults(messageOptions)))
+                        populateAdminMessageOptionDefaults(messageOptions), true, new EventClientHolder(dnpContext)))
                 .onFailure(err -> dnpContext.log().error("Failed to send request with admin message options", err));
     }
 

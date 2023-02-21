@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.transport.EventClientHolder;
 import com.tracelink.dnp.sdk.context.transport.MessageClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -59,6 +61,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -74,6 +77,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     private DnpContextRx dnpContextRx;
     private DnpContext dnpContext;
     private S3ClientRx s3ClientRx;
+    private EventClientRx eventClientRx;
     private MessageClientRxImpl messageClientRx;
     private MessageClientImpl messageClient;
     private Message message;
@@ -105,7 +109,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
         s3ClientRx = mock(S3ClientRx.class);
         TransportClientRx transportClientRx = mock(TransportClientRx.class);
-        EventClientRx eventClientRx = mock(EventClientRx.class);
+        eventClientRx = mock(EventClientRx.class);
         ContextLogger logger = mock(ContextLogger.class);
 
         when(dnpContextRx.worldview()).thenReturn(worldviewClientRx);
@@ -118,25 +122,31 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class))).thenReturn(Completable.complete());
         PowerMockito.when(messageClientRx.sendMessageUnsafe(any(Message.class), any(EventClientRx.class)))
                 .thenReturn(Completable.complete());
-        when(messageClientRx.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class)))
+        when(messageClientRx.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class),
+                anyBoolean(), any(EventClientHolder.class)))
                 .thenReturn(Completable.complete());
         when(messageClientRx.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
-                any(AdminMessageOptions.class))).thenReturn(Completable.complete());
+                any(AdminMessageOptions.class), anyBoolean(), any(EventClientHolder.class)))
+                .thenReturn(Completable.complete());
         PowerMockito.whenNew(MessageClientRxImpl.class).withAnyArguments().thenReturn(messageClientRx);
         when(transportClientRx.messages()).thenReturn(messageClientRx);
 
         dnpContext = mock(DnpContext.class);
         TransportClient transportClient = mock(TransportClient.class);
+        EventClient eventClient = mock(EventClient.class);
         messageClient = mock(MessageClientImpl.class);
 
         when(dnpContext.log()).thenReturn(logger);
         when(dnpContext.transport()).thenReturn(transportClient);
+        when(transportClient.events()).thenReturn(eventClient);
         when(transportClient.messages()).thenReturn(messageClient);
 
-        when(messageClient.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class)))
+        when(messageClient.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class),
+                anyBoolean(), any(EventClientHolder.class)))
                 .thenReturn(Completable.complete());
         when(messageClient.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
-                any(AdminMessageOptions.class))).thenReturn(Completable.complete());
+                any(AdminMessageOptions.class), anyBoolean(), any(EventClientHolder.class)))
+                .thenReturn(Completable.complete());
 
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
@@ -179,7 +189,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .test()
                 .assertNoErrors();
         verify(messageClientRx, times(2)).publishFactAdminBase(eq(FACT_MESSAGE_TYPE),
-                any(TLObject.class), any(AdminMessageOptions.class));
+                any(TLObject.class), any(AdminMessageOptions.class), eq(true), any(EventClientHolder.class));
 
         createClient()
                 .flatMapCompletable(client -> client.publishFact(dnpContext, MPFBaseUtil.FACT_MESSAGE_TYPE,
@@ -192,7 +202,43 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .test()
                 .assertNoErrors();
         verify(messageClient, times(2)).publishFactAdminBase(eq(FACT_MESSAGE_TYPE),
-                any(TLObject.class), any(AdminMessageOptions.class));
+                any(TLObject.class), any(AdminMessageOptions.class), eq(true), any(EventClientHolder.class));
+    }
+
+    @Test
+    public void testPublishFactUnsafeAdminMessageOptions() {
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), null))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        Json.encode(new MPFBaseUtil.MessagePayload()), new AdminMessageOptions()))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), null, eventClientRx))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(), new AdminMessageOptions(), eventClientRx))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.publishFactUnsafe(header, MPFBaseUtil.FACT_MESSAGE_TYPE,
+                        Json.encode(new MPFBaseUtil.MessagePayload()), new AdminMessageOptions(), eventClientRx))
+                .test()
+                .assertNoErrors();
+        verify(messageClientRx, times(6)).publishFactAdminBase(eq(FACT_MESSAGE_TYPE),
+                any(TLObject.class), any(AdminMessageOptions.class), eq(false), any(EventClientHolder.class));
     }
 
     @Test
@@ -208,7 +254,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .test()
                 .assertNoErrors();
         verify(messageClientRx, times(2)).sendRequestAdminBase(eq(DECIDER_MESSAGE_TYPE),
-                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class));
+                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class), eq(true),
+                any(EventClientHolder.class));
 
         createClient()
                 .flatMapCompletable(client -> client.sendRequest(dnpContext, DECIDER_MESSAGE_TYPE,
@@ -221,7 +268,36 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .test()
                 .assertNoErrors();
         verify(messageClient, times(2)).sendRequestAdminBase(eq(DECIDER_MESSAGE_TYPE),
-                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class));
+                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class), eq(true),
+                any(EventClientHolder.class));
+    }
+
+    @Test
+    public void testSendRequestUnsafeAdminMessageOptions() {
+        createClient()
+                .flatMapCompletable(client -> client.sendRequestUnsafe(header, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), (AdminMessageOptions) null))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.sendRequestUnsafe(header, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), new AdminMessageOptions()))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.sendRequestUnsafe(header, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), null, eventClientRx))
+                .test()
+                .assertNoErrors();
+        createClient()
+                .flatMapCompletable(client -> client.sendRequestUnsafe(header, DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, new MPFBaseUtil.MessagePayload(), new AdminMessageOptions(),
+                        eventClientRx))
+                .test()
+                .assertNoErrors();
+        verify(messageClientRx, times(4)).sendRequestAdminBase(eq(DECIDER_MESSAGE_TYPE),
+                eq(DECIDER_MESSAGE_SERVICE), any(TLObject.class), any(AdminMessageOptions.class), eq(false),
+                any(EventClientHolder.class));
     }
 
     @Test

@@ -337,13 +337,30 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactSuccessTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION))
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
+                        new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        assertSuccessfulPublishMultiRegionFact();
+    }
 
+    @Test
+    public void publishV2MultiRegionUnsafeFactSuccessTest() {
+        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), false,
+                        new EventClientHolder(eventClientRx))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        assertSuccessfulPublishMultiRegionFact();
+    }
+
+    /**
+     * For multi-region fact scenarios assert that the outbound message is correct, the inner message gets saved
+     * to s3, and the outbound message is what is published to kafka and saved from the adapter.
+     */
+    private void assertSuccessfulPublishMultiRegionFact() {
         ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
                 anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
@@ -380,7 +397,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactPayloadNullTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, null, new AdminMessageOptions()
-                        .withDestinationRegion(OTHER_REGION))
+                        .withDestinationRegion(OTHER_REGION), true, new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageType or payload is empty");
@@ -392,7 +409,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactInvalidMessageTypeTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions()
-                        .withDestinationRegion(OTHER_REGION))
+                        .withDestinationRegion(OTHER_REGION), true, new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class,
@@ -404,14 +421,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void publishV2AdminFactSameRegionSuccessTest() {
-        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions())
-                .doOnComplete(() -> System.out.println("publish fact succeeded."))
-                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions(),
+                        true, new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertResult();
         verify(spiedMessageClientBase, times(1)).publishFactBase(eq(FACT_MESSAGE_TYPE),
-                any(HelloRequest.class), any(AdminMessageOptions.class));
+                any(HelloRequest.class), any(AdminMessageOptions.class), eq(true), any(EventClientHolder.class));
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -433,8 +449,38 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void publishV2AdminFactUnsafeSameRegionSuccessTest() {
+        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions(),
+                        false, new EventClientHolder())
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(spiedMessageClientBase, times(1)).publishFactBase(eq(FACT_MESSAGE_TYPE),
+                any(HelloRequest.class), any(AdminMessageOptions.class), eq(false), any(EventClientHolder.class));
+
+        ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                nullable(MPFKafkaConfig.class));
+        Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
+
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message savedOutboundFactMessage = s3MessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
+
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(savedOutboundFactMessage.getMessageProcessingId()),
+                eq(savedOutboundFactMessage.getContext().getPublishingOwnerId()),
+                eq(savedOutboundFactMessage.getMessageProcessingStartedTime()),
+                eq(savedOutboundFactMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void publishV2AdminFactNullMessageOptionsTest() {
-        spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), null)
+        spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), null,
+                        true, new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
@@ -446,13 +492,26 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendMultiRegionRequestSuccessTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION))
-                .doOnComplete(() -> System.out.println("send request succeeded."))
-                .doOnError(e -> System.out.println("send request error encountered: " + e))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
+                        new EventClientHolder(eventClientRx))
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        assertSuccessfulSendMultiRegionRequest();
+    }
 
+    @Test
+    public void sendMultiRegionRequestUnsafeSuccessTest() {
+        spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), false,
+                        new EventClientHolder(eventClientRx))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        assertSuccessfulSendMultiRegionRequest();
+    }
+
+    private void assertSuccessfulSendMultiRegionRequest() {
         ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
                 anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
@@ -492,7 +551,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendMultiRegionRequestPayloadNullTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, null,
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
+                        new EventClientHolder(eventClientRx))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "payload on outgoing request is empty");
@@ -504,14 +564,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendAdminRequestSameRegionSuccessTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        new AdminMessageOptions())
+                        new AdminMessageOptions(), true, new EventClientHolder(eventClientRx))
                 .doOnComplete(() -> System.out.println("send request succeeded."))
                 .doOnError(e -> System.out.println("send request error encountered: " + e))
                 .test()
                 .awaitCount(1)
                 .assertResult();
         verify(spiedMessageClientBase, times(1)).sendRequestBase(eq(DECIDER_MESSAGE_TYPE),
-                eq(DECIDER_MESSAGE_SERVICE), any(HelloRequest.class), any(AdminMessageOptions.class));
+                eq(DECIDER_MESSAGE_SERVICE), any(HelloRequest.class), any(AdminMessageOptions.class), eq(true),
+                any(EventClientHolder.class));
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -537,7 +598,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void sendAdminRequestNullMessageOptionsTest() {
-        spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(), null)
+        spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
+                        null, true, new EventClientHolder(eventClientRx))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");

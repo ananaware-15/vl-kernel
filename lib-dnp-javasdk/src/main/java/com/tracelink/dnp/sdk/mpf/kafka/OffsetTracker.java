@@ -104,6 +104,9 @@ public class OffsetTracker {
      */
     private void executePreCommitHookAndCommitRecords() {
         try {
+            if (tracker.size() == 0) {
+                return;
+            }
             if (lock.tryLock()) {
                 contextLogger.info(String.format("MPF_BATCH: Execute commit for %d messages starting from %s",
                         batchSizeCounter,

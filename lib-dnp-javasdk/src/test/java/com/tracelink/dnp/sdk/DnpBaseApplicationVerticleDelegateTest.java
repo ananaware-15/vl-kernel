@@ -49,6 +49,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     private static final String MODULE_NAME = "module-qe";
     private static final String APP_NAME = "qe";
 
+    @Override
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+        mockFeatureToggleClient();
+    }
+
     @Test
     public void testCreateStartupHeaders() {
         defaultConfig.put("initialOutboundDataSpace", "default");

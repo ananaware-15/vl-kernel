@@ -56,6 +56,7 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
+        mockFeatureToggleClient();
     }
 
     @Test

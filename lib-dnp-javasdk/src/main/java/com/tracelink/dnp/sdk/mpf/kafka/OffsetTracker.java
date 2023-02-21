@@ -44,7 +44,7 @@ public class OffsetTracker {
                 executePreCommitHookAndCommitRecords();
             }
         };
-        new Timer().schedule(commitRecordsTask, batchMaxIntervalMs);
+        new Timer().schedule(commitRecordsTask, batchMaxIntervalMs, batchMaxIntervalMs);
     }
 
     /**

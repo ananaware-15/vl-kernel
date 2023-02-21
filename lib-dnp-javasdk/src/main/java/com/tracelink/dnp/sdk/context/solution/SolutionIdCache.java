@@ -232,10 +232,6 @@ public class SolutionIdCache {
                             getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
                                     processNetworkId, appName, ownerId, ignoreSolutionIdLookupException).toSingle()
                                     .map(solutionId -> {
-                                        //TODO Would it be a good idea to not cache an empty solution id for a base app?
-                                        if (ignoreSolutionIdLookupException && solutionId.isEmpty()) {
-                                            return solutionId;
-                                        }
                                         INSTANCE.solutionIdCache.put(cacheKey, solutionId);
                                         return solutionId;
                                     })));
@@ -283,10 +279,6 @@ public class SolutionIdCache {
                             processNetworkId, appName, ownerId, ignoreSolutionIdLookupException)
                             // Now update cache with new solution id
                             .map(solutionId -> {
-                                //TODO Would it be a good idea to not cache an empty solution id for a base app?
-                                if (ignoreSolutionIdLookupException && solutionId.isEmpty()) {
-                                    return solutionId;
-                                }
                                 INSTANCE.solutionIdCache.put(cacheKey, solutionId);
                                 return solutionId;
                             }))
@@ -307,7 +299,7 @@ public class SolutionIdCache {
                 FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, getStartupContextRx());
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
-            logger.info("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
+            logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
             if (ignoreSolutionIdLookupException) {
                 return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
                         .onErrorResumeNext(ex -> handleRedisError(ex, logger, ignoreSolutionIdLookupException))

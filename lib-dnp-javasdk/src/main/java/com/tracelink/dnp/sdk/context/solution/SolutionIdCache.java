@@ -39,7 +39,6 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConsta
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.FAILED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 import static org.apache.commons.lang3.StringUtils.isEmpty;

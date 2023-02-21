@@ -6,9 +6,9 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.HandlerCircuitBreakerConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
@@ -431,10 +431,11 @@ public class ModuleCircuitBreakerRegistryTest {
         assertThat(breaker1, is(notNullValue()));
 
         // Create a custom breaker
-        String customBreakerName = "toggle-breaker";
+        String customBreakerName = "demo-app.demo-module.demo-build-name.1.2.3.moduleHealthCheck";
         TLToggleCircuitBreaker toggleBreaker = registry.getCustomCircuitBreaker(
                 customBreakerName, TLToggleCircuitBreaker.class, true);
         assertThat(toggleBreaker, is(notNullValue()));
+        assertThat(toggleBreaker.getDisplayName(), is("moduleHealthCheck"));
 
         // Create second topic breaker
         TLCircuitBreaker breaker2 = registry.getCircuitBreaker(topic2);

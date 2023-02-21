@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -262,6 +263,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(logger);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(errorMessageHandlerRx)
@@ -269,7 +273,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
-                        .withScanRecord(createScanRecord(errorMessageHandlerRx));
+                        .withScanRecord(createScanRecord(errorMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
         dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
         dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

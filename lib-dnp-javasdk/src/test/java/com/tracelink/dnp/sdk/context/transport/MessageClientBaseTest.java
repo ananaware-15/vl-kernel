@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -19,7 +19,6 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -49,7 +48,6 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -106,6 +104,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static KafkaProducer<Object, String> kafkaProducer;
     private static MPFS3Helper mpfs3Helper;
     private static MessageAdapterV2Impl adapter;
+    private static EventClientRx eventClientRx;
     private static ContextLogger contextLogger;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
 
@@ -134,6 +133,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         ModuleContext moduleContext = ModuleContext.builder(config).build();
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
+        eventClientRx = mock(EventClientRx.class);
 
         mpfs3Helper = mock(MPFS3Helper.class);
         S3ClientRx s3ClientRx = mock(S3ClientRx.class);
@@ -361,7 +361,57 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
+                eq(outgoingMessage.getContext().getPublishingOwnerId()),
+                eq(outgoingMessage.getMessageProcessingStartedTime()),
+                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+        Assert.assertEquals(message, outgoingMessage);
+    }
+
+    @Test
+    public void sendDeciderRequestMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderMessage(contextLogger), eventClientRx);
+    }
+    @Test
+    public void sendDeciderResponseMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger), eventClientRx);
+    }
+    @Test
+    public void sendActivityRequestMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockActivityMessage(contextLogger), eventClientRx);
+    }
+    @Test
+    public void sendActivityResponseMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(createMockActivityResponseMessage(contextLogger, "id"), eventClientRx);
+    }
+    @Test
+    public void sendNotificationMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger), eventClientRx);
+    }
+    @Test
+    public void sendErrorResponseMessageSuccessTest_withEventClient() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockErrorMessage(contextLogger), eventClientRx);
+    }
+
+    /**
+     * Assert that s message can be sent successfully using the sendMessageUnsafe endpoint with large payload support.
+     *
+     * @param message       Message to test sending.
+     * @param eventClientRx Event client mock for large payload support
+     */
+    private void assertSuccessfulSendMessageUnsafe(Message message, EventClientRx eventClientRx) {
+        spiedMessageClientBase.sendMessageUnsafe(message, eventClientRx)
+                .doOnComplete(() -> System.out.println("send message succeeded."))
+                .doOnError(e -> System.out.println("send message error encountered: " + e))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
                 eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
@@ -400,14 +450,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
     }
 
-    @Ignore //TODO: TL-1853
     @Test
     public void sendMessageFailureTest_invalidPresignedUrl() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new MPFBadRequestException(INVALID_PRESIGNED_URL_ERROR_MESSAGE)));
-        spiedMessageClientBase.sendMessageUnsafe(message)
+        spiedMessageClientBase.sendMessageUnsafe(message, eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, INVALID_PRESIGNED_URL_ERROR_MESSAGE);
@@ -426,6 +475,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to"
                                 + " send message is not valid, should be activity message service for activity "
                                 + "request message type %s", DECIDER_MESSAGE_SERVICE, message.getMessageType()));
+        spiedMessageClientBase.sendMessageUnsafe(message, eventClientRx)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to"
+                        + " send message is not valid, should be activity message service for activity "
+                        + "request message type %s", DECIDER_MESSAGE_SERVICE, message.getMessageType()));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
@@ -436,6 +491,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger)
                 .withMessageService(ACTIVITY_MESSAGE_SERVICE);
         spiedMessageClientBase.sendMessageUnsafe(message)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to "
+                        + "send message is not valid, should be decider message service for %s message type"
+                        + " %s", ACTIVITY_MESSAGE_SERVICE, message.getMessageClass(), message.getMessageType()));
+        spiedMessageClientBase.sendMessageUnsafe(message, eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Message service %s to "

@@ -10,13 +10,12 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -25,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -50,26 +50,24 @@ import io.micrometer.core.instrument.Counter;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
-    private final ModuleContext moduleContext;
-    private final ContextLogger contextLogger;
     private final PrefixLookupManagerVertex prefixLookupManager;
-    private final TLMessageHandlerRegistry messageHandlerRegistry;
-    private final MPFContextReqsCarrier contextReqs;
-    private final Vertx vertx;
     private final MPFKafkaConfig config;
     private final MPFS3Client mpfs3Client;
+    private final TLMessagePipelineManager pipelineManager;
 
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
@@ -79,22 +77,14 @@ public class MPFController {
      * Private constructor for creating MPF Controller.
      * Should be retrieved using getInstance() after calling init() to initialize.
      *
-     * @param vertx                  vertx instance
-     * @param moduleContext          module context
-     * @param contextReqs            required objects for context
-     * @param messageHandlerRegistry registry of all the app's message handlers
+     * @param pipelineManager        Pipeline Manager for the app
      * @param config                 kafka configuration
      * @param mpfs3Client            the mpf s3 client
      */
-    public MPFController(Vertx vertx, ModuleContext moduleContext, MPFContextReqsCarrier contextReqs,
-                         TLMessageHandlerRegistry messageHandlerRegistry, MPFKafkaConfig config,
+    public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
-        this.moduleContext = moduleContext;
-        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
-        this.prefixLookupManager = contextReqs.getPrefixLookupManager();
-        this.messageHandlerRegistry = messageHandlerRegistry;
-        this.contextReqs = contextReqs;
-        this.vertx = vertx;
+        this.pipelineManager = pipelineManager;
+        this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
         this.mpfs3Client = mpfs3Client;
 
@@ -105,7 +95,7 @@ public class MPFController {
      * Builds the controller metrics objects.
      */
     private void buildControllerMetrics() {
-        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
             successCounters.put(messageClass, registry.counter(this.getClass(), "message.success",
                     Pair.of("message.class", messageClass.name())));
@@ -114,6 +104,14 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), "message.skip",
                     Pair.of("message.class", messageClass.name())));
         }
+    }
+
+    private ContextLogger getLogger() {
+        return pipelineManager.getContextLogger();
+    }
+
+    private TLMessageHandlerRegistry getMessageHandlerRegistry() {
+        return pipelineManager.getMessageHandlerRegistry();
     }
 
     /**
@@ -128,7 +126,7 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Completable.fromAction(() -> contextLogger.debug(() -> "Kafka message is from topic "
+        return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
                         + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
                 .andThen(Single.just(consumerRecord.value()))
                 .flatMap(this::decodeInputKafkaMessage)
@@ -161,7 +159,7 @@ public class MPFController {
                     }
                 })
                 .onErrorResumeNext(err -> {
-                    contextLogger.error("Error occurred while processing message before reaching Adapter. "
+                    getLogger().error("Error occurred while processing message before reaching Adapter. "
                             + "Committing message with exception.", err);
                     return Single.just(true);
                 })
@@ -228,8 +226,8 @@ public class MPFController {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
             String messageType = messageAdapter.getMessageType();
-            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, moduleContext.getAppName()) && StringUtils
-                    .isEmpty(outputMessages.get(0).getTopicName())) {
+            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, pipelineManager.getModuleContext().getAppName())
+                    && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
                 messageAdapter.getMessageLogger()
                         .warn("No dead letter has been configured, the message will be just committed");
                 return Single.just(true);
@@ -250,9 +248,15 @@ public class MPFController {
      */
     private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
         String messageService = messageAdapter.getMessageService();
-
+        TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
+        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (!StringUtils.isEmpty(messageService)
+        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
+            //TODO TL-3083 Add logic to skip message if service isn't linked to application via
+            // applicationProvidesWorkflowMessageService
+            // For now, never skip message flow messages and try to process them.
+        } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             messageAdapter.getMessageLogger()
@@ -267,7 +271,6 @@ public class MPFController {
                             .map(Object::toString).collect(Collectors.joining(", ")));
             messageAdapter.setSkipMessage(true);
         }
-        MPFMessageClass messageClass = messageAdapter.getMessageClass();
         if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
             Set<String> messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
@@ -295,16 +298,19 @@ public class MPFController {
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
-                .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(vertx, decodedMessage,
-                        moduleContext, contextLogger, contextReqs, mpfs3Client))
+                .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(pipelineManager.getVertx(),
+                        decodedMessage, pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                        pipelineManager.getContextReqs(), mpfs3Client))
                 .onErrorResumeNext(ign -> {
-                    contextLogger.debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
+                    getLogger().debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
                             + " Trying to decode for version 2 Message class.");
                     return Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
-                            .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(vertx, decodedMessage,
-                                    moduleContext, contextLogger, contextReqs, mpfs3Client));
+                            .flatMapSingle(decodedMessage ->
+                                    MessageAdapterV2Impl.createAdapter(pipelineManager.getVertx(), decodedMessage,
+                                            pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                                            pipelineManager.getContextReqs(), mpfs3Client));
                 })
-                .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
+                .doOnError(err -> getLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
     }
@@ -318,10 +324,17 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
+        if (DeciderMessageUtils.isMessageFlowClass(messageClass)) {
+            return includePrefixForFqnForMessageFlow(messageAdapter)
+                    .flatMap(pair -> {
+                        Map<String, String> map = Maps.newHashMap();
+                        map.put(pair.getLeft(), pair.getRight());
+                        return Single.just(map);
+                    });
+        } else if (messageClass != MPFMessageClass.ERROR_RESPONSE) {
             // Means this is pub sub for fact
             if (MPFMessageClass.FACT.equals(messageClass) && messageAdapter.getMessageService() == null) {
-                messageServices = messageHandlerRegistry.getNotificationHandlers()
+                messageServices = getMessageHandlerRegistry().getNotificationHandlers()
                         .getNotificationMessageServicesForMessageType(messageAdapter.getMessageType());
             } else {
                 // For facts, it could also have a destination service if it's a retry instead of the first time publish
@@ -329,7 +342,6 @@ public class MPFController {
                         .map(Set::of)
                         .orElseGet(Set::of);
             }
-
             return Observable.fromIterable(messageServices)
                     .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))
                     .toMap(Pair::getLeft, Pair::getRight);
@@ -360,6 +372,7 @@ public class MPFController {
                     return getMessageHandlerFQNs(messageAdapter)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;
+                                TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
                                 switch (messageClass) {
                                     case FACT:
                                         repository = messageHandlerRegistry.getNotificationHandlers();
@@ -371,6 +384,10 @@ public class MPFController {
                                     case DECIDER_REQUEST:
                                     case DECIDER_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
+                                        break;
+                                    case MESSAGEFLOW_REQUEST:
+                                    case MESSAGEFLOW_RESPONSE:
+                                        repository = messageHandlerRegistry.getMessageFlowHandlers();
                                         break;
                                     case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getErrorHandlers();
@@ -422,6 +439,15 @@ public class MPFController {
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
+                        } else if (messageHandlersRepo instanceof TLMessageFlowHandlersRepo) {
+                            // look up if there is a message flow handler (main goes to *, sub goes to specific service)
+                            String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
+                                    messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
+                                    ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
+                            String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
+                                    .replace(messageAdapter.getMessageService(), serviceReplacement)
+                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                            messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
@@ -445,16 +471,32 @@ public class MPFController {
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
                                                              String messageServiceName) {
         String messageType = messageAdapter.getMessageType();
-        String appName = moduleContext.getAppName();
+        String appName = pipelineManager.getModuleContext().getAppName();
         String owner = messageAdapter.getContextualOwner();
-        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(messageAdapter.getMessageClass());
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(
                 Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageServiceName, messageType), owner))
-                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType,
+                                messageAdapter.getMessageClass())
                 .map(pair -> Pair.of(pair.getLeft() + StringUtils.joinWith(COLON_DELIMITER, messageServiceName,
                         messageType), pair.getRight()));
+    }
+
+    /**
+     * Gets the prefix for a message flow handler.
+     *
+     * @param messageAdapter message adapter
+     * @return pair of message handler FQN (with the prefix) and owner id
+     */
+    private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
+        String owner = messageAdapter.getDefaultMessageHandlerOwner();
+        String messageType = messageAdapter.getMessageType();
+        String messageService = messageAdapter.getMessageService();
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(StringUtils.joinWith(COLON_DELIMITER, messageService, messageType), owner))
+                : Single.just(Pair.of(pipelineManager.getModuleContext().getPrefix() + StringUtils.joinWith(
+                        COLON_DELIMITER, messageService, messageType), owner));
     }
 
     /**
@@ -468,9 +510,9 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(moduleContext.getAppName(), owner,
-                        messageAdapter.getMessageService(), moduleContext.getPrefix(),
-                        messageAdapter.getDefaultErrorMessageHandlerOwner())
+                : prefixLookupManager.getErrorMsgHandlerPrefix(pipelineManager.getModuleContext().getAppName(), owner,
+                        messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
+                        messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 

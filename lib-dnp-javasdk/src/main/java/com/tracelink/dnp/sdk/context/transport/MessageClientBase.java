@@ -362,6 +362,20 @@ public class MessageClientBase {
     }
 
     /**
+     * Send a message object with large payload support, bypassing schema validation.
+     *
+     * @param message     Message object to send
+     * @param eventClient Rx event client
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
+        return MessageUtils.validateMessage(message)
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder(eventClient))))
+                .doOnError(err -> logger.error("Failed to send message", err));
+    }
+
+    /**
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
@@ -678,7 +692,8 @@ public class MessageClientBase {
                                     + "payloadSchemaName " + payloadToUpdate.getRight());
                             ObjectMapper mapper = new ObjectMapper();
                             Map<String, Object> map = mapper.convertValue(payloadToUpdate.getLeft(),
-                                    new TypeReference<Map<String, Object>>() {});
+                                    new TypeReference<>() {
+                                    });
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                     map,
                                     payloadToUpdate.getRight(),

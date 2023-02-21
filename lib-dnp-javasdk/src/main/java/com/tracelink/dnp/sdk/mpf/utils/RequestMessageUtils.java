@@ -22,11 +22,11 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 
@@ -146,14 +147,25 @@ public class RequestMessageUtils {
     public static Completable validateDeciderResponseMessage(String messageType, String messageService) {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                        && existingMessageType.getMessageClass() != MessageType.MessageClass.DECIDER_RESPONSE)
+                .flatMap(existingMessageType -> checkInvalidDeciderResponseClass(existingMessageType)
                         ? Single.error(new MPFBadRequestException("Invalid messageType "
                         + existingMessageType.getMessageTypeFqn() + " for decider handler response."))
                         : mpfConfigRetriever.getConfigForMessageService(messageService))
                 .flatMapCompletable(existingMessageService -> validateResponseMessageService(existingMessageService,
                         "Message service '%s' to send decider response is not valid, "
                                 + "should be decider message service"));
+    }
+
+    /**
+     * Checks if the message class is not decider response or messageFlow response.
+     *
+     * @param existingMessageType Type to examine
+     * @return true if not decider or messageFlow response class
+     */
+    private static boolean checkInvalidDeciderResponseClass(MessageType existingMessageType) {
+        return null != existingMessageType.getMessageClass()
+                && !(existingMessageType.getMessageClass() == MessageType.MessageClass.DECIDER_RESPONSE
+                || existingMessageType.getMessageClass() == MessageType.MessageClass.MESSAGEFLOW_RESPONSE);
     }
 
     /**
@@ -293,6 +305,7 @@ public class RequestMessageUtils {
         if (!(stack.size() > 0
                 && (processedMessage.getMessageClass() == ACTIVITY_RESPONSE
                 || processedMessage.getMessageClass() == DECIDER_RESPONSE
+                || processedMessage.getMessageClass() == MESSAGEFLOW_RESPONSE
                 || processedMessage.getMessageClass() == ERROR_RESPONSE))) {
             addMessageStackEntry(processedIntermediateMessage, processedMessage, stack);
         } else {
@@ -340,7 +353,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions());
+                translateClient, new ArrayList<>(), new MessageOptions(), null);
     }
 
 
@@ -361,7 +374,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions);
+                translateClient, new ArrayList<>(), messageOptions, null);
     }
 
     /**
@@ -375,13 +388,14 @@ public class RequestMessageUtils {
      * @param translateClient - translateClient
      * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
+     * @param messageFlow     - Message flow info
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions) {
+                                                       MessageOptions messageOptions, MessageFlowState messageFlow) {
         return Completable.fromCallable(() -> {
             validateMessageOptions(messageOptions);
             populateRetrialDefaultsIfNeeded(messageOptions);
@@ -392,7 +406,7 @@ public class RequestMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, messageProcessingId, translateClient, stack)
+                                            redisMessageType, messageProcessingId, translateClient, stack, messageFlow)
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
@@ -431,6 +445,7 @@ public class RequestMessageUtils {
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
+     * @param messageFlow                  - Workflow states for message
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -440,11 +455,11 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageKey) {
+                                                        String requestS3MessageKey, MessageFlowState messageFlow) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                requestS3MessageKey, translateClient, stack, messageRequestDetail));
+                                requestS3MessageKey, translateClient, stack, messageRequestDetail, messageFlow));
     }
 
 }

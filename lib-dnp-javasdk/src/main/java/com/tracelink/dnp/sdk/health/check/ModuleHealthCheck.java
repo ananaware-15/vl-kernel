@@ -42,11 +42,11 @@ public class ModuleHealthCheck {
                              ModuleCircuitBreakerRegistry registry,
                              ContextLogger logger) {
 
-        this.name = String.join("_",
+        this.name = String.join(".",
                 moduleContext.getAppName(),
                 moduleContext.getModuleName(),
                 moduleContext.getBuildName(),
-                String.valueOf(moduleContext.moduleHash()));
+                "moduleHealthCheck");
 
         this.breaker = registry.getCustomCircuitBreaker(name, TLToggleCircuitBreaker.class, true);
         this.config = moduleContext.getModuleHealthcheck();

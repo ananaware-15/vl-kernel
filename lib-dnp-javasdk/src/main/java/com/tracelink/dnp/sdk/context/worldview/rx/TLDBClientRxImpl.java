@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -146,8 +147,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext, JsonObject.fromJson(modifiedJson).get(),
-                redisClient, bypassWorkflow)
+        return JsonObject.fromJson(modifiedJson)
+                .map(obj -> obj.getString(JsonAttributes.OBJECT_TYPE))
+                .toSingle()
+                .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                        dnpContext, objType, redisClient, bypassWorkflow))
                 .flatMap(typeAndVersion -> WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                         bypassWorkflow, condition, redisClient, typeAndVersion))
                 .flatMap(writeJson -> {
@@ -199,8 +203,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         return JsonObject.fromJson(modifiedJson).toSingle()
                 .flatMapCompletable(jsonObject ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext, jsonObject, redisClient,
-                                bypassWorkflow)
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                                dnpContext, jsonObject.getString(JsonAttributes.OBJECT_TYPE), redisClient,
+                                        bypassWorkflow)
                                 .flatMapCompletable(typeAndVersion ->
                         WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow, condition,
                                 this.createWorkflowWorldviewAdapter(), redisClient,

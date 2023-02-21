@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.14.0</version>
+            <version>4.16.0</version>
         </dependency>
 
         <dependency>
@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.72.0</version>
+            <version>1.79.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -727,7 +727,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.13.0</version>
+                <version>3.18.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -735,7 +735,7 @@
                         <param>schemas/types/resource-manager:resource:v1</param>
                         <param>schemas/types/resource-manager:resource:v2</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
-                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v3</param>
+                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v5</param>
                         <param>schemas/events/common:condition:v1</param>
                         <param>schemas/events/common:condition-response:v1</param>
                         <param>schemas/events/common:transition:v1</param>
@@ -748,6 +748,7 @@
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
+                        <param>schemas/types/workflow-manager:messageFlowWrapper:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
@@ -772,6 +773,7 @@
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                         <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>
+                        <param>schemas/types/forwarding:outboundMpfMessage:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>

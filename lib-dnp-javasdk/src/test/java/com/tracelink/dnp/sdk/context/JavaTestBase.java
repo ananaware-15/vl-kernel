@@ -76,6 +76,8 @@ public class JavaTestBase extends ContextTestHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
+        mockFeatureToggleClient();
+
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)

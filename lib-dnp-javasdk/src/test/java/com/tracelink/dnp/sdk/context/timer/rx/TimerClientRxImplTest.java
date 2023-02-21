@@ -3,11 +3,14 @@ package com.tracelink.dnp.sdk.context.timer.rx;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+
+import io.reactivex.Completable;
 import io.vertx.core.Handler;
 import org.junit.Before;
 import org.junit.Test;
@@ -46,6 +49,8 @@ public class TimerClientRxImplTest extends ContextTestHelper {
 
         childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
+
+        mockFeatureToggleClient();
 
         DnpContextBuilder builder = createBuilder();
         timerClient = new TimerClientRxImpl(builder.getVertx(), (DnpContextRxImpl) builder.buildRx().blockingGet());

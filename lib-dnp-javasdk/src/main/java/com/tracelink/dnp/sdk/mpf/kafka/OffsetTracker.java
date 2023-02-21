@@ -14,6 +14,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
 public class OffsetTracker {
 
@@ -68,7 +69,8 @@ public class OffsetTracker {
      */
     public void setHandlers(KafkaConsumerRecord<String, String> consumerRecord,
                             Set<TLMessageProcessor> messageProcessors) {
-        contextLogger.info("MPF_BATCH: Set handlers:" + messageProcessors.stream().map(TLMessageProcessor::getFQN));
+        contextLogger.info("MPF_BATCH: Set handlers:" + messageProcessors.stream()
+                .map(TLMessageProcessor::getFQN).collect(Collectors.joining(",")));
         tracker.get(consumerRecord).setHandlers(messageProcessors);
         tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
     }
@@ -136,8 +138,11 @@ public class OffsetTracker {
                     }
                     commitCounter++;
                 }
-                messageHandlers.forEach((handler, messageIdTypePairs) -> handler
-                        .preCommitHook(contextLogger, messageIdTypePairs));
+
+                messageHandlers.forEach((handler, messageIdTypePairs) -> {
+                    contextLogger.info("Executing preCommitHook for" + handler.getFQN());
+                    handler.preCommitHook(contextLogger, messageIdTypePairs);
+                })  ;
                 kafkaConsumer.consumerCommit(consumerRecords);
 
                 if (batchSizeCounter >= batchMaxSize) {

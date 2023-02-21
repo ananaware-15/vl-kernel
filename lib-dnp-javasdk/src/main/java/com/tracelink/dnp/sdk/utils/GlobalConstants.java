@@ -20,6 +20,7 @@ public class GlobalConstants {
     public static final String LOGGER_OWNER_ID = "prometheus";
     public static final String COLON_DELIMITER = ":";
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
+    public static final String IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION = "ignoreSolutionIdLookupException";
     public static final String SOLUTION_ID_KEY = "solutionId";
     public static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
     public static final String INITIAL_LP = null;
@@ -32,7 +33,7 @@ public class GlobalConstants {
     public static final String DEFAULT_MESSAGE_FLOW_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
-    public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TLNK_59830_REDIS_SOLUTION_ID";
+    public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
     public static final String FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE = "forwarding:outbound-fact-messageType:v1";

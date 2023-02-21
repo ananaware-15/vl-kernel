@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
@@ -30,6 +31,7 @@ import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
@@ -105,6 +107,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
     private final RedisClient redisClient;
+    private HttpsClientRx httpsClient;
     private final ModuleContext moduleContext;
     private final boolean isLinking;
 
@@ -174,6 +177,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
         this.translateClient = context.translateClient;
+        this.httpsClient = context.httpsClient;
         this.isLinking = context.isLinking;
         // Grouped Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -241,6 +245,11 @@ public class DnpContextRxImpl implements DnpContextRx {
                         this.redisClient))
                 .map(wv -> {
                     this.worldviewClient = wv;
+                    return this;
+                })
+                .map(ctx -> {
+                    this.httpsClient = new HttpsClientRxImpl(
+                            builder.getModuleContext(), builder.getLogger(), builder.getVertx());
                     return this;
                 })
                 .flatMap(this::validateFieldsMaybe)
@@ -603,6 +612,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TranslateClient translate() {
         return translateClient;
+    }
+
+    @Override
+    public HttpsClientRx https() {
+        return httpsClient;
     }
 
     public ModuleContext getModuleContext() {

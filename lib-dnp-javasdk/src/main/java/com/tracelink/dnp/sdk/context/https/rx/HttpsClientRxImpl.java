@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
 
-    private ModuleContext moduleContext;
-    private ContextLogger logger;
-    private Vertx vertx;
+    private final ModuleContext moduleContext;
+    private final ContextLogger logger;
+    private final Vertx vertx;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
     private static final String HTTPS_TIMER_NAME = "https";
@@ -62,7 +62,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     /**
-     * Submit an HTTPS request using the POST method using custom headers.
+     * Submit an HTTPS request using the POST method and custom headers.
      *
      * @param host    - host/domain
      * @param path    - URL path

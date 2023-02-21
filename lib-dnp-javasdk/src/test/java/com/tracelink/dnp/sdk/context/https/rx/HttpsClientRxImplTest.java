@@ -22,6 +22,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.hamcrest.Matchers;
 import org.junit.Assert;
+import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -106,6 +107,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 .thenReturn(mockedDefaultMetricRegistry);
     }
 
+    @Test
     public void testPostSuccess() throws InterruptedException {
         mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(true);
@@ -155,6 +157,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 
+    @Test
     public void testPostSuccess_CustomHeaders() throws InterruptedException {
         mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(true);
@@ -211,6 +214,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 
+    @Test
     public void testPostFailure() throws InterruptedException {
         mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple = mockHttpsClientForPost(false);

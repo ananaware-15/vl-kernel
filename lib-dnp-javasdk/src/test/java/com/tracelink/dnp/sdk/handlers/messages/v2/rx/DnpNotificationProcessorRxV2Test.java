@@ -27,7 +27,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -39,7 +38,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -170,10 +168,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         }
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                        anyString(), any(MPFS3Client.class)))
+        Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
@@ -269,14 +266,14 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPayload(presignedUrlPayload));
 
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class))).thenReturn(Single.just(Json.encode(presignedUrlPayload)));
+                anyString())).thenReturn(Single.just(Json.encode(presignedUrlPayload)));
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor =
                 ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
@@ -286,9 +283,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         verify(mpfS3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class));
+                anyString());
     }
 
     @Test
@@ -601,7 +598,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                        anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpNotificationProcessorRx
@@ -610,7 +607,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 
@@ -645,7 +642,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class)))
+                anyString()))
                 .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(0))))
                 .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(1))))
                 .thenReturn(Single.just(Json.encode(mockPresignedUrlPayloads.get(2))))
@@ -661,8 +658,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                     .processMessage(any(), singleMessageCaptor.capture());
             verify(mpfS3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
-                    .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(),
-                            any(MPFS3Client.class));
+                    .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString());
             assertEquals(singleMessageCaptor.getAllValues().stream().map(SingleMessage::getPayload)
                     .collect(Collectors.toList()), mockPresignedUrlPayloads);
         }

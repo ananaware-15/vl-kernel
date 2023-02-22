@@ -68,7 +68,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -173,7 +172,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MessageAdapterV1Impl adapterV1;
     private static MessageAdapterV2Impl adapterV2;
     private static MessageAdapterV2Impl adapterErrorV2;
-    private static MPFS3Client mpfs3Client;
+    private static TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -336,7 +335,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
-        TLMessagePipelineManager pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
+        pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
         pipelineManager.setContextReqs(contextReqs);
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
@@ -419,49 +418,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Mockito.when(kafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
-        mpfs3Client = mock(MPFS3Client.class);
-
-        MPFController mpfController = new MPFController(pipelineManager, consumerConfig, mpfs3Client);
+        MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
         s3Resp.put("s3ID1", messageInternal);
         s3Resp.put("s3ID2", messageInternal);
-        mockAdapterV1(vertx, kafkaMessageInternal, s3Resp);
 
         mockAdapterV2(vertx, s3Resp);
     }
 
-    private void mockAdapterV1(Vertx vertx, MPFKafkaMessageInternal kafkaMessageInternal,
-                               Map<String, MPFPayloadBase> s3Resp) throws Exception {
-        MessageAdapterV1Impl adapterV1Object = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx,
-                kafkaMessageInternal, moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet();
-        adapterV1 = spy(adapterV1Object);
-
-        mockStatic(MessageAdapterV1Impl.class);
-        PowerMockito.when(MessageAdapterV1Impl.class, "createAdapter",
-                any(Vertx.class), any(MPFKafkaMessageInternal.class), any(ModuleContext.class),
-                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterV1));
-
-        doReturn(Single.just(new ArrayList<>())).when(adapterV1)
-                .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        doReturn(Single.just(new HashMap<>())).when(adapterV1).uploadMessagesToS3(anyList());
-        doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
-                adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-
-        when(adapterV1.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
-    }
-
     private void mockAdapterV2(Vertx vertx, Map<String, MPFPayloadBase> s3Resp) throws Exception {
-        MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
-                        createMockV2Message(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(createMockV2Message(contextLogger), pipelineManager)
                 .blockingGet();
         adapterV2 = spy(adapterV2Object);
 
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
                 any(Vertx.class), any(Message.class), any(ModuleContext.class),
-                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterV2));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -474,15 +449,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     private void mockErrorAdapterV2(Vertx vertx) throws Exception {
-        MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx,
-                        createMockErrorMessage(contextLogger), moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(createMockErrorMessage(contextLogger), pipelineManager)
                 .blockingGet();
         adapterErrorV2 = spy(adapterV2Object);
 
         mockStatic(MessageAdapterV2Impl.class);
         PowerMockito.when(MessageAdapterV2Impl.class, "createAdapter",
                 any(Vertx.class), any(Message.class), any(ModuleContext.class),
-                any(ContextLogger.class), any(MPFContextReqsCarrier.class), any(MPFS3Client.class)).thenReturn(Single.just(adapterErrorV2));
+                any(ContextLogger.class), any(MPFContextReqsCarrier.class)).thenReturn(Single.just(adapterErrorV2));
 
         doReturn(Single.just(new ArrayList<>())).when(adapterErrorV2)
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
@@ -492,29 +467,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
-    }
-
-    @Test
-    public void processConsumerRecordSuccess_v1() {
-        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(false));
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecord())
-                .test()
-                .awaitCount(1)
-                .assertResult(false);
-
-        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV1).uploadMessagesToS3(anyList());
-        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
-                any(ContextLogger.class));
-
-        String value = "{\"messageProcessingId\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"messageType\":\"mpf-decider-error-message\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"stepName\":null,\"messagePublishedTime\":1648568278134,\"messageProcessingStartedTime\":1648568271370,\"destinationTLRegion\":null,\"originatingTLRegion\":null,\"contextVariables\":{},\"messageClass\":\"ERROR_RESPONSE\",\"payloadSchemaName\":\"environment-manager:MPFErrorPayload:v2\",\"payloadFile\":null,\"payload\":\"{\\\"data\\\":{\\\"initiatingPayload\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"4112ffa4-1a71-45d7-b9b3-c9fae68b9ef2\\\\\\\",\\\\\\\"schemaId\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1.json\\\\\\\",\\\\\\\"schemaVersion\\\\\\\":1,\\\\\\\"objectType\\\\\\\":\\\\\\\"mpf-test:mpfTestPayload:v1\\\\\\\",\\\\\\\"data\\\\\\\":{\\\\\\\"MPF_TEST_TRACKER\\\\\\\":\\\\\\\"{\\\\\\\\\\\\\\\"id\\\\\\\\\\\\\\\":\\\\\\\\\\\\\\\"MPF_TEST_TRACKER-0c103a63-9ab4-42ee-b796-393e116149a6\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"steps\\\\\\\\\\\\\\\":[\\\\\\\\\\\\\\\"MessagePublishEventHandlerRx\\\\\\\\\\\\\\\",\\\\\\\\\\\\\\\"TopLevelDeciderRx\\\\\\\\\\\\\\\"]}\\\\\\\",\\\\\\\"lotNumber\\\\\\\":\\\\\\\"lotNumber\\\\\\\",\\\\\\\"SCENARIO\\\\\\\":\\\\\\\"SCENARIO_SUB_DECIDERS\\\\\\\",\\\\\\\"packagingCode\\\\\\\":\\\\\\\"12345678901234\\\\\\\",\\\\\\\"createDate\\\\\\\":726857878}}\\\",\\\"errorMessage\\\":\\\"\\\",\\\"errorCode\\\":\\\"\\\",\\\"exceptionClass\\\":\\\"com.tracelink.dnp.api.exceptions.MPFRetryableException\\\",\\\"initiatingMessageService\\\":\\\"mpf-test:sub-decider-one-messageService\\\",\\\"currentRetryCount\\\":1,\\\"errorLocalizationKey\\\":\\\"\\\",\\\"messageProcessingId\\\":\\\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\\\",\\\"failedAtTime\\\":1648568278131,\\\"initiatingMessageType\\\":\\\"mpf-test:sub-decider-one-messageType:v1\\\",\\\"errorArgs\\\":[]}}\",\"s3MessageFile\":\"mpf-test:sub-decider-one-messageService-PROCESS-3188e73a-af76-11ec-a7b6-b5ca16e34be7\",\"retrialConfiguration\":{\"maxRetryCount\":3,\"parkBackOffInSeconds\":10},\"messageError\":{\"time\":0,\"errorCode\":null,\"errorMessage\":\"\",\"errorLocalizationKey\":null,\"exceptionClass\":\"com.tracelink.dnp.api.exceptions.MPFRetryableException\",\"errorArgs\":null,\"retryableError\":true},\"currentRetryCount\":1,\"messageDelay\":0,\"s3Details\":{\"subscribingApps\":[],\"history\":[],\"childList\":[]},\"messageFlow\":null,\"context\":{\"headers\":{\"headerVersion\":1,\"eventName\":\"mpf-test:top-level-decider-messageService:*\",\"correlationId\":\"\",\"licensePlate\":\"XMs66F-BKWIdE-iQjUb4\",\"localizationCode\":\"en-US\",\"dataspace\":\"default\",\"fromMethod\":\"\",\"isMock\":false,\"stack\":{\"0\":\"olympus|eventgateway|module-eventgateway|mpf-test:create-helloWorld-rx:v1\",\"1\":\"local|mpf-test|module-mpf-test|mpf-test:create-helloWorld-rx:v1\",\"2\":\"local|mpf-test|module-mpf-test|mpf-test:top-level-decider-messageType:v1|mpf-test:top-level-decider-messageService\",\"3\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"4\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"5\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"6\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"7\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\",\"8\":\"local|mpf-test|module-mpf-test|mpf-test:sub-decider-one-messageType:v1|mpf-test:sub-decider-one-messageService\"},\"contextualOwner\":\"00000000-0000-0000-0000-000000000000\",\"processNetworkId\":\"\",\"context\":{\"publisher\":\"5305fa5d-3c5a-452c-b896-3b3c20ea9f74\",\"timestamp\":1648568271338,\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"appName\":\"mpf-test\",\"eventId\":\"82991616-5041-4beb-886b-f59385d56ae5\",\"authzToken\":\"[CENSORED]\"},\"inputMessageType\":\"*\"}},\"stack\":[{\"messageProcessingId\":\"mpf-test:top-level-decider-messageService-PROCESS-30722009-af76-11ec-a7b6-fb3ae08c4b7c\",\"messageType\":\"mpf-test:top-level-decider-messageType:v1\",\"messageService\":\"mpf-test:top-level-decider-messageService\",\"messagePublishedTime\":1648568269543,\"messageProcessingStartedTime\":1648568269543,\"originatingTLRegion\":null,\"originatingApplication\":\"mpf-test\"}],\"schemaVersion\":\"2\",\"paused\":false}";
-        com.tracelink.dnp.utils.parser.Json.decodeValue(value, Message.class).toMaybe().flatMapSingle(dec -> {
-            System.out.println("Message decoded");
-            return Single.just("");
-        }).blockingGet();
     }
 
     @Test

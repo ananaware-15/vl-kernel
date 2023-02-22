@@ -529,10 +529,10 @@ public class MPFS3Helper {
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
                     messageProcessingId, false);
             String publishDate = getDateFromEpochTime(messageProcessingStartedTime);
-            String destinationS3ClientKeyRelative = generateKeyV2(messageProcessingId, ownerId, publishDate, dataspace);
+//          String destinationS3ClientKeyRelative = generateKeyV2(messageProcessingId, ownerId, publishDate, dataspace);
             String destinationS3Key = generateKeyV2(destinationS3FileName, ownerId, publishDate, dataspace);
             return copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                    destinationS3ClientKeyRelative, destinationS3Key, logger)
+                    destinationS3Key, ownerId, logger)
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }

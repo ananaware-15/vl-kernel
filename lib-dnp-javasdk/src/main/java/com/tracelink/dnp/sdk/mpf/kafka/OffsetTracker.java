@@ -125,6 +125,13 @@ public class OffsetTracker {
                         messageHandlers.get(handler).add(messageProcessingIdTypePair);
                     });
                     consumerRecords.add(currentMessage);
+
+                    contextLogger.info("MPF_BATCH: commitPointer:" + commitPointer.toString() + "; "
+                            + "currentMessage:" + currentMessage.toString());
+                    contextLogger.info("MPF_BATCH: commitPointer == currentMessage value:"
+                            + Boolean.toString(currentMessage == commitPointer));
+                    contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value:"
+                            + currentMessage.equals(commitPointer));
                     if (currentMessage == commitPointer) {
                         tracker.remove(currentMessage);
                         commitPointer = null;
@@ -140,7 +147,7 @@ public class OffsetTracker {
                 }
 
                 messageHandlers.forEach((handler, messageIdTypePairs) -> {
-                    contextLogger.info("Executing preCommitHook for" + handler.getFQN());
+                    contextLogger.info("MPF_BATCH: Executing preCommitHook for" + handler.getFQN());
                     handler.preCommitHook(contextLogger, messageIdTypePairs);
                 })  ;
                 kafkaConsumer.consumerCommit(consumerRecords);

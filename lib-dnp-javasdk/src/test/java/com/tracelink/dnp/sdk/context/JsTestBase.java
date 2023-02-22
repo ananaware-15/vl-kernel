@@ -16,13 +16,11 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -75,7 +73,6 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected MPFS3Helper mpfs3Helper;
-    protected MPFS3Client mpfs3Client;
     protected S3ClientRx s3ClientRx;
 
     protected final String sourceCodeLocation;
@@ -112,27 +109,20 @@ public class JsTestBase extends ContextTestHelper {
 
         mpfs3Helper = mock(MPFS3Helper.class);
         s3ClientRx = mock(S3ClientRx.class);
-        mpfs3Client = mock(MPFS3Client.class);
         Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
                 .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class))).thenReturn(mpfKafkaMessageInternal);
-        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
-                .thenReturn(Single.just(s3ClientRx));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
                 .thenCallRealMethod();
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                        anyString(), anyString(), anyLong(), anyString(), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
-        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(),
-                any(MPFS3Client.class)))
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
-        whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();

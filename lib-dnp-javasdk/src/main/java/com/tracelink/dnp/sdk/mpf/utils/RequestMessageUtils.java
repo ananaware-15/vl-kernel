@@ -262,13 +262,11 @@ public class RequestMessageUtils {
      * @param logger         context logger
      * @param requestMessage request message being sent
      * @param mpfs3Helper    mpf s3 helper
-     * @param s3Client       worldview s3 client
      * @return Single of the request message.
      */
     public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
                                                                             Message requestMessage,
-                                                                            MPFS3Helper mpfs3Helper,
-                                                                            S3ClientRx s3Client) {
+                                                                            MPFS3Helper mpfs3Helper) {
         if (requestMessage.getStack().isEmpty()) {
             return Single.just(requestMessage);
         }
@@ -276,8 +274,8 @@ public class RequestMessageUtils {
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                         parentMessageStackEntry.getMessageProcessingStartedTime(),
                         parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                .getContextualOwner()),
-                        s3Client, logger)
+                                .getContextualOwner()), requestMessage.getContext().getHeaders().getDataspace(),
+                        requestMessage.getS3VersionId(),logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
@@ -287,7 +285,7 @@ public class RequestMessageUtils {
                                     .getContextualOwner()), parentMessage.getMessageProcessingId(),
                             parentMessage.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                    .getDataspace()), true, s3Client);
+                                    .getDataspace()));
                 }).flatMap(ign -> Single.just(requestMessage));
     }
 

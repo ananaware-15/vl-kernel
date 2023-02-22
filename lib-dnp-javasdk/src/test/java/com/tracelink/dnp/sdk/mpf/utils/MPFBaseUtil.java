@@ -690,7 +690,7 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
+                        MPFS3Helper.generateKeyV2(messageProcessingId, OWNER_ID,
                                 MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
                 .blockingGet();
     }
@@ -703,7 +703,7 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
+                        MPFS3Helper.generateKeyV2(messageProcessingId, OWNER_ID,
                                 MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
                 .blockingGet();
     }

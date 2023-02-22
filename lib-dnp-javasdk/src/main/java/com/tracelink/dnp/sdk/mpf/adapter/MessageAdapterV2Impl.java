@@ -8,13 +8,13 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -55,7 +54,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
-    private final MPFS3Client mpfs3Client;
 
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
@@ -71,15 +69,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
-     * @param mpfs3Client     the mpf s3 client
      */
     private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
-                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
-                                 MPFS3Client mpfs3Client) {
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
         this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
-        this.mpfs3Client = mpfs3Client;
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
@@ -101,26 +96,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
-        this.mpfs3Client = null;
     }
 
     /**
      * Initialization of the message adapter. Retrieves the payload from the message if available,
      * and from s3 if not available.
      *
-     * @param vertx           vertx instance
+     * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
-     * @param moduleContext   module context
-     * @param contextLogger   context logger
-     * @param contextReqs     required objects for context
-     * @param mpfs3Client     the mpf s3 client
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createAdapter(Vertx vertx, Message incomingMessage,
-                                                       ModuleContext moduleContext, ContextLogger contextLogger,
-                                                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(vertx, incomingMessage, moduleContext,
-                contextLogger, contextReqs, mpfs3Client);
+    public static Single<MessageAdapter> createAdapter(Message incomingMessage,
+                                                       TLMessagePipelineManager pipelineManager) {
+        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(pipelineManager.getVertx(), incomingMessage,
+                pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                pipelineManager.getContextReqs());
 
         messageAdapter.messageLogger = Utils.createLogger(
                 GlobalConstants.STARTUP_DATASPACE,
@@ -128,7 +118,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 GlobalConstants.LOGGER_OWNER_ID,
                 MessageAdapterV2Impl.class,
                 incomingMessage.getContext().getHeaders().getLicensePlate(),
-                moduleContext);
+                pipelineManager.getModuleContext());
         return messageAdapter.retrievePayload();
     }
 
@@ -174,7 +164,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
                 ? Single.just(uploadMessage.determineS3MessageKey())
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey(), mpfs3Client);
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey());
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
@@ -182,23 +172,18 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Upload a message to s3 using the worldview S3 client. Only for use in message client.
      *
      * @param message              Message object
-     * @param clientRx             Worldview S3 client
      * @param mpfS3Helper          MPF S3 Helper
-     * @param wasMessagePreCreated True if message was created prior to invoking message client.
-     *                             False if created by message client.
      * @return Pair of the S3 ID and the message that was uploaded
      */
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message,
-                                                                  S3ClientRx clientRx,
-                                                                  MPFS3Helper mpfS3Helper,
-                                                                  boolean wasMessagePreCreated) {
+                                                                  MPFS3Helper mpfS3Helper) {
         Message uploadMessage = (Message) message;
         Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
                 ? Single.just("")
                 : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
                 uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
                 uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                uploadMessage.getContext().getHeaders().getDataspace(), wasMessagePreCreated ? null : false, clientRx);
+                uploadMessage.getContext().getHeaders().getDataspace());
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
@@ -367,7 +352,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
         return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(),
-                        incomingMessage.getS3VersionId(), mpfs3Client, messageLogger)
+                        incomingMessage.getS3VersionId(), messageLogger)
                 .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                         .map(decodedValue -> incomingMessage =
                                 decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())

@@ -32,7 +32,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -44,7 +43,6 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -70,7 +68,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -483,10 +480,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerV2Success() {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
-        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
         ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
-        PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
+        PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString()))
                 .thenReturn(Single.just(""));
         TLMessageProcessor processor = jsVerticleDelegate.messageProcessors.stream()
                 .filter(p -> p instanceof DnpDeciderProcessorJsV2 && ((DnpDeciderProcessorJsV2) p).getMessageService()
@@ -506,18 +503,18 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString());
     }
 
     @Test
     public void invokeProcessOnRegisteredDeciderErrorMessageHandlerV2Success() {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
-        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.getMessage()));
         ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
-        PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString(), any(MPFS3Client.class)))
+        PowerMockito.when(mpfs3Helper.saveMPFMessageToS3(captor.capture(), anyString()))
                 .thenReturn(Single.just(""));
 
         message.getMessage().setMessageError(new MessageError().withErrorMessage("Error occurred")
@@ -540,9 +537,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"errorArg\":\"val1\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString());
     }
 
     private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
@@ -648,10 +645,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(),
-                any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString());
     }
 
     @Test

@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
@@ -115,8 +114,7 @@ public class TLMessagePipeline {
     public Completable start() {
         getLogger().debug("Message pipeline config: {}", config);
         getLogger().debug("Consumer config: {}", consumerConfig);
-        MPFS3Client mpfs3Client = new MPFS3Client(pipelineManager);
-        MPFController mpfController = new MPFController(pipelineManager, consumerConfig, mpfs3Client);
+        MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));
         }

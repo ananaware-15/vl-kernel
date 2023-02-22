@@ -42,6 +42,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import kotlin.NotImplementedError;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -152,22 +153,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      */
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
-        MessageInternal messageInternal = (MessageInternal) message;
-        Single<String> s3Id;
-        if (!MPFErrorHandlingUtil
-                .isErrorMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType(),
-                        moduleContext.getAppName())) {
-            s3Id = mpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
-                    messageInternal.getDnpMessageHeaderInternal(),
-                    messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                    messageInternal.getMpfContextInternal().getVersion(),
-                    mpfs3Client);
-        } else {
-            s3Id = Single.just(MessageUtils
-                    .generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                            messageInternal.getMpfContextInternal().getVersion()));
-        }
-        return s3Id.map(id -> Pair.of(id, messageInternal));
+        return Single.error(new NotImplementedError("MPF V1 is no longer supported"));
     }
 
     /**
@@ -258,15 +244,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: "
-                + inputKafkaMessage.getS3ObjectId());
-
-        return mpfs3Helper.getMPFMessageFromS3(inputKafkaMessage.getS3ObjectId(),
-                        inputKafkaMessage.getDnpMessageHeaderInternal(),
-                        mpfs3Client)
-                .map(responseString -> Json.decodeValue(responseString, MessageInternal.class)
-                        .map(decodedValue -> inputMessageInternal = decodedValue))
-                .map(ign -> this);
+        return Single.error(new NotImplementedError("MPF V1 is no longer supported"));
     }
 
     /**

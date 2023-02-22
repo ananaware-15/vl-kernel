@@ -265,7 +265,9 @@ public class MessageClientBase {
      */
     private Completable publishFactMultiRegion(String messageType, TLObject payload, AdminMessageOptions messageOptions,
                                                boolean validatePayload, EventClientHolder eventClientHolder) {
-        return validateAndCreateFactMessage(messageType, payload, messageOptions.getDestinationRegion(), messageOptions)
+        return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                // TODO TL-2854: Pass to create fact message once have current region default
+                .map(message -> message.withDestinationTLRegion(messageOptions.getDestinationRegion()))
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(factMessage -> (validatePayload ? validateMessagePayload(factMessage) : Completable.complete())
                         .andThen(Completable.defer(() -> saveMultiRegionMessageToS3(factMessage)))
@@ -295,32 +297,6 @@ public class MessageClientBase {
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
                                         header, Optional.empty(), messageOptions);
-                    }
-                });
-    }
-
-    /**
-     * Create a fact message after validating the message type, message class, and payload
-     *
-     * @param messageType         message type of fact to create
-     * @param payload             payload of fact to create
-     * @param destinationTlRegion destination region for fact message
-     * @param messageOptions      message options of fact to create
-     * @return Fact message with the given message type, payload, and message options.
-     */
-    private Single<Message> validateAndCreateFactMessage(String messageType, TLObject payload,
-                                                         String destinationTlRegion,
-                                                         MessageOptions messageOptions) {
-        return NotificationMessageUtils.validateFact(messageType, payload)
-                .flatMap(redisMessageType -> {
-                    if (redisMessageType.getMessageClass() == null) {
-                        return Single.error(
-                                new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
-                    } else {
-                        return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                header, Optional.empty(), messageOptions)
-                                // TODO TL-2854: Pass to create fact message once have current region default
-                                .map(message -> message.withDestinationTLRegion(destinationTlRegion));
                     }
                 });
     }

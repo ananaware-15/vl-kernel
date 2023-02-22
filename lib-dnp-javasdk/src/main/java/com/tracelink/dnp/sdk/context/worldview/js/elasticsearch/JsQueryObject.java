@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 @JsClass(displayName = "ESQuery", description = "Elasticsearch query")
 public class JsQueryObject {
+    public static final String EMPTY_QUERY_STRING_QUERY = "";
     private String schemaId;
     private String queryStringQuery;
     private JsonObject nestedQuery;
@@ -79,8 +80,7 @@ public class JsQueryObject {
                     json.getString(NESTEDQUERY),
                     true);
         } else {
-            builder = QueryObject.builder(json.getString("schemaId"), json.getString(""),
-                    false);
+            builder = QueryObject.builder(json.getString("schemaId"), EMPTY_QUERY_STRING_QUERY);
         }
 
         // If Type Ahead Query is exist in request

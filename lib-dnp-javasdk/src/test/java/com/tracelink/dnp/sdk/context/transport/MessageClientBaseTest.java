@@ -337,8 +337,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactSuccessTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
-                        new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -348,8 +347,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionUnsafeFactSuccessTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), false,
-                        new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -397,7 +395,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactPayloadNullTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, null, new AdminMessageOptions()
-                        .withDestinationRegion(OTHER_REGION), true, new EventClientHolder(eventClientRx))
+                        .withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageType or payload is empty");
@@ -409,7 +407,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2MultiRegionFactInvalidMessageTypeTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions()
-                        .withDestinationRegion(OTHER_REGION), true, new EventClientHolder(eventClientRx))
+                        .withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class,
@@ -422,12 +420,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2AdminFactSameRegionSuccessTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions(),
-                        true, new EventClientHolder(eventClientRx))
+                        eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(spiedMessageClientBase, times(1)).publishFactBase(eq(FACT_MESSAGE_TYPE),
-                any(HelloRequest.class), any(AdminMessageOptions.class), eq(true), any(EventClientHolder.class));
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -451,12 +447,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void publishV2AdminFactUnsafeSameRegionSuccessTest() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(), new AdminMessageOptions(),
-                        false, new EventClientHolder())
+                        eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(spiedMessageClientBase, times(1)).publishFactBase(eq(FACT_MESSAGE_TYPE),
-                any(HelloRequest.class), any(AdminMessageOptions.class), eq(false), any(EventClientHolder.class));
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -469,7 +463,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message savedOutboundFactMessage = s3MessageCaptor.getValue();
         assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
 
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), eq(savedOutboundFactMessage.getMessageProcessingId()),
                 eq(savedOutboundFactMessage.getContext().getPublishingOwnerId()),
                 eq(savedOutboundFactMessage.getMessageProcessingStartedTime()),
@@ -479,8 +473,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void publishV2AdminFactNullMessageOptionsTest() {
-        spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), null,
-                        true, new EventClientHolder(eventClientRx))
+        spiedMessageClientBase.publishFactAdminBase(FACT_V1_MESSAGE_TYPE, new HelloRequest(), null, eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
@@ -492,8 +485,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendMultiRegionRequestSuccessTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
-                        new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -503,8 +495,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendMultiRegionRequestUnsafeSuccessTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), false,
-                        new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -551,8 +542,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendMultiRegionRequestPayloadNullTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, null,
-                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), true,
-                        new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "payload on outgoing request is empty");
@@ -564,15 +554,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendAdminRequestSameRegionSuccessTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        new AdminMessageOptions(), true, new EventClientHolder(eventClientRx))
+                        new AdminMessageOptions(), eventClientRx)
                 .doOnComplete(() -> System.out.println("send request succeeded."))
                 .doOnError(e -> System.out.println("send request error encountered: " + e))
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        verify(spiedMessageClientBase, times(1)).sendRequestBase(eq(DECIDER_MESSAGE_TYPE),
-                eq(DECIDER_MESSAGE_SERVICE), any(HelloRequest.class), any(AdminMessageOptions.class), eq(true),
-                any(EventClientHolder.class));
 
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -599,7 +586,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendAdminRequestNullMessageOptionsTest() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
-                        null, true, new EventClientHolder(eventClientRx))
+                        null, eventClientRx)
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");

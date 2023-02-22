@@ -114,15 +114,14 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class})
+        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
+        DnpContextRxImpl.class, DnpContextRx.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
-    protected FeatureFlagClientProvider featureFlagClientProvider;
-    protected FeatureFlagClientImpl featureFlagClientImpl;
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -189,6 +188,7 @@ public class ContextTestHelper {
         vaultClient = PowerMockito.mock(VaultClient.class);
         mockSecretClientRx(vaultClient);
         mockSolutionClient();
+        mockFeatureToggleClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         when(contextLogger.createChildLogger()).thenReturn(contextLogger);
@@ -232,15 +232,6 @@ public class ContextTestHelper {
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
-
-        // We now need to mock out the feature flag creation
-        mockStatic(FeatureFlags.class);
-        featureFlagClientProvider = Mockito.mock(FeatureFlagClientProvider.class);
-        featureFlagClientImpl = Mockito.mock(FeatureFlagClientImpl.class);
-        Mockito.when(FeatureFlags.getProvider(true))
-                .thenReturn(featureFlagClientProvider);
-        Mockito.when(featureFlagClientProvider.createRx(any()))
-                .thenReturn(Single.just(featureFlagClientImpl));
     }
 
     @After
@@ -447,29 +438,36 @@ public class ContextTestHelper {
         // Mock solution ID retrieval from cache
         PowerMockito.spy(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
+    }
+
+    public static void mockFeatureToggleClient() {
+        // We now need to mock out the feature flag creation
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.initialize(any(DnpContextRxImpl.class)))
+                .thenReturn(Completable.complete());
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

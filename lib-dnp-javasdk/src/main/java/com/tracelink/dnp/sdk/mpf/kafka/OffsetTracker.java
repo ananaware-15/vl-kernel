@@ -106,7 +106,6 @@ public class OffsetTracker {
      */
     private void executePreCommitHookAndCommitRecords() {
         if (tracker.size() == 0) {
-            contextLogger.info(String.format("MPF_BATCH: Tracker size %d", tracker.size()));
             return;
         }
         try {

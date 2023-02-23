@@ -277,4 +277,9 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
         whenNew(MessageAdapterV1Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
+
+    @Test
+    public void test() {
+
+    }
 }

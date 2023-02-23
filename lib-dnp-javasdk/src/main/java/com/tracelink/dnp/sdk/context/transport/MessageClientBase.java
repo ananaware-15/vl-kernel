@@ -565,16 +565,9 @@ public class MessageClientBase {
                         contextReqs, logger)))
                 .flatMap(adapter -> (updatePayloadForPresignedUrls
                         ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
-                        : Single.just(message)))
-
-                .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
-                                contextReqs, logger)
-                        .flatMap(adapter -> (updatePayloadForPresignedUrls
-                                ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
-                                : Single.just(message))
-                                .flatMap(updatedMessage ->
-                                        adapter.uploadMessageToS3(message)
-                                                .map(uploadPair -> Pair.of(adapter, uploadPair)))))
+                        : Single.just(message))
+                        .flatMap(updatedMessage -> adapter.uploadMessageToS3(updatedMessage)
+                                .map(uploadPair -> Pair.of(adapter, uploadPair))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
                 .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(

@@ -104,7 +104,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class, DefaultMetricRegistry.class})
+@PrepareForTest({MPFS3Helper.class, MPFS3Client.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
+        DefaultMetricRegistry.class})
 public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -198,11 +199,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         MetricTestUtils.setupRegistry();
 
-        MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
+        whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
+        MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -222,10 +224,11 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
-//        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.getMessageProcessingId()),
-//                eq(parentEntry.getOwnerId()),
-//                eq(MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime())),
-//                eq(parentEntry.getDataspace()));
+        String key = MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(),
+                parentEntry.getOwnerId(),
+                parentEntry.getMessageProcessingStartedTime(),
+                parentEntry.getDataspace());
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(key));
     }
 
     @Test
@@ -244,10 +247,11 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
-//        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.getMessageProcessingId()),
-//                eq(parentEntry.getOwnerId()),
-//                eq(MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime())),
-//                eq(parentEntry.getDataspace()), eq(parentEntry.getS3VersionId()));
+        String key = MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(),
+                parentEntry.getOwnerId(),
+                parentEntry.getMessageProcessingStartedTime(),
+                parentEntry.getDataspace());
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(key), eq(parentEntry.getS3VersionId()));
     }
 
     @Test
@@ -294,8 +298,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
-                .thenReturn(Maybe.just(messageAsStringWithAdditionalFields.getBytes()));
+        when(mpfs3Client.readV2MessageFromS3(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
         String messageKey = MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
                 message.getContext().getHeaders().getContext().getOwnerId(),
                 message.getMessageProcessingStartedTime(),
@@ -431,26 +436,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
-                .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
-                        presignedUrls.get(0), message.getPayloadSchemaName()));
-    }
-
-    @Test
-    public void testCopyPresignedUrlsToMPFS3LocationFailure_wvS3Client() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload);
-        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
-                GenericTLObject.class).get();
-        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
-        when(s3ClientRx.copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString()))
-                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
-                .thenReturn(getMockSinglePutObjectResponse());
-
-        spiedMpfs3Helper
-                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(), contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));
@@ -593,85 +578,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(messageKey -> message.determineS3MessageKey().equals(messageKey));
         verify(mpfs3Client, times(1)).putObjectAsBytes(eq(message.determineS3MessageKey()), any());
-        assertEquals(expectedVersionId, message.getS3VersionId());
-    }
-
-    @Test
-    public void testSaveToS3_wvS3ClientCreate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-        String expectedVersionId = "testSaveToS3_wvS3ClientCreate-versionId";
-        when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
-                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace())
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.equals(message.determineS3MessageKey()));
-        verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
-                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
-        assertEquals(expectedVersionId, message.getS3VersionId());
-    }
-
-    @Test
-    public void testSaveToS3_wvS3ClientUpdate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-        String expectedVersionId = "testSaveToS3_wvS3ClientUpdate-versionId";
-        when(s3ClientRx.updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
-                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace())
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.equals(message.determineS3MessageKey()));
-        verify(s3ClientRx, times(1)).updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
-                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
-        assertEquals(expectedVersionId, message.getS3VersionId());
-    }
-
-    @Test
-    public void testSaveToS3_wvS3ClientUnknownCreate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-        String expectedVersionId = "testSaveToS3_wvS3ClientUnknownCreate-versionId";
-        when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
-                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(false));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace())
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.equals(message.determineS3MessageKey()));
-        verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
-                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
-        assertEquals(expectedVersionId, message.getS3VersionId());
-    }
-
-    @Test
-    public void testSaveToS3_wvS3ClientUnknownUpdate() {
-        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
-        String expectedVersionId = "testSaveToS3_wvS3ClientUnknownUpdate-versionId";
-        when(s3ClientRx.updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
-                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-
-        when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(true));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace())
-                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(km -> km.equals(message.determineS3MessageKey()));
-        verify(s3ClientRx, times(1)).updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
-                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
         assertEquals(expectedVersionId, message.getS3VersionId());
     }
 

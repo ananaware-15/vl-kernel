@@ -267,26 +267,32 @@ public class RequestMessageUtils {
     public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
                                                                             Message requestMessage,
                                                                             MPFS3Helper mpfs3Helper) {
-        if (requestMessage.getStack().isEmpty()) {
-            return Single.just(requestMessage);
-        }
-        MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(),
-                        parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                .getContextualOwner()), requestMessage.getContext().getHeaders().getDataspace(),
-                        requestMessage.getS3VersionId(),logger)
-                .flatMap(parentMessage -> {
-                    parentMessage.getS3Details().getChildList()
-                            .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
-                    logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(parentMessage,
+        return Single.fromCallable(() -> requestMessage.getStack().isEmpty())
+            .flatMap(isEmpty -> {
+                if (isEmpty) {
+                    return Single.just(requestMessage);
+                } else {
+                    MessageStackEntry parentMessageStackEntry =
+                            requestMessage.getStack().get(requestMessage.getStack().size() - 1);
+                    return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
+                            parentMessageStackEntry.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
-                            parentMessage.getMessageProcessingStartedTime(),
-                            parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                    .getDataspace()));
-                }).flatMap(ign -> Single.just(requestMessage));
+                                    .getContextualOwner()), requestMessage.getContext().getHeaders().getDataspace(),
+                            requestMessage.getS3VersionId(), logger)
+                    .flatMap(parentMessage -> {
+                        parentMessage.getS3Details().getChildList()
+                                .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+                        logger.debug("Writing children to messageProcessingId: {}",
+                                parentMessage.getMessageProcessingId());
+                        return mpfs3Helper.saveMPFMessageToS3(parentMessage,
+                                parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
+                                        .getContextualOwner()), parentMessage.getMessageProcessingId(),
+                                parentMessage.getMessageProcessingStartedTime(),
+                                parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
+                                        .getDataspace()));
+                    }).flatMap(ign -> Single.just(requestMessage));
+                }
+            });
     }
 
     /**

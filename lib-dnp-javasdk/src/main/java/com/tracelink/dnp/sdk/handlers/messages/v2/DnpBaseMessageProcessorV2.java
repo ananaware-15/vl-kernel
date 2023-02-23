@@ -257,6 +257,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
                 .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
+                .withHeader(new HeadersInternalRequestHeaderV2())
                 .build()
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));

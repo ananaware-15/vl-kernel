@@ -1,15 +1,21 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-
-
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.wv.utils.util.Guid;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
@@ -22,10 +28,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -45,14 +48,13 @@ public class OffsetTrackerTest {
     private OffsetTracker offsetTracker;
     private KafkaConsumerRecord<String, String> kafkaConsumerRecord;
     private Pair<String, String> messageProcessingIdTypePair;
-    private final ExecutorService pool = Executors.newFixedThreadPool(5);
-
 
     @Before
     public void beforeEach() throws Exception {
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
+        MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
         mockStatic(MPFConfigRetriever.class);
@@ -63,78 +65,120 @@ public class OffsetTrackerTest {
         messageProcessingIdTypePair = Pair.of(MPFBaseUtil.messageProcessingId, MPFBaseUtil.DECIDER_MESSAGE_TYPE);
 
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
-        offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000, contextLogger);
+        when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
+        offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
+                contextLogger, contextReqs);
     }
 
 
     @Test
     public void singleMessageProcess() throws InterruptedException {
-        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
-        offsetTracker.appendRecord(recordTriple0.getLeft(), Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight()));
-        TLMessageProcessor processor1 = mock(TLMessageProcessor.class);
-        TLMessageProcessor processor2 = mock(TLMessageProcessor.class);
+        TLContext context = mock(DnpContextRx.class);
+        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
+        TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
+        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(((DnpBaseMessageProcessorV2)processor2).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor2.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
 
-        var task = new MessageProcessor(recordTriple0.getLeft(), Set.of(processor1, processor2));
-        pool.invokeAll(List.of(task));
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft(), Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight()))
+                .andThen(executeBatch(recordTriple0.getLeft(), handlerMap))
+                .test();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
         var recordTriple1 = getMockKafkaConsumerRecordsV2(1,1).get(0);
-        offsetTracker.appendRecord(recordTriple1.getLeft(), Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight()));
-
-        task = new MessageProcessor(recordTriple1.getLeft(), Set.of(processor1, processor2));
-        pool.invokeAll(List.of(task));
+        subscriber = offsetTracker.appendRecord(recordTriple1.getLeft(), Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight()))
+                .andThen(executeBatch(recordTriple1.getLeft(), handlerMap))
+                .test();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(recordTriple1.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         var recordTriples = getMockKafkaConsumerRecordsV2(2,2);
         var recordTriple2 = recordTriples.get(0);
         var recordTriple3 = recordTriples.get(1);
-        offsetTracker.appendRecord(recordTriple2.getLeft(), Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()));
-        offsetTracker.appendRecord(recordTriple3.getLeft(), Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight()));
-
+        subscriber = offsetTracker.appendRecord(recordTriple2.getLeft(), Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
+                .andThen(offsetTracker.appendRecord(recordTriple3.getLeft(), Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
+                .andThen(executeBatch(recordTriple3.getLeft(), handlerMap))
+                .test();
         // commit pointer still at recordTriple1 since recordTriple2 is yet processed
-        task = new MessageProcessor(recordTriple3.getLeft(), Set.of(processor1));
-        pool.invokeAll(List.of(task));
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(recordTriple1.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // commit pointer will be moved to recordTriple3 when recordTriple2 is processed since recordTriple3 has been processed before
-        task = new MessageProcessor(recordTriple2.getLeft(), Set.of(processor1));
-        pool.invokeAll(List.of(task));
+        subscriber = executeBatch(recordTriple2.getLeft(), handlerMap)
+                .test();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(1)).preCommitHook(any(), anyList());
+
+        Thread.sleep(1200);
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+        verify(processor1, times(2)).preCommitHook(any(), anyList());
+        verify(processor2, times(2)).preCommitHook(any(), anyList());
+
     }
 
     @Test
     public void batchProcess() throws InterruptedException {
-        TLMessageProcessor processor1 = mock(TLMessageProcessor.class);
-        TLMessageProcessor processor2 = mock(TLMessageProcessor.class);
-        TLMessageProcessor processor3 = mock(TLMessageProcessor.class);
-        var messageProcessors = List.of(processor1, processor2, processor3);
+        TLContext context = mock(DnpContextRx.class);
+        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
+        TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
+        TLMessageProcessor processor3 = mock(DnpBaseMessageProcessorV2.class);
+        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(((DnpBaseMessageProcessorV2)processor2).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(((DnpBaseMessageProcessorV2)processor3).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor2.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor3.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 
         var batch1 = getMockKafkaConsumerRecordsV2(0,5);
         var batch2 = getMockKafkaConsumerRecordsV2(5,12);
 
-        batch1.forEach(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight())));
-        batch2.forEach(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight())));
-
-        var messageHandlers = batch1.stream()
-                .collect(Collectors.toMap(Triple::getLeft, record -> messageProcessors));
-        var tasks = messageHandlers.entrySet().stream().map(entry ->
-                new MessageProcessor(entry.getKey(), Set.copyOf(entry.getValue()))).collect(Collectors.toList());
-        pool.invokeAll(tasks);
+        var subscriber = Observable.fromIterable(batch1)
+                .observeOn(Schedulers.io())
+                .flatMapCompletable(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight()))
+                        .andThen(executeBatch(recordTriple.getLeft(), handlerMap))
+                ).test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
 
-        messageHandlers = batch2.stream()
-                .collect(Collectors.toMap(Triple::getLeft, record -> messageProcessors));
-        tasks = messageHandlers.entrySet().stream().map(entry ->
-                new MessageProcessor(entry.getKey(), Set.copyOf(entry.getValue()))).collect(Collectors.toList());
-        pool.invokeAll(tasks);
+        subscriber = Observable.fromIterable(batch2)
+                .observeOn(Schedulers.io())
+                .flatMapCompletable(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight()))
+                        .andThen(executeBatch(recordTriple.getLeft(), handlerMap))
+                ).test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(5)).preCommitHook(any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
@@ -157,22 +201,10 @@ public class OffsetTrackerTest {
         return consumerRecords;
     }
 
-    class MessageProcessor implements Callable<Void> {
-
-        KafkaConsumerRecord<String, String> consumerRecord;
-        Set<TLMessageProcessor> messageProcessors;
-
-        public MessageProcessor(KafkaConsumerRecord<String, String> consumerRecord,
-                                Set<TLMessageProcessor> messageProcessors) {
-            this.consumerRecord = consumerRecord;
-            this.messageProcessors = messageProcessors;
-        }
-
-        public Void call() {
-            offsetTracker.setHandlers(consumerRecord, messageProcessors);
-            offsetTracker.postMessageProcessing(consumerRecord);
-            return null;
-        }
+    private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
+                                     Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
+        return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
+                .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }
 
 }

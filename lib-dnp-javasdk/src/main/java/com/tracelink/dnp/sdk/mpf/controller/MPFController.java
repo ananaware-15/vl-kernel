@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -140,13 +141,13 @@ public class MPFController {
                 .andThen(Single.just(consumerRecord.value()))
                 .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
-                .map(messageAdapter -> appendMessageToTracker(messageAdapter, consumerRecord, offsetTracker))
+                .flatMap(messageAdapter -> appendMessageToTracker(messageAdapter, consumerRecord, offsetTracker))
                 .observeOn(Schedulers.io())
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
                         // skip the record
-                        offsetTracker.setHandlers(consumerRecord, Set.of());
+                        offsetTracker.setHandlers(consumerRecord, Map.of());
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
                         messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
@@ -172,7 +173,7 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error occurred while processing message before reaching Adapter. "
                             + "Committing message with exception.", err);
-                    offsetTracker.setHandlers(consumerRecord, Set.of());
+                    offsetTracker.setHandlers(consumerRecord, Map.of());
                     return Single.just(true);
                 })
                 .observeOn(Schedulers.io());
@@ -195,7 +196,7 @@ public class MPFController {
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
-                .doOnSuccess(map -> offsetTracker.setHandlers(consumerRecord, map.keySet()))
+                .flatMap(map -> offsetTracker.setHandlers(consumerRecord, map))
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
                 .flatMapSingle(processorPair -> messageAdapter
                         .processMessage(processorPair.getValue(), processorPair.getKey()))
@@ -528,20 +529,26 @@ public class MPFController {
 
     }
 
-    private MessageAdapter appendMessageToTracker(MessageAdapter messageAdapter,
-                                                  KafkaConsumerRecord<String, String> consumerRecord,
-                                                  OffsetTracker offsetTracker) {
-        getMessageProcessingIdTypePair(messageAdapter).ifPresent(messageProcessingIdTypePair ->
-                offsetTracker.appendRecord(consumerRecord, messageProcessingIdTypePair));
-        return messageAdapter;
+    private Single<MessageAdapter> appendMessageToTracker(MessageAdapter messageAdapter,
+                                                          KafkaConsumerRecord<String, String> consumerRecord,
+                                                          OffsetTracker offsetTracker) {
+        return getMessageProcessingIdTypePair(messageAdapter)
+                .flatMapCompletable(messageProcessingIdTypePair -> offsetTracker
+                        .appendRecord(consumerRecord, messageProcessingIdTypePair))
+                .andThen(Single.just(messageAdapter));
+
     }
 
-    private Optional<Pair<String, String>> getMessageProcessingIdTypePair(MessageAdapter messageAdapter) {
+    private Maybe<Pair<String, String>> getMessageProcessingIdTypePair(MessageAdapter messageAdapter) {
         if (messageAdapter.getMessage() instanceof Message) {
             var message = (Message) messageAdapter.getMessage();
-            return Optional.of(Pair.of(message.getMessageProcessingId(), message.getMessageType()));
+            return Maybe.just(Pair.of(message.getMessageProcessingId(), message.getMessageType()));
         }
-        return Optional.empty();
+        return Maybe.empty();
+    }
+
+    public MPFContextReqsCarrier getContextReqs() {
+        return contextReqs;
     }
 
 }

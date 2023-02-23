@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -107,7 +108,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.config = config;
         this.mpfController = mpfController;
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger);
+                config.getBatchIntervalMs(), contextLogger, mpfController.getContextReqs());
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");

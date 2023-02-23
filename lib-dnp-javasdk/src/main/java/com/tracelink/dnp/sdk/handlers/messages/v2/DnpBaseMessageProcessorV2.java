@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -230,6 +231,35 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
                 .map(context -> mpfIntermediateMessage);
+    }
+
+    /**
+     * Build the DnpContext for the message processor preCommitHook, using the type of processor passed in.
+     *
+     * @param type                  Type of message processor. Values are RX and JS
+     * @param contextReqsCarrier    MPFContextReqsCarrier
+     * @param contextLogger         ContextLogger
+     * @return Built DNP Context stored in a Single
+     */
+    public Single<TLContext> buildTlContextForPreCommitHook(DnpContextBuilder.BuilderType type,
+                                                            MPFContextReqsCarrier contextReqsCarrier,
+                                                            ContextLogger contextLogger) {
+
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
+        return DnpContextBuilder.ofType(type)
+                .withConfig(moduleConfig)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(contextReqsCarrier.getVaultKeyLoader())
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
+                .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
+                .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
+                .withHandlerDisableLinking(isHandlerDisableLinking)
+                .build()
+                // Throw an error if context is not built
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));
     }
 
     /**
@@ -628,7 +658,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public void preCommitHook(ContextLogger contextLogger, List<Pair<String, String>> messageProcessingIdTypePairs) {
-        messageHandlerRx.preCommitHook(contextLogger, messageProcessingIdTypePairs);
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
+                                     List<Pair<String, String>> messageProcessingIdTypePairs) {
+        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
 }

@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -189,6 +190,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
+        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getContextLogger()).thenReturn(logger);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(activityMessageHandlerRx)
@@ -196,7 +200,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
-                        .withScanRecord(createScanRecord(activityMessageHandlerRx));
+                        .withScanRecord(createScanRecord(activityMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRxV2(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
@@ -208,7 +213,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
-                        .withScanRecord(createScanRecord(disableTranslateActivityMessageHandlerRx));
+                        .withScanRecord(createScanRecord(disableTranslateActivityMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV2(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);

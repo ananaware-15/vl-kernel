@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -18,6 +18,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -27,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -43,6 +46,8 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 
 /**
  * Util class for decider message
@@ -410,6 +415,27 @@ public class RequestMessageUtils {
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
+    }
+
+    /**
+     * The method to create a Multi-Region Message instance for send request message
+     *
+     * @param requestMessage      - request message to send cross-region
+     * @param logger              - contextLogger to log errors
+     * @param translateClient     - translateClient
+     * @param destinationTLRegion - destination region for request message
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage, ContextLogger logger,
+                                                                  Optional<TranslateClient> translateClient,
+                                                                  String destinationTLRegion) {
+        return Json.encode(requestMessage).toSingle()
+                .flatMap(factJson -> createRequestMessage(logger,
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
+                        new ForwardingOutboundMpfMessageV1()
+                                .withData(new Data().withAppS3Message(factJson)
+                                        .withDestinationTLRegion(destinationTLRegion)),
+                        requestMessage.getContext().getHeaders(), translateClient));
     }
 
     /**

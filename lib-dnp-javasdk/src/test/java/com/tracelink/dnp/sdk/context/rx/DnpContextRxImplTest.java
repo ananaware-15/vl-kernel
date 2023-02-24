@@ -37,8 +37,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
 
     @Before
     public void before() {
-        mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
+        mockFeatureToggleClient();
     }
 
     @Test

@@ -274,14 +274,13 @@ public class SolutionIdCache {
             final String cacheKey = generatedCacheKey;
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
-                    .switchIfEmpty(getSolutionIdInternal(logger, eventClientRx, dataspace, serviceId,
+                    .switchIfEmpty(Single.defer(() -> getSolutionIdInternal(logger, eventClientRx, dataspace, serviceId,
                             processNetworkId, appName, ownerId, ignoreSolutionIdLookupException)
                             // Now update cache with new solution id
                             .map(solutionId -> {
                                 INSTANCE.solutionIdCache.put(cacheKey, solutionId);
                                 return solutionId;
-                            }))
-                    .toSingle();
+                            }).toSingle()));
         }
     }
 

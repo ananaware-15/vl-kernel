@@ -305,11 +305,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void activityPositiveTest_forwardingOutboundTest() {
+    public void activityPositiveTest_forwardingOutboundTest_withPayload() {
         Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
                 .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
-        MPFIntermediateMessageV2 outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+        MPFIntermediateMessageV2 outboundIntermediateMessage =
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
         forwardingMessagePayload.setData(
@@ -323,6 +324,26 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setResponsePayload(forwardingMessagePayload);
 
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(outboundIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.size() == 0);
+    }
+
+    @Test
+    public void activityPositiveTest_forwardingOutboundTest_empty() {
+        Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
+                .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
+        MPFIntermediateMessageV2 outboundIntermediateMessage =
+                new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+
+        Mockito.when((activityMessageHandlerRx.processMessage(any(), any())))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx

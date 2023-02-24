@@ -108,8 +108,10 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         String messageService = mpfIntermediateMessage.getMessage().getStack().size() > 0
                 ? MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()) : null;
         boolean isOutboundMessage = (
-                mpfIntermediateMessage.getMessage().getMessageType().equals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
-                && mpfIntermediateMessage.getMessage().getMessageService().equals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
+                mpfIntermediateMessage.getMessage().getMessageType().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                && mpfIntermediateMessage.getMessage().getMessageService().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
         );
         return (StringUtils.isNotEmpty(messageService) && !isOutboundMessage)
                 ? getTranslateClient(mpfIntermediateMessage)

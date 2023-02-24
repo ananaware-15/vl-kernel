@@ -1,22 +1,21 @@
 package com.tracelink.dnp.sdk.cache;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.cache.ContextCache;
 
 import java.util.Map;
 
 public class ContextCacheRepo {
 
-    private final Map<String, ContextCache<?, ?>> cacheMap = Maps.newConcurrentMap();
+    private final Map<String, SdkContextCache<?, ?>> cacheMap = Maps.newConcurrentMap();
 
     public ContextCacheRepo() {
     }
 
-    public void addCache(String name, ContextCache<?, ?> cache) {
+    public void addCache(String name, SdkContextCache<?, ?> cache) {
         cacheMap.put(name, cache);
     }
 
-    public ContextCache<?, ?> getCache(String name) {
+    public SdkContextCache<?, ?> getCache(String name) {
         return cacheMap.get(name);
     }
 

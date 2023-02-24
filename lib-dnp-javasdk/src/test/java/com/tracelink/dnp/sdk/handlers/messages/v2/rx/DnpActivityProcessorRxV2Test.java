@@ -71,11 +71,11 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -307,8 +307,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void activityPositiveTest_forwardingOutboundTest() {
         Message outboundMessage = MPFBaseUtil.createMockActivityMessage(mock(ContextLogger.class))
-                .withMessageType(FORWARDING_OUTBOUND_MESSAGE_TYPE)
-                .withMessageService(FORWARDING_OUTBOUND_MESSAGE_SERVICE);
+                .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         MPFIntermediateMessageV2 outboundIntermediateMessage = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
@@ -319,7 +319,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         );
 
         TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
-        returnSuccess.setMessageType(MPFBaseUtil.FORWARDING_OUTBOUND_MESSAGE_TYPE);
+        returnSuccess.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
         returnSuccess.setResponsePayload(forwardingMessagePayload);
 
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))

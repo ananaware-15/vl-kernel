@@ -108,7 +108,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.config = config;
         this.mpfController = mpfController;
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger, mpfController.getContextReqs());
+                config.getBatchIntervalMs(), contextLogger, moduleContext);
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");

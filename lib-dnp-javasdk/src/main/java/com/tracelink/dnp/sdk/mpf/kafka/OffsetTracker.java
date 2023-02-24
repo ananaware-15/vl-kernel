@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -35,7 +35,7 @@ public class OffsetTracker {
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private final ContextLogger contextLogger;
-    private final MPFContextReqsCarrier contextReqs;
+    private final AwsClientConfiguration awsClientConfiguration;
 
     /**
      * Constructor for OffsetTracker
@@ -44,14 +44,14 @@ public class OffsetTracker {
      * @param batchMaxSize       number of messages getting send preCommitHook methods across all handlers
      * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
      * @param contextLogger      ContextLogger
-     * @param contextReqs        MPFContextReqsCarrier
+     * @param moduleContext      moduleContext
      */
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
-                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                         ContextLogger contextLogger, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = batchMaxSize;
         this.contextLogger = contextLogger;
-        this.contextReqs = contextReqs;
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> executePreCommitHookAndCommitRecords())
                 .subscribe();
@@ -165,10 +165,7 @@ public class OffsetTracker {
                         if (handler instanceof DnpBaseMessageProcessorV2) {
                             var messageHandler = (DnpBaseMessageProcessorV2) handler;
                             var builderType = messageHandler.getBuilderType();
-                            return messageHandler.buildTlContextForPreCommitHook(builderType,
-                                    contextReqs, contextLogger)
-                                    .flatMapCompletable(context -> handler.preCommitHook((DnpContextRx) context,
-                                            messageIdTypePairs))
+                            return handler.preCommitHook(awsClientConfiguration, contextLogger, messageIdTypePairs)
                                     .retryWhen(errors -> {
                                         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                                                 .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)

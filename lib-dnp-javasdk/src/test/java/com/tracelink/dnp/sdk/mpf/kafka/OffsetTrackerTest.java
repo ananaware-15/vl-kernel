@@ -4,8 +4,8 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
@@ -54,7 +54,7 @@ public class OffsetTrackerTest {
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
+        ModuleContext moduleContext = mock(ModuleContext.class);
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
         mockStatic(MPFConfigRetriever.class);
@@ -67,7 +67,7 @@ public class OffsetTrackerTest {
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
-                contextLogger, contextReqs);
+                contextLogger, moduleContext);
     }
 
 
@@ -80,9 +80,9 @@ public class OffsetTrackerTest {
                 .thenReturn(Single.just(context));
         when(((DnpBaseMessageProcessorV2)processor2).buildTlContextForPreCommitHook(any(), any(), any()))
                 .thenReturn(Single.just(context));
-        when(processor1.preCommitHook(any(), anyList()))
+        when(processor1.preCommitHook(any(), any(), anyList()))
                 .thenReturn(Completable.complete());
-        when(processor2.preCommitHook(any(), anyList()))
+        when(processor2.preCommitHook(any(), any(), anyList()))
                 .thenReturn(Completable.complete());
         MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
@@ -126,13 +126,13 @@ public class OffsetTrackerTest {
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
-        verify(processor1, times(1)).preCommitHook(any(), anyList());
-        verify(processor2, times(1)).preCommitHook(any(), anyList());
+        verify(processor1, times(1)).preCommitHook(any(), any(), anyList());
+        verify(processor2, times(1)).preCommitHook(any(), any(), anyList());
 
         Thread.sleep(1200);
         assertEquals(0, offsetTracker.getBatchSizeCounter());
-        verify(processor1, times(2)).preCommitHook(any(), anyList());
-        verify(processor2, times(2)).preCommitHook(any(), anyList());
+        verify(processor1, times(2)).preCommitHook(any(), any(), anyList());
+        verify(processor2, times(2)).preCommitHook(any(), any(), anyList());
 
     }
 
@@ -148,11 +148,11 @@ public class OffsetTrackerTest {
                 .thenReturn(Single.just(context));
         when(((DnpBaseMessageProcessorV2)processor3).buildTlContextForPreCommitHook(any(), any(), any()))
                 .thenReturn(Single.just(context));
-        when(processor1.preCommitHook(any(), anyList()))
+        when(processor1.preCommitHook(any(), any(), anyList()))
                 .thenReturn(Completable.complete());
-        when(processor2.preCommitHook(any(), anyList()))
+        when(processor2.preCommitHook(any(), any(), anyList()))
                 .thenReturn(Completable.complete());
-        when(processor3.preCommitHook(any(), anyList()))
+        when(processor3.preCommitHook(any(), any(), anyList()))
                 .thenReturn(Completable.complete());
         MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
@@ -169,7 +169,7 @@ public class OffsetTrackerTest {
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(1)).preCommitHook(any(), anyList());
+        verify(processor1, times(1)).preCommitHook(any(), any(), anyList());
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
@@ -180,13 +180,13 @@ public class OffsetTrackerTest {
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(5)).preCommitHook(any(), anyList());
+        verify(processor1, times(5)).preCommitHook(any(), any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
         Thread.sleep(1200);
         assertNull(offsetTracker.getCommitPointer());
-        verify(processor1, times(6)).preCommitHook(any(), anyList());
+        verify(processor1, times(6)).preCommitHook(any(), any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
     }
 

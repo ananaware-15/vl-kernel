@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
@@ -659,8 +661,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public Completable preCommitHook(DnpContextRx dnpContextRx,
+    public Completable preCommitHook(AwsClientConfiguration awsClientConfiguration,
+                                     ContextLogger contextLogger,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
-        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
+        return messageHandlerRx.preCommitHook(awsClientConfiguration, contextLogger, messageProcessingIdTypePairs);
     }
 }

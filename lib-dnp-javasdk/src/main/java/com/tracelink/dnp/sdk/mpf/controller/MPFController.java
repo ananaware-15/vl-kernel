@@ -141,7 +141,7 @@ public class MPFController {
                 .andThen(Single.just(consumerRecord.value()))
                 .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
-                .flatMap(messageAdapter -> appendMessageToTracker(messageAdapter, consumerRecord, offsetTracker))
+                .flatMap(messageAdapter -> updateRecordWithMessageId(messageAdapter, consumerRecord, offsetTracker))
                 .observeOn(Schedulers.io())
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMap(messageAdapter -> {
@@ -529,12 +529,12 @@ public class MPFController {
 
     }
 
-    private Single<MessageAdapter> appendMessageToTracker(MessageAdapter messageAdapter,
-                                                          KafkaConsumerRecord<String, String> consumerRecord,
-                                                          OffsetTracker offsetTracker) {
+    private Single<MessageAdapter> updateRecordWithMessageId(MessageAdapter messageAdapter,
+                                                             KafkaConsumerRecord<String, String> consumerRecord,
+                                                             OffsetTracker offsetTracker) {
         return getMessageProcessingIdTypePair(messageAdapter)
                 .flatMapCompletable(messageProcessingIdTypePair -> offsetTracker
-                        .appendRecord(consumerRecord, messageProcessingIdTypePair))
+                        .updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair))
                 .andThen(Single.just(messageAdapter));
 
     }

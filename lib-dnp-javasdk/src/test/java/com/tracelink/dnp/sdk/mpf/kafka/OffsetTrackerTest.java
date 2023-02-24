@@ -88,8 +88,9 @@ public class OffsetTrackerTest {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
 
         var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
-        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft(), Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight()))
-                .andThen(executeBatch(recordTriple0.getLeft(), handlerMap))
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
                 .test();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -97,8 +98,9 @@ public class OffsetTrackerTest {
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
         var recordTriple1 = getMockKafkaConsumerRecordsV2(1,1).get(0);
-        subscriber = offsetTracker.appendRecord(recordTriple1.getLeft(), Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight()))
-                .andThen(executeBatch(recordTriple1.getLeft(), handlerMap))
+        subscriber = offsetTracker.appendRecord(recordTriple1.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple1.getLeft(), handlerMap,
+                        Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight())))
                 .test();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -108,9 +110,9 @@ public class OffsetTrackerTest {
         var recordTriples = getMockKafkaConsumerRecordsV2(2,2);
         var recordTriple2 = recordTriples.get(0);
         var recordTriple3 = recordTriples.get(1);
-        subscriber = offsetTracker.appendRecord(recordTriple2.getLeft(), Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
-                .andThen(offsetTracker.appendRecord(recordTriple3.getLeft(), Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
-                .andThen(executeBatch(recordTriple3.getLeft(), handlerMap))
+        subscriber = offsetTracker.appendRecord(recordTriple2.getLeft())
+                .flatMap(record -> offsetTracker.appendRecord(recordTriple3.getLeft()))
+                .flatMapCompletable(rec -> executeBatch(recordTriple3.getLeft(), handlerMap, Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
                 .test();
         // commit pointer still at recordTriple1 since recordTriple2 is yet processed
         subscriber.assertComplete();
@@ -119,7 +121,7 @@ public class OffsetTrackerTest {
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // commit pointer will be moved to recordTriple3 when recordTriple2 is processed since recordTriple3 has been processed before
-        subscriber = executeBatch(recordTriple2.getLeft(), handlerMap)
+        subscriber = executeBatch(recordTriple2.getLeft(), handlerMap, Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
                 .test();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -162,9 +164,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapCompletable(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight()))
-                        .andThen(executeBatch(recordTriple.getLeft(), handlerMap))
-                ).test();
+                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -173,9 +175,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapCompletable(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft(), Pair.of(recordTriple.getMiddle(), recordTriple.getRight()))
-                        .andThen(executeBatch(recordTriple.getLeft(), handlerMap))
-                ).test();
+                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -202,8 +204,10 @@ public class OffsetTrackerTest {
     }
 
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
-                                     Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
-        return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
+                                     Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
+                                     Pair<String, String> messageProcessingIdTypePair) {
+        return offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair).andThen(
+                offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap))
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }
 

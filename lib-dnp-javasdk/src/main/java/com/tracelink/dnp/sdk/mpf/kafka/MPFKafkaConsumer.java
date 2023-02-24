@@ -269,11 +269,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
+                        .concatMapSingle(offsetTracker::appendRecord)
+                        .toList()
+                        .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(record -> wrapMetricInSingle(
                                 mpfController.processConsumerRecord(record, offsetTracker),
                                 messageProcessingTimer)
                                 .map(hasProcessed -> record))
-                        // TODO: TLNK-48569 Optimize to process by topic-partition
                         .toList()
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",

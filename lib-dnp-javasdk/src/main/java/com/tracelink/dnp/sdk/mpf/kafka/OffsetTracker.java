@@ -60,14 +60,32 @@ public class OffsetTracker {
     /**
      * Append record to the tracker
      *
-     * @param consumerRecord              kafka consumer record
-     * @param messageProcessingIdTypePair message processing id and message type
+     * @param consumerRecord kafka consumer record
      * @return Completable
      */
-    public Completable appendRecord(KafkaConsumerRecord<String, String> consumerRecord,
-                                    Pair<String, String> messageProcessingIdTypePair) {
+    public Single<KafkaConsumerRecord<String, String>> appendRecord(
+            KafkaConsumerRecord<String, String> consumerRecord) {
+        return Single.fromCallable(() -> {
+            contextLogger.info("MPF_BATCH: Append record to tracker"
+                    + String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                    consumerRecord.offset()));
+            tracker.putIfAbsent(consumerRecord, null);
+            return consumerRecord;
+        });
+    }
+
+    /**
+     * Update the record with Pair of messageProcessingId and Type
+     * @param consumerRecord kafka consumer record
+     * @param messageProcessingIdTypePair Pair of messageProcessingId and Type
+     * @return Completable
+     */
+    public Completable updateRecordWithMessageId(KafkaConsumerRecord<String, String> consumerRecord,
+                                                 Pair<String, String> messageProcessingIdTypePair) {
         return Completable.fromRunnable(() -> {
-            contextLogger.info("MPF_BATCH: Append record to tracker" + messageProcessingIdTypePair.toString());
+            contextLogger.info("MPF_BATCH: Update record "
+                    + String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                    consumerRecord.offset()) + " with value " + messageProcessingIdTypePair.toString());
             tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
         });
     }
@@ -158,28 +176,29 @@ public class OffsetTracker {
                     commitCounter++;
                 }
                 return Pair.of(messageHandlers, consumerRecords);
-            }).flatMapCompletable(ret -> Observable.fromIterable(ret.getLeft().entrySet())
-                    .flatMapCompletable(e -> {
-                        var handler = e.getKey();
-                        var messageIdTypePairs = e.getValue();
+            }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
+                    .flatMapCompletable(handlerAndRecords -> {
+                        var handler = handlerAndRecords.getKey();
+                        var messageIdTypePairs = handlerAndRecords.getValue();
                         if (handler instanceof DnpBaseMessageProcessorV2) {
-                            var messageHandler = (DnpBaseMessageProcessorV2) handler;
-                            var builderType = messageHandler.getBuilderType();
-                            return handler.preCommitHook(awsClientConfiguration, contextLogger, messageIdTypePairs)
+                            return handler.preCommitHook(awsClientConfiguration, contextLogger,
+                                    messageIdTypePairs)
                                     .retryWhen(errors -> {
                                         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                                                 .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
                                                 .build();
                                         return backoff.apply(errors);
-                                    }).andThen(kafkaConsumer.consumerCommit(ret.getRight()));
-
-                        }
-                        if (batchSizeCounter.get() >= batchMaxSize) {
-                            return executePreCommitHookAndCommitRecords();
+                                    });
                         }
                         return Completable.complete();
-                    })
-            ).doOnError(e -> contextLogger.error(e.getMessage(), e))
+                    }).andThen(Single.just(ret.getRight()))
+            ).flatMapCompletable(consumerRecords -> {
+                kafkaConsumer.consumerCommit(consumerRecords);
+                if (batchSizeCounter.get() >= batchMaxSize) {
+                    return executePreCommitHookAndCommitRecords();
+                }
+                return Completable.complete();
+            }).doOnError(e -> contextLogger.error(e.getMessage(), e))
                     .doFinally(lock::unlock);
 
         }

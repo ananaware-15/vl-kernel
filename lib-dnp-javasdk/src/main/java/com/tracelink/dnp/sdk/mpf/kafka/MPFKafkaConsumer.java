@@ -277,9 +277,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .map(hasProcessed -> record))
                         .toList()
-                        .flatMapCompletable(this::consumerCommit)
-                        .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
-                                records.size()))
+                        .ignoreElement()
                         .doOnEvent(throwable -> {
                             resumePartition();
                         }))

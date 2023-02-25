@@ -192,13 +192,17 @@ public class OffsetTracker {
                         }
                         return Completable.complete();
                     }).andThen(Single.just(ret.getRight()))
-            ).flatMapCompletable(consumerRecords -> {
-                kafkaConsumer.consumerCommit(consumerRecords);
-                if (batchSizeCounter.get() >= batchMaxSize) {
-                    return executePreCommitHookAndCommitRecords();
-                }
-                return Completable.complete();
-            }).doOnError(e -> contextLogger.error(e.getMessage(), e))
+            ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
+                    .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} records",
+                            consumerRecords.size()))
+                    .andThen(Completable.fromCallable(() -> {
+                                if (batchSizeCounter.get() >= batchMaxSize) {
+                                    return executePreCommitHookAndCommitRecords();
+                                }
+                                return Completable.complete();
+                            }
+                    ))
+            ).doOnError(e -> contextLogger.error(e.getMessage(), e))
                     .doFinally(lock::unlock);
 
         }

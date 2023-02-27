@@ -1,31 +1,39 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.api.context.cache.ContextCache;
-import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
-import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientBase;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
+import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 @JsClass(displayName = "InstanceCacheClient")
-public class InstanceCacheClientJS {
+public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
-    private final InstanceCacheClientImpl delegate;
+    private final JsWrapper jsWrapper = new JsWrapper();
     private ReferencedObject<GraalContext> graalContextRef;
 
-    public InstanceCacheClientJS(InstanceCacheClient delegate) {
-        this.delegate = (InstanceCacheClientImpl) delegate;
+    public InstanceCacheClientJS(ModuleContext moduleContext) {
+        super(moduleContext);
     }
 
     public void init(ReferencedObject<GraalContext> graalContextRef) {
@@ -36,15 +44,22 @@ public class InstanceCacheClientJS {
      * Create a general cache where entries do not expire.
      *
      * @param <K> - Cache key type
-     * @param <V> - Cache value type
      * @return New cache instance; or the existing cache instance if one already exists for the current module
      */
     @JsFunction(description = "Create a general cache where entries do not expire.",
             parameters = {},
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache() {
-        return delegate.createCache();
+    public <K> ContextCacheJS<K> createCache() {
+        if (isCacheCreated()) {
+            return getCache();
+        }
+
+        Cache<K, CacheEntry<?>> cache = CacheBuilder.newBuilder().build();
+        ContextCacheJS<K> contextCache = new ContextCacheJS<>(cache);
+        cacheRepo.addCache(cacheName, contextCache);
+
+        return contextCache;
     }
 
     /**
@@ -64,15 +79,20 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(Function<K, V> loadFunction) {
-        if (delegate.isCacheCreated()) {
-            return delegate.getCache();
-        } else {
-            checkContext();
-            graalContextRef.retain();
-
-            return delegate.createCache((key) -> loadValue(key, loadFunction));
+    public <K, V> ContextCacheJS<K> createCache(Function<K, V> loadFunction) {
+        if (isCacheCreated()) {
+            return getCache();
         }
+
+        checkContext();
+        graalContextRef.retain();
+
+        LoadingCache<K, CacheEntry<?>> cache = CacheBuilder.newBuilder()
+                .build(CacheLoader.from(key -> loadValue(key, loadFunction)));
+        ContextLoadingCacheJS<K> contextCache = new ContextLoadingCacheJS<>(cache);
+        cacheRepo.addCache(cacheName, contextCache);
+
+        return contextCache;
     }
 
     /**
@@ -83,7 +103,6 @@ public class InstanceCacheClientJS {
      * @param duration     - The length of time after an entry is last accessed that it should be automatically removed
      * @param durationUnit - The unit that {@code expireTime} is expressed in
      * @param <K>          - Cache key type
-     * @param <V>          - Cache value type
      * @return New cache instance; or the existing cache instance if one already exists for the current module
      */
     @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
@@ -102,8 +121,8 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size, long duration, String durationUnit) {
-        return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit));
+    public <K> ContextCacheJS<K> createCache(long size, long duration, String durationUnit) {
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_WRITE.name(), duration, durationUnit);
     }
 
     /**
@@ -139,19 +158,12 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size,
-                                                 long duration,
-                                                 String durationUnit,
-                                                 Function<K, V> loadFunction) {
-        if (delegate.isCacheCreated()) {
-            return delegate.getCache();
-        } else {
-            checkContext();
-            graalContextRef.retain();
-
-            return delegate.createCache(size, duration, JsTimeUnit.convert(durationUnit),
-                    (key) -> loadValue(key, loadFunction));
-        }
+    public <K, V> ContextCacheJS<K> createCache(long size,
+                                                long duration,
+                                                String durationUnit,
+                                                Function<K, V> loadFunction) {
+        return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_WRITE.name(),
+                duration, durationUnit, loadFunction);
     }
 
     /**
@@ -166,7 +178,6 @@ public class InstanceCacheClientJS {
      *                              automatically removed
      * @param durationUnit          - The unit that {@code expireTime} is expressed in
      * @param <K>                   - Cache key type
-     * @param <V>                   - Cache value type
      * @return New cache instance; or the existing cache instance if one already exists for the current module
      */
     @JsFunction(description = "Create a general cache where entries are automatically removed from the cache once a "
@@ -186,12 +197,20 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size,
-                                                 String cacheExpirationPolicy,
-                                                 long duration,
-                                                 String durationUnit) {
-        return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy),
-                duration, JsTimeUnit.convert(durationUnit));
+    public <K> ContextCacheJS<K> createCache(long size,
+                                             String cacheExpirationPolicy,
+                                             long duration,
+                                             String durationUnit) {
+        if (isCacheCreated()) {
+            return getCache();
+        }
+
+        CacheBuilder<K, CacheEntry<?>> builder = getExpiryCacheBuilder(size,
+                JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration, JsTimeUnit.convert(durationUnit));
+        ContextCacheJS<K> contextCache = new ContextCacheJS<>(builder.build());
+        cacheRepo.addCache(cacheName, contextCache);
+
+        return contextCache;
     }
 
     /**
@@ -234,36 +253,42 @@ public class InstanceCacheClientJS {
             },
             returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> createCache(long size,
-                                                 String cacheExpirationPolicy,
-                                                 long duration,
-                                                 String durationUnit,
-                                                 Function<K, V> loadFunction) {
-        if (delegate.isCacheCreated()) {
-            return delegate.getCache();
-        } else {
-            checkContext();
-            graalContextRef.retain();
-
-            return delegate.createCache(size, JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration,
-                    JsTimeUnit.convert(durationUnit), (key) -> loadValue(key, loadFunction));
+    public <K, V> ContextCacheJS<K> createCache(long size,
+                                                String cacheExpirationPolicy,
+                                                long duration,
+                                                String durationUnit,
+                                                Function<K, V> loadFunction) {
+        if (isCacheCreated()) {
+            return getCache();
         }
+
+        checkContext();
+        graalContextRef.retain();
+
+        CacheBuilder<K, CacheEntry<?>> builder = getExpiryCacheBuilder(size,
+                JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration, JsTimeUnit.convert(durationUnit));
+        ContextLoadingCacheJS<K> contextCache =
+                new ContextLoadingCacheJS<>(builder.build(CacheLoader.from(key -> loadValue(key, loadFunction))));
+        cacheRepo.addCache(cacheName, contextCache);
+
+        return contextCache;
     }
 
     /**
      * Return the cache instance for the module.
      *
      * @param <K> - Cache key type
-     * @param <V> - Cache value type
      * @return Existing cache instance
      * @throws NoSuchElementException If cache was not first created using one of the {@code createCache} methods.
      */
+    @SuppressWarnings("unchecked")
     @JsFunction(description = "Return the cache instance for the module.",
             parameters = {},
             returnType = @JsReturnType(type = ContextCacheImpl.class))
     @HostAccess.Export
-    public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
-        return delegate.getCache();
+    public <K> ContextCacheJS<K> getCache() throws NoSuchElementException {
+        return (ContextCacheJS<K>) Optional.ofNullable(cacheRepo.getCache(cacheName))
+                .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));
     }
 
     private void checkContext() {
@@ -272,7 +297,7 @@ public class InstanceCacheClientJS {
         }
     }
 
-    private <K, V> V loadValue(K key, Function<K, V> loadFunction) {
+    private <K, V> CacheEntry<?> loadValue(K key, Function<K, V> loadFunction) {
         V value = null;
         if (graalContextRef.isActive()) {
             var context = graalContextRef.data();
@@ -284,7 +309,16 @@ public class InstanceCacheClientJS {
             }
         }
 
-        return value;
+        CacheEntry<?> result;
+        if (value instanceof JsonObject) {
+            result = new JsonObjectCacheEntry((JsonObject) value, jsWrapper);
+        } else if (value instanceof Map) {
+            result = new JsonObjectCacheEntry(JsonObject.mapFrom(value), jsWrapper);
+        } else {
+            result = new CacheEntry<>(value);
+        }
+
+        return result;
     }
 
     @JsClass(displayName = "(key: any) => any")

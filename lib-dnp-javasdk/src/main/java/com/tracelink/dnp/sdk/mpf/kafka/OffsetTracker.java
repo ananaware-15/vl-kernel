@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -35,7 +35,7 @@ public class OffsetTracker {
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private final ContextLogger contextLogger;
-    private final AwsClientConfiguration awsClientConfiguration;
+    private final MPFContextReqsCarrier contextReqs;
 
     /**
      * Constructor for OffsetTracker
@@ -44,14 +44,14 @@ public class OffsetTracker {
      * @param batchMaxSize       number of messages getting send preCommitHook methods across all handlers
      * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
      * @param contextLogger      ContextLogger
-     * @param moduleContext      moduleContext
+     * @param contextReqs        MPFContextReqsCarrier
      */
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
-                         ContextLogger contextLogger, ModuleContext moduleContext) {
+                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = batchMaxSize;
         this.contextLogger = contextLogger;
-        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.contextReqs = contextReqs;
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> executePreCommitHookAndCommitRecords())
                 .subscribe();
@@ -178,16 +178,26 @@ public class OffsetTracker {
                 return Pair.of(messageHandlers, consumerRecords);
             }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                     .flatMapCompletable(handlerAndRecords -> {
-                        var handler = handlerAndRecords.getKey();
+                        var messageHandler = handlerAndRecords.getKey();
                         var messageIdTypePairs = handlerAndRecords.getValue();
-                        if (handler instanceof DnpBaseMessageProcessorV2) {
-                            return handler.preCommitHook(awsClientConfiguration, contextLogger,
-                                    messageIdTypePairs)
-                                    .retryWhen(errors -> {
-                                        ExponentialRetryRx backoff = ExponentialRetryRx.builder()
-                                                .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
-                                                .build();
-                                        return backoff.apply(errors);
+                        if (messageHandler instanceof DnpBaseMessageProcessorV2) {
+                            var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
+                            return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
+                                    contextLogger)
+                                    .flatMapCompletable(context -> {
+                                        if (context instanceof DnpContextRx) {
+                                            var dnpContextRx = (DnpContextRx) context;
+                                            return handler.preCommitHook(dnpContextRx,
+                                                    messageIdTypePairs)
+                                                    .retryWhen(errors -> {
+                                                        var backoff = ExponentialRetryRx.builder().withExponentialDelay(
+                                                                EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                                                .build();
+                                                        return backoff.apply(errors);
+                                                    });
+
+                                        }
+                                        return Completable.complete();
                                     });
                         }
                         return Completable.complete();

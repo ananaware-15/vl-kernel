@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.messages.v1;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -520,8 +519,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public Completable preCommitHook(AwsClientConfiguration awsClientConfiguration,
-                                     ContextLogger contextLogger,
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return Completable.complete();
     }

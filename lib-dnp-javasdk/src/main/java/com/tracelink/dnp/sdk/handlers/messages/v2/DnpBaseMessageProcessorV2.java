@@ -10,7 +10,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -31,7 +30,6 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 
@@ -55,6 +53,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -250,6 +249,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
+                .withHeader(createHeadersForPreCommitHook(moduleContext, contextLogger))
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
@@ -259,10 +259,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
                 .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
-                .withHeader(new HeadersInternalRequestHeaderV2())
                 .build()
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));
+    }
+
+    private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext,
+                                                                 ContextLogger contextLogger) {
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
+                .withDataspace(GlobalConstants.STARTUP_DATASPACE);
     }
 
     /**
@@ -661,9 +674,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     @Override
-    public Completable preCommitHook(AwsClientConfiguration awsClientConfiguration,
-                                     ContextLogger contextLogger,
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
-        return messageHandlerRx.preCommitHook(awsClientConfiguration, contextLogger, messageProcessingIdTypePairs);
+        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
 }

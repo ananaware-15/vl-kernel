@@ -8,12 +8,9 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
-import com.tracelink.dnp.api.configuration.AwsClientConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -81,14 +78,12 @@ public interface TLMessageProcessor {
     /**
      * Batch processing support. This method passes all messages that are ready for processing
      *
-     * @param awsClientConfiguration AwsClientConfiguration
+     * @param dnpContextRx dpnContextRx
      * @param messageProcessingIdTypePairs List of message identifier consists of a message processing id
      *                                     and a message type
-     * @param contextLogger ContextLogger
      * @return Completable
      */
-    Completable preCommitHook(AwsClientConfiguration awsClientConfiguration,
-                              ContextLogger contextLogger,
+    Completable preCommitHook(DnpContextRx dnpContextRx,
                               List<Pair<String, String>> messageProcessingIdTypePairs);
 
     /**

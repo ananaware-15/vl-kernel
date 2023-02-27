@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import io.reactivex.Completable;
@@ -70,35 +71,37 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
+                                                       MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
-                .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
+                .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn, mpfS3Helper),
                         postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
                         messageV2.getMessage().getStack(), disableTranslate, err, mpfS3Helper));
     }
 
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                          MPFS3Helper mpfS3Helper) {
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage, mpfS3Helper)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                  TLActivityReturnV2 activityReturn) {
+                                                     TLActivityReturnV2 activityReturn, MPFS3Helper mpfS3Helper) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()));
+                        mpfIntermediateMessage.getContext(), mpfS3Helper));
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

@@ -315,7 +315,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
@@ -341,7 +341,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(intermediateMessageV2)
+                .processMessage(intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:activity-service:v1"))
@@ -395,7 +395,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertNoErrors();
 
@@ -423,7 +423,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -465,7 +465,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(legacyIntermediateMessage)
+                .processMessage(legacyIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -496,7 +496,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -526,7 +526,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -564,7 +564,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2));
@@ -589,7 +589,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 1));
@@ -614,7 +614,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertError(err -> err instanceof MPFBadRequestException);
     }
@@ -646,7 +646,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertError(err -> err instanceof MPFBadRequestException);
     }
@@ -671,7 +671,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withS3VersionId("parentVersionId"));
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -703,7 +703,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageService(DECIDER_MESSAGE_SERVICE));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -744,7 +744,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(updatedLatestRequestMessage));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -800,7 +800,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(updatedLatestRequestMessage));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -831,7 +831,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -868,7 +868,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -909,7 +909,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(legacyResponseIntermediateMessage)
+                .processMessage(legacyResponseIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -936,7 +936,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -981,7 +981,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1015,7 +1015,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1046,7 +1046,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
@@ -1063,7 +1063,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
@@ -1082,7 +1082,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(IllegalArgumentException.class)
@@ -1103,7 +1103,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -1120,7 +1120,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(err -> err instanceof IllegalArgumentException);
@@ -1143,7 +1143,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(err -> err instanceof MPFBadRequestException);
@@ -1163,7 +1163,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(MPFBadRequestException.class)
@@ -1188,7 +1188,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1215,7 +1215,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 "updateS3FileForOutgoingRequests", anyString(), any(MPFIntermediateMessageV2.class), anyList(),
                 any(), anyBoolean());
         disableTranslateDnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1228,7 +1228,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertFailure(MPFBadRequestException.class);
@@ -1255,7 +1255,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
@@ -1273,7 +1273,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
-            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -1308,7 +1308,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                     .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
-            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -1335,7 +1335,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
 
-            dnpDeciderProcessorRx.processMessage(responseMpfIntermediateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(responseMpfIntermediateMessage, mpfs3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -1356,7 +1356,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new ServiceTemporaryUnavailableException("en", Maps.newHashMap())));
 
-            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -1374,7 +1374,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new ChildServiceTemporaryUnavailableException("en", Maps.newHashMap())));
 
-            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -1389,7 +1389,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(MessageProcessException.class, "PERMANENT_ERROR_MESSAGE");
@@ -1404,7 +1404,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
-        dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalStateException.class,

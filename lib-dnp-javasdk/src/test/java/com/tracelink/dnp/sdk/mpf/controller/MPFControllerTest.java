@@ -31,7 +31,6 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -46,9 +45,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -198,43 +194,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class DeciderTestProcessorV1 extends DnpDeciderProcessorRxV1 {
-
-        String name;
-
-        public DeciderTestProcessorV1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
-            super(messageProcessorBuilder);
-            this.name = name;
-        }
-
-        @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
-            TLFactMessage factMessage = new TLFactMessage();
-            factMessage.setMessageType(FACT_MESSAGE_TYPE);
-            factMessage.setPayload(new HelloResponse());
-            List<TLFactMessage> facts = new ArrayList<>();
-            facts.add(factMessage);
-            TLDeciderMessage deciderMessage = new TLEndProcessingMessage();
-            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
-            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
-            deciderMessage.setPayload(new HelloResponse());
-            TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
-            deciderMessageReturn.setFacts(facts);
-            deciderMessageReturn.setDeciderMessage(deciderMessage);
-            return Single.just(deciderMessageReturn);
-        }
-
-        @Override
-        public String getName() {
-            return name;
-        }
-
-        @Override
-        public String getFQN() {
-            return name;
-        }
-    }
-
     public static class ErrorDeciderTestProcessorV2 extends DnpBaseDeciderErrorMessageProcessorV2 {
 
         String name;
@@ -315,24 +274,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
 
         TLDeciderTest handler = new TLDeciderTest();
-        DnpMessageProcessorV1Builder messageProcessorBuilder =
-                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(handler)
-                        .withVertx(vertx)
-                        .withModuleConfig(moduleConfig)
-                        .withModuleContext(moduleContext)
-                        .withLicensePlate(LICENSE_PLATE)
-                        .withScanRecord(createScanRecord(handler));
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
-                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
-                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);

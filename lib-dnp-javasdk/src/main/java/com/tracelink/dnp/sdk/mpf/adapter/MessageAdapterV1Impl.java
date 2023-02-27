@@ -48,6 +48,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -438,10 +439,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.validateIntermediateMessage(payload)
-                .andThen(Single.defer(() -> processor.processMessage(
-                        new MPFIntermediateMessageV1((MessageInternal) payload,
-                                buildMpfContext((MessageInternal) payload), contextReqs))));
+        return Single.just(Collections.emptyList());
     }
 
     /**

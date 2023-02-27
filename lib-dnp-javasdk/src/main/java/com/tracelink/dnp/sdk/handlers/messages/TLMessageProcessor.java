@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 
 import io.reactivex.Completable;
@@ -68,10 +69,11 @@ public interface TLMessageProcessor {
      * Process message interface method. Each implementing class will implement this method
      * to process the message accordingly.
      *
-     * @param message generic incoming MPF Intermediate message
+     * @param message       generic incoming MPF Intermediate message
+     * @param mpfS3Helper   Helper for s3 ops
      * @return list of generic MPF payload messages going out
      */
-    Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase message);
+    Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase message, MPFS3Helper mpfS3Helper);
 
     /**
      * Get FQN for message handlers

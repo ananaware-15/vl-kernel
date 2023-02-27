@@ -168,25 +168,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
-    /**
-     * Upload a message to s3 using the worldview S3 client. Only for use in message client.
-     *
-     * @param message              Message object
-     * @param mpfS3Helper          MPF S3 Helper
-     * @return Pair of the S3 ID and the message that was uploaded
-     */
-    public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message,
-                                                                  MPFS3Helper mpfS3Helper) {
-        Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just("")
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                uploadMessage.getContext().getHeaders().getDataspace());
-        return s3IdSingle.map(id -> Pair.of(id, message));
-    }
-
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects
@@ -473,6 +454,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.validateIntermediateMessage(payload)
                 .andThen(Single.defer(() -> processor.processMessage(new MPFIntermediateMessageV2((Message) payload,
-                        contextReqs))));
+                        contextReqs), mpfS3Helper)));
     }
 }

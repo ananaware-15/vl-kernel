@@ -39,9 +39,6 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.models.HelloResponse;
@@ -207,43 +204,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class DeciderTestProcessorV1 extends DnpDeciderProcessorRxV1 {
-
-        String name;
-
-        public DeciderTestProcessorV1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
-            super(messageProcessorBuilder);
-            this.name = name;
-        }
-
-        @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
-            TLFactMessage factMessage = new TLFactMessage();
-            factMessage.setMessageType(FACT_MESSAGE_TYPE);
-            factMessage.setPayload(new HelloResponse());
-            List<TLFactMessage> facts = new ArrayList<>();
-            facts.add(factMessage);
-            TLDeciderMessage deciderMessage = new TLEndProcessingMessage();
-            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
-            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
-            deciderMessage.setPayload(new HelloResponse());
-            TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
-            deciderMessageReturn.setFacts(facts);
-            deciderMessageReturn.setDeciderMessage(deciderMessage);
-            return Single.just(deciderMessageReturn);
-        }
-
-        @Override
-        public String getName() {
-            return name;
-        }
-
-        @Override
-        public String getFQN() {
-            return name;
-        }
-    }
-
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -282,25 +242,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
 
         var handler = new TLDeciderTest();
-        DnpMessageProcessorV1Builder messageProcessorBuilder =
-                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
-                        .withMessageHandler(handler)
-                        .withVertx(vertx)
-                        .withModuleConfig(moduleConfig)
-                        .withModuleContext(moduleContext)
-                        .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                        .withScanRecord(createScanRecord(handler))
-                        .withLicensePlate(LICENSE_PLATE);
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
-                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessorV1(messageProcessorBuilder,
-                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
-        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));

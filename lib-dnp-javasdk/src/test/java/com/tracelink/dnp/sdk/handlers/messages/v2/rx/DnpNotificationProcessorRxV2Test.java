@@ -227,7 +227,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
     }
@@ -278,7 +278,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
 
@@ -302,7 +302,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(legacyIntermediateMessage)
+                .processMessage(legacyIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
     }
@@ -323,7 +323,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()));
@@ -343,7 +343,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 0);
@@ -364,7 +364,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 0)
@@ -398,7 +398,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
@@ -433,7 +433,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
@@ -459,7 +459,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), "hello apt"));
@@ -484,7 +484,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), k1));
@@ -500,7 +500,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
     }
@@ -522,7 +522,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(MPFBadRequestException.class);
     }
@@ -546,7 +546,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(MPFBadRequestException.class);
     }
@@ -560,7 +560,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
     }
@@ -577,7 +577,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(MPFBadRequestException.class);
     }
@@ -602,7 +602,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
@@ -617,7 +617,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
         try {
             dnpNotificationProcessorRx
-                    .processMessage(mpfIntermediateMessage)
+                    .processMessage(mpfIntermediateMessage, mpfS3Helper)
                     .blockingGet();
             fail();
         } catch (Exception e) {
@@ -651,7 +651,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
         try {
             dnpNotificationProcessorRx
-                    .processMessage(mpfIntermediateMessage)
+                    .processMessage(mpfIntermediateMessage, mpfS3Helper)
                     .blockingGet();
             fail();
         } catch (Exception e) {
@@ -671,7 +671,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new MessageProcessException("Permanent Exception", new HashMap<>())));
         try {
             dnpNotificationProcessorRx
-                    .processMessage(mpfIntermediateMessage)
+                    .processMessage(mpfIntermediateMessage, mpfS3Helper)
                     .blockingGet();
             fail();
         } catch (Exception e) {
@@ -686,7 +686,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenThrow(new IllegalStateException("Illegal State"));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class, "Illegal State");
 

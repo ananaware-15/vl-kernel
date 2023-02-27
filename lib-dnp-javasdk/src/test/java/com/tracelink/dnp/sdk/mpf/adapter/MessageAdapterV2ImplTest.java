@@ -228,7 +228,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         dnpBaseDeciderProcessor = spy(new DeciderTestProcessorV2(messageProcessorBuilder,
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(List.of(outgoingMessage))).when(dnpBaseDeciderProcessor)
-                .processMessage(any(MPFIntermediateMessageBase.class));
+                .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -310,7 +310,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(List.of(outgoingMessage));
 
-        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
     }
 
     @Test

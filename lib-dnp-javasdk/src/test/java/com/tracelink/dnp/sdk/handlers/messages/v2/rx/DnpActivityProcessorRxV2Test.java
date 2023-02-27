@@ -241,7 +241,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service:v1"))
@@ -281,7 +281,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(legacyIntermediateMessage)
+                .processMessage(legacyIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), "app-name:decider-service:v1"))
@@ -312,7 +312,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(),
@@ -358,7 +358,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
 
@@ -385,7 +385,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message incomingMessage = message.clone().withStack(List.of());
 
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
@@ -404,7 +404,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Message incomingMessage = message.clone().withStack(List.of());
 
         dnpActivityProcessorRx
-                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs))
+                .processMessage(new MPFIntermediateMessageV2(incomingMessage, contextReqs), mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
@@ -426,7 +426,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), "hello apt"));
@@ -446,7 +446,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         disableTranslateDnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), k1));
@@ -458,7 +458,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
     }
@@ -478,7 +478,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
@@ -495,7 +495,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         try {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                     .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
-            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -528,7 +528,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         try {
             Mockito.when(activityMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                     .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
-            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage).blockingGet();
+            dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper).blockingGet();
             fail();
         } catch (Exception e) {
             Mockito.verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -553,7 +553,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpActivityProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(MessageProcessException.class, "PERMANENT_ERROR_MESSAGE");
 
@@ -566,7 +566,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
                 .thenThrow(new IllegalStateException("Illegal State"));
 
-        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class, "Illegal State");
 
@@ -581,7 +581,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         mpfIntermediateMessage.getMessage().setStack(Collections.emptyList());
 
-        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage)
+        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(IllegalStateException.class,
                         "Illegal State");

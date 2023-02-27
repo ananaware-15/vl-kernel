@@ -92,7 +92,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
-    protected final MPFS3Helper mpfS3Helper;
     protected final TLMessageHandlerRxV2 messageHandlerRx;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
@@ -119,7 +118,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
-        this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
@@ -283,10 +281,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Generates pre-signed urls for any non-empty presignedUrl suffixed fields in the incoming message.
      *
      * @param mpfIntermediateMessageV2 Intermediate message with incoming message to generate pre-signed urls for.
+     * @param mpfs3Helper              Helper for s3 ops
      * @return Message payload updated with generated pre-signed urls
      */
     protected Single<String> generatePresignedUrlsForIncomingMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, MPFS3Helper mpfs3Helper) {
         Message incomingMessage = mpfIntermediateMessageV2.getMessage();
         return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName())
@@ -294,7 +293,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, mpfs3Helper))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
@@ -323,7 +322,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of updated payload String
      */
     private Single<String> mapAndUpdatePayloadWithUrls(GenericTLObject payloadToUpdate, String payloadSchemaName,
-                                                       List<String> urlFields) {
+                                                       List<String> urlFields, MPFS3Helper mpfS3Helper) {
         Map<String, Object> payload = mapper.convertValue(payloadToUpdate, new TypeReference<>() {});
         return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName);
     }
@@ -582,24 +581,27 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param outgoingMessages Outgoing messages to update
      * @param context          TL Context
+     * @param mpfS3Helper      Helper for s3 ops
      * @return Single of outgoing messages with payloads updated for copied presignedUrl MPF s3 locations
      */
     protected Single<List<MPFPayloadBase>> updateMessagePayloadsForOutgoingMessages(
-            List<MPFPayloadBase> outgoingMessages, TLContext context) {
+            List<MPFPayloadBase> outgoingMessages, TLContext context, MPFS3Helper mpfS3Helper) {
         return Observable.fromIterable(outgoingMessages)
                 .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, context)
+                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, context, mpfS3Helper)
                                 .map(updatedMessage -> (MPFPayloadBase) updatedMessage)).toList();
     }
 
     /**
      * Update any non-blank presigned url fields for the payload of an outgoing message.
      *
-     * @param message Outgoing message with payload to update.
-     * @param context          TL Context
+     * @param message       Outgoing message with payload to update.
+     * @param context       TL Context
+     * @param mpfS3Helper   Helper for s3 ops
      * @return Single of updated message.
      */
-    private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
+    private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context,
+                                                                   MPFS3Helper mpfS3Helper) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())

@@ -122,9 +122,9 @@ public class MPFTestBaseHelper {
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
 
-    protected TLObject transformablePayload = new TLObject() {
-        Map<String, String> keyValues = new HashMap<>();
-    };
+    public static class TransformablePayload implements TLObject {
+       public Map<String, String> keyValues = new HashMap<>();
+    }
 
 
     @Before
@@ -312,7 +312,6 @@ public class MPFTestBaseHelper {
     }
 
     public static void initMocks(boolean useProducerMock) throws Exception {
-
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));

@@ -29,6 +29,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 
@@ -176,7 +177,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         .withToState(new WorkflowState()
                                 .withBaseState(nextState.getBaseState())
                                 .withSubState(nextState.getSubState())));
-        return WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
+        //The Begin transition has no conditions, and can only transition to 1 state.
+        //The code needs to execute this far to populate the condition object for the transition handling.
+        return StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
+                : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
                 .andThen(Single.just(true))
                 .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                         ? Single.just(false) : Single.error(error));

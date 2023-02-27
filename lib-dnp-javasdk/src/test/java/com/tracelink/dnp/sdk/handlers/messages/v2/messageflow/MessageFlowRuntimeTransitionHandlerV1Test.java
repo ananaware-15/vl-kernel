@@ -42,6 +42,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static org.mockito.ArgumentMatchers.any;
@@ -143,6 +144,30 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    public void testBeginTransition() {
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        mpfIntermediateMessage.getMessage().getMessageFlow().setCurrentBaseState(BEGIN_STATE);
+        SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> Objects.nonNull(mpfIntermediateMessage.getMessage().getMessageFlow()))
+                .assertValue(response -> StringUtils.equals(
+                        "next", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(
+                        DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
     }
 

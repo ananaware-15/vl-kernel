@@ -269,17 +269,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .concatMapSingle(offsetTracker::appendRecord)
-                        .toList()
-                        .flatMapObservable(Observable::fromIterable)
                         .flatMapSingle(record -> wrapMetricInSingle(
                                 mpfController.processConsumerRecord(record, offsetTracker),
                                 messageProcessingTimer)
                                 .map(hasProcessed -> record))
-                        .toList()
-                        .ignoreElement()
-                        .doOnEvent(throwable -> {
-                            resumePartition();
-                        }))
+                        .ignoreElements()
+                        .doOnEvent(recs -> resumePartition()))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);

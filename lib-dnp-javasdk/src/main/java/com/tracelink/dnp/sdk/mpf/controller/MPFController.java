@@ -170,7 +170,8 @@ public class MPFController {
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
                                     return Single.just(true);
-                                });
+                                })
+                                .doOnEvent((out, err) -> offsetTracker.postMessageProcessing(consumerRecord));
                     }
                 })
                 .onErrorResumeNext(err -> {
@@ -218,8 +219,7 @@ public class MPFController {
                 .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
-                        consumerRecord)))
-                .doOnEvent((out, err) -> offsetTracker.postMessageProcessing(consumerRecord));
+                        consumerRecord)));
     }
 
     /**

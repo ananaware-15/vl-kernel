@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -122,7 +121,8 @@ public class OffsetTracker {
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
         contextLogger.info("MPF_BATCH: Post processing message for:"
-                + tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString());
+                + tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString()
+                + "Tracker size:" + tracker.size() + "Batch size counter:" + batchSizeCounter);
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
         if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
                 || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
@@ -178,6 +178,8 @@ public class OffsetTracker {
                 return Pair.of(messageHandlers, consumerRecords);
             }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                     .flatMapCompletable(handlerAndRecords -> {
+                        contextLogger.info("MPF_BATCH: Processing preCommitHook on handler:",
+                                handlerAndRecords.getKey().getName());
                         var messageHandler = handlerAndRecords.getKey();
                         var messageIdTypePairs = handlerAndRecords.getValue();
                         if (messageHandler instanceof DnpBaseMessageProcessorV2) {

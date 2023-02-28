@@ -19,6 +19,11 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -29,11 +34,17 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
+import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -112,13 +123,55 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
             messageType = "app1:decider-message-type:v1",
             messageService = "app1:decider-message-service:v1"
     )
-    public static class TLDeciderTest extends TLDeciderMessageHandlerRx {
+    public static class TLDeciderTest implements TLDeciderMessageHandlerRxV2<SingleMessage<HelloRequest>> {
 
         @Override
-        public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
-                                                             TLObject payload) {
-            System.out.println("processMessage.");
+        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                        SingleMessage<HelloRequest> helloRequestSingleMessage) {
             return null;
+        }
+    }
+
+    public static class DeciderTestProcessorV2 extends DnpDeciderProcessorRxV2 {
+
+        String name;
+
+        /**
+         * The constructor method for DnpDeciderProcessorRx
+         *
+         * @param builder - DnpMessageProcessorBuilder
+         */
+        public DeciderTestProcessorV2(DnpMessageProcessorV2Builder builder, String name) {
+            super(builder);
+            this.name = name;
+        }
+
+        @Override
+        protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(MPFIntermediateMessageV2 intermediateMessage,
+                                                                               T payload) {
+            System.out.println("DeciderTestProcessor.handleMessage.");
+            TLFactMessageV2 factMessage = new TLFactMessageV2();
+            factMessage.setMessageType(FACT_MESSAGE_TYPE);
+            factMessage.setPayload(new HelloResponse());
+
+            TLDeciderReturnV2 deciderMessage = new TLDeciderReturnV2();
+            deciderMessage.withFact(factMessage);
+
+            TLRequestMessageV2 requestMessageV2 = new TLRequestMessageV2()
+                    .withMessageService(DECIDER_MESSAGE_SERVICE)
+                    .withMessageType(DECIDER_MESSAGE_TYPE)
+                    .withPayload(new HelloResponse());
+            return Single.just(deciderMessage.withRequest(requestMessageV2));
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String getFQN() {
+            return name;
         }
     }
 
@@ -171,6 +224,24 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         ResourceCircuitBreakerMonitor.getInstance().init();
 
         TLDeciderTest handler = new TLDeciderTest();
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(handler)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate(LICENSE_PLATE)
+                        .withScanRecord(createScanRecord(handler));
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
+                new DeciderTestProcessorV2(messageProcessorBuilder,
+                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
+                new DeciderTestProcessorV2(messageProcessorBuilder,
+                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+
+        handlerRegistry = new TLMessageHandlerRegistry();
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
+        handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));

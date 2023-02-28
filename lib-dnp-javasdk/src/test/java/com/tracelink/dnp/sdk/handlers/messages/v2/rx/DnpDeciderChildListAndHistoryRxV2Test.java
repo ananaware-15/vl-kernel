@@ -328,7 +328,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessage.capture());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -382,7 +383,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessage.capture());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -447,7 +449,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("updateS3FileForOutgoingRequests", ArgumentMatchers.eq(message.getS3MessageKey()),
-                        any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                        any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false), any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -488,7 +490,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessage.capture());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         SingleMessage<TLObject> capturedSingleMessage = singleMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -528,7 +531,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(val -> ((Message) val.get(1)).getStack().get(0).getS3VersionId().equals(VERSION_ID));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -560,7 +564,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
 
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -595,7 +600,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -629,7 +635,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
@@ -661,7 +668,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
         Message capturedMessage = updatedMessage.getValue();
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -847,7 +855,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         Mockito.verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("moveActivityFromChildListToHistory", any(), any());
+                .invoke("moveActivityFromChildListToHistory", any(), any(), any(MPFS3Helper.class));
     }
 
     @Test
@@ -868,7 +876,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertError(err -> err.getMessage().equals("Failed to save message to S3"));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false),
+                any(MPFS3Helper.class));
     }
 
     @Test
@@ -893,7 +902,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertError(err -> err.getMessage().equals("Failed to read message from s3"));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
-                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false));
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(false), any(MPFS3Helper.class));
     }
 
     @Test
@@ -927,7 +936,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessage.getValue();
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("moveActivityFromChildListToHistory", any(), any());
+                .invoke("moveActivityFromChildListToHistory", any(), any(), any(MPFS3Helper.class));
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
@@ -973,7 +982,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessage.getValue();
         Mockito.verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("moveActivityFromChildListToHistory", any(), any());
+                .invoke("moveActivityFromChildListToHistory", any(), any(), any(MPFS3Helper.class));
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
@@ -1036,7 +1045,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message capturedMessage = updatedMessage.getValue();
 
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("getMessageWithUpdatedHistory",
-                any(), any(Message.class), any(Message.class));
+                any(), any(Message.class), any(Message.class), any(MPFS3Helper.class));
         assertEquals(capturedMessage.getMessageProcessingId(), parentDeciderMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageClass(), MPFMessageClass.DECIDER_REQUEST);
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageProcessingId(),
@@ -1093,9 +1102,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
 
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
                 .invoke("updateContextVariablesAndProcessNetworkId", any(), any(Message.class),
-                        any(MessageStackEntry.class));
+                        any(MessageStackEntry.class), any(MPFS3Helper.class));
         PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1))
-                .invoke("updateHistoryForParentMessage", any(), any(Message.class));
+                .invoke("updateHistoryForParentMessage", any(), any(Message.class), any(MPFS3Helper.class));
         verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(DnpContextRx.class), updatedSingleMessage.capture());
         assertEquals(updatedSingleMessage.getValue().getContextVariables(), contextVariables);

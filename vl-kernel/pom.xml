@@ -45,7 +45,6 @@
         <docker.helm.version>v3.8.2</docker.helm.version>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <maven.test.skip>true</maven.test.skip>
     </properties>
 
     <reporting>

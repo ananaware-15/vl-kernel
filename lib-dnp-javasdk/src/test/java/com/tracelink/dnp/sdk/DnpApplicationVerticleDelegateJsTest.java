@@ -70,7 +70,6 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.notNullValue;
@@ -240,8 +239,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // Verify health check has happened at least once
         var cache = dnpContextJsSpy.get().instanceCache().getCache();
         assertThat(cache.get("onHealthCheck"), is(notNullValue()));
-        assertThat(cache.get("onHealthCheck"), is(instanceOf(Long.class)));
-        assertThat((long) cache.get("onHealthCheck"), is(greaterThan(0L)));
+        assertThat(cache.get("onHealthCheck").asLong(), is(greaterThan(0L)));
 
         // Test onConfigChange
         Map<String, Object> config = Map.of(

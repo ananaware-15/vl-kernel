@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -26,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 
 import io.reactivex.Completable;
@@ -40,6 +43,7 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
@@ -222,5 +226,26 @@ public class NotificationMessageUtils {
             updateProcessNetworkIdIfNeeded(header, messageOptions);
             return Completable.complete();
         }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient)));
+    }
+
+    /**
+     * The method to create a Multi-Region Outbound Mpf Fact Message
+     *
+     * @param factMessage         - multi-region fact message to wrap with outbound message
+     * @param logger              - contextLogger to log errors
+     * @param translateClient     - translateClient
+     * @param destinationTLRegion - Destination region for message
+     * @return Outbound message object for sending a multi-region fact
+     */
+    public static Single<Message> createOutboundMpfFactMessage(Message factMessage, ContextLogger logger,
+                                                               Optional<TranslateClient> translateClient,
+                                                               String destinationTLRegion) {
+        return Json.encode(factMessage).toSingle()
+                .flatMap(factJson -> createFactMessage(logger,
+                        FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, new ForwardingOutboundMpfMessageV1()
+                                .withData(new Data().withAppS3Message(factJson)
+                                        .withDestinationTLRegion(destinationTLRegion)),
+                        factMessage.getContext().getHeaders(), translateClient));
+
     }
 }

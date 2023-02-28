@@ -57,6 +57,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
@@ -118,6 +119,8 @@ public class MPFTestBaseHelper {
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
     private static final String MSG_SERVICE = "app-name:activity-service:v1";
     private static final String MSG_TYPE = "app-name:activity:v1";
+    private static final String DATASPACE = "default";
+    private static final Boolean ignoreSolutionIdLookupException = true;
 
     protected TLObject transformablePayload = new TLObject() {
         Map<String, String> keyValues = new HashMap<>();
@@ -191,22 +194,26 @@ public class MPFTestBaseHelper {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
-                    ,events ,"en_US","en-US");
+                    ,DATASPACE
+                    , ignoreSolutionIdLookupException, logger
+                    , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
-                    ,events ,"en_US","en-US");
+                    ,DATASPACE
+                    ,ignoreSolutionIdLookupException
+                    , logger
+                    , events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
         } else {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
-                    ,events,"en_US","en-US");
+                    ,DATASPACE
+                    , ignoreSolutionIdLookupException, logger
+                    , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
     }
@@ -276,22 +283,25 @@ public class MPFTestBaseHelper {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
+                    ,DATASPACE
+                    , ignoreSolutionIdLookupException, logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
         } else if(context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
+                    , DATASPACE
+                    , ignoreSolutionIdLookupException, logger
                     ,events ,"en_US","en-US");
             Mockito.when(((DnpContext)context).translate()).thenReturn(translateClient);
         } else {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
-                    ,logger
-                    ,events,"en_US","en-US");
+                    ,DATASPACE
+                    , ignoreSolutionIdLookupException, logger
+                    , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
 
@@ -348,6 +358,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
 
+        when(mpfConfigRetriever.getConfigForMessageService(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE))
+                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
 
@@ -356,6 +369,12 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getOutboundFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
 
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);

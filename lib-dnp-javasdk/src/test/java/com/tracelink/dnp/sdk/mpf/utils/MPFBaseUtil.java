@@ -19,6 +19,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
@@ -118,11 +119,13 @@ public class MPFBaseUtil {
     public static final String CORRELATION_ID = "correlationId";
     public static final String FROM_METHOD = "fromMethod";
     public static final String VERSION_ID = "versionId";
+    public static final String OTHER_REGION = "otherRegion";
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
     public static final String PROVIDER = "provider";
     public static final String APPLICATION_TYPE = "applicationType";
     public static final String TOPIC = "topic";
+    public static final String OUTBOUND_TOPIC = "forwarding:outbound-topic";
     public static final String MESSAGE_PIPELINE_NAME = "messagePipelineName";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
@@ -214,6 +217,13 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    public static MessageType getOutboundFactMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)
+                .withMessageClass(MessageType.MessageClass.FACT)
+                .withDefaultTopicFqn(OUTBOUND_TOPIC);
+    }
+
     public static MessageType getActivityMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
@@ -224,6 +234,13 @@ public class MPFBaseUtil {
         return getMockMessageType()
                 .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
                 .withMessageClass(MessageType.MessageClass.ACTIVITY_RESPONSE);
+    }
+
+    public static MessageType getOutboundRequestMessageType() {
+        return getMockMessageType()
+                .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                .withMessageClass(MessageType.MessageClass.ACTIVITY_REQUEST)
+                .withDefaultTopicFqn(OUTBOUND_TOPIC);
     }
 
     public static MessageType getDeciderMessageType() {
@@ -271,6 +288,13 @@ public class MPFBaseUtil {
         return getMockMessageService()
                 .withMessageServiceFqn(ACTIVITY_MESSAGE_SERVICE)
                 .withMessageServiceType("activity");
+    }
+
+    public static MessageService getOutboundRequestMessageService() {
+        return getMockMessageService()
+                .withMessageServiceFqn(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
+                .withMessageServiceType("activity")
+                .withDefaultTopicFqn(OUTBOUND_TOPIC);
     }
 
     public static MessageService getDeciderMessageService() {
@@ -877,5 +901,14 @@ public class MPFBaseUtil {
 
     public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(Message message) {
         return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
+    }
+
+    public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {
+        return Json.decodeValueRelaxed(encodedOutboundPayload, ForwardingOutboundMpfMessageV1.class).get();
+    }
+
+    public static Message decodeOutboundAppS3Message(String encodedOutboundPayload) {
+        return Json.decodeValueRelaxed(decodeOutboundPayload(encodedOutboundPayload).getData().getAppS3Message(),
+                Message.class).get();
     }
 }

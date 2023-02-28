@@ -102,7 +102,7 @@ public class OffsetTracker {
         return Single.fromCallable(() -> {
             var messageProcessors = messageProcessorsPayloadMap.keySet();
             contextLogger.info("MPF_BATCH: Set handlers:" + messageProcessors.stream()
-                    .map(TLMessageProcessor::getFQN).collect(Collectors.joining(",")));
+                    .map(TLMessageProcessor::getName).collect(Collectors.joining(",")));
             tracker.get(consumerRecord).setHandlers(messageProcessors);
             tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
             return messageProcessorsPayloadMap;
@@ -141,14 +141,17 @@ public class OffsetTracker {
      * 2. Commit records through MPFKafkaConsumer
      */
     private Completable executePreCommitHookAndCommitRecords() {
-        if (tracker.size() == 0) {
+        if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
             return Completable.complete();
         }
         if (lock.tryLock()) {
             return Single.fromCallable(() -> {
-                contextLogger.info(String.format("MPF_BATCH: Execute commit for %d messages starting from %s",
+                contextLogger.info(String.format("MPF_BATCH: Execute commit for %d messages starting from %s until %s",
                         batchSizeCounter.get(),
-                        tracker.get(tracker.firstKey()).getMessageProcessingIdTypePair()));
+                        String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
+                                tracker.firstKey().offset()),
+                        String.format("%s:%s:%d", commitPointer.topic(), commitPointer.partition(),
+                                commitPointer.offset())));
                 var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
                 var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
                 var currentMessage = tracker.firstKey();
@@ -178,7 +181,7 @@ public class OffsetTracker {
                 return Pair.of(messageHandlers, consumerRecords);
             }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                     .flatMapCompletable(handlerAndRecords -> {
-                        contextLogger.info("MPF_BATCH: Processing preCommitHook on handler:",
+                        contextLogger.info("MPF_BATCH: Executing preCommitHook on handler: {}",
                                 handlerAndRecords.getKey().getName());
                         var messageHandler = handlerAndRecords.getKey();
                         var messageIdTypePairs = handlerAndRecords.getValue();
@@ -188,6 +191,8 @@ public class OffsetTracker {
                                     contextLogger)
                                     .flatMapCompletable(context -> {
                                         if (context instanceof DnpContextRx) {
+                                            contextLogger.info("MPF_BATCH: Executing preCommitHook on messages: {}",
+                                                    messageIdTypePairs.toString());
                                             var dnpContextRx = (DnpContextRx) context;
                                             return handler.preCommitHook(dnpContextRx,
                                                     messageIdTypePairs)

@@ -153,9 +153,12 @@ public class MPFController {
                         messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                                 + messageAdapter.getS3ObjectId());
 
-                        return Single.just(true).doOnSuccess(ign ->
-                                messageAdapter.getMessageLogger().info("Skipping message. Successfully committed "
-                                        + "message to kafka with s3 object id: {}", messageAdapter.getS3ObjectId()));
+                        return offsetTracker.postMessageProcessing(consumerRecord, true)
+                                .andThen(Single.just(true))
+                                .doOnSuccess(ign ->
+                                        messageAdapter.getMessageLogger().info("Skipping message. Successfully "
+                                                        + "committed message to kafka with s3 object id: {}",
+                                                messageAdapter.getS3ObjectId()));
                     } else {
                         messageAdapter.setConsumedTime();
                         return processRecord(messageAdapter, consumerRecord, offsetTracker)

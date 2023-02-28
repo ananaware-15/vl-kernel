@@ -12,6 +12,8 @@ public class MessageTracker {
     private Set<TLMessageProcessor> messageProcessors;
     private final Pair<String, String> messageProcessingIdTypePair;
 
+    private boolean isSkipped;
+
     public MessageTracker(Pair<String, String> messageProcessingIdTypePair) {
         this.messageProcessingIdTypePair = messageProcessingIdTypePair;
     }
@@ -34,6 +36,14 @@ public class MessageTracker {
 
     public Pair<String, String> getMessageProcessingIdTypePair() {
         return messageProcessingIdTypePair;
+    }
+
+    public boolean isSkipped() {
+        return isSkipped;
+    }
+
+    public void setSkipped(boolean skipped) {
+        isSkipped = skipped;
     }
 
 }

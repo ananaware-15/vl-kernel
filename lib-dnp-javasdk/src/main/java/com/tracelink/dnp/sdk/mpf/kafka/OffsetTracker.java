@@ -109,6 +109,11 @@ public class OffsetTracker {
         });
     }
 
+
+    public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
+        return postMessageProcessing(consumerRecord, false);
+    }
+
     /**
      * Execute the following after processMessage in the handlers of a message has been executed:
      * 1. Set the counter to zero
@@ -117,9 +122,10 @@ public class OffsetTracker {
      * recursively checking for the same for subsequent records.
      *
      * @param consumerRecord the record whose handler was just called on
+     * @param isSkipped Boolean to mark if this message needs to be skipped during the call to preCommitHook
      * @return Completable
      */
-    public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
+    public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
         contextLogger.info("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}, "
                         + " Commit Pointer: {}, Previous Key: {}",
                 tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
@@ -131,6 +137,7 @@ public class OffsetTracker {
                         tracker.previousKey(consumerRecord).offset()
                         ));
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
+        tracker.get(consumerRecord).setSkipped(isSkipped);
         if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
                 || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
             moveCommitPointer(consumerRecord);
@@ -165,9 +172,12 @@ public class OffsetTracker {
                 var commitCounter = 0;
                 while (commitCounter < batchMaxSize) {
                     var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
+                    var isSkipped = tracker.get(currentMessage).isSkipped();
                     tracker.get(currentMessage).getHandlers().forEach(handler -> {
                         messageHandlers.putIfAbsent(handler, new ArrayList<>());
-                        messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                        if (!isSkipped) {
+                            messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                        }
                     });
                     consumerRecords.add(currentMessage);
                     contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}",

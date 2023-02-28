@@ -120,9 +120,16 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        contextLogger.info("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}",
+        contextLogger.info("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}, "
+                        + " Commit Pointer: {}, Previous Key: {}",
                 tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
-                batchSizeCounter);
+                batchSizeCounter,
+                commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
+                        commitPointer.partition(), commitPointer.offset()),
+                tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
+                        tracker.previousKey(consumerRecord).topic(), tracker.previousKey(consumerRecord).partition(),
+                        tracker.previousKey(consumerRecord).offset()
+                        ));
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
         if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
                 || (tracker.previousKey(consumerRecord).equals(commitPointer))) {

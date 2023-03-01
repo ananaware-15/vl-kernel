@@ -57,6 +57,19 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     /**
+     * Register with the event bus as a local consumer.
+     *
+     * @param context - TL Context
+     * @return Completable
+     */
+    @Override
+    public Completable localRegister(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(handler::preRegister)
+                .andThen(Completable.defer(() -> super.baseRegister(true)));
+    }
+
+    /**
      * Register with the event bus.
      *
      * @param context - TL Context
@@ -64,9 +77,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
      */
     @Override
     public Completable register(TLContext context) {
-        return getContext(context)
-                .flatMapCompletable(handler::preRegister)
-                .andThen(super.baseRegister());
+        return super.baseRegister(false);
     }
 
     /**

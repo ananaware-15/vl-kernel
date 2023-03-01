@@ -26,7 +26,6 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 
-@SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessorJs
         extends DnpBaseEventProcessor<GenericTLObject, GenericTLObject>
         implements TLEventProcessor {
@@ -61,6 +60,19 @@ public class DnpEventProcessorJs
     }
 
     /**
+     * Register with the event bus as a local consumer.
+     *
+     * @param context - TL Context
+     * @return Completable
+     */
+    @Override
+    public Completable localRegister(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(handler::preRegister)
+                .andThen(Completable.defer(() -> super.baseRegister(true)));
+    }
+
+    /**
      * Register with the event bus.
      *
      * @param context - TL Context
@@ -68,9 +80,7 @@ public class DnpEventProcessorJs
      */
     @Override
     public Completable register(TLContext context) {
-        return getContext(context)
-                .flatMapCompletable(handler::preRegister)
-                .andThen(super.baseRegister());
+        return super.baseRegister(false);
     }
 
     /**

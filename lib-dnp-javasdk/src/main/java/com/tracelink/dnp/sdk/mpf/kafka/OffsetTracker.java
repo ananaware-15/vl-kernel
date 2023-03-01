@@ -180,8 +180,8 @@ public class OffsetTracker {
                         }
                     });
                     consumerRecords.add(currentMessage);
-                    contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}",
-                            currentMessage.equals(commitPointer));
+                    contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}, commitCounter: {}",
+                            currentMessage.equals(commitPointer), commitCounter);
                     if (currentMessage.equals(commitPointer)) {
                         tracker.remove(currentMessage);
                         commitPointer = null;
@@ -195,6 +195,8 @@ public class OffsetTracker {
                     }
                     commitCounter++;
                 }
+                contextLogger.info("MPF_BATCH: Number of message handlers: {}, records: {}",
+                        messageHandlers.size(), consumerRecords.size());
                 return Pair.of(messageHandlers, consumerRecords);
             }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                     .flatMapCompletable(handlerAndRecords -> {
@@ -225,7 +227,8 @@ public class OffsetTracker {
                                     });
                         }
                         return Completable.complete();
-                    }).andThen(Single.just(ret.getRight()))
+                    }).doOnEvent(err -> contextLogger.info("MPF_BATCH: Completed preCommitHook execution"))
+                    .andThen(Single.just(ret.getRight()))
             ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                     .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} records",
                             consumerRecords.size()))

@@ -332,6 +332,11 @@ public class TLCircuitBreaker implements Closeable {
      */
     private void setStateSafe(CircuitBreaker.State state, String dependencyName) {
         Try.run(() -> {
+            if (circuitBreaker.getState() == state) {
+                // Nothing to do
+                return;
+            }
+
             switch (state) {
                 case DISABLED:
                     circuitBreaker.transitionToDisabledState();

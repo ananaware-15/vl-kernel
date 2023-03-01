@@ -29,7 +29,8 @@ public class OffsetTracker {
 
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
-    private final Lock lock = new ReentrantLock();
+    private final Lock preCommitHookLock = new ReentrantLock();
+    private final Lock moveCommitPointerLock = new ReentrantLock();
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
@@ -162,7 +163,7 @@ public class OffsetTracker {
         if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
             return Completable.complete();
         }
-        if (lock.tryLock()) {
+        if (preCommitHookLock.tryLock()) {
             return Single.fromCallable(() -> {
                 contextLogger.info("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
@@ -248,25 +249,28 @@ public class OffsetTracker {
                             }
                     ))
             ).doOnError(e -> contextLogger.error(e.getMessage(), e))
-                    .doFinally(lock::unlock);
+                    .doFinally(preCommitHookLock::unlock);
 
         }
         return Completable.complete();
     }
 
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
-        if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
-            commitPointer = consumerRecord;
-            batchSizeCounter.incrementAndGet();
-            contextLogger.info("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
-                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
-                            consumerRecord.offset()),
-                    batchSizeCounter.get());
-            // check if the next record is not yet a commit pointer (CP), since a different thread can make
-            // the next record CP as soon as we set the CP to the current record
-            if (tracker.nextKey(consumerRecord) != null && !tracker.nextKey(consumerRecord).equals(commitPointer)) {
-                moveCommitPointer(tracker.nextKey(consumerRecord));
+        moveCommitPointerLock.lock();
+        try {
+            if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+                commitPointer = consumerRecord;
+                batchSizeCounter.incrementAndGet();
+                contextLogger.info("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
+                        String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                                consumerRecord.offset()),
+                        batchSizeCounter.get());
+                if (tracker.nextKey(consumerRecord) != null) {
+                    moveCommitPointer(tracker.nextKey(consumerRecord));
+                }
             }
+        } finally {
+            moveCommitPointerLock.unlock();
         }
     }
 

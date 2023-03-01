@@ -585,6 +585,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStartup() {
+        return startApplicationModules()
+                .andThen(Completable.defer(this::activateEventHandlers));
+    }
+
+    private Completable startApplicationModules() {
         if (CollectionUtils.isEmpty(appModules)) {
             defaultLogger.info("No {} application modules found to start", getType());
             return Completable.complete();
@@ -597,6 +602,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Completable.merge(appStarters)
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
+    }
+
+    private Completable activateEventHandlers() {
+        return Flowable.fromIterable(eventProcessors)
+                .parallel(HANDLER_REGISTER_PARALLELISM)
+                .runOn(Schedulers.io())
+                .flatMap(proc -> proc.register(startupContext)
+                        .toFlowable())
+                .sequential()
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers activated: {}",
+                        getType(), eventProcessors.size()))
+                .ignoreElements();
     }
 
     @Override

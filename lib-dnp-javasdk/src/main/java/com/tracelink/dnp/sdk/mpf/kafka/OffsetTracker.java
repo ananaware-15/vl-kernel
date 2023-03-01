@@ -262,7 +262,9 @@ public class OffsetTracker {
                     String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
                             consumerRecord.offset()),
                     batchSizeCounter.get());
-            if (tracker.nextKey(consumerRecord) != null) {
+            // check if the next record is not yet a commit pointer (CP), since a different thread can make
+            // the next record CP as soon as we set the CP to the current record
+            if (tracker.nextKey(consumerRecord) != null || !tracker.nextKey(consumerRecord).equals(commitPointer)) {
                 moveCommitPointer(tracker.nextKey(consumerRecord));
             }
         }

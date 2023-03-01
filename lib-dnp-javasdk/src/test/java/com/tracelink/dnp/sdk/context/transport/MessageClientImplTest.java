@@ -234,31 +234,13 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TestUtils.setupThreading();
     }
 
-    @Test
-    public void publishV1FactMessageOptionsFailure() {
-        TLObject tlObject = new HelloRequest();
-        try {
-            spiedMessageClient.publishFact(FACT_V1_MESSAGE_TYPE, tlObject,
-                    new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
-                            .withProcessNetworkId("test"))).get();
-            fail();
-        } catch (Exception e) {
-            assertTrue(e.getCause() instanceof IllegalArgumentException);
-            assertEquals(e.getCause().getMessage(), String.format(MESSAGE_CLASS_MISSING, FACT_V1_MESSAGE_TYPE));
-        }
-        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(MessageInternal.class),
-                any(Timer.Sample.class), any(MPFContextReqsCarrier.class));
-    }
-
 
     @Test
     public void publishV2FactSuccessTest() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, tlObject);
 
-        verify(adapter, times(1)).uploadMessageToS3(
-                any(Message.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(adapter, times(1)).uploadMessageToS3(any(Message.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 

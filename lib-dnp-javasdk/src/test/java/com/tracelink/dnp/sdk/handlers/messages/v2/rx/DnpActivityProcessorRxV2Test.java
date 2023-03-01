@@ -326,7 +326,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(outboundIntermediateMessage)
+                .processMessage(outboundIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
@@ -346,7 +346,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpActivityProcessorRx
-                .processMessage(outboundIntermediateMessage)
+                .processMessage(outboundIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);

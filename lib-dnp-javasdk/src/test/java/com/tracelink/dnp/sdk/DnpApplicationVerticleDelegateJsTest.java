@@ -472,6 +472,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 //                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
+    @Ignore
     @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerV2Success() {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");

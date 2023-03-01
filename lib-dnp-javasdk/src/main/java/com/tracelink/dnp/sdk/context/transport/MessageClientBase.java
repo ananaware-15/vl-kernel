@@ -646,12 +646,6 @@ public class MessageClientBase {
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
-    @Deprecated
-    private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
-        Timer.Sample sample = Timer.start();
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
-    }
-
     /**
      * Saves the given multi region message to S3 to the static bucket of the originating region.
      * TODO TL-1602 Also save the message to the transfer bucket if larger than kafkaStoragePayloadSize
@@ -660,57 +654,10 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable saveMultiRegionMessageToS3(Message message) {
-        return mpfs3Helper.getS3Client(contextReqs, message)
-                .flatMap(s3Client -> mpfs3Helper.saveMPFMessageToS3(message,
+        return mpfs3Helper.saveMPFMessageToS3(message,
                         message.getContext().getHeaders().getContext().getOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), false, s3Client))
-                .ignoreElement();
-    }
-
-    /**
-     * Submits the message to Kafka and S3
-     * Will always validate the message payload
-     *
-     * @param messageInternal Message to submit
-     * @return Completable for success of submitting the message
-     */
-    private Completable sendKafkaMessage(MessageInternal messageInternal) {
-        return sendKafkaMessage(messageInternal, true);
-    }
-
-    /**
-     * Submits the message to Kafka and S3. V1 implementation.
-     *
-     * @param messageInternal Message to submit
-     * @param validatePayload Flag for validating the payload
-     * @return Completable for success of submitting the message
-     */
-    @Deprecated
-    private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
-        String topicName = FilenameUtils.removeExtension(messageInternal
-                .getMpfHeaderInternal()
-                .getPayloadSchemaName());
-
-        return (validatePayload
-                ? JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx,
-                        moduleContext.getAppName(),
-                        messageInternal.getPayload(),
-                        topicName,
-                        logger)
-                : Completable.complete())
-                .andThen(saveMessageToS3(messageInternal)
-                        .map(mpfKafkaMessageInternal -> {
-                            kafkaMetricThrottle
-                                    .record(MessageUtils.getTimeNow() - mpfKafkaMessageInternal.getMpfHeaderInternal()
-                                            .getPublishTime());
-                            return mpfKafkaMessageInternal;
-                        })
-                        .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .flatMap(record -> MPFKafkaProducer.getInstance()
-                                .publishRecord(record, kafkaMetricRecordSize, kafkaMetricTimer)))
-                .observeOn(Schedulers.io())
+                        message.getContext().getHeaders().getDataspace())
                 .ignoreElement();
     }
 

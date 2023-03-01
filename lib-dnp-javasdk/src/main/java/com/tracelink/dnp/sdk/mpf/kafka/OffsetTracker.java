@@ -106,7 +106,7 @@ public class OffsetTracker {
                             consumerRecord.offset()),
                     messageProcessors.stream()
                             .map(TLMessageProcessor::getName).collect(Collectors.joining(","))
-                    );
+            );
             tracker.get(consumerRecord).setHandlers(messageProcessors);
             tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
             return messageProcessorsPayloadMap;

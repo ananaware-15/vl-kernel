@@ -101,8 +101,12 @@ public class OffsetTracker {
             Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
         return Single.fromCallable(() -> {
             var messageProcessors = messageProcessorsPayloadMap.keySet();
-            contextLogger.info("MPF_BATCH: Set handlers: {}", messageProcessors.stream()
-                    .map(TLMessageProcessor::getName).collect(Collectors.joining(",")));
+            contextLogger.info("MPF_BATCH: Set handlers for consumerRecord {}: {}",
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()),
+                    messageProcessors.stream()
+                            .map(TLMessageProcessor::getName).collect(Collectors.joining(","))
+                    );
             tracker.get(consumerRecord).setHandlers(messageProcessors);
             tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
             return messageProcessorsPayloadMap;
@@ -173,12 +177,16 @@ public class OffsetTracker {
                 while (commitCounter < batchMaxSize) {
                     var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
                     var isSkipped = tracker.get(currentMessage).isSkipped();
-                    tracker.get(currentMessage).getHandlers().forEach(handler -> {
-                        messageHandlers.putIfAbsent(handler, new ArrayList<>());
-                        if (!isSkipped) {
-                            messageHandlers.get(handler).add(messageProcessingIdTypePair);
-                        }
-                    });
+                    // check for null value for handlers since it's possible that exception is thrown
+                    // when getting handlers for a given message
+                    if (tracker.get(currentMessage).getHandlers() != null) {
+                        tracker.get(currentMessage).getHandlers().forEach(handler -> {
+                            messageHandlers.putIfAbsent(handler, new ArrayList<>());
+                            if (!isSkipped) {
+                                messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                            }
+                        });
+                    }
                     consumerRecords.add(currentMessage);
                     contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}, commitCounter: {}",
                             currentMessage.equals(commitPointer), commitCounter);

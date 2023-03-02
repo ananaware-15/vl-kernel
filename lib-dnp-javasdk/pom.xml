@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.82.0-integration-TL-1988-fix-send-message-unsafe-SNAPSHOT</version>
+            <version>1.82.0-CB-PR-135-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

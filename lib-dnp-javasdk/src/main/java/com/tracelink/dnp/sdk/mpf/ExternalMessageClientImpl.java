@@ -296,15 +296,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Send a message object contained/referenced by an outboundMpfMessage payload, bypassing schema validation.
      *
-     * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema
      * @param outboundMpfMessage OutboundMpfMessage payload containing message object to send
-     * @param getAuthzToken      Function to get authz token for outgoing message given message context headers
+     * @param getAuthzToken      Function to get single of authz token for given message context headers
+     * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema
      * @return Completable
      */
     @Override
-    public Completable sendMessageUnsafe(DnpContextRx dnpContextRx,
-                                         ForwardingOutboundMpfMessageV1 outboundMpfMessage,
-                                         Function<HeadersInternalRequestHeaderV2, Single<String>> getAuthzToken) {
+    public Completable sendMessageUnsafe(ForwardingOutboundMpfMessageV1 outboundMpfMessage,
+                                         Function<HeadersInternalRequestHeaderV2, Single<String>> getAuthzToken,
+                                         DnpContextRx dnpContextRx) {
         return validateOutboundMpfMessage(outboundMpfMessage)
                 .andThen(Single.defer(() -> getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)))
                 .flatMap(messageFileJson -> decodeAndUpdateMessage(messageFileJson, getAuthzToken))

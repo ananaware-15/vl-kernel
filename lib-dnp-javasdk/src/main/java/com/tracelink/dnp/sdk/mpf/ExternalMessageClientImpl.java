@@ -304,7 +304,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     @Override
     public Completable sendMessageUnsafe(DnpContextRx dnpContextRx,
                                          ForwardingOutboundMpfMessageV1 outboundMpfMessage,
-                                         Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+                                         Function<HeadersInternalRequestHeaderV2, Single<String>> getAuthzToken) {
         return validateOutboundMpfMessage(outboundMpfMessage)
                 .andThen(Single.defer(() -> getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)))
                 .flatMap(messageFileJson -> decodeAndUpdateMessage(messageFileJson, getAuthzToken))
@@ -372,12 +372,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Message, updated with authz token returned from given getAuthzToken function.
      */
     private Single<Message> decodeAndUpdateMessage(String messageFileJson,
-                                                   Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+                                                   Function<HeadersInternalRequestHeaderV2, Single<String>>
+                                                           getAuthzToken) {
         return Json.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
                 .flatMap(decodedMessage -> validateMessageContext(decodedMessage.getContext())
-                        .andThen(Completable.defer(() -> Completable.fromAction(() ->
-                                decodedMessage.getContext().getHeaders().getContext().setAuthzToken(
-                                        getAuthzToken.apply(decodedMessage.getContext().getHeaders())))))
+                        .andThen(Completable.defer(() ->
+                                getAuthzToken.apply(decodedMessage.getContext().getHeaders())
+                                        .flatMapCompletable(newAuthzToken -> Completable.fromAction(() ->
+                                                decodedMessage.getContext().getHeaders().getContext()
+                                                        .setAuthzToken(newAuthzToken)))))
                         .toSingleDefault(decodedMessage));
     }
 

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -63,8 +64,7 @@ public class ResourceCircuitBreakerMonitor {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
             circuitBreakerOpenMap.put(message.getCircuitBreakerName(),
-                    message.getCurrentState() == CircuitBreaker.State.OPEN
-                            || message.getCurrentState() == CircuitBreaker.State.FORCED_OPEN);
+                    CircuitBreakerUtils.isOpenState(message.getCurrentState()));
         });
     }
 }

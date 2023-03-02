@@ -188,6 +188,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         PowerMockito.mockStatic(ResourceCircuitBreakerMonitor.class);
         PowerMockito.when(ResourceCircuitBreakerMonitor.getInstance()).thenReturn(resourceCircuitBreakerMonitor);
+        PowerMockito.when(ResourceCircuitBreakerMonitor.retryBuilder()).thenCallRealMethod();
 
         TLApplicationVerticle vertical = createTLApplicationVerticle();
         vertical.onStartup()

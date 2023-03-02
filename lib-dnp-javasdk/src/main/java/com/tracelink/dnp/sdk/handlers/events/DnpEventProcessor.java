@@ -60,7 +60,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     public Completable localRegister(TLContext context) {
         return getContext(context)
                 .flatMap(handler::preRegister).toCompletable()
-                .andThen(Completable.defer(() -> super.baseRegister(true)));
+                .andThen(Completable.defer(() -> baseRegister(true)));
     }
 
     /**
@@ -71,7 +71,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
      */
     @Override
     public Completable register(TLContext context) {
-        return super.baseRegister(false);
+        // First unregister the local consumer, then register public consumer
+        return baseUnregister().onErrorComplete()
+                .andThen(Completable.defer(() -> baseRegister(false)));
     }
 
     /**

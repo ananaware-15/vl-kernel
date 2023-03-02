@@ -492,7 +492,7 @@ public class TLDBProcessChainTest {
         String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
         data2 = data2.replaceFirst("\"id\": \"xxx1\",", "");
         String data3 = "dnp-user-schema-1#xxx1";
-        WriteBatch writeBatch = new WriteBatchImpl();
+        WriteBatch writeBatch = new WriteBatchImpl(logger);
         writeBatch.save(data);
         writeBatch.create(data2);
         writeBatch.delete(data3);

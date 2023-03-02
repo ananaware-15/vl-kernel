@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -29,6 +31,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
@@ -41,6 +44,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -54,15 +58,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, KafkaProducer.class, MessageClientBase.class,
-        DnpBaseMessageProcessorV2.class, DnpBaseDeciderProcessorV2.class})
+        DnpBaseMessageProcessorV2.class, DnpBaseDeciderProcessorV2.class, MPFPayloadScanner.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 15000;
 
@@ -118,12 +124,12 @@ public class JsTestBase extends ContextTestHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                any(Message.class), any(MPFS3Client.class)))
+                any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
         Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
-                        anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class)))
+                        anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
-        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), any(GenericTLObject.class), anyString(),
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(),
                 any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
@@ -135,6 +141,8 @@ public class JsTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
+
+        mockFeatureToggleClient();
 
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
@@ -151,6 +159,12 @@ public class JsTestBase extends ContextTestHelper {
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
+
+        mockStatic(MPFPayloadScanner.class);
+        MPFPayloadScanner mpfPayloadScanner = PowerMockito.mock(MPFPayloadScanner.class);
+        Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+                .thenReturn(Single.just(Collections.emptyList()));
+        Mockito.when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
     }
 
     @After

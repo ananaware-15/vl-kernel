@@ -1,33 +1,36 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.reflect.TypeToken;
 import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -60,10 +63,12 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_V2_FEATURE_FLAG;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -135,8 +140,7 @@ public class MessageClientBase {
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(header, MessageClientBase.class, moduleContext);
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return TLJsonObject.tlFromJson(payload).toSingle().flatMapCompletable(payloadObject ->
-                    client.publishFactBaseUnsafe(messageType, payloadObject));
+            return client.publishFactBaseUnsafe(messageType, payload);
         };
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
@@ -167,7 +171,7 @@ public class MessageClientBase {
             // and set isAudited once lib-admin-utils changes are done
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null, contextReqs.get());
-            return client.publishFactBaseUnsafe(messageType, dataMeshFactMessage);
+            return client.publishFactBaseUnsafe(messageType, Json.encode(dataMeshFactMessage).get());
         };
     }
 
@@ -211,14 +215,75 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
+     * Only for use with MPF V2 using the admin client to publish Fact with admin message options.
+     * Will not validate the payload
+     *
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param messageOptions  - admin message options
+     * @param eventClientRx   - event client for large payload support
+     * @return - Completable
+     */
+    public Completable publishFactAdminBase(String messageType, TLObject payload, AdminMessageOptions messageOptions,
+                                            EventClientRx eventClientRx) {
+        // TODO TL-2854: Compare destination region with current region
+        return Completable.fromAction(() -> MessageUtils.validateMessageOptions(messageOptions))
+                .andThen(Single.defer(() -> Single.just(StringUtils.isNotBlank(messageOptions.getDestinationRegion()))))
+                .flatMapCompletable(isCrossRegionMessage -> isCrossRegionMessage
+                        ? publishFactMultiRegion(messageType, payload, messageOptions,
+                        new EventClientHolder(eventClientRx))
+                        : Json.encode(payload).toSingle().flatMapCompletable(encodedPayload ->
+                        publishFactBaseUnsafe(messageType, encodedPayload, new EventClientHolder(eventClientRx),
+                                messageOptions)));
+    }
+
+    /**
+     * Publish an outbound multi-region fact message. Will not validate the message payload.
+     *
+     * @param messageType       - message type
+     * @param payload           - payload
+     * @param messageOptions    - admin message options with destination region for message
+     * @param eventClientHolder - Object holding event client for large payload support
+     * @return Completable
+     */
+    private Completable publishFactMultiRegion(String messageType, TLObject payload, AdminMessageOptions messageOptions,
+                                               EventClientHolder eventClientHolder) {
+        return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                // TODO TL-2854: Pass to create fact message once have current region default
+                .map(message -> message.withDestinationTLRegion(messageOptions.getDestinationRegion()))
+                // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
+                .flatMap(factMessage -> saveMultiRegionMessageToS3(factMessage)
+                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
+                        .andThen(Single.defer(() ->
+                                NotificationMessageUtils.createOutboundMpfFactMessage(factMessage, logger,
+                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                .flatMapCompletable(outboundFactMessage -> sendKafkaMessage(outboundFactMessage, false,
+                        false, false, eventClientHolder));
+    }
+
+    /**
+     * Create a fact message after validating the message type, message class, and payload
+     *
+     * @param messageType    message type of fact to create
+     * @param payload        payload of fact to create
+     * @param messageOptions message options of fact to create
+     * @return Fact message with the given message type, payload, and message options.
+     */
+    private Single<Message> validateAndCreateFactMessage(String messageType, TLObject payload,
+                                                         MessageOptions messageOptions) {
         return NotificationMessageUtils.validateFact(messageType, payload)
-                .flatMapCompletable(redisMessageType -> {
+                .flatMap(redisMessageType -> {
                     if (redisMessageType.getMessageClass() == null) {
-                        throw new IllegalArgumentException("Message options is only compatible with V2 messages");
+                        return Single.error(
+                                new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions)
-                                .flatMapCompletable(this::sendKafkaMessage);
+                                        header, Optional.empty(), messageOptions);
                     }
                 });
     }
@@ -238,16 +303,31 @@ public class MessageClientBase {
      * @return Configured MPF Version
      */
     public MPFVersion getMpfVersion() {
-        if (null == context) {
-            throw new IllegalArgumentException("MessageClient is not initialized");
-        }
-        return context instanceof DnpContextRx
-                ? FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContextRx) context) ? MPFVersion.V2 : MPFVersion.V1
-                : FeatureToggleClient.check(MPF_V2_FEATURE_FLAG,
-                Boolean.parseBoolean(System.getProperty(MPF_V2_FEATURE_FLAG)),
-                (DnpContext) context) ? MPFVersion.V2 : MPFVersion.V1;
+        return MPFVersion.V2;
+    }
+
+    /**
+     * Method used to publish fact from external message client to avoid schema validation.
+     * This fact will not have large payload support, meaning no URLs will be replaced.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
+     */
+    public Completable publishFactBaseUnsafe(String messageType, String payload) {
+        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(), new MessageOptions());
+    }
+
+    /**
+     * Method used to publish fact from external message client with large payload support to avoid schema validation.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @param eventClient - Rx event client
+     * @return - Completable
+     */
+    public Completable publishFactBaseUnsafe(String messageType, String payload, EventClientRx eventClient) {
+        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(eventClient), new MessageOptions());
     }
 
     /**
@@ -255,24 +335,34 @@ public class MessageClientBase {
      * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
      * jumpbox. You should probably use the safe version instead.
      *
-     * @param messageType - message type
-     * @param payload     - payload
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param holder         - Object holding event client
+     * @param messageOptions - message options
      * @return - Completable
      */
-    public Completable publishFactBaseUnsafe(String messageType, TLObject payload) {
-        return NotificationMessageUtils.validateFact(messageType, payload)
+    private Completable publishFactBaseUnsafe(String messageType, String payload, EventClientHolder holder,
+                                              MessageOptions messageOptions) {
+        return Single.defer(() -> {
+            if (StringUtils.isBlank(payload)) {
+                return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
+            }
+            return TLJsonObject.tlFromJson(payload).toSingle();
+        })
+        .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
-                        ? NotificationMessageUtils.createFactMessageInternal(logger,
-                                MessageUtils.createDNPMessageHeader(header), messageType, payload, Optional.empty())
+                        ? NotificationMessageUtils.createFactMessageInternalUnsafe(
+                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
-                        : NotificationMessageUtils.createFactMessage(logger, messageType,
-                                payload, header, Optional.empty())
-                        .flatMapCompletable(messageInternalV2 ->
-                                sendKafkaMessage(messageInternalV2, false, true, false)));
+                        : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
+                                Optional.empty(), messageOptions)
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
+                                holder))));
     }
 
     /**
      * Send a request, bypassing schema validation.
+     * This request will not have large payload support, meaning no URLs will be replaced.
      *
      * @param messageType    - Message type
      * @param messageService - Message service
@@ -280,11 +370,12 @@ public class MessageClientBase {
      * @return Completable
      */
     public Completable sendRequestUnsafe(String messageType, String messageService, TLObject payload) {
-        return sendRequestBase(messageType, messageService, payload, false);
+        return sendRequestBase(messageType, messageService, payload, false, new EventClientHolder());
     }
 
     /**
      * Send a request, bypassing schema validation.
+     * This request will not have large payload support, meaning no URLs will be replaced.
      *
      * @param messageType    - Message type
      * @param messageService - Message service
@@ -296,7 +387,26 @@ public class MessageClientBase {
                                          String messageService,
                                          TLObject payload,
                                          MessageOptions messageOptions) {
-        return sendRequestBase(messageType, messageService, payload, messageOptions, false);
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false, new EventClientHolder());
+    }
+
+    /**
+     * Send a request with large payload support, bypassing schema validation.
+     *
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Payload
+     * @param messageOptions - Message options
+     * @param eventClient    - Rx Event Client
+     * @return Completable
+     */
+    public Completable sendRequestUnsafe(String messageType,
+                                         String messageService,
+                                         TLObject payload,
+                                         MessageOptions messageOptions,
+                                         EventClientRx eventClient) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false,
+                new EventClientHolder(eventClient));
     }
 
     /**
@@ -307,7 +417,22 @@ public class MessageClientBase {
      */
     public Completable sendMessageUnsafe(Message message) {
         return MessageUtils.validateMessage(message)
-                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true)))
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder())))
+                .doOnError(err -> logger.error("Failed to send message", err));
+    }
+
+    /**
+     * Send a message object with large payload support, bypassing schema validation.
+     *
+     * @param message     Message object to send
+     * @param eventClient Rx event client
+     * @return Completable
+     */
+    public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
+        return MessageUtils.validateMessage(message)
+                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder(eventClient))))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
 
@@ -329,8 +454,8 @@ public class MessageClientBase {
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty())
-                        .flatMapCompletable(messageInternalV2 ->
-                                sendKafkaMessage(messageInternalV2, false, false, false)));
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
+                                false, new EventClientHolder())));
     }
 
     /**
@@ -365,7 +490,8 @@ public class MessageClientBase {
                                     + message.getMessageProcessingId(), err);
                             return message;
                         }))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false)));
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
+                        new EventClientHolder())));
     }
 
     /**
@@ -377,7 +503,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType, String messageService, TLObject payload) {
-        return sendRequestBase(messageType, messageService, payload, true);
+        return sendRequestBase(messageType, messageService, payload, true, new EventClientHolder(context));
     }
 
     /**
@@ -387,16 +513,18 @@ public class MessageClientBase {
      * @param messageService  - message service
      * @param payload         - payload
      * @param validatePayload - Whether to validate the payload against the message type schema
+     * @param holder          - Object holding optional EventClients (Rx vs Non-Rx)
      * @return Completable
      */
     protected Completable sendRequestBase(String messageType,
                                           String messageService,
                                           TLObject payload,
-                                          boolean validatePayload) {
+                                          boolean validatePayload,
+                                          EventClientHolder holder) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder));
     }
 
     /**
@@ -413,7 +541,8 @@ public class MessageClientBase {
                                           String messageService,
                                           TLObject payload,
                                           MessageOptions messageOptions) {
-        return sendRequestBase(messageType, messageService, payload, messageOptions, true);
+        return sendRequestBase(messageType, messageService, payload, messageOptions, true,
+                new EventClientHolder(context));
     }
 
     /**
@@ -425,17 +554,74 @@ public class MessageClientBase {
      * @param payload         - payload
      * @param messageOptions  - MessageOptions
      * @param validatePayload - Whether to validate the payload against the message type schema
+     * @param holder          - Object holding optional EventClients (Rx vs Non-Rx)
      * @return - Completable
      */
     protected Completable sendRequestBase(String messageType,
                                           String messageService,
                                           TLObject payload,
                                           MessageOptions messageOptions,
-                                          boolean validatePayload) {
+                                          boolean validatePayload,
+                                          EventClientHolder holder) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
+                        holder));
+    }
+
+    /**
+     * The general method to start a message processing with specified admin message options, which can be used by
+     * both rx and nonRx message client. Will not validate the message payload.
+     *
+     * @param messageType    - message type
+     * @param messageService - message service
+     * @param payload        - payload
+     * @param messageOptions - MessageOptions
+     * @param eventClientRx - Object holding event client for large payload support
+     * @return - Completable
+     */
+    public Completable sendRequestAdminBase(String messageType,
+                                            String messageService,
+                                            TLObject payload,
+                                            AdminMessageOptions messageOptions,
+                                            EventClientRx eventClientRx) {
+        // TODO TL-2854: Compare destination region with current region
+        return Completable.fromAction(() -> MessageUtils.validateMessageOptions(messageOptions))
+                .andThen(Single.defer(() -> Single.just(StringUtils.isNotBlank(messageOptions.getDestinationRegion()))))
+                .flatMapCompletable(isCrossRegionMessage -> isCrossRegionMessage
+                        ? sendRequestMultiRegion(messageType, messageService, payload, messageOptions,
+                        new EventClientHolder(eventClientRx))
+                        : sendRequestBase(messageType, messageService, payload, messageOptions, false,
+                        new EventClientHolder(eventClientRx)));
+    }
+
+    /**
+     * Publish an outbound multi-region request message
+     *
+     * @param messageType       - message type
+     * @param messageService    - message service
+     * @param payload           - payload
+     * @param messageOptions    - admin message options with destination region for message
+     * @param eventClientHolder - Object holding event client for large payload support
+     * @return Completable
+     */
+    private Completable sendRequestMultiRegion(String messageType, String messageService, TLObject payload,
+                                               AdminMessageOptions messageOptions,
+                                               EventClientHolder eventClientHolder) {
+        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
+                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
+                        messageService, payload, header, Optional.empty(), messageOptions)))
+                // TODO TL-2854: Pass to create request message once have current region default
+                .map(requestMessage -> requestMessage.withDestinationTLRegion(messageOptions.getDestinationRegion()))
+                // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
+                .flatMap(requestMessage -> saveMultiRegionMessageToS3(requestMessage)
+                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
+                        .andThen(Single.defer(() ->
+                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage, logger,
+                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                .flatMapCompletable(outboundRequestMessage -> sendKafkaMessage(outboundRequestMessage, false,
+                        false, false, eventClientHolder));
     }
 
     /**
@@ -482,6 +668,22 @@ public class MessageClientBase {
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
         return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+    }
+
+    /**
+     * Saves the given multi region message to S3 to the static bucket of the originating region.
+     * TODO TL-1602 Also save the message to the transfer bucket if larger than kafkaStoragePayloadSize
+     *
+     * @param message Multi-region message to save to S3.
+     * @return Completable
+     */
+    private Completable saveMultiRegionMessageToS3(Message message) {
+        return mpfs3Helper.getS3Client(contextReqs, message)
+                .flatMap(s3Client -> mpfs3Helper.saveMPFMessageToS3(message,
+                        message.getContext().getHeaders().getContext().getOwnerId(),
+                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        message.getContext().getHeaders().getDataspace(), false, s3Client))
+                .ignoreElement();
     }
 
     /**
@@ -538,7 +740,7 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message) {
-        return sendKafkaMessage(message, true, true, false);
+        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context));
     }
 
     /**
@@ -547,23 +749,19 @@ public class MessageClientBase {
      * @param message                       Message to submit
      * @param validatePayload               Flag for validating the payload
      * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
+     * @param holder                        Object holding event client for large payload support
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
-                                         boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated) {
-        return (validatePayload
-                ? JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx,
-                        moduleContext.getAppName(),
-                        message.getPayload(),
-                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
-                        logger)
-                : Completable.complete())
+                                         boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
+                                         EventClientHolder holder) {
+        return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> mpfs3Helper.getS3Client(contextReqs, message)))
                 .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger)
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
-                                ? updateMessagePayloadForUpload(message, client, mpfs3Helper)
+                                ? updateMessagePayloadForUploadIfNeeded(message, client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage ->
                                         adapter.uploadMessageToS3(message, client, mpfs3Helper, wasMessagePreCreated)
@@ -580,31 +778,149 @@ public class MessageClientBase {
     }
 
     /**
-     * Update any non-blank presigned url fields for a message payload being uploaded from the message client.
+     * Validate the payload of the given message
+     *
+     * @param message Message with payload to validate
+     * @return Completable after validation
+     */
+    private Completable validateMessagePayload(Message message) {
+        return JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        message.getPayload(),
+                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
+                        logger);
+    }
+
+    /**
+     * Update any non-null presigned url fields for a message payload being uploaded from the message client.
      *
      * @param message     Message to update
      * @param clientRx    Worldview S3 client
      * @param mpfS3Helper MPF S3 Helper
+     * @param holder      Object holding optional Event Clients
      * @return Single of updated message.
      */
+    private Single<Message> updateMessagePayloadForUploadIfNeeded(Message message, S3ClientRx clientRx,
+                                                                  MPFS3Helper mpfS3Helper, EventClientHolder holder) {
+        return Single.fromCallable(() -> !holder.clientExists())
+                .flatMap(skipUrlReplacement -> {
+                    if (skipUrlReplacement) {
+                        logger.warn("No event client provided. No pre-signed URL fields will "
+                                + "be replaced");
+                        return Single.just(message);
+                    } else {
+                        return updateMessagePayloadForUpload(message, clientRx, mpfS3Helper, holder);
+                    }
+                });
+    }
+
+    /**
+     * Retrieve pre-signed URL fields and update payload.
+     *
+     * @param message       Message
+     * @param clientRx      S3ClientRx
+     * @param mpfS3Helper   MPFS3Helper
+     * @param holder        Event Client Holder Class
+     * @return Single of updated Message
+     */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
-                                                          MPFS3Helper mpfS3Helper) {
+                                                          MPFS3Helper mpfS3Helper, EventClientHolder holder) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdateAndSchemaName -> {
-                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
-                                    payloadToUpdateAndSchemaName.getRight(), logger);
-                    logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
-                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                            message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
-                            clientRx);
-                }).flatMap(updatedInnerPayload ->
+                .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
+                        .flatMap(urlFields -> {
+                            logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
+                                    + "payloadSchemaName " + payloadToUpdate.getRight());
+                            ObjectMapper mapper = new ObjectMapper();
+                            Map<String, Object> map = mapper.convertValue(payloadToUpdate.getLeft(),
+                                    new TypeReference<>() {
+                                    });
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
+                                    map,
+                                    payloadToUpdate.getRight(),
+                                    message.getMessageProcessingId(),
+                                    message.getContext().getHeaders().getContext().getOwnerId(),
+                                    message.getMessageProcessingStartedTime(),
+                                    message.getContext().getHeaders().getDataspace(),
+                                    clientRx,
+                                    logger);
+                        }))
+                .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .map(message::withPayload)
                                 .toSingle());
+    }
+
+    /**
+     * Object to hold Optional Rx and Non-Rx event client impls.
+     */
+    private class EventClientHolder {
+        private final Optional<EventClientRx> eventClientRx;
+        private final Optional<EventClient> eventClient;
+
+        /**
+         * Instantiate holder with empty clients. (No URL replacement will take place)
+         */
+        EventClientHolder() {
+            eventClientRx = Optional.empty();
+            eventClient = Optional.empty();
+        }
+
+        /**
+         * Use context to instantiate holder. URL replacement will take place if context is non-null.
+         *
+         * @param context TLContext instance
+         */
+        EventClientHolder(TLContext context) {
+            if (context instanceof DnpContextRx) {
+                eventClientRx = Optional.of(((DnpContextRx) context).transport().events());
+                eventClient = Optional.empty();
+            } else if (context instanceof DnpContextJs) {
+                eventClientRx = Optional.of(((DnpContextJs) context).contextRx().transport().events());
+                eventClient = Optional.empty();
+            } else if (context instanceof DnpContext) {
+                eventClientRx = Optional.empty();
+                eventClient = Optional.of(((DnpContext) context).transport().events());
+            } else {
+                eventClientRx = Optional.empty();
+                eventClient = Optional.empty();
+            }
+        }
+
+        /**
+         * Instantiate holder with Rx event client.
+         *
+         * @param eventClientRx Event Client Rx instance
+         */
+        EventClientHolder(EventClientRx eventClientRx) {
+            this.eventClient = Optional.empty();
+            this.eventClientRx = Optional.of(eventClientRx);
+        }
+
+        /**
+         * Determine if the holder has an event client instance.
+         *
+         * @return true if an instance exists, else false
+         */
+        boolean clientExists() {
+            return eventClientRx.isPresent() || eventClient.isPresent();
+        }
+
+        /**
+         * Retrieve a list of URL fields for the payload.
+         *
+         * @param payloadSchemaName Payload Schema Name
+         * @return Single list of URL fields for payload
+         */
+        Single<List<String>> getPreSignedUrlFields(String payloadSchemaName) {
+            if (!clientExists()) {
+                return Single.error(new IllegalArgumentException("getPreSignedUrlFields() called, but no eventClient "
+                        + "was provided"));
+            }
+
+            return eventClientRx.isPresent()
+                    ? MPFPayloadScanner.getInstance().getPreSignedUrlFields(this.eventClientRx.get(), payloadSchemaName)
+                    : MPFPayloadScanner.getInstance().getPreSignedUrlFields(this.eventClient.get(), payloadSchemaName);
+        }
     }
 }

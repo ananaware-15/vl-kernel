@@ -9,29 +9,30 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.cache.Cache;
 import com.google.common.cache.RemovalCause;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.ActionAttributeAuditInfoTypeDef;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
+import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import org.apache.commons.collections4.CollectionUtils;
+import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Class to scan MPF message payloads for presignedUrl fields and cache the path to any such field found
@@ -45,7 +46,7 @@ public class MPFPayloadScanner implements TLCache {
             .compile("s*presignedurl$", Pattern.CASE_INSENSITIVE);
     public static final String CLASS_SEPARATOR = "|";
 
-    private volatile Cache<String, Pair<List<String>, List<String>>> presignedUrlFieldCache;
+    private volatile Cache<String, List<String>> presignedUrlFieldCache;
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -57,6 +58,9 @@ public class MPFPayloadScanner implements TLCache {
     private final Timer scanPresignedUrlsTimer;
     private final Timer loadCacheItemTimer;
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
+    private static final String APP_NAME = "metadata-manager";
+    private static final String SMDM_APP_NAME = "secondary-metadata-manager";
+    private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
 
     /**
      * Get mpf paylaod scanner instance.
@@ -115,7 +119,7 @@ public class MPFPayloadScanner implements TLCache {
      * @param cacheSizeLimit Max number of entries cache should hold
      * @return Cache with given size limit and 1 minute expiry
      */
-    private Cache<String, Pair<List<String>, List<String>>> createCache(long cacheSizeLimit) {
+    private Cache<String, List<String>> createCache(long cacheSizeLimit) {
         return getCache(cacheSizeLimit, 1, TimeUnit.MINUTES,
                 removalNotification -> {
                     if (removalNotification.getCause().equals(RemovalCause.SIZE)) {
@@ -143,121 +147,200 @@ public class MPFPayloadScanner implements TLCache {
     }
 
     /**
-     * Get all presignedUrl field names with non-blank values.
-     * For nested fields, the parent field names will be concatenated with "|"
+     * Retrieve a list of pre-signed URL fields for a given schema using an Rx eventClient.
+     * Will attempt to read from cache first and then makes a call to SMDM to retrieve and traverse the schema
+     * on cache miss.
      *
-     * @param object    Object to get presignedUrl fields from.
-     * @param parentKey Parent of object being processed.
-     * @param logger    logger
-     * @return List of presignedUrl fieldNames concatenated with the given parentKey for the given object.
+     * @param eventClient       EventClientRx
+     * @param payloadSchemaName Schema Name of payload object
+     * @return Single list of payload fields
      */
-    public List<String> findAllNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
-                                                          ContextLogger logger) {
-        return scanPresignedUrlsTimer.record(() ->
-                searchObjectForPresignedUrlFields(object, parentKey, logger).getLeft());
+    public Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName) {
+        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
+        });
     }
 
     /**
-     * Recursively search object for presignedUrl fields and fields with nested objects containing presigned urls.
+     * Retrieve a list of pre-signed URL fields for a given schema using non Rx eventClient.
+     * Will attempt to read from cache first and then makes a call to SMDM to retrieve and traverse the schema
+     * on cache miss.
      *
-     * @param object    Object being searched for
-     * @param parentKey Key identifying the object being searched.
-     * @param logger    logger
-     * @return Pair of list of non blank presignedUrl fields and flag of whether it contains any presigned url fields.
+     * @param eventClient       EventClient
+     * @param payloadSchemaName Schema Name of payload object
+     * @return Single list of payload fields
      */
-    private Pair<List<String>, Boolean> searchObjectForPresignedUrlFields(Map<String, Object> object,
-                                                                          String parentKey,
-                                                                          ContextLogger logger) {
-        Pair<List<String>, List<String>> cacheValue = presignedUrlFieldCache.getIfPresent(parentKey);
-        if (Objects.nonNull(cacheValue)) {
-            List<String> urlFields = cacheValue.getLeft();
-            List<String> nestedFields = cacheValue.getRight();
-            return Pair.of(getNonBlankPresignedUrlFields(object, parentKey, urlFields, nestedFields, logger),
-                            CollectionUtils.isNotEmpty(urlFields) || CollectionUtils.isNotEmpty(nestedFields));
-        } else {
-            return loadCacheItemTimer.record(() ->
-                    loadCacheAndGetNonBlankPresignedUrlFields(object, parentKey, logger));
-        }
+    public Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName) {
+        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
+        });
+    }
+
+
+    /**
+     * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
+     * else return the list.
+     *
+     * @param eventClient       Rx Event Client
+     * @param payloadSchemaName Payload Schema Name
+     * @param fields            List of fields returned from cache
+     * @return Single list of pre-signed URL field paths
+     */
+    private Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName,
+                                                       List<String> fields) {
+        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
     }
 
     /**
-     * Get non-blank presignedUrl fields for an object given cache-provided list of url and nested fields to check.
+     * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
+     * else return the list.
      *
-     * @param object       Object to get presigned url fields for
-     * @param parentKey    Key identifying this object
-     * @param urlFields    Cache-provided list of field names suffixed with presignedUrl to check if value is present
-     * @param nestedFields Cache-provided list of fields with nested objects to get non-empty presigned url fields from
-     * @param logger       logger
-     * @return List of presignedUrl field paths with non-blank values.
+     * @param eventClient       Non-Rx Event Client
+     * @param payloadSchemaName Payload Schema Name
+     * @param fields            List of fields returned from cache
+     * @return Single list of pre-signed URL field paths
      */
-    private List<String> getNonBlankPresignedUrlFields(Map<String, Object> object, String parentKey,
-                                                       List<String> urlFields, List<String> nestedFields,
-                                                       ContextLogger logger) {
-        List<String> nonEmptyPresignedUrlFields = urlFields.stream()
-                .filter(fieldName -> StringUtils.isNotBlank((String) object.get(fieldName)))
-                .map(fieldName -> getPresignedUrlFieldPath(parentKey, fieldName))
-                .collect(Collectors.toList());
-        nestedFields.forEach(nestedFieldName -> {
-            Object nestedFieldValue = object.get(nestedFieldName);
-            if (nestedFieldValue instanceof HashMap) {
-                nonEmptyPresignedUrlFields.addAll(searchObjectForPresignedUrlFields(
-                        (Map<String, Object>) nestedFieldValue, parentKey + CLASS_SEPARATOR + nestedFieldName,
-                        logger).getLeft());
-            } else {
-                logger.warn("Payload field {} was cached as a field containing an object, but instead is {}",
-                        nestedFieldName, nestedFieldValue);
+    private Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName,
+                                                       List<String> fields) {
+        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+    }
+
+    /**
+     * Swallow error from Retrieving/caching and return empty list.
+     *
+     * @param err               Throwable error
+     * @param payloadSchemaName Payload Schema Name
+     * @return Single of empty list
+     */
+    private Single<List<String>> handleGetFieldsError(Throwable err, String payloadSchemaName) {
+        return Single.fromCallable(() -> {
+            contextLogger.error("Error retrieving and caching pre-signed URL fields for payload: "
+                    + payloadSchemaName + ". No pre-signed URLs will be copied", err);
+            return Collections.emptyList();
+        });
+    }
+
+    /**
+     * Get the object model tree from MDM/SMDM and then populate the cache.
+     *
+     * @param eventClient       Rx Event Client
+     * @param payloadSchemaName Schema Name of payload object
+     * @return Single list of payload fields
+     */
+    private Single<List<String>> getObjectAndPopulateCache(EventClientRx eventClient, String payloadSchemaName) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
+                        getRequestPayload(payloadSchemaName), getAppName())
+                            .flatMap(response -> Single.just(populateCache(payloadSchemaName,
+                                    response.getAttributes())))
+                            .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
+    }
+
+    /**
+     * Get the object model tree from MDM/SMDM and then populate the cache.
+     *
+     * @param eventClient       Non-Rx Event Client
+     * @param payloadSchemaName Schema Name of payload object
+     * @return Single list of payload fields
+     */
+    private Single<List<String>> getObjectAndPopulateCache(EventClient eventClient, String payloadSchemaName) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
+                        getRequestPayload(payloadSchemaName), getAppName())
+                        .flatMap(response -> Single.just(populateCache(payloadSchemaName,
+                                response.getAttributes())))
+                        .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
+    }
+
+    /**
+     * Get app name to send get-model-object-tree event based on the environment.
+     *
+     * @return MDM app name if olympus env, else SMDM app name
+     */
+    private static String getAppName() {
+        return EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
+    }
+
+    /**
+     * Build the request object to send get model object tree event.
+     *
+     * @param payloadSchemaName Payload Schema Name
+     * @return MetadataManagerGetModelObjectTreeV3 request object
+     */
+    private MetadataManagerGetModelObjectTreeV3 getRequestPayload(String payloadSchemaName) {
+        MetadataManagerGetModelObjectTreeV3 request = new MetadataManagerGetModelObjectTreeV3()
+                    .withResponseType(MetadataManagerGetModelObjectTreeV3.ResponseType.COMPLETE)
+                    .withSchemaId(payloadSchemaName);
+        return request;
+    }
+
+    /**
+     * Send event to MDM/SMDM to get model object tree using an NON Rx EventClient.
+     *
+     * @param eventClient   EventClient
+     * @param request       Event request
+     * @param appName       App name
+     * @return Single of event response
+     */
+    private Single<MetadataManagerGetModelObjectTreeResponseV3>
+            sendGetModelObjectTreeEvent(EventClient eventClient, MetadataManagerGetModelObjectTreeV3 request,
+                                        String appName) {
+        return eventClient.send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
+                MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
+    }
+
+    /**
+     * Send event to MDM/SMDM to get model object tree using an Rx EventClient.
+     *
+     * @param eventClient   EventClientRx
+     * @param request       Event request
+     * @param appName       App name
+     * @return Single of event response
+     */
+    private Single<MetadataManagerGetModelObjectTreeResponseV3>
+            sendGetModelObjectTreeEvent(EventClientRx eventClient, MetadataManagerGetModelObjectTreeV3 request,
+                                String appName) {
+        return eventClient.send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
+                MetadataManagerGetModelObjectTreeResponseV3.class);
+    }
+
+    /**
+     * Traverse the object model tree to discover pre-signed URL fields and populate the cache.
+     *
+     * @param payloadSchemaName Schema Name of payload object
+     * @param attributes        List of pre-signed URL attributes associated with the schema
+     * @return Single list of payload fields
+     */
+    private List<String> populateCache(String payloadSchemaName, List<ActionAttributeAuditInfoTypeDef> attributes) {
+        List<String> urlPaths = new ArrayList<>();
+        traversModeledObject(attributes, "", urlPaths);
+        presignedUrlFieldCache.put(payloadSchemaName, urlPaths);
+        cacheSizeCounter.increment();
+        return urlPaths;
+    }
+
+    /**
+     * Recursively traverse the object model tree to discover pre-signed URL fields.
+     *
+     * @param attributes    List of pre-signed URL attributes associated with the schema
+     * @param path          Current path to attributes
+     * @param urlPaths      List of paths to the pre-signed URL fields
+     */
+    private void traversModeledObject(List<ActionAttributeAuditInfoTypeDef> attributes, String path,
+                                      List<String> urlPaths) {
+        attributes.forEach(attribute -> {
+            if (attribute.getTypedef() != null) {
+                traversModeledObject(attribute.getTypedef().getAttributes(), path + attribute.getName()
+                                + CLASS_SEPARATOR, urlPaths);
+            } else if (PRESIGNEDURLNAMEPATTERN.matcher(attribute.getName().toLowerCase()).find()) {
+                urlPaths.add(path + attribute.getName());
             }
         });
-        return nonEmptyPresignedUrlFields;
-    }
-
-    /**
-     * Populate presigned url cache value for this key and get its non-blank presigned url fields
-     *
-     * @param object    Object to get non-blank presigned url fields of.
-     * @param parentKey Key of cache to populate and which identifies this object.
-     * @param logger    logger
-     * @return Pair of non-blank presigned url fields and flag of whether this object contains any presigned url fields
-     */
-    private Pair<List<String>, Boolean> loadCacheAndGetNonBlankPresignedUrlFields(
-            Map<String, Object> object, String parentKey, ContextLogger logger) {
-        logger.debug(() -> parentKey + " not found in pre-signed url cache.");
-        Pair<List<String>, Boolean> nestedSearchResult;
-        List<String> nonEmptyPresignedUrlFields = new ArrayList<>();
-        List<String> urlFields = new ArrayList<>();
-        List<String> nestedFields = new ArrayList<>();
-        for (Map.Entry<String, Object> entry : object.entrySet()) {
-            if (entry.getValue() instanceof HashMap) {
-                nestedSearchResult = searchObjectForPresignedUrlFields((Map<String, Object>) entry.getValue(),
-                        parentKey + CLASS_SEPARATOR + entry.getKey(), logger);
-                nonEmptyPresignedUrlFields.addAll(nestedSearchResult.getLeft());
-                if (nestedSearchResult.getRight()) {
-                    // add field to list of nested objects
-                    nestedFields.add(entry.getKey());
-                }
-            }
-            Matcher matcher = PRESIGNEDURLNAMEPATTERN.matcher(entry.getKey().toLowerCase());
-            if (matcher.find()) {
-                urlFields.add(entry.getKey());
-                if (StringUtils.isNotBlank((String) entry.getValue())) {
-                    nonEmptyPresignedUrlFields.add(getPresignedUrlFieldPath(parentKey, entry.getKey()));
-                }
-            }
-        }
-        presignedUrlFieldCache.put(parentKey, Pair.of(urlFields, nestedFields));
-        cacheSizeCounter.increment();
-        return Pair.of(nonEmptyPresignedUrlFields, CollectionUtils.isNotEmpty(urlFields)
-                || CollectionUtils.isNotEmpty(nestedFields));
-    }
-
-    /**
-     * Get field path to identify presignedUrl suffixed field with non-blank value
-     *
-     * @param parentKey Key of object containing presigned url field
-     * @param fieldName Field name suffixed with presignedUrl to get field path for.
-     * @return Field path, separated by "|" to identify a pre-signed url field.
-     */
-    private String getPresignedUrlFieldPath(String parentKey, String fieldName) {
-        return String.format("%s%s%s", parentKey, CLASS_SEPARATOR, fieldName);
     }
 }

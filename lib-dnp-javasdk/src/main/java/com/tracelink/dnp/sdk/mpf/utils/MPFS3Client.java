@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -8,10 +8,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -23,14 +21,13 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -71,14 +68,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 /**
  * Class that holds the AWS S3 async client with increased concurrency, used
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-
-    private final Vertx vertx;
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
@@ -91,7 +87,7 @@ public class MPFS3Client {
     private final String dynamicBucketName;
     private final String staticBucketName;
     private final String transferBucketName;
-    private final ContextLogger contextLogger;
+    private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -108,13 +104,12 @@ public class MPFS3Client {
     /**
      * Constructor for MPFS3Client
      *
-     * @param contextLogger the contextLogger
-     * @param moduleContext the moduleContext
-     * @param vertx         vertx
+     * @param pipelineManager   Pipeline Manager for app
      */
-    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
-        this.vertx = vertx;
-        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+    public MPFS3Client(TLMessagePipelineManager pipelineManager) {
+        this.pipelineManager = pipelineManager;
+        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
+                .getConfig(pipelineManager.getContextLogger(), pipelineManager.getModuleContext());
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
@@ -124,7 +119,6 @@ public class MPFS3Client {
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
-        this.contextLogger = contextLogger;
     }
 
     /**
@@ -322,7 +316,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        return vertx.rxExecuteBlocking(promise ->
+        return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
                                 .onSuccess(putObjectResponse -> Try.run(inputStream::close)
@@ -421,8 +415,9 @@ public class MPFS3Client {
      * @param dataspace             the dataspace
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String ownerId,
-                                                               String processingStartedDate, String dataspace) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
+                                                                        String processingStartedDate,
+                                                                        String dataspace) {
         // handle empty relativeKey, ownerId, or processingStartedDate
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -434,14 +429,34 @@ public class MPFS3Client {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
         String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullKey);
+        return readV2MessageFromS3(fullKey);
+    }
 
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    /**
+     * Reads a v2 message file from S3
+     *
+     * @param keyRelative           the key
+     * @param ownerId               the ownerId of the message
+     * @param processingStartedDate the UTC date when message processing started for this message.
+     * @param dataspace             the dataspace
+     * @param versionId             the version id of the message object in s3 to read
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
+                                                                        String processingStartedDate, String dataspace,
+                                                                        String versionId) {
+        // handle empty relativeKey, ownerId, or processingStartedDate
+        if (isEmpty(keyRelative)) {
+            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+        }
+        if (isEmpty(ownerId)) {
+            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
+        }
+        if (isEmpty(processingStartedDate)) {
+            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
+        }
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        return readV2MessageFromS3(fullKey, versionId);
     }
 
     /**
@@ -450,7 +465,7 @@ public class MPFS3Client {
      * @param fullS3Key full s3 key of object to read from s3
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String fullS3Key) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
@@ -466,6 +481,31 @@ public class MPFS3Client {
     }
 
     /**
+     * Reads a v2 message file from S3
+     *
+     * @param fullS3Key full s3 key of object to read from s3
+     * @param versionId version of object to read from s3
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId) {
+        // handle empty fullS3Key
+        if (isEmpty(fullS3Key)) {
+            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+        }
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(staticBucketName)
+                .key(fullS3Key);
+        if (isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
      * Checks if the given key exists in the s3 bucket expected for the given host and key
      *
      * @param s3Host    S3 host where object should exist
@@ -473,7 +513,8 @@ public class MPFS3Client {
      * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
      */
     public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
-        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
+        pipelineManager.getContextLogger()
+                .debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
         return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
                 ? Single.just(false)
                 : Single.fromCallable(() ->

@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -122,11 +121,11 @@ public interface MessageAdapter {
     String getContextualOwner();
 
     /**
-     * Getter for application owner for default error message handler.
+     * Getter for application owner for default message handler.
      *
-     * @return owner id for default error message handler.
+     * @return owner id for default message handler.
      */
-    String getDefaultErrorMessageHandlerOwner();
+    String getDefaultMessageHandlerOwner();
 
     /**
      * Getter for message logger.
@@ -170,6 +169,13 @@ public interface MessageAdapter {
      * @return the message that should be sent to the DLQ when the incoming message fails.
      */
     Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
+
+    /**
+     * Checks if the message has a message flow state attached.
+     *
+     * @return true is MessageFlowState is not null
+     */
+    boolean hasMessageFlowState();
 
     /**
      * Processes message for the processor.

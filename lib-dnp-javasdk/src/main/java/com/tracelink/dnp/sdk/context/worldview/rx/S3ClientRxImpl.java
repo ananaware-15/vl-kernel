@@ -1303,14 +1303,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             JsonObject originalJsonObject,
             boolean update,
             JsonObject objectFromStore) throws WvClientException, BadRequestException {
-
-
         WorkflowS3Adapter workflowS3Adapter = createWorkflowWorldviewAdapter(s3TypeEnum);
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx, originalJsonObject,
-                this.redisClient, bypassWorkflow)
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx,
+                        originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
@@ -1936,6 +1934,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public void changeOwnerId(String ownerToBe) {
         ownerId = ownerToBe;
         contextualOwner = ownerToBe;
+    }
+
+    /**
+     * Change the owner and contextual owner of this header to a different company ID
+     *
+     * @param contextualOwnerToBe the owner ID to switch to
+     */
+    public void changeContextualOwnerId(String contextualOwnerToBe) {
+        contextualOwner = contextualOwnerToBe;
     }
 
     private Single<JsonObject> getObjectFromStore(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {

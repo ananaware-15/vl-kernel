@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -50,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
@@ -735,12 +736,14 @@ public class MessageUtils {
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
+     * @param messageFlow         - messageFlow information
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
-                                        Optional<TranslateClient> translateClient, List<MessageStackEntry> stack) {
+                                        Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
+                                        MessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -755,8 +758,9 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                .withMessageFlow(messageFlow)
+                //.withDestinationTLRegion(null) //TODO TL-2854 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-2854 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -812,12 +816,11 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                //.withDestinationTLRegion(null) //TODO TL-1998 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-1998 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                 .populateS3MessageKeyForSelf();
     }
@@ -837,16 +840,17 @@ public class MessageUtils {
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
+     * @param messageFlow                  - Workflow states for message
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                 MessageType redisMessageType, String messageProcessingId,
-                                                long messageProcessingStartedTime,
-                                                String s3MessageKey,
+                                                long messageProcessingStartedTime, String s3MessageKey,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
-                                                MessageRequestDetail messageRequestDetail) {
+                                                MessageRequestDetail messageRequestDetail,
+                                                MessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -863,12 +867,12 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO update for cross-region functionality
+                .withMessageFlow(messageFlow)
+                //.withDestinationTLRegion(null) //TODO TL-2040 update for cross-region functionality
+                //.withOriginatingTLRegion(null) //TODO TL-2040 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                //.withPayloadFile(null) //TODO Update for large payload handling
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
     }
 
@@ -879,8 +883,18 @@ public class MessageUtils {
      * @return message service from top of stack
      */
     public static String getMessageServiceFromStack(Message message) {
+        return getLatestMessageStackEntry(message).getMessageService();
+    }
+
+    /**
+     * Gets the latest stack entry from stack
+     *
+     * @param message Message with stack to get latest entry from
+     * @return message stack entry from top of stack
+     */
+    public static MessageStackEntry getLatestMessageStackEntry(Message message) {
         List<MessageStackEntry> stack = message.getStack();
-        return stack.get(stack.size() - 1).getMessageService();
+        return stack.get(stack.size() - 1);
     }
 
     /**

@@ -16,15 +16,25 @@ function testBasicCacheOperations(context, event) {
     // Put a couple items in the cache, one by one
     cache.put('hello-world:v1', 'abc');
     cache.put('good-morning:v1', 'xyz');
+    cache.put('number', 5.0);
+    cache.put('boolean', true);
+    cache.put('object', {
+        'foo': 'bar',
+        'bool': false
+    });
 
     // Get each item individually
-    let firstValue1 = cache.get('hello-world:v1');
-    let firstValue2 = cache.get('good-morning:v1');
+    let cacheObj = cache.get('object');
     let firstValues = {
-        'hello-world:v1': firstValue1,
-        'good-morning:v1': firstValue2
+        'hello-world:v1': cache.get('hello-world:v1'),
+        'good-morning:v1': cache.get('good-morning:v1'),
+        'number': cache.get('number'),
+        'boolean': cache.get('boolean'),
+        'object': cacheObj,
+        'object.foo': cacheObj.foo,
+        'object.bool': cacheObj.bool
     };
-    console.log('values returned by the cache client: ' + firstValues);
+    console.log('first values returned by the cache client: ' + JSON.stringify(firstValues));
     let firstSize = cache.size();
 
     // Remove one item
@@ -37,7 +47,7 @@ function testBasicCacheOperations(context, event) {
         'hello-world:v1': secondValue1,
         'good-morning:v1': secondValue2
     };
-    console.log('values returned by the cache client: ' + secondValues);
+    console.log('second values returned by the cache client: ' + JSON.stringify(secondValues));
     let secondSize = cache.size();
 
     cache.clear();
@@ -75,12 +85,18 @@ function testBatchCacheOperations(context, event) {
     cache.put({
         'hello-world:v1': 'abc',
         'good-morning:v1': 'xyz',
-        'goodbye:v1': 'zyx'
+        'goodbye:v1': 'zyx',
+        'number': 5.0,
+        'boolean': true,
+        'object': {
+            'foo': 'bar',
+            'bool': false
+        }
     });
 
     // Perform batch get
-    let firstValues = cache.get(['hello-world:v1', 'good-morning:v1', 'goodbye:v1']);
-    console.log('values returned by the cache client: ' + firstValues);
+    let firstValues = cache.get(['hello-world:v1', 'good-morning:v1', 'goodbye:v1', 'number', 'boolean', 'object']);
+    console.log('first values returned by the cache client: ' + JSON.stringify(firstValues));
     let firstSize = cache.size();
 
     // Perform batch remove
@@ -88,7 +104,7 @@ function testBatchCacheOperations(context, event) {
 
     // Perform batch get again
     let secondValues = cache.get(['hello-world:v1', 'good-morning:v1', 'goodbye:v1']);
-    console.log('values returned by the cache client: ' + secondValues);
+    console.log('second values returned by the cache client: ' + JSON.stringify(secondValues));
     let secondSize = cache.size();
 
     cache.clear();
@@ -116,11 +132,17 @@ function testBatchCacheOperations(context, event) {
 function testCreateCacheWithLoadFunction(context, event) {
     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('** Hello from handleEvent: ' + event.message);
-    let duration = 6.00;
+
+    let a = 0;
     context.instanceCache().createCache((param) => {
-        let a = 1;
-        //sleep(duration);
-        return a + ' ' + param + ' Do Some Expensive operation';
+        a = a + 1;
+        if (param == 'object') {
+            return {
+                'a': a
+            };
+        } else {
+            return a + ' ' + param + ' Do Some Expensive operation';
+        }
     });
 
     console.log('** created cacheClient');
@@ -134,7 +156,7 @@ function testCreateCacheWithLoadFunction(context, event) {
 
     // Add some different types to cache
     cache.put(1, 2);
-    cache.put('abc', {'id': 4})
+    cache.put('abc', {'id': true})
 
     cache.remove('hello-world:v1');
 
@@ -142,7 +164,8 @@ function testCreateCacheWithLoadFunction(context, event) {
     let secondValues = {
         'hello-world:v2': cache.get('hello-world:v2'),
         '1': cache.get(1),
-        'abc': cache.get('abc')
+        'abc': cache.get('abc'),
+        'object': cache.get('object')
     }
     let secondSize = cache.size();
 

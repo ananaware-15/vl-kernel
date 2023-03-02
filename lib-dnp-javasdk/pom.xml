@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.30.0-SNAPSHOT</version>
+        <version>4.34.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -18,7 +18,7 @@
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
-        <awssdk.version>2.17.244</awssdk.version>
+        <awssdk.version>2.19.8</awssdk.version>
         <vertx.version>4.0.3</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
@@ -112,13 +112,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.8.0</version>
+            <version>1.9.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.9.0</version>
+            <version>4.16.0</version>
         </dependency>
 
         <dependency>
@@ -128,8 +128,8 @@
         </dependency>
 
         <dependency>
-            <artifactId>netty-nio-client</artifactId>
             <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
             <version>${awssdk.version}</version>
             <exclusions>
                 <exclusion>
@@ -138,11 +138,16 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sts</artifactId>
+            <version>${awssdk.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.70.0</version>
+            <version>1.81.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -168,7 +173,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.29.0</version>
+            <version>2.30.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -180,13 +185,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.47.0</version>
+            <version>1.49.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.22.0</version>
+            <version>1.23.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -267,7 +272,6 @@
 <!--            <groupId>io.vertx</groupId>-->
 <!--            <artifactId>vertx-opentracing</artifactId>-->
 <!--        </dependency>-->
-
         <dependency>
             <groupId>io.vertx</groupId>
             <artifactId>vertx-config</artifactId>
@@ -310,7 +314,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.28.0</version>
+            <version>5.30.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -723,7 +727,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.13.0</version>
+                <version>3.18.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -731,7 +735,7 @@
                         <param>schemas/types/resource-manager:resource:v1</param>
                         <param>schemas/types/resource-manager:resource:v2</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
-                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v3</param>
+                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v5</param>
                         <param>schemas/events/common:condition:v1</param>
                         <param>schemas/events/common:condition-response:v1</param>
                         <param>schemas/events/common:transition:v1</param>
@@ -744,6 +748,7 @@
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
+                        <param>schemas/types/workflow-manager:messageFlowWrapper:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
@@ -760,12 +765,15 @@
                         <param>schemas/events/network-administration:get-tlRegion-response:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
+                        <param>schemas/events/metadata-manager:get-model-object-tree:v3</param>
+                        <param>schemas/events/metadata-manager:get-model-object-tree-response:v3</param>
 
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/types/message-service-manager:timerPayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                         <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>
+                        <param>schemas/types/forwarding:outboundMpfMessage:v1</param>
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>

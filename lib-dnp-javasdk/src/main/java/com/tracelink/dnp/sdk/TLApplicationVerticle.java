@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -270,13 +271,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .observeOn(Schedulers.io())
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
-                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
-    }
-
-    private Completable initFeatureToggleClient() {
-        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
     }
 
     private Completable loadSdkSchemasToCacheRepo() {

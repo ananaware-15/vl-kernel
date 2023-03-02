@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.common;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProc
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -37,6 +39,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 /**
  * The test class for DnpBaseDeciderProcessor
  */
@@ -50,6 +55,7 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
     public JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
+    private TLMessagePipelineManager pipelineManager;
 
     @BeforeClass
     public static void before() {
@@ -74,6 +80,9 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
         MetricTestUtils.setupRegistry();
+        pipelineManager = mock(TLMessagePipelineManager.class);
+        when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
     }
 
     @After
@@ -115,7 +124,8 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withPipelineManager(pipelineManager);
         DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
                 new DeciderErrorDeciderTestMessageProcessorV2(builder, "e1");
 
@@ -134,7 +144,8 @@ public class DnpBaseDeciderErrorMessageProcessorV2Test {
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
-                        .withLicensePlate(licensePlate);
+                        .withLicensePlate(licensePlate)
+                        .withPipelineManager(pipelineManager);
         DnpBaseDeciderErrorMessageProcessorV2 dnpBaseDeciderErrorMessageProcessorV2 =
                 new DeciderErrorDeciderTestMessageProcessorV2(messageProcessorBuilder, "e1");
         PowerMockito.mockStatic(System.class);

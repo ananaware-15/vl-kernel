@@ -75,6 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NO
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -108,6 +109,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     private TLMessagePipeline spiedMessagePipeline;
     private MPFContextReqsCarrier contextReqs;
     private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
+    private TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -234,7 +236,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(
+                anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
@@ -255,8 +257,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         ModuleCollection.addItems(moduleContext, messenger, moduleHealthCheckMonitor);
 
-        spiedMessagePipeline = spy(new TLMessagePipeline(vertx, moduleContext, messagePipelineConfig, DEAD_LETTER_QUEUE,
-                handlerRegistry, contextLogger, contextReqs));
+        pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
+        pipelineManager.setContextReqs(contextReqs);
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE));
         spiedMessagePipeline.clearDeploymentPause();
     }
 
@@ -402,8 +405,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void pipelineStartsWithDeploymentPause() {
-        spiedMessagePipeline = spy(new TLMessagePipeline(Vertx.vertx(), moduleContext, getMockMessagePipeline(),
-                DEAD_LETTER_QUEUE, handlerRegistry, contextLogger, contextReqs));
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, getMockMessagePipeline(), DEAD_LETTER_QUEUE));
 
         spiedMessagePipeline.start().subscribe();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();

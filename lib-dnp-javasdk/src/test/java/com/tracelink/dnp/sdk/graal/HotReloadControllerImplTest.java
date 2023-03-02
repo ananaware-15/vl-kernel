@@ -5,14 +5,17 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.RandomUtils;
+import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -36,6 +39,7 @@ import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -54,6 +58,7 @@ public class HotReloadControllerImplTest {
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
     private HotReloadControllerImpl controller;
+    private GraalContext graalContext;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
@@ -65,6 +70,7 @@ public class HotReloadControllerImplTest {
         FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
     }
 
+    @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
@@ -80,12 +86,21 @@ public class HotReloadControllerImplTest {
         DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
         PowerMockito.when(contextJs.log()).thenReturn(logger);
 
+        graalContext = PowerMockito.mock(GraalContext.class);
+        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenReturn(Value.asValue("{}"));
+
+        ReferencedObject<GraalContext> referencedObject = PowerMockito.mock(ReferencedObject.class);
+        PowerMockito.when(referencedObject.data()).thenReturn(graalContext);
+
+        GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
+        PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
+
         controller = HotReloadControllerImpl.builder()
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(TARGET_DIRECTORY)
-                .withPoolSupplier((str) -> null)
+                .withPoolSupplier(name -> pool)
                 .build()
                 .get();
         controller.enable(true);
@@ -97,7 +112,7 @@ public class HotReloadControllerImplTest {
     }
 
     @Test
-    public void testWriteFile() throws Exception {
+    public void testWriteFile() throws IOException {
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(SCRIPT_LOCATION);
 
@@ -127,6 +142,20 @@ public class HotReloadControllerImplTest {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().equals("File type not supported [.class]"));
+    }
+
+    @Test
+    public void testWriteFileBadCode() throws IOException {
+        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
+
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().startsWith(HotReloadControllerImpl.VERIFY_MSG));
     }
 
     @Test
@@ -186,6 +215,20 @@ public class HotReloadControllerImplTest {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().equals("Unsupported library vendor"));
+    }
+
+    @Test
+    public void testWriteLibraryBadCode() throws IOException {
+        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
+
+        String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().startsWith(HotReloadControllerImpl.VERIFY_MSG));
     }
 
     @Test

@@ -59,7 +59,7 @@ public class DnpContextJs implements TLContext {
         this.jsWrapper = new JsWrapper();
         this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
         this.headers = delegate.headers();
-        this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
+        this.instanceCacheClient = new InstanceCacheClientJS(moduleContext);
         this.logger = new ContextLoggerJs(delegate.log());
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);

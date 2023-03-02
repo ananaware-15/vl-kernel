@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv3.OptOutResourceBreaker;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -210,11 +210,6 @@ public class TLCircuitBreakerConfig {
         return maxWaitDurationInHalfOpenStateMs;
     }
 
-    @JsonIgnore
-    public Duration getMaxWaitDurationInHalfOpenState() {
-        return Duration.of(maxWaitDurationInHalfOpenStateMs, ChronoUnit.MILLIS);
-    }
-
     public void setMaxWaitDurationInHalfOpenStateMs(long maxWaitDurationInHalfOpenStateMs) {
         this.maxWaitDurationInHalfOpenStateMs = maxWaitDurationInHalfOpenStateMs;
     }
@@ -325,7 +320,7 @@ public class TLCircuitBreakerConfig {
                 Try.of(() -> CircuitBreakerConfig.SlidingWindowType.valueOf(this.slidingWindowType.toUpperCase()))
                         .orElse(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED);
 
-        var builder = CircuitBreakerConfig.custom()
+        return CircuitBreakerConfig.custom()
                 .failureRateThreshold(this.getFailureRateThreshold())
                 .slowCallRateThreshold(this.getSlowCallRateThreshold())
                 .minimumNumberOfCalls(this.getMinimumNumberOfCalls())
@@ -336,11 +331,6 @@ public class TLCircuitBreakerConfig {
                 .waitDurationInOpenState(this.getWaitDurationInOpenState())
                 .automaticTransitionFromOpenToHalfOpenEnabled(true)
                 .recordExceptions(this.getErrorClasses());
-
-        if (maxWaitDurationInHalfOpenStateMs > 0) {
-            builder.maxWaitDurationInHalfOpenState(this.getMaxWaitDurationInHalfOpenState());
-        }
-        return builder;
     }
 
     static List<String> getDefaultRecordExceptions() {

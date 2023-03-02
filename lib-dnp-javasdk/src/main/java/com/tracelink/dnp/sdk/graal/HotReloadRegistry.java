@@ -1,18 +1,17 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 
-import java.util.Map;
 import java.util.Optional;
-
-import static org.apache.commons.lang3.StringUtils.defaultString;
+import java.util.concurrent.ConcurrentMap;
 
 public class HotReloadRegistry {
 
     private static final HotReloadRegistry INSTANCE = new HotReloadRegistry();
-    private final Map<String, HotReloadController> controllerMap = Maps.newHashMap();
+    private final ConcurrentMap<String, HotReloadController> controllerMap = Maps.newConcurrentMap();
 
     private HotReloadRegistry() {
     }
@@ -22,30 +21,45 @@ public class HotReloadRegistry {
      *
      * @param moduleContext - Module context
      * @param controller    - Controller to register
+     * @param logger        - Context logger
      */
-    public static void registerController(ModuleContext moduleContext, HotReloadController controller) {
-        INSTANCE.controllerMap.put(key(moduleContext), controller);
+    public static void registerController(ModuleContext moduleContext,
+                                          HotReloadController controller,
+                                          ContextLogger logger) {
+        String key = key(moduleContext);
+        logger.info("Registering hot reload controller [{}]", key);
+        INSTANCE.controllerMap.put(key, controller);
     }
 
     /**
      * Find a HotReloadController.
      *
-     * @param moduleName   - Module name
-     * @param manifestId   - Manifest ID
+     * @param moduleName - Module name
+     * @param manifestId - Manifest ID
+     * @param logger     - Context logger
      * @return Optional.of(controller) if found; otherwise Optional.emtpy()
      */
     public static Optional<HotReloadController> getController(String moduleName,
-                                                              String manifestId) {
-        return Optional.ofNullable(INSTANCE.controllerMap.get(key(moduleName, manifestId)));
+                                                              String manifestId,
+                                                              ContextLogger logger) {
+        String key = key(moduleName, manifestId);
+        Optional<HotReloadController> controller = Optional.ofNullable(INSTANCE.controllerMap.get(key));
+        if (controller.isEmpty()) {
+            logger.warn("Failed to find hot reload controller [{}]", key);
+        }
+        return controller;
     }
 
     /**
      * Unregister a HotReloadController.
      *
      * @param moduleContext - Module context
+     * @param logger        - Context logger
      */
-    public static void unregisterController(ModuleContext moduleContext) {
-        INSTANCE.controllerMap.remove(key(moduleContext));
+    public static void unregisterController(ModuleContext moduleContext, ContextLogger logger) {
+        String key = key(moduleContext);
+        logger.info("Unregistering hot reload controller [{}]", key);
+        INSTANCE.controllerMap.remove(key);
     }
 
     /**
@@ -60,6 +74,6 @@ public class HotReloadRegistry {
     }
 
     private static String key(String moduleName, String manifestId) {
-        return moduleName + defaultString(manifestId);
+        return moduleName + manifestId;
     }
 }

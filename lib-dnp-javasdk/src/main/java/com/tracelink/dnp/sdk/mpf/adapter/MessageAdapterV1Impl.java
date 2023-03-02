@@ -406,8 +406,13 @@ public class MessageAdapterV1Impl implements MessageAdapter {
     }
 
     @Override
-    public String getDefaultErrorMessageHandlerOwner() {
+    public String getDefaultMessageHandlerOwner() {
         return getContextualOwner();
+    }
+
+    @Override
+    public boolean hasMessageFlowState() {
+        return false;
     }
 
     /**

@@ -252,6 +252,17 @@ public class DeciderMessageUtils {
     }
 
     /**
+     * Check whether a messageClass is for message flow
+     *
+     * @param messageClass - message class
+     * @return whether is message flow message class or not
+     */
+    public static boolean isMessageFlowClass(MPFMessageClass messageClass) {
+        return MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
+    }
+
+    /**
      * Function to handle Decider Message return
      *
      * @return - TLDeciderMessageReturnSuccess or the corresponding single error if its an error return

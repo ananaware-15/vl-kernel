@@ -49,6 +49,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     private static final String MODULE_NAME = "module-qe";
     private static final String APP_NAME = "qe";
 
+    @Override
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+        mockFeatureToggleClient();
+    }
+
     @Test
     public void testCreateStartupHeaders() {
         defaultConfig.put("initialOutboundDataSpace", "default");
@@ -73,7 +79,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     public void testRegisterHandlersAndAppModulesRx() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
-        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -91,9 +97,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .doOnComplete(() -> {
                     assertThat(delegateRx.appModules.size(), is(1));
                     assertThat(delegateRx.eventProcessors.size(), is(7));
-                    assertThat(delegateRx.messageProcessors.size(), is(3));
+                    assertThat(delegateRx.messageProcessors.size(), is(5));
+                    assertThat(delegateRx.errorMessageProcessors.size(), is(2));
                     assertThat(delegateRx.conditions.size(), is(1));
                     assertThat(delegateRx.transitions.size(), is(1));
+                    // 1 for startup, 7 event processors, 3 message processors, 2 error processors.
+                    Mockito.verify(verticle, Mockito.times(15)).getMemcachedClientDelegateMap();
                 })
                 .test()
                 .assertNoErrors();

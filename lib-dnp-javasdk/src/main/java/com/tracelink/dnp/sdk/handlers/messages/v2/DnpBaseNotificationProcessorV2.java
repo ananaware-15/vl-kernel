@@ -102,7 +102,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContextLogger()));
+                        mpfIntermediateMessage.getContext()));
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -150,8 +150,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
-                                        tlRequestMessage.getMessageOptions()
-                                )))).toList());
+                                        tlRequestMessage.getMessageOptions(),
+                                        mpfIntermediateMessage.getMessage().getMessageFlow())))).toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

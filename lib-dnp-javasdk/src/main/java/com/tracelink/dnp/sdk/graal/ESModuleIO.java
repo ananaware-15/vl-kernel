@@ -80,7 +80,7 @@ public class ESModuleIO {
     /**
      * Reads a file from disk, adapts it, and writes it back if the contents have changed.
      *
-     * @param code       - code
+     * @param code           - code
      * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return The File
      */
@@ -275,7 +275,7 @@ public class ESModuleIO {
      *
      * @param uri - URI
      * @return Parent
-     * @throws IOException Parent cannot be determined
+     * @throws IOException        Parent cannot be determined
      * @throws URISyntaxException Invalid URI
      */
     @HostAccess.Export
@@ -294,23 +294,21 @@ public class ESModuleIO {
     public String getParent(URI uri) throws IOException {
         String parentStr = "";
 
-        if (exists(uri)) {
-            switch (uri.getScheme()) {
-                case "jar":
-                    parentStr = Path.of(uri.getPath()).getParent().toString();
-                    break;
-                case "file":
-                    Path parent = Path.of(uri).getParent();
-                    if (checkFileToLoadInRoot(parent.toUri())) {
-                        parentStr = parent.toString();
-                    }
-                    break;
-                default:
-                    throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
-            }
+        switch (uri.getScheme()) {
+            case "jar":
+                parentStr = Path.of(uri.getPath()).getParent().toString();
+                break;
+            case "file":
+                Path parent = Path.of(uri).getParent();
+                if (checkFileToLoadInRoot(parent.toUri())) {
+                    parentStr = parent.toString();
+                }
+                break;
+            default:
+                throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
         }
 
-        if (StringUtils.isNotEmpty(parentStr)) {
+        if (StringUtils.isNotEmpty(parentStr) && exists(parentStr)) {
             return parentStr;
         }
 
@@ -322,11 +320,19 @@ public class ESModuleIO {
      *
      * @param uri - URI to test
      * @return True if the URI exists; false otherwise
-     * @throws URISyntaxException Invalid URI
      */
     @HostAccess.Export
-    public boolean exists(String uri) throws URISyntaxException {
-        return exists(new URI(uri));
+    public boolean exists(String uri) {
+        return Try.ofNullable(uri)
+                .map(str -> {
+                    if (!str.matches("^\\w+:")) {
+                        return "file://" + str;
+                    }
+                    return str;
+                })
+                .mapTry((Try.CheckedFunction<String, URI>) URI::new)
+                .map(this::exists)
+                .orElse(false);
     }
 
     /**
@@ -392,7 +398,7 @@ public class ESModuleIO {
     /**
      * Read file.
      *
-     * @param uri - URI to read
+     * @param uri  - URI to read
      * @param main - True if called by the main module; false otherwise
      * @return File contents
      * @throws IOException Error reading file

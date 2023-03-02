@@ -78,7 +78,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                                 .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
                                 .toMaybe())
                 .doOnSuccess(hrc -> hotReloadController = hrc)
-                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
+                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc, defaultLogger))
                 .flatMap(hrc ->
                         FileMonitor.builder()
                                 .withVertx(parent.getVertx())
@@ -240,7 +240,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
                 .andThen(Completable.fromAction(() ->
                         Optional.ofNullable(debugController).ifPresent(DebugControllerImpl::shutdown)))
-                .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
+                .andThen(Completable.fromAction(() ->
+                        HotReloadRegistry.unregisterController(parent.moduleContext, defaultLogger)));
     }
 
     /**

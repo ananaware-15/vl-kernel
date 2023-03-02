@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -98,14 +100,20 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContextLogger()));
+                        mpfIntermediateMessage.getContext()));
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                             TLActivityReturnV2 activityReturn) {
         String messageService = mpfIntermediateMessage.getMessage().getStack().size() > 0
                 ? MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()) : null;
-        return StringUtils.isNotEmpty(messageService)
+        boolean isOutboundMessage = (
+                mpfIntermediateMessage.getMessage().getMessageType().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                && mpfIntermediateMessage.getMessage().getMessageService().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
+        );
+        return (StringUtils.isNotEmpty(messageService) && !isOutboundMessage)
                 ? getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),
@@ -122,7 +130,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                                mpfIntermediateMessage.getMessage().determineS3MessageKey()
+                                mpfIntermediateMessage.getMessage().determineS3MessageKey(),
+                                mpfIntermediateMessage.getMessage().getMessageFlow()
                         ))))
                 .map(Optional::of)
                 : Single.just(Optional.empty());

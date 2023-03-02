@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.metrics;
 
+import io.micrometer.core.instrument.Timer;
+
 import java.util.concurrent.TimeUnit;
 
 public interface TLCircuitBreakerMetrics {
@@ -45,4 +47,11 @@ public interface TLCircuitBreakerMetrics {
      * Records that a call was not permitted by the circuit breaker.
      */
     void recordCallNotPermitted();
+
+    /**
+     * Records the time it takes the circuit breaker to start.
+     *
+     * @param sample - Startup timer sample
+     */
+    void recordStartup(Timer.Sample sample);
 }

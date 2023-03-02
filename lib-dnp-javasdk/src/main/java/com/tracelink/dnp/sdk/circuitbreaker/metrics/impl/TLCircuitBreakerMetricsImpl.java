@@ -11,6 +11,7 @@ import io.github.resilience4j.core.metrics.FixedSizeSlidingWindowMetrics;
 import io.github.resilience4j.core.metrics.Metrics;
 import io.github.resilience4j.core.metrics.SlidingTimeWindowMetrics;
 import io.github.resilience4j.core.metrics.Snapshot;
+import io.micrometer.core.instrument.Timer;
 
 import java.time.Clock;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +40,8 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     private static final String METRIC_NAME_WINDOW_DURATION = "circuitBreaker.%s.windowDuration";
     private static final String METRIC_NAME_WINDOW_AVG_DURATION = "circuitBreaker.%s.windowAverageDuration";
 
+    private static final String METRIC_NAME_STARTUP = "circuitBreaker.%s.startup";
+
     private final Metrics windowMetrics;
     private final long slowCallDurationThresholdInNanos;
     private final AtomicLong totalNumberOfCalls;
@@ -51,6 +54,7 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     private final AtomicDouble totalAverageDurationInMillis;
     private final AtomicDouble totalFailureRate;
     private final AtomicDouble totalSlowCallRate;
+    private final Timer startupTimer;
 
     /**
      * Construct TLCircuitBreakerMetrics.
@@ -101,6 +105,8 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
                 windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis());
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_AVG_DURATION, displayName),
                 windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis());
+
+        this.startupTimer = metricRegistry.timer(String.format(METRIC_NAME_STARTUP, displayName));
     }
 
     /**
@@ -175,6 +181,11 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     @Override
     public long getTotalNotPermittedCalls() {
         return totalNotPermittedCalls.get();
+    }
+
+    @Override
+    public void recordStartup(Timer.Sample sample) {
+        sample.stop(startupTimer);
     }
 
     @Override

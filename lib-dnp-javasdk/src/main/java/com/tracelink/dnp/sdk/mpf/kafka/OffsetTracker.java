@@ -143,10 +143,17 @@ public class OffsetTracker {
                         ));
         tracker.get(consumerRecord).setPendingHandlerCounter(0);
         tracker.get(consumerRecord).setSkipped(isSkipped);
-        if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
-                || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
-            moveCommitPointer(consumerRecord);
+
+        moveCommitPointerLock.lock();
+        try {
+            if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
+                    || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
+                moveCommitPointer(consumerRecord);
+            }
+        } finally {
+            moveCommitPointerLock.unlock();
         }
+
         if (batchSizeCounter.get() >= batchMaxSize) {
             return executePreCommitHookAndCommitRecords();
         }
@@ -256,21 +263,16 @@ public class OffsetTracker {
     }
 
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
-        moveCommitPointerLock.lock();
-        try {
-            if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
-                commitPointer = consumerRecord;
-                batchSizeCounter.incrementAndGet();
-                contextLogger.info("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
-                        String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
-                                consumerRecord.offset()),
-                        batchSizeCounter.get());
-                if (tracker.nextKey(consumerRecord) != null) {
-                    moveCommitPointer(tracker.nextKey(consumerRecord));
-                }
+        if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+            commitPointer = consumerRecord;
+            batchSizeCounter.incrementAndGet();
+            contextLogger.info("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()),
+                    batchSizeCounter.get());
+            if (tracker.nextKey(consumerRecord) != null) {
+                moveCommitPointer(tracker.nextKey(consumerRecord));
             }
-        } finally {
-            moveCommitPointerLock.unlock();
         }
     }
 

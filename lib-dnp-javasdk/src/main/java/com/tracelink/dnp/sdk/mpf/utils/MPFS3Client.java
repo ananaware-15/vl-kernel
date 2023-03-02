@@ -38,7 +38,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -83,7 +82,6 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
-    private final String transferBucketName;
     private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
@@ -93,10 +91,6 @@ public class MPFS3Client {
             EphemeralS3.class,
             TransferS3.class,
             QuarantineS3.class);
-
-    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
-    private static final String AWS_HOST = ".amazonaws.com";
-    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
 
     /**
      * Constructor for MPFS3Client
@@ -115,7 +109,6 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
-        this.transferBucketName = getBucketName(TransferS3.class);
     }
 
     /**
@@ -165,6 +158,30 @@ public class MPFS3Client {
                 .build();
     }
 
+    /**
+     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
+     * @param s3TypeEnum s3 type enum
+     * @return bucket name
+     */
+    private String getBucketName(S3TypeEnum s3TypeEnum) {
+        switch (s3TypeEnum) {
+            case TRANSFER:
+                return getBucketName(TransferS3.class);
+            case DYNAMIC:
+                return getBucketName(DynamicS3.class);
+            default:
+                // For now we'll return the Static type for default.
+                return getBucketName(StaticS3.class);
+        }
+    }
+
+    /**
+     * Get s3 bucket name based on the given bucket class.
+     *
+     * @param s3BucketClass S3 bucket class
+     * @return S3 bucket name corresponding to given bucket class
+     */
     private String getBucketName(Class<? extends IS3Category> s3BucketClass) {
         return getBucketNamesForS3TypeMap()
                 .getOrDefault(s3BucketClass, Lists.newArrayList())
@@ -267,14 +284,15 @@ public class MPFS3Client {
     /**
      * Writes a v2 message object to S3
      *
-     * @param fullKey Full key of object
-     * @param bytes   the object in bytes
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes) {
+    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(staticBucketName)
+                .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
@@ -501,38 +519,5 @@ public class MPFS3Client {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
-     * Checks if the given key exists in the s3 bucket expected for the given host and key
-     *
-     * @param s3Host    S3 host where object should exist
-     * @param fullS3Key S3 Key to check if it exists
-     * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
-     */
-    public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
-        pipelineManager.getContextLogger()
-                .debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
-        return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
-                ? Single.just(false)
-                : Single.fromCallable(() ->
-                        fullS3Key.startsWith(TRANSFER_BUCKET_PREFIX) ? transferBucketName : staticBucketName)
-                .flatMap(bucketNameExpectedForPath ->
-                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(AWS_HOST)))
-                                ? Single.just(false)
-                                : ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(GetObjectRequest.builder()
-                                                .range(RANGE_HEADER_FOR_EXIST_CHECK)
-                                                .bucket(bucketNameExpectedForPath).key(fullS3Key).build(),
-                                        AsyncResponseTransformer.toBytes()))
-                                .flatMap(response -> Single.just(true))
-                                .onErrorResumeNext(ex -> {
-                                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                                            && (ex.getMessage().contains(NoSuchKeyException.class.getSimpleName())))
-                                    ) {
-                                        return Single.just(false);
-                                    } else {
-                                        return Single.error(ex);
-                                    }
-                                })));
     }
 }

@@ -259,9 +259,11 @@ public class MessageClientBase {
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(factMessage -> saveMultiRegionMessageToS3(factMessage)
                         // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                NotificationMessageUtils.createOutboundMpfFactMessage(factMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> Json.encode(factMessage).toSingle().flatMap(encodedMessage ->
+                                NotificationMessageUtils.createOutboundMpfFactMessage(
+                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
+                                                factMessage.getDestinationTLRegion()),
+                                        factMessage.getContext().getHeaders(), logger, Optional.empty())))))
                 .flatMapCompletable(outboundFactMessage -> sendKafkaMessage(outboundFactMessage, false,
                         false, false, eventClientHolder));
     }
@@ -617,9 +619,11 @@ public class MessageClientBase {
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(requestMessage -> saveMultiRegionMessageToS3(requestMessage)
                         // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> Json.encode(requestMessage).toSingle().flatMap(encodedMessage ->
+                                RequestMessageUtils.createOutboundMpfRequestMessage(
+                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
+                                                requestMessage.getDestinationTLRegion()),
+                                        requestMessage.getContext().getHeaders(), logger, Optional.empty())))))
                 .flatMapCompletable(outboundRequestMessage -> sendKafkaMessage(outboundRequestMessage, false,
                         false, false, eventClientHolder));
     }

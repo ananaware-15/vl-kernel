@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -57,6 +58,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
@@ -221,6 +223,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
+        boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
+                .anyMatch(tlRequestMessageV2 -> StringUtils.isNotBlank(
+                        MessageUtils.getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(null)));
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
@@ -234,11 +239,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
+        .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
         .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0)
+                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
                 ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
-                numTimerRequests > 0)
-                .toSingleDefault(messages) : Single.just(messages));
+                numTimerRequests > 0 || multiRegionRequestExists)
+                .toSingleDefault(messages) : Single.just(messages))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -277,7 +284,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         isStackEmpty)
                                         ? translatedClient
                                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                                                //TODO TLNK-35975 Update for Scatter/Gather
+                                                //TODO TL-1504 Update for Scatter/Gather
                                                 .flatMap(tlRequestMessage ->
                                                         validateAndGetRequestListMessages(mpfIntermediateMessage,
                                                                 deciderReturn, messageProcessingId,
@@ -473,7 +480,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected <T extends TLObject> MPFMessage<T> getDeciderMessageWrapper(MPFIntermediateMessageV2 intermediateMessage,
                                                                           T payload) {
         return intermediateMessage.getMessage().getMessageClass() == MPFMessageClass.COMPOSITE
-                ? null //TODO TLNK-35975 Add CompositeMessage building when Scatter/Gather is implemented
+                ? null //TODO TL-1504 Add CompositeMessage building when Scatter/Gather is implemented
                 : new SingleMessageImpl<>(intermediateMessage, payload);
     }
 
@@ -653,37 +660,36 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     /**
      * Fetches s3 file for message supplied and updates the context variables, outgoing child requests to history, and
      * childList sections based on whether the outgoing message is a fact or a request respectively.
+     * Outbound requests will not have a corresponding response message, so they are saved to the history directly.
      *
-     * @param s3MessageKey           full key of S3 file to update
-     * @param mpfIntermediateMessage mpfIntermediateMessage
-     * @param childRequests          outgoing requests
-     * @param deciderReturnV2        decider return with outgoing requests
-     * @param timerRequestExists     true if at least one outgoing message is a timer request message. false, otherwise
+     * @param s3MessageKey                 full key of S3 file to update
+     * @param mpfIntermediateMessage       mpfIntermediateMessage
+     * @param childRequests                outgoing requests
+     * @param deciderReturnV2              decider return with outgoing requests
+     * @param timerOrOutboundRequestExists true if there is an outgoing timer or outbound request. false, otherwise
      * @return Completable
      */
     private Completable updateS3FileForOutgoingRequests(String s3MessageKey,
                                                         MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                        List<MPFPayloadBase> childRequests,
+                                                        List<Message> childRequests,
                                                         TLDeciderReturnV2 deciderReturnV2,
-                                                        boolean timerRequestExists) {
+                                                        boolean timerOrOutboundRequestExists) {
         if (childRequests.isEmpty()) {
             return Completable.complete();
         }
         mpfIntermediateMessage.getContextLogger()
                 .debug("Writing children to s3 message key: {}", s3MessageKey);
         return mpfS3Helper.getAndDecodeS3File(s3MessageKey, mpfS3Client, mpfIntermediateMessage.getContextLogger())
-                .flatMap(message -> timerRequestExists ? Single.just(message)
+                .flatMap(message -> timerOrOutboundRequestExists ? Single.just(message)
                         : updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey, mpfS3Client)
                         .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
-                        .map(childRequest -> (Message) childRequest)
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
                                 message.getS3VersionId(), mpfIntermediateMessage.getContextLogger()))
-                        .andThen(Completable.defer(() -> timerRequestExists
-                                ? updateChildListAndHistory(message, childRequests,
-                                deciderReturnV2.getActionType())
+                        .andThen(Completable.defer(() -> timerOrOutboundRequestExists
+                                ? updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType())
                                 .flatMap(updatedMessage -> mpfS3Helper.saveMPFMessageToS3(updatedMessage,
                                         s3MessageKey, mpfS3Client))
                                 .ignoreElement()
@@ -714,6 +720,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
                         updateCompletable =
                                 updateVersionIdOnTimerMessageStack(outgoingMessage, parentVersionId, logger);
+                    } else if (outgoingMessage.getPayloadSchemaName()
+                            .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA)) {
+                        updateCompletable =
+                                updateVersionIdOnForwardingOutboundPayload(outgoingMessage, parentVersionId, logger);
                     }
                     return updateCompletable;
                 });
@@ -751,6 +761,59 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
+     * If forwarding outbound message has an appS3Message with a stack, updates the version id on the latest stack entry
+     *
+     * @param outgoingOutboundMessage Outgoing outbound message to set the versionId on the stack in the appS3Message
+     * @param parentVersionId         Latest S3 version id of parent message for outgoing outbound message
+     * @param logger                  Context logger
+     * @return Completable once outbound message payload is updated.
+     */
+    private Completable updateVersionIdOnForwardingOutboundPayload(Message outgoingOutboundMessage,
+                                                                   String parentVersionId,
+                                                                   ContextLogger logger) {
+        return Json.IMPL.decodeValueRelaxed(outgoingOutboundMessage.getPayload(),
+                        ForwardingOutboundMpfMessageV1.class).toSingle()
+                .flatMapCompletable(outboundMessagePayload ->
+                        StringUtils.isNotBlank(outboundMessagePayload.getData().getAppS3Message())
+                                && outgoingOutboundMessage.getMessageClass() != FACT
+                                ? updateVersionIdOnAppS3Message(outgoingOutboundMessage, outboundMessagePayload,
+                                parentVersionId)
+                                : Completable.complete())
+                .onErrorResumeNext(err -> {
+                    logger.warn("Failed to update version id on stack for outgoing forwarding outbound message with id"
+                            + outgoingOutboundMessage.determineS3MessageKey() + ", will use the latest version", err);
+                    return Completable.complete();
+                });
+    }
+
+    /**
+     * Sets the version id on the last entry of the stack in encoded appS3Message for the outgoing outbound message.
+     *
+     * @param outgoingOutboundMessage Outgoing outbound message to set the versionId on the stack in the appS3Message
+     * @param outboundMessagePayload  Outgoing outbound message payload to set updated appS3Message
+     * @param parentVersionId         Latest S3 version id of parent message for outgoing outbound request message
+     * @return Completable once outbound message payload is updated.
+     */
+    private Completable updateVersionIdOnAppS3Message(Message outgoingOutboundMessage,
+                                                      ForwardingOutboundMpfMessageV1 outboundMessagePayload,
+                                                      String parentVersionId) {
+        return Json.decodeValueRelaxed(outboundMessagePayload.getData().getAppS3Message(), Message.class).toSingle()
+                .flatMapCompletable(decodedAppS3Message -> {
+                    if (CollectionUtils.isNotEmpty(decodedAppS3Message.getStack())) {
+                        getLatestMessageStackEntry(decodedAppS3Message).setS3VersionId(parentVersionId);
+                        return Json.encode(decodedAppS3Message).toSingle()
+                                .flatMap(encodedAppS3Message -> {
+                                    outboundMessagePayload.getData().setAppS3Message(encodedAppS3Message);
+                                    return Json.encode(outboundMessagePayload).toSingle();
+                                }).flatMapCompletable(encodedOutboundMessagePayload -> Completable.fromAction(() ->
+                                        outgoingOutboundMessage.setPayload(encodedOutboundMessagePayload)));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
+    }
+
+    /**
      * Takes all the outgoing child messages and writes it into two separate lists - one for facts and
      * one for requests. Facts get written to history and child requests are written to childList for the message
      * supplied as input and returned.
@@ -759,10 +822,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param children outgoing messages
      * @return updated message
      */
-    private Single<Message> updateChildListAndHistory(Message message, List<MPFPayloadBase> children,
+    private Single<Message> updateChildListAndHistory(Message message, List<Message> children,
                                                       TLDeciderReturnV2.ActionType actionType) {
         Map<Boolean, List<MessageChildListEntry>> messageChildListEntries = children.stream()
-                .map(child -> (Message) child)
                 .map(MessageChildListEntry::convertToChildListEntry)
                 .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {

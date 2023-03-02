@@ -458,7 +458,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Saves the given MPF V2 Message to s3 using mpf s3 client and updates the message with new version id.
+     * Saves the given MPF V2 Message to s3 static bucket using mpf s3 client and updates message with new version id.
      *
      * @param message      message to store in s3
      * @param s3MessageKey file key where message will be stored in s3
@@ -466,10 +466,24 @@ public class MPFS3Helper {
      * @return full s3 key and version id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey, MPFS3Client mpfs3Client) {
+        return saveMPFMessageToS3(message, s3MessageKey, mpfs3Client, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Saves the given MPF V2 Message to s3 using mpf s3 client and updates the message with new version id.
+     *
+     * @param message      message to store in s3
+     * @param s3MessageKey file key where message will be stored in s3
+     * @param mpfs3Client  the mpf s3 client
+     * @param s3TypeEnum   type of bucket where message will be stored
+     * @return full s3 key of the object that was stored
+     */
+    private Single<String> saveMPFMessageToS3(Message message, String s3MessageKey, MPFS3Client mpfs3Client,
+                                             S3TypeEnum s3TypeEnum) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                         .flatMap(messagePayloadJson ->
-                                mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes()))
+                                mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes(), s3TypeEnum))
                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer)))
                 .map(resp -> {
                     message.setS3VersionId(resp.versionId());
@@ -487,7 +501,7 @@ public class MPFS3Helper {
      * @param dataspace                    dataspace of the message
      * @param messageExists                True if message exists, null if unknown, false if does not already exist.
      * @param clientRx                     Worldview S3 Client
-     * @return full s3 key and version id of the object that was stored
+     * @return full s3 key of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(Message message,
                                              String ownerId,
@@ -516,6 +530,17 @@ public class MPFS3Helper {
                                                 dataspace);
                                     }));
                 });
+    }
+
+    /**
+     * Saves the given MPF V2 Message to s3 transfer bucket using mpf s3 client and updates message with new version id.
+     *
+     * @param message     message to store in s3 transfer bucket
+     * @param mpfs3Client the mpf s3 client
+     * @return full s3 key of the object that was stored
+     */
+    public Single<String> saveMPFMessageToTransferS3(Message message, MPFS3Client mpfs3Client) {
+        return saveMPFMessageToS3(message, message.determineS3MessageKey(), mpfs3Client, S3TypeEnum.TRANSFER);
     }
 
     /**

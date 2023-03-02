@@ -20,9 +20,13 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(PowerMockRunner.class)
@@ -31,6 +35,7 @@ import static org.junit.Assert.assertTrue;
 @PrepareForTest({Schedulers.class})
 public class ResourceCircuitBreakerMonitorTest {
 
+    private static final String BREAKER_NAME = "TestBreaker";
     private VerticleMessenger verticleMessenger;
 
     @BeforeClass
@@ -88,8 +93,37 @@ public class ResourceCircuitBreakerMonitorTest {
         assertTrue(monitor.isHealthy());
     }
 
+    @Test
+    public void testGetUnhealthy() {
+        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
+
+        // Should initialize to emtpy list
+        List<String> unhealthy = monitor.getUnhealthy();
+        assertThat(unhealthy, is(notNullValue()));
+        assertTrue(unhealthy.isEmpty());
+
+        // Send a breaker open event
+        CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
+        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+
+        // List should contain breaker name
+        unhealthy = monitor.getUnhealthy();
+        assertThat(unhealthy, is(notNullValue()));
+        assertThat(unhealthy.size(), is(1));
+        assertThat(unhealthy.get(0), is(BREAKER_NAME));
+
+        // Transition the breaker to HALF_OPEN
+        message = generateMessage(CircuitBreaker.State.HALF_OPEN);
+        verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+
+        // List should be emtpy again
+        unhealthy = monitor.getUnhealthy();
+        assertThat(unhealthy, is(notNullValue()));
+        assertTrue(unhealthy.isEmpty());
+    }
+
     private CircuitBreakerTransitionMessage generateMessage(CircuitBreaker.State newState) {
-        return new CircuitBreakerTransitionMessage("TestBreaker",
+        return new CircuitBreakerTransitionMessage(BREAKER_NAME,
                 TLCircuitBreakerType.RESOURCE,
                 CircuitBreaker.State.DISABLED,
                 newState);

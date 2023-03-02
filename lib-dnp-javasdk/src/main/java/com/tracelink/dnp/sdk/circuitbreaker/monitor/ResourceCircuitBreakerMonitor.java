@@ -54,7 +54,7 @@ public class ResourceCircuitBreakerMonitor {
      */
     public List<String> getUnhealthy() {
         return circuitBreakerOpenMap.entrySet().stream()
-                .filter(entry -> !entry.getValue())
+                .filter(Map.Entry::getValue)
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toList());
     }

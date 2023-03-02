@@ -912,7 +912,7 @@ public class WorldviewWorkflowHelper {
      * @param objectType  - objectType for Workflow
      * @return workflow version id
      */
-    private static Single<String> workflowVersionExistsInRedis(
+    public static Single<String> workflowVersionExistsInRedis(
             DnpContextRx context, RedisClient redisClient, String objectType) {
         String contextualOwner = context.headers().event().contextualOwner();
         String workflowVersionKey = String.join(":", contextualOwner, objectType);
@@ -1187,7 +1187,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return workflow data
      */
-    private static Single<String> getBaseWorkflowData(DnpContextRx context,
+    public static Single<String> getBaseWorkflowData(DnpContextRx context,
                                                       String workflowVersionId,
                                                       RedisClient redisClient) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,

@@ -259,8 +259,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .withData(new Data().withAppS3Message(Json.encode(message)));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertNoErrors();
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
@@ -282,8 +282,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .withData(new Data().withAppS3Message(Json.encode(message)));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(err -> err.getMessage().equals("Message context.headers is null"));
         Mockito.verify(messageClientRx, times(0))
@@ -301,8 +301,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Single.just(Json.encode(message).getBytes()));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertNoErrors();
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
@@ -327,8 +327,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Single.just(ExternalMessageClientImpl.EXPIRED_URL_CONTENTS.getBytes()));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(MPFRetryableException.class);
         Mockito.verify(messageClientRx, times(0))
@@ -347,8 +347,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Single.error(new RuntimeException("Failed to get pre-signed object bytes")));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(MPFRetryableException.class)
                 .assertError(err -> err.getCause() instanceof RuntimeException);
@@ -369,8 +369,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Single.just(Json.encode(message).getBytes()));
 
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(err -> err.getMessage().equals("Message context.headers.context is null"));
         Mockito.verify(messageClientRx, times(0))
@@ -383,19 +383,19 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     public void testSendMessage_missingOutboundMpfMessageFields() {
         String newAuthzToken = "n/a";
         createClient()
-                .flatMapCompletable(client -> client.sendMessageUnsafe(null,
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                .flatMapCompletable(client -> client.sendMessageUnsafe(null, dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_NULL_OUTBOUND_DATA));
         createClient()
                 .flatMapCompletable(client -> client.sendMessageUnsafe(
-                        new ForwardingOutboundMpfMessageV1(), headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                        new ForwardingOutboundMpfMessageV1(), dnpContextRx, headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_NULL_OUTBOUND_DATA));
         createClient().flatMapCompletable(client -> client.sendMessageUnsafe(
                         new ForwardingOutboundMpfMessageV1().withData(new Data()
-                                .withDestinationTLRegion("targetRegion")),
-                        headerV2 -> Single.just(newAuthzToken), dnpContextRx))
+                                .withDestinationTLRegion("targetRegion")), dnpContextRx,
+                        headerV2 -> Single.just(newAuthzToken)))
                 .test()
                 .assertError(err -> err.getMessage().equals(ExternalMessageClientImpl.INVALID_BLANK_OUTBOUND_FIELDS));
         Mockito.verify(messageClientRx, times(0))

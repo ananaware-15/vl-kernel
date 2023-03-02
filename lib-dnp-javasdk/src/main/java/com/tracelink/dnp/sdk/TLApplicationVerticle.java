@@ -144,9 +144,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         ResourceCircuitBreakerMonitor resourceCircuitBreakerMonitor = ResourceCircuitBreakerMonitor.getInstance();
 
         AtomicLong lastLogTime = new AtomicLong(System.currentTimeMillis());
-        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
-                .withExponentialDelay(500, 2.0)
-                .withMaximumDelayInMilliseconds(10000)
+        ExponentialRetryRx retryRx = ResourceCircuitBreakerMonitor.retryBuilder()
                 .withDoOnError((ex, count) -> {
                     List<String> unhealthy = resourceCircuitBreakerMonitor.getUnhealthy();
                     baseLogger.trace("Resources not ready, count={} {}", count, unhealthy);

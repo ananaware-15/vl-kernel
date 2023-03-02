@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -343,12 +344,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .map(MessageConsumer::isRegistered)
                         .orElse(false);
 
-                if (toState == CircuitBreaker.State.OPEN || toState == CircuitBreaker.State.FORCED_OPEN) {
+                if (CircuitBreakerUtils.isOpenState(toState)) {
                     if (registered) {
                         defaultLogger.warn("Circuit breaker [{}] {}, closing consumer", eventTopic, toState);
                         unregisterEventConsumer().subscribeOn(Schedulers.io()).subscribe();
                     }
-                } else if (fromState == CircuitBreaker.State.OPEN || fromState == CircuitBreaker.State.FORCED_OPEN) {
+                } else if (CircuitBreakerUtils.isOpenState(fromState)) {
                     if (!registered) {
                         defaultLogger.info("Circuit breaker [{}] {}, starting consumer", eventTopic, toState);
                         registerEventConsumer(false).subscribeOn(Schedulers.io()).subscribe();

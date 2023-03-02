@@ -164,8 +164,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .switchIfEmpty(Maybe.error(new InternalServerErrorException("Resources not ready")))
                 .retryWhen(retryRx)
                 .ignoreElement()
-                .andThen(Completable.defer(() ->
-                        Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)))
+                .andThen(Completable.defer(() -> {
+                    baseLogger.info("Resources ready, starting application modules");
+                    return Observable.fromIterable(internalDelegates)
+                            .flatMapCompletable(InternalDelegate::onStartup);
+                }))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 

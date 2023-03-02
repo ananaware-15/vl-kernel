@@ -207,8 +207,9 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         // Verify info log
         ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger).info(infoMsg.capture());
-        assertThat(infoMsg.getValue(), is("Application module onStartup complete"));
+        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsg.capture());
+        assertThat(infoMsg.getAllValues().get(0), is("Resources ready, starting application modules"));
+        assertThat(infoMsg.getAllValues().get(1), is("Application module onStartup complete"));
 
         // Verify that the trace logs happened before the info log
         InOrder inOrder = Mockito.inOrder(contextLogger, contextLogger);

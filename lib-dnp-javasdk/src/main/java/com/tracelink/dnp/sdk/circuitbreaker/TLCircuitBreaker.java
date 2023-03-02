@@ -195,7 +195,8 @@ public class TLCircuitBreaker implements Closeable {
      */
     public List<String> getFailureReasons() {
         List<String> failures = Lists.newArrayList(dependencyStates.entrySet()).stream()
-                .filter(entry -> entry.getValue() == CircuitBreaker.State.OPEN)
+                .filter(entry -> entry.getValue() == CircuitBreaker.State.OPEN
+                        || entry.getValue() == CircuitBreaker.State.FORCED_OPEN)
                 .map(Map.Entry::getKey)
                 .map(TLCircuitBreaker::getDisplayNameInternal)
                 .collect(Collectors.toList());

@@ -15,7 +15,6 @@ import java.util.Map;
 @JsClass(displayName = "HttpResponseEntity")
 public class HttpResponseEntityJs {
 
-
     private int contentLength;
     private String contentType;
     private JsonObject jsonContent;
@@ -76,9 +75,7 @@ public class HttpResponseEntityJs {
      */
     @HostAccess.Export
     @JsProperty(type = GenericTLObject.class, name = "jsonContent", description = "Gets the JSON content")
-//    @JsonProperty("jsonContent")
     public Map<String, Object> getJsonContent() {
-        //JsWrapper jsWrapper = new JsWrapper();
         return jsonContent.getMap();
     }
 

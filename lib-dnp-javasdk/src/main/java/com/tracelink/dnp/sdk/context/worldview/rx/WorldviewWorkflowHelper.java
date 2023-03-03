@@ -90,7 +90,7 @@ public class WorldviewWorkflowHelper {
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
-    private static final String INVALID_TRANSITION = "Invalid transition";
+    public static final String INVALID_TRANSITION = "Invalid transition";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE";
@@ -474,6 +474,19 @@ public class WorldviewWorkflowHelper {
                         .withFromState(new WorkflowState()
                                 .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
+        return sendConditionEvent(context, condition, redisClient);
+    }
+
+    /**
+     * Sends the event to the app to evaluate the transition condition.
+     *
+     * @param context DNP Context
+     * @param condition Evnet ot send
+     * @param redisClient Redis client to check for rebuild
+     * @return Completable if successful
+     */
+    public static Completable sendConditionEvent(
+            DnpContextRx context, CommonConditionV1 condition, RedisClient redisClient) {
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().getBaseState()
                 .equals(condition.getData().getToState().getBaseState())) {
@@ -503,9 +516,13 @@ public class WorldviewWorkflowHelper {
                                                     DnpContextRx context,
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
                                                     RedisClient redisClient) {
-        return !shouldProcessTransition(condition, bypassWorkflow)
-                ? Single.just(false)
-                : startTransition(condition, context, workflowWorldviewAdapter, redisClient);
+
+        if (!shouldProcessTransition(condition, bypassWorkflow)) {
+            return Single.just(false);
+        } else {
+            condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
+            return startTransition(condition, context, redisClient);
+        }
     }
 
     /**
@@ -582,16 +599,12 @@ public class WorldviewWorkflowHelper {
      *
      * @param condition   Condition request to be populated
      * @param context     write context
-     * @param workflowWorldviewAdapter Adapter that carries out workflow operations against WV client
      * @param redisClient redis client
      * @return Status of the transition and write result
      */
-    private static Single<Boolean> startTransition(CommonConditionV1 condition,
-                                                   DnpContextRx context,
-                                                   WorkflowWorldviewAdapter workflowWorldviewAdapter,
-                                                   RedisClient redisClient) {
+    public static Single<Boolean> startTransition(
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient) {
         Timer.Sample timerMeasure = Timer.start();
-        condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))

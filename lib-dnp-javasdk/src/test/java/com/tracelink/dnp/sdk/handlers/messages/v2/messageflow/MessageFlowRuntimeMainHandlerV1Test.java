@@ -48,6 +48,7 @@ import static org.mockito.Mockito.spy;
 public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
     private MessageFlowRuntimeMainHandlerV1 handler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
+    private TransformablePayload transformablePayload;
     private DnpContextRx context = mock(DnpContextRx.class);
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
@@ -89,6 +90,8 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
         Message message = new Message()
                 .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json");
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        transformablePayload = new TransformablePayload();
+        transformablePayload.keyValues.put("test", "field");
     }
 
     @After

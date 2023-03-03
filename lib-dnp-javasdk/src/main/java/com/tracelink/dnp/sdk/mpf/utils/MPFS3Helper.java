@@ -478,7 +478,8 @@ public class MPFS3Helper {
     }
 
     /**
-     * Saves the given MPF V2 Message to s3 using worldview S3 client and updates the message with new version id.
+     * Saves the given MPF V2 Message to s3 using worldview S3 client in static bucket
+     * and updates the message with new version id.
      *
      * @param message                      message to store in s3
      * @param ownerId                      owner id of the message
@@ -496,18 +497,54 @@ public class MPFS3Helper {
                                              String dataspace,
                                              Boolean messageExists,
                                              S3ClientRx clientRx) {
+        return saveMPFMessageToS3Bucket(message, ownerId, messageProcessingId, messageProcessingStartedTime, dataspace,
+                messageExists, clientRx, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Saves the given MPF V2 Message to s3 using worldview S3 client in transfer bucket
+     * and updates the message with new version id.
+     *
+     * @param message                      message to store in s3
+     * @param ownerId                      owner id of the message
+     * @param messageProcessingId          message processing ID
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param dataspace                    dataspace of the message
+     * @param messageExists                True if message exists, null if unknown, false if does not already exist.
+     * @param clientRx                     Worldview S3 Client
+     * @return full s3 key and version id of the object that was stored
+     */
+    public Single<String> saveMPFMessageToS3Transfer(Message message,
+                                                     String ownerId,
+                                                     String messageProcessingId,
+                                                     long messageProcessingStartedTime,
+                                                     String dataspace,
+                                                     Boolean messageExists,
+                                                     S3ClientRx clientRx) {
+        return saveMPFMessageToS3Bucket(message, ownerId, messageProcessingId, messageProcessingStartedTime, dataspace,
+                messageExists, clientRx, S3TypeEnum.TRANSFER);
+    }
+
+    private Single<String> saveMPFMessageToS3Bucket(Message message,
+                                                    String ownerId,
+                                                    String messageProcessingId,
+                                                    long messageProcessingStartedTime,
+                                                    String dataspace,
+                                                    Boolean messageExists,
+                                                    S3ClientRx clientRx,
+                                                    S3TypeEnum bucket) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
                     String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
                     String fullKey = generateKeyForS3ClientRx(messageProcessingId, ownerId, publishedDate);
                     return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle().flatMap(messagePayloadJson ->
                             (Objects.isNull(messageExists)
-                                    ? clientRx.doesObjectExist(S3TypeEnum.STATIC, fullKey)
+                                    ? clientRx.doesObjectExist(bucket, fullKey)
                                     : Single.just(messageExists))
                                     .flatMap(isUpdate -> isUpdate
-                                            ? clientRx.updateUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
+                                            ? clientRx.updateUnmodeledObjectAsBytes(bucket, fullKey,
                                             messagePayloadJson.getBytes())
-                                            : clientRx.putUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey,
+                                            : clientRx.putUnmodeledObjectAsBytes(bucket, fullKey,
                                             messagePayloadJson.getBytes()))
                                     .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                                     .map(resp -> {

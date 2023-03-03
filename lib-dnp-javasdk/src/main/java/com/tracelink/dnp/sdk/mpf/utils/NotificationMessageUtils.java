@@ -234,17 +234,16 @@ public class NotificationMessageUtils {
      * @param factMessage         - multi-region fact message to wrap with outbound message
      * @param logger              - contextLogger to log errors
      * @param translateClient     - translateClient
-     * @param destinationTLRegion - Destination region for message
+     * @param data                - outbound message data
      * @return Outbound message object for sending a multi-region fact
      */
     public static Single<Message> createOutboundMpfFactMessage(Message factMessage, ContextLogger logger,
                                                                Optional<TranslateClient> translateClient,
-                                                               String destinationTLRegion) {
+                                                               Data data) {
         return Json.encode(factMessage).toSingle()
                 .flatMap(factJson -> createFactMessage(logger,
                         FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, new ForwardingOutboundMpfMessageV1()
-                                .withData(new Data().withAppS3Message(factJson)
-                                        .withDestinationTLRegion(destinationTLRegion)),
+                                .withData(data),
                         factMessage.getContext().getHeaders(), translateClient));
 
     }

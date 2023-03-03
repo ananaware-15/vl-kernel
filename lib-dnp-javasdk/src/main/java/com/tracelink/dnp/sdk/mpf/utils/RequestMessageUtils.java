@@ -423,18 +423,17 @@ public class RequestMessageUtils {
      * @param requestMessage      - request message to send cross-region
      * @param logger              - contextLogger to log errors
      * @param translateClient     - translateClient
-     * @param destinationTLRegion - destination region for request message
+     * @param data                - outbound message data
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage, ContextLogger logger,
                                                                   Optional<TranslateClient> translateClient,
-                                                                  String destinationTLRegion) {
+                                                                  Data data) {
         return Json.encode(requestMessage).toSingle()
                 .flatMap(factJson -> createRequestMessage(logger,
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                         new ForwardingOutboundMpfMessageV1()
-                                .withData(new Data().withAppS3Message(factJson)
-                                        .withDestinationTLRegion(destinationTLRegion)),
+                                .withData(data),
                         requestMessage.getContext().getHeaders(), translateClient));
     }
 

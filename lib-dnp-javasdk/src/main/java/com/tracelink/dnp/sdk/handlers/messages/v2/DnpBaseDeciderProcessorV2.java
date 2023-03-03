@@ -130,6 +130,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         + mpfIntermediateMessage.getMessage().determineS3MessageKey());
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
+                .flatMap(this::validateAndUpdatePresignedS3MessageFile)
                 .flatMap(payload -> {
                     if (payload.getMessage().getMessageClass() == MPFMessageClass.ACTIVITY_RESPONSE
                             || payload.getMessage().getMessageClass() == DECIDER_RESPONSE

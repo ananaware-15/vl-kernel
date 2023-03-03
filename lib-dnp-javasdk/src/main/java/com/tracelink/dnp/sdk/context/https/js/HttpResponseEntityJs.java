@@ -83,7 +83,11 @@ public class HttpResponseEntityJs {
     @HostAccess.Export
     @JsProperty(type = GenericTLObject.class, name = "jsonContent", description = "Gets the JSON content")
     public Map<String, Object> getJsonContent() {
-        return jsonContent.getMap();
+        if (jsonContent == null) {
+            return null;
+        } else {
+            return jsonContent.getMap();
+        }
     }
 
     public HttpResponseEntityJs withJsonContent(JsonObject jsonContent) {

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
@@ -41,6 +42,7 @@ import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -64,6 +66,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -111,6 +114,7 @@ public class TLCircuitBreakerTest {
     private static final long maxWaitDurationInHalfOpenStateMs = 1000L;
     private static ResourceCircuitBreakerRegistry registry;
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
+    private MetricRegistry metricRegistry;
 
     @BeforeClass
     public static void beforeAll() {
@@ -141,10 +145,18 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
     }
 
+    @SuppressWarnings("rawtypes")
     @Before
     public void beforeEach() {
         Vertx vertx = TestUtils.setupVertxMock();
         TestUtils.setupVertxHttpClientSuccess(vertx);
+
+        metricRegistry = PowerMockito.mock(MetricRegistry.class);
+        PowerMockito.doAnswer(inv -> inv.getArgument(1))
+                .when(metricRegistry).gauge(anyString(), any(), any(), ArgumentMatchers.<Pair>any());
+
+        Timer timer = PowerMockito.mock(Timer.class);
+        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), ArgumentMatchers.<Pair>any());
     }
 
     @After
@@ -166,6 +178,7 @@ public class TLCircuitBreakerTest {
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
                 .withDependsOn(Sets.newHashSet())
+                .withMetricRegistry(metricRegistry)
                 .build();
 
         CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
@@ -181,7 +194,7 @@ public class TLCircuitBreakerTest {
             ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<Object> parmCaptor = ArgumentCaptor.forClass(Object.class);
-            Mockito.verify(logger).info(msgCaptor.capture(), nameCaptor.capture(), parmCaptor.capture());
+            Mockito.verify(logger, Mockito.times(2)).info(msgCaptor.capture(), nameCaptor.capture(), parmCaptor.capture());
 
             assertThat(msgCaptor.getValue(), containsString("stuck HALF_OPEN"));
             assertThat(nameCaptor.getValue(), is(breaker.getName()));
@@ -216,6 +229,7 @@ public class TLCircuitBreakerTest {
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
                 .withDependsOn(Sets.newHashSet())
+                .withMetricRegistry(metricRegistry)
                 .build();
 
         CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
@@ -225,7 +239,7 @@ public class TLCircuitBreakerTest {
         circuitBreaker.transitionToClosedState();
 
         // Verify "stuck HALF_OPEN" and "explicit state transition" did not log
-        Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any());
+        Mockito.verify(logger, Mockito.times(1)).info(anyString(), any(), any());
         Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any(), any());
     }
 

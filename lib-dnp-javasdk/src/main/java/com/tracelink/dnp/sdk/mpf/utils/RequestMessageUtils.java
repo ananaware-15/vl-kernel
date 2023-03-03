@@ -103,7 +103,7 @@ public class RequestMessageUtils {
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
                                 && (existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE
-                        || existingMessageType.getMessageClass() != MessageType.MessageClass.MESSAGEFLOW_RESPONSE))
+                        && existingMessageType.getMessageClass() != MessageType.MessageClass.MESSAGEFLOW_RESPONSE))
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))

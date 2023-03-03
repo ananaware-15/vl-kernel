@@ -27,11 +27,18 @@ public class HttpResponseEntityJs {
      * @return JS HttpResponseEntity
      */
     public static HttpResponseEntityJs fromJavaHttpResponseEntity(HttpResponseEntity javaEntity) {
+        com.tracelink.dnp.utils.parser.JsonObject javaJsonContent = javaEntity.getJsonContent();
+        JsonObject jsJsonContent;
+        if (javaJsonContent == null) {
+            jsJsonContent = null;
+        } else {
+            jsJsonContent = new JsonObject(javaJsonContent.getMap());
+        }
         return new HttpResponseEntityJs()
                 .withContentLength(javaEntity.getContentLength())
                 .withContentType(javaEntity.getContentType())
                 .withRawContent(javaEntity.getRawContent())
-                .withJsonContent(new JsonObject(javaEntity.getJsonContent().getMap()));
+                .withJsonContent(jsJsonContent);
     }
 
     /**

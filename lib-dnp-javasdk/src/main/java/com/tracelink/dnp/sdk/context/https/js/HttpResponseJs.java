@@ -10,36 +10,29 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @JsClass(displayName = "HttpResponse")
 public class HttpResponseJs {
 
-    private final JsWrapper jsWrapper;
-
-    private JsonObject headers;
+    private Map<String, Object> headers;
     private int statusCode;
     private String reasonPhrase;
     private HttpResponseEntityJs httpResponseEntity;
 
     /**
-     * Construct a HttpResponseJs.
-     */
-    public HttpResponseJs(JsWrapper jsWrapper) {
-        this.jsWrapper = jsWrapper;
-    }
-
-    /**
      * Create a HttpResponseJs using information from a Java HttpResponse.
      *
      * @param javaResponse - Java HTTP Response
-     * @param jsWrapper    - JS Wrapper for value conversion
      * @return JS HttpResponse
      */
-    public static HttpResponseJs fromJavaHttpResponse(HttpResponse javaResponse, JsWrapper jsWrapper) {
-        return new HttpResponseJs(jsWrapper)
-                .withHeaders(new JsonObject(javaResponse.getHeaders()))
+    public static HttpResponseJs fromJavaHttpResponse(HttpResponse javaResponse) {
+        return new HttpResponseJs()
+                .withHeaders(javaResponse.getHeaders())
                 .withStatusCode(javaResponse.getStatusCode())
                 .withReasonPhrase(javaResponse.getReasonPhrase())
-                .withEntity(HttpResponseEntityJs.fromJavaHttpResponseEntity(javaResponse.getEntity(), jsWrapper));
+                .withEntity(HttpResponseEntityJs.fromJavaHttpResponseEntity(javaResponse.getEntity()));
     }
 
     /**
@@ -50,11 +43,13 @@ public class HttpResponseJs {
     @HostAccess.Export
     @JsProperty(type = GenericTLObject.class, name = "headers", description = "Gets the headers")
     @JsonProperty("headers")
-    public Value getHeaders() {
-        return jsWrapper.wrapForJavaScript(headers.getMap());
+    public Map<String, Object> getHeaders() {
+        return headers;
+//        JsWrapper jsWrapper = new JsWrapper();
+//        return jsWrapper.wrapForJavaScript(headers.getMap(), false);
     }
 
-    public HttpResponseJs withHeaders(JsonObject headers) {
+    public HttpResponseJs withHeaders(Map<String, Object> headers) {
         this.headers = headers;
         return this;
     }
@@ -100,7 +95,7 @@ public class HttpResponseJs {
      */
     @HostAccess.Export
     @JsProperty(type = HttpResponseEntityJs.class, name = "contentLength", description = "Gets the content length")
-    @JsonProperty("contentLength")
+    @JsonProperty("entity")
     public HttpResponseEntityJs getEntity() {
         return httpResponseEntity;
     }

@@ -104,6 +104,6 @@ public class HttpsClientJs {
         } else { // call POST API with custom headers
             javaResult = delegate.post(host, path, javaData, javaHeaders);
         }
-        return jsJava.toPromiseJson(javaResult.map(resp -> HttpResponseJs.fromJavaHttpResponse(resp, jsWrapper)));
+        return jsJava.toPromiseJson(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
     }
 }

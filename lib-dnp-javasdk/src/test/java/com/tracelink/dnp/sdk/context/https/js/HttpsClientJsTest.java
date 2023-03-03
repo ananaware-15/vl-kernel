@@ -2,23 +2,20 @@ package com.tracelink.dnp.sdk.context.https.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
+import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.hamcrest.Matchers;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.util.HashMap;
 import java.util.Map;
 
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.junit.Assert.assertThat;
-
 public class HttpsClientJsTest extends JsTestBase {
-
-    private JsTestEntity jsEntity;
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/https/httpsClientTest.js";
 
@@ -32,7 +29,6 @@ public class HttpsClientJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        jsEntity = createEntity();
     }
 
     @Test
@@ -40,31 +36,97 @@ public class HttpsClientJsTest extends JsTestBase {
         String host = "hooks.slack.com";
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
+
+        JsTestEntity jsTestEntity = createEntity("testPost");
         Single.just(testName)
                 .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, host, path, "", new HashMap<>())))
-//                .flatMap(json -> JsonObject.fromJson(json).toSingle())
-//                .map(res -> {
-//                    assertThat(res.containsKey("timerId"), is(true));
-//                    assertThat(res.getLong("timerId"), is(not(0L)));
-//                    return res.getLong("timerId");
-//                })
-//                .doOnSuccess(timerId::set)
+                .flatMap(ign -> {
+                    io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
+                })
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+
+                    JsonObject headers = res.getJsonObject("headers");
+                    Assert.assertThat(headers.size(), Matchers.is(1));
+                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+
+                    JsonObject entity = res.getJsonObject("entity");
+                    Assert.assertThat(entity.size(), Matchers.is(4));
+                    Assert.assertThat(entity.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(entity.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(entity.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+
+                    JsonObject jsonContent = entity.getJsonObject("jsonContent");
+                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
+                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+
+                    return res;
+                })
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitCount(1)
+                .await()
                 .assertNoErrors();
     }
 
-    private String createEvent(String testName, String host, String path, String data) {
-        return createEvent(testName, host, path, data, new HashMap<>());
+    @Test
+    public void testPostSuccess_CustomHeaders() throws Exception {
+        String host = "hooks.slack.com";
+        String path = "/services/abc/xyz";
+        String testName = "testPostSuccess";
+
+        JsTestEntity jsTestEntity = createEntity("testPostCustomHeaders");
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> {
+                    io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
+                    io.vertx.core.json.JsonObject customHeaders =
+                            new io.vertx.core.json.JsonObject().put("server", "apache");
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data, customHeaders));
+                })
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
+                    Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+
+                    JsonObject headers = res.getJsonObject("headers");
+                    Assert.assertThat(headers.size(), Matchers.is(1));
+                    Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
+
+                    JsonObject entity = res.getJsonObject("entity");
+                    Assert.assertThat(entity.size(), Matchers.is(4));
+                    Assert.assertThat(entity.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(entity.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(entity.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+
+                    JsonObject jsonContent = entity.getJsonObject("jsonContent");
+                    Assert.assertThat(jsonContent.size(), Matchers.is(1));
+                    Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
+
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .await()
+                .assertNoErrors();
     }
 
-    private String createEvent(String testName, String host, String path, String data, Map<String, Object> headers) {
+    private String createEvent(String testName, String host, String path, io.vertx.core.json.JsonObject data) {
+        return createEvent(testName, host, path, data, new io.vertx.core.json.JsonObject());
+    }
+
+    private String createEvent(String testName,
+                               String host,
+                               String path,
+                               io.vertx.core.json.JsonObject data,
+                               io.vertx.core.json.JsonObject headers) {
         Map<String, Object> event = Map.of(
                 "testName", testName,
                 "host", host,
                 "path", path,
+                "data", data,
                 "headers", headers
         );
         return Json.encode(event).orElse("");

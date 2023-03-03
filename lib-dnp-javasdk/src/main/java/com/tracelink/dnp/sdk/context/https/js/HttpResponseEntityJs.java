@@ -10,10 +10,11 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.Map;
+
 @JsClass(displayName = "HttpResponseEntity")
 public class HttpResponseEntityJs {
 
-    private final JsWrapper jsWrapper;
 
     private int contentLength;
     private String contentType;
@@ -21,23 +22,13 @@ public class HttpResponseEntityJs {
     private String rawContent;
 
     /**
-     * Construct a HttpResponseEntityJs.
-     *
-     * @param jsWrapper - JS Wrapper for value conversion
-     */
-    public HttpResponseEntityJs(JsWrapper jsWrapper) {
-        this.jsWrapper = jsWrapper;
-    }
-
-    /**
      * Create a HttpResponseEntityJs using information from a Java HttpResponseEntity.
      *
      * @param javaEntity - Java HTTP Response Entity
-     * @param jsWrapper  - JS Wrapper for value conversion
      * @return JS HttpResponseEntity
      */
-    public static HttpResponseEntityJs fromJavaHttpResponseEntity(HttpResponseEntity javaEntity, JsWrapper jsWrapper) {
-        return new HttpResponseEntityJs(jsWrapper)
+    public static HttpResponseEntityJs fromJavaHttpResponseEntity(HttpResponseEntity javaEntity) {
+        return new HttpResponseEntityJs()
                 .withContentLength(javaEntity.getContentLength())
                 .withContentType(javaEntity.getContentType())
                 .withRawContent(javaEntity.getRawContent())
@@ -67,7 +58,7 @@ public class HttpResponseEntityJs {
      * @return content type
      */
     @HostAccess.Export
-    @JsonProperty("contentLength")
+    @JsonProperty("contentType")
     @JsProperty(type = String.class, name = "contentType", description = "Gets the content type")
     public String getContentType() {
         return contentType;
@@ -85,9 +76,10 @@ public class HttpResponseEntityJs {
      */
     @HostAccess.Export
     @JsProperty(type = GenericTLObject.class, name = "jsonContent", description = "Gets the JSON content")
-    @JsonProperty("jsonContent")
-    public Value getJsonContent() {
-        return jsWrapper.wrapForJavaScript(jsonContent.getMap());
+//    @JsonProperty("jsonContent")
+    public Map<String, Object> getJsonContent() {
+        //JsWrapper jsWrapper = new JsWrapper();
+        return jsonContent.getMap();
     }
 
     public HttpResponseEntityJs withJsonContent(JsonObject jsonContent) {

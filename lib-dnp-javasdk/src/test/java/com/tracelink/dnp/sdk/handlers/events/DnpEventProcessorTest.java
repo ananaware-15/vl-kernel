@@ -152,7 +152,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
 
             }
         });
-        PowerMockito.when(eventBus.consumer(anyString())).thenReturn(consumer);
+        PowerMockito.when(eventBus.localConsumer(anyString())).thenReturn(consumer);
         PowerMockito.when(consumer.pause()).thenReturn(null);
         PowerMockito.when(consumer.resume()).thenReturn(null);
 
@@ -161,7 +161,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(processor, is(not(nullValue())));
 
         DnpContext context = PowerMockito.mock(DnpContext.class);
-        processor.register(context).test().assertNoErrors();
+        processor.localRegister(context).test().assertNoErrors();
         assertThat(handler.isDidRegister(), is(true));
     }
 
@@ -536,7 +536,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
-        processor.register(context);
+
+        processor.register(context).blockingAwait();
 
         String headerStr = Json.encode(header);
         MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();

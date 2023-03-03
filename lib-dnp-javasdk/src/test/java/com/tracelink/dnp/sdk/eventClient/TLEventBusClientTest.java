@@ -136,7 +136,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions)
-                .doOnEvent((ign, ex) -> System.out.println("***** " + ign + " : " + ex))
+                .doOnError(Throwable::printStackTrace)
                 .blockingGet();
 
         // Force this new Vertx instance to be used

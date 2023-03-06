@@ -73,10 +73,10 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-    private ConcurrentMap<AwsClientConfiguration, S3AsyncClient> asyncClientMap =
+    private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
-    private ConcurrentMap<AwsClientConfiguration, S3Client> syncClientMap = Maps.newConcurrentMap();
-    private ConcurrentMap<AwsClientConfiguration, S3Presigner> presignedMap = Maps.newConcurrentMap();
+    private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
+    private static final ConcurrentMap<AwsClientConfiguration, S3Presigner> PRESIGNER_MAP = Maps.newConcurrentMap();
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -103,27 +103,6 @@ public class MPFS3Client {
     /**
      * Constructor for MPFS3Client
      *
-     * @param pipelineManager   Pipeline Manager for app
-     */
-    public MPFS3Client(TLMessagePipelineManager pipelineManager) {
-        this.pipelineManager = Optional.of(pipelineManager);
-        this.contextLogger = Optional.empty();
-        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
-                .getConfig(pipelineManager.getContextLogger(), pipelineManager.getModuleContext());
-        this.s3Configuration = awsClientConfiguration.getS3Configuration();
-        this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
-                .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
-        this.dynamicBucketName = getBucketName(DynamicS3.class);
-        this.s3AsyncClient = asyncClientMap.computeIfAbsent(awsClientConfiguration, this::createS3AsyncClient);
-        this.s3Client = syncClientMap.computeIfAbsent(awsClientConfiguration, this::createS3Client);
-        this.s3Presigner = presignedMap.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
-        this.staticBucketName = getBucketName(StaticS3.class);
-        this.transferBucketName = getBucketName(TransferS3.class);
-    }
-
-    /**
-     * Constructor for MPFS3Client
-     *
      * @param contextLogger Logger
      * @param moduleContext ModuleContext
      */
@@ -136,9 +115,9 @@ public class MPFS3Client {
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
         this.dynamicBucketName = getBucketName(DynamicS3.class);
-        this.s3AsyncClient = asyncClientMap.computeIfAbsent(awsClientConfiguration, this::createS3AsyncClient);
-        this.s3Client = syncClientMap.computeIfAbsent(awsClientConfiguration, this::createS3Client);
-        this.s3Presigner = presignedMap.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
+        this.s3AsyncClient = ASYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3AsyncClient);
+        this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
+        this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
     }
@@ -149,7 +128,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3AsyncClient
      */
-    private S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
+        getLogger().info("Creating S3 Async Client");
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
@@ -169,7 +149,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3Client
      */
-    private S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
+        getLogger().info("Creating S3 Client");
         return S3Client.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
@@ -183,7 +164,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3Presigner
      */
-    private S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
+        getLogger().info("Creating S3 Async Client");
         return S3Presigner.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .region(awsClientConfiguration.getRegion())

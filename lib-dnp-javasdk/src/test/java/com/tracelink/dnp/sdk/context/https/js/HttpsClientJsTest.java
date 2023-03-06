@@ -2,8 +2,6 @@ package com.tracelink.dnp.sdk.context.https.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
-import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -46,20 +44,18 @@ public class HttpsClientJsTest extends JsTestBase {
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
+                    Assert.assertThat(res.size(), Matchers.is(7));
                     Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
                     Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
 
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));
                     Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
 
-                    JsonObject entity = res.getJsonObject("entity");
-                    Assert.assertThat(entity.size(), Matchers.is(4));
-                    Assert.assertThat(entity.getInteger("contentLength"), Matchers.is(1000));
-                    Assert.assertThat(entity.getString("contentType"), Matchers.is("1000"));
-                    Assert.assertThat(entity.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
-
-                    JsonObject jsonContent = entity.getJsonObject("jsonContent");
+                    JsonObject jsonContent = res.getJsonObject("jsonContent");
                     Assert.assertThat(jsonContent.size(), Matchers.is(1));
                     Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
 
@@ -88,20 +84,18 @@ public class HttpsClientJsTest extends JsTestBase {
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
+                    Assert.assertThat(res.size(), Matchers.is(7));
                     Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
                     Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
+                    Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
+                    Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
+                    Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
 
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));
                     Assert.assertThat(headers.getString("foo"), Matchers.is("bar"));
 
-                    JsonObject entity = res.getJsonObject("entity");
-                    Assert.assertThat(entity.size(), Matchers.is(4));
-                    Assert.assertThat(entity.getInteger("contentLength"), Matchers.is(1000));
-                    Assert.assertThat(entity.getString("contentType"), Matchers.is("1000"));
-                    Assert.assertThat(entity.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
-
-                    JsonObject jsonContent = entity.getJsonObject("jsonContent");
+                    JsonObject jsonContent = res.getJsonObject("jsonContent");
                     Assert.assertThat(jsonContent.size(), Matchers.is(1));
                     Assert.assertThat(jsonContent.getString("message"), Matchers.is("OK"));
 

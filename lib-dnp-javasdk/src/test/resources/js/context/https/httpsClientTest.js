@@ -16,7 +16,10 @@ function testPost(context, event) {
                 'statusCode': resp.statusCode,
                 'reasonPhrase': resp.reasonPhrase,
                 'headers': resp.headers,
-                'entity': resp.entity
+                'contentLength': resp.entity.contentLength,
+                'contentType': resp.entity.contentType,
+                'rawContent': resp.entity.rawContent,
+                'jsonContent': resp.entity.jsonContent
             };
         })
         .catch(function (err) {
@@ -44,7 +47,10 @@ function testPostCustomHeaders(context, event) {
                 'statusCode': resp.statusCode,
                 'reasonPhrase': resp.reasonPhrase,
                 'headers': resp.headers,
-                'entity': resp.entity
+                'contentLength': resp.entity.contentLength,
+                'contentType': resp.entity.contentType,
+                'rawContent': resp.entity.rawContent,
+                'jsonContent': resp.entity.jsonContent
             };
         })
         .catch(function (err) {

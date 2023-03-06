@@ -44,7 +44,7 @@
     ],
     "hobbies": [
       {"name": "ice skating", "location": "rink", "tag": "ice skating"},
-      {"name": "tennis", "location": "court", "tag": "tennis"}
+      {"name": "tennis", "location": "court", "tag": "test"}
     ],
     "fkPartnerNetworkNodeId": "partnerNetworkNodeId1"
   }

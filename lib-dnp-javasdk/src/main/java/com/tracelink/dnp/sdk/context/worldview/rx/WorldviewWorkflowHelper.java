@@ -1145,17 +1145,32 @@ public class WorldviewWorkflowHelper {
     public static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
-        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
-                .flatMap(workflow -> WorkflowUtils.getNextStates(
-                        context, workflow, currentState, context.headers().event().contextualOwner())
-                        .flatMap(nextStates -> nextStates.isEmpty()
-                                && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
-                                && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
-                                context.headers().event().contextualOwner())
-                                ? WorkflowUtils.getNextStates(
-                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
-                                : Single.just(nextStates)));
+                .flatMap(workflow ->
+                        getNextStatesInWorkflow(context, workflowType, baseState, subState, workflow));
+    }
+
+    /**
+     * Gets the next states in the workflow from provided workflow blob.
+     *
+     * @param context      - dnp context
+     * @param workflowType - type of workflow and id
+     * @param baseState    - base state
+     * @param subState     - sub state
+     * @param workflow     - full workflow information
+     * @return List of possible next states
+     */
+    public static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflow(
+            DnpContextRx context, String workflowType, String baseState, String subState, WorkflowData workflow) {
+        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
+        return WorkflowUtils.getNextStates(context, workflow, currentState, context.headers().event().contextualOwner())
+                .flatMap(nextStates -> nextStates.isEmpty()
+                        && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
+                        && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
+                        context.headers().event().contextualOwner())
+                        ? WorkflowUtils.getNextStates(
+                        context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                        : Single.just(nextStates));
     }
 
     /**
@@ -1167,7 +1182,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return Single of Workflow
      */
-    private static Single<WorkflowData> getWorkflowData(DnpContextRx context, String workflowType,
+    public static Single<WorkflowData> getWorkflowData(DnpContextRx context, String workflowType,
                                                         String workflowVersionId, RedisClient redisClient) {
 
         return getBaseWorkflowData(context, workflowVersionId, redisClient)

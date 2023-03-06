@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -25,6 +27,7 @@ import static org.junit.Assert.assertThat;
 public class HotReloadRegistryTest {
 
     private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
 
     @After
     public void afterEach() {
@@ -44,27 +47,30 @@ public class HotReloadRegistryTest {
                 .withPoolSupplier((str) -> null)
                 .build()
                 .get();
-        HotReloadRegistry.registerController(context, controller);
+        HotReloadRegistry.registerController(context, controller, logger);
 
         // Get with context, should find it
         Optional<HotReloadController> ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                context.getManifestId());
+                context.getManifestId(),
+                logger);
         assertThat(ctrlOpt.isPresent(), is(true));
 
         // Get with different manifest ID, shouldn't find it
         ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                uuid());
+                uuid(),
+                logger);
         assertThat(ctrlOpt.isPresent(), is(false));
 
         // Remove
-        HotReloadRegistry.unregisterController(context);
+        HotReloadRegistry.unregisterController(context, logger);
 
         // Should no longer find it
         ctrlOpt = HotReloadRegistry.getController(
                 context.getModuleName(),
-                context.getManifestId());
+                context.getManifestId(),
+                logger);
         assertThat(ctrlOpt.isPresent(), is(false));
     }
 

@@ -38,7 +38,7 @@
         ]
       },
       {
-        "phoneNumberType": "home",
+        "phoneNumberType": "test",
         "phoneNumberValue": "234-5678-901"
       }
     ],

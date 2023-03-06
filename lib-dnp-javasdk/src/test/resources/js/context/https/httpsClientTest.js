@@ -19,7 +19,9 @@ function testPost(context, event) {
                 'contentLength': resp.entity.contentLength,
                 'contentType': resp.entity.contentType,
                 'rawContent': resp.entity.rawContent,
-                'jsonContent': resp.entity.jsonContent
+                'jsonContent': resp.entity.jsonContent,
+                'headerValue': resp.headers.foo,
+                'message': resp.entity.jsonContent.message
             };
         })
         .catch(function (err) {
@@ -50,7 +52,9 @@ function testPostCustomHeaders(context, event) {
                 'contentLength': resp.entity.contentLength,
                 'contentType': resp.entity.contentType,
                 'rawContent': resp.entity.rawContent,
-                'jsonContent': resp.entity.jsonContent
+                'jsonContent': resp.entity.jsonContent,
+                'headerValue': resp.headers.foo,
+                'message': resp.entity.jsonContent.message
             };
         })
         .catch(function (err) {

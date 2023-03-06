@@ -44,12 +44,14 @@ public class HttpsClientJsTest extends JsTestBase {
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    Assert.assertThat(res.size(), Matchers.is(7));
+                    Assert.assertThat(res.size(), Matchers.is(9));
                     Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
                     Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
                     Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
                     Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
                     Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
 
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));
@@ -84,12 +86,14 @@ public class HttpsClientJsTest extends JsTestBase {
                 })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    Assert.assertThat(res.size(), Matchers.is(7));
+                    Assert.assertThat(res.size(), Matchers.is(9));
                     Assert.assertThat(res.getInteger("statusCode"), Matchers.is(200));
                     Assert.assertThat(res.getString("reasonPhrase"), Matchers.is("OK"));
                     Assert.assertThat(res.getInteger("contentLength"), Matchers.is(1000));
                     Assert.assertThat(res.getString("contentType"), Matchers.is("1000"));
                     Assert.assertThat(res.getString("rawContent"), Matchers.is("{\"message\":\"OK\"}"));
+                    Assert.assertThat(res.getString("headerValue"), Matchers.is("bar"));
+                    Assert.assertThat(res.getString("message"), Matchers.is("OK"));
 
                     JsonObject headers = res.getJsonObject("headers");
                     Assert.assertThat(headers.size(), Matchers.is(1));

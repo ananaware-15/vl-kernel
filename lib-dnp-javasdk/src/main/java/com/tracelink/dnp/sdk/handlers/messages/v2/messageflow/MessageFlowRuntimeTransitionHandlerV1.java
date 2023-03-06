@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -29,6 +30,7 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
@@ -62,13 +64,15 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         return Objects.isNull(mfStatus) ? Single.error(new BadRequestException(
                 "Message flow transition handler invoked with null MessageFlowState"))
                 : transitionMessageFlow(context, mfStatus, message)
-                .flatMap(updatedStatus -> {
-                    context.log().debug("MF Status after next states: {}", updatedStatus);
-                    ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(updatedStatus);
-                    if (StringUtils.equals(END_OF_WORKFLOW, updatedStatus.getCurrentBaseState())) {
+                .flatMap(transitionAndUpdatedStatus -> {
+                    context.log().debug("MF Status after next states: {}", transitionAndUpdatedStatus.getRight());
+                    ((PayloadWrapperImpl<?>) message.getPayloadWrapper())
+                            .updateMessageFlowState(transitionAndUpdatedStatus.getRight());
+                    if (StringUtils.equals(END_OF_WORKFLOW,
+                            transitionAndUpdatedStatus.getRight().getCurrentBaseState())) {
                         return endOfWorkflow(context, message);
                     } else {
-                        return continueWorkflow(context, message);
+                        return continueWorkflow(context, message, transitionAndUpdatedStatus.getLeft());
                     }
                 })
                 .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair));
@@ -81,35 +85,87 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param mfStatus   Current state information
      * @return Updated state information
      */
-    private Single<MessageFlowState> transitionMessageFlow(
+    private Single<Pair<WorkflowData.Transition, MessageFlowState>> transitionMessageFlow(
             DnpContextRx context, MessageFlowState mfStatus, SingleMessage<? extends TLObject> message) {
         context.log().debug("MF Status after fetch: {}", mfStatus);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
-                        context, mfStatus.getWorkflowObjectType(), redisClient, false)
-                .flatMap(versionAndType -> StringUtils.isEmpty(versionAndType.getLeft())
-                        ? handleNoWfVersionFound(context, mfStatus)
-                        : WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(
-                                context, versionAndType.getLeft(), mfStatus.getCurrentBaseState(),
-                                mfStatus.getCurrentSubState(), versionAndType.getRight(), redisClient))
-                .flatMap(nextStates -> {
-                    if (nextStates.isEmpty()) {
+        return getWorkflowAndNextStates(context, mfStatus)
+                .flatMap(workflowNextStatesPair -> {
+                    if (workflowNextStatesPair.getRight().isEmpty()) {
                         context.log().debug("MF NO NEXT STATE WE'RE DONE");
                         mfStatus.setCurrentBaseState(END_OF_WORKFLOW);
-                        return Single.just(mfStatus);
+                        return Single.just(Pair.of(null, mfStatus));
                     } else {
-                        context.log().debug("Get next state result: {}", nextStates);
+                        context.log().debug("Get next state result: {}", workflowNextStatesPair.getRight());
                         //TODO TL-3078 Add javascript condition snippet support
-                        return evaluateTransitionConditions(context, message, mfStatus, nextStates)
-                                .flatMap(list -> {
-                                    context.log().debug("List of condition results: {}", list.toString());
-                                    //TODO TL-3066 add pause logic if there's zero or more than one state in the list.
-                                    return 1 != list.size() ? Single.error(new BadRequestException(
-                                            "0 or more than 1 condition evaluated true"))
-                                            : performTransition(context, mfStatus, list.get(0))
-                                                    .flatMap(result -> Single.just(mfStatus));
-                                });
+                        return evaluateTransitionConditions(
+                                context, message, mfStatus, workflowNextStatesPair.getRight())
+                                .flatMap(conditions ->
+                                        processWorkflow(context, mfStatus, workflowNextStatesPair, conditions));
                     }
                 });
+    }
+
+    /**
+     * If exactly 1 condition succeeded, process the transition. Otherwise, pause the message flow.
+     *
+     * @param context                DNP Context
+     * @param mfStatus               Current state information
+     * @param workflowNextStatesPair Workflow and next states
+     * @param conditions             List of condition evaluations
+     * @return Transition information and updated message flow state
+     */
+    private Single<Pair<WorkflowData.Transition, MessageFlowState>> processWorkflow(
+            DnpContextRx context, MessageFlowState mfStatus,
+            Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
+            List<CommonConditionV1> conditions) {
+        context.log().debug("List of condition results: {}", conditions.toString());
+        //TODO TL-3066 add pause logic if there's zero or more than one state in the list.
+        return 1 != conditions.size()
+                ? Single.error(new BadRequestException("0 or more than 1 condition evaluated true"))
+                : performTransition(context, mfStatus, conditions.get(0))
+                        .flatMap(result -> {
+                            WorkflowData.Transition transition = findPerformedTransition(conditions.get(0),
+                                    workflowNextStatesPair.getLeft());
+                            mfStatus.setMessageSentForBstpa(transition.messageTypeFqn);
+                            return Single.just(Pair.of(transition, mfStatus));
+                        });
+    }
+
+    /**
+     * Take the transition that was made for the object and find the whole transition object in the workflow.
+     *
+     * @param condition From and To state
+     * @param workflow  Whole workflow
+     * @return Transition object for the workflow
+     */
+    private WorkflowData.Transition findPerformedTransition(CommonConditionV1 condition, WorkflowData workflow) {
+        return workflow.getTransitions().stream().filter(transition ->
+                        StringUtils.equals(condition.getData().getFromState().getBaseState(), transition.fromBaseState)
+                                && StringUtils.equals(
+                                        condition.getData().getToState().getBaseState(), transition.toBaseState))
+                .findAny().get();
+    }
+
+    /**
+     * Gets the workflow information and the list of next states for the object.
+     *
+     * @param context  DNP context
+     * @param mfStatus Current state information
+     * @return Pair of the whole workflow and list of next states
+     */
+    private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> getWorkflowAndNextStates(
+            DnpContextRx context, MessageFlowState mfStatus) {
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+                        context, mfStatus.getWorkflowObjectType(), redisClient, false)
+                .flatMap(typeAndVersion -> StringUtils.isEmpty(typeAndVersion.getLeft())
+                        ? handleNoWfVersionFound(context, mfStatus)
+                        : WorldviewWorkflowHelper.getWorkflowData(
+                                        context, typeAndVersion.getLeft(), typeAndVersion.getRight(), redisClient)
+                                .flatMap(workflow ->
+                                        WorldviewWorkflowHelper.getNextStatesInWorkflow(
+                                                context, typeAndVersion.getLeft(), mfStatus.getCurrentBaseState(),
+                                                        mfStatus.getCurrentSubState(), workflow)
+                                        .map(nextStates -> Pair.of(workflow, nextStates))));
     }
 
     /**
@@ -193,7 +249,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param mfStatus Message flow info
      * @return Error that the workflow is missing
      */
-    private Single<List<WorkflowUtils.WorkflowState>> handleNoWfVersionFound(
+    private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> handleNoWfVersionFound(
             DnpContextRx context, MessageFlowState mfStatus) {
         String cacheKey = String.join(
                 ":", context.headers().event().contextualOwner(), mfStatus.getWorkflowObjectType());
@@ -207,16 +263,21 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * Put the message flow status in S3 and then send a request to the next handler.
      * Can be a BSTPA if one exists, or decider response to self otherwise.
      *
-     * @param context DNP context
-     * @param message Where to send the payload next
+     * @param context    DNP context
+     * @param message    Where to send the payload next
+     * @param transition Transition that was performed
      * @return Pair of message service, message type
      */
     private Single<Pair<String, String>> continueWorkflow(
-            DnpContextRx context, SingleMessage<? extends TLObject> message) {
+            DnpContextRx context, SingleMessage<? extends TLObject> message, WorkflowData.Transition transition) {
         context.log().debug("Message flow for {} is continuing...", message.getMessageProcessingId());
-        //TODO TL-3068 Add logic to determine if BSTPA exists and set message type/service accordingly.
-        return Single.just(
-                Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
+        if (StringUtils.isEmpty(transition.messageTypeFqn) || StringUtils.isEmpty(transition.messageService)
+                || StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_TYPE, transition.messageTypeFqn)) {
+            return Single.just(
+                    Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
+        } else {
+            return Single.just(Pair.of(transition.messageService, transition.messageTypeFqn));
+        }
     }
 
     /**

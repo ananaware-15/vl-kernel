@@ -2,8 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
@@ -18,6 +21,7 @@ import java.util.stream.Collectors;
 
 @JsClass(displayName = "ESQuery", description = "Elasticsearch query")
 public class JsQueryObject {
+    public static final String EMPTY_QUERY_STRING_QUERY = "";
     private String schemaId;
     private String queryStringQuery;
     private JsonObject nestedQuery;
@@ -76,8 +80,22 @@ public class JsQueryObject {
                     json.getString(NESTEDQUERY),
                     true);
         } else {
-            throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");
+            builder = QueryObject.builder(json.getString("schemaId"), EMPTY_QUERY_STRING_QUERY);
         }
+
+        // If Type Ahead Query is exist in request
+        if (json.containsKey("typeAheadQuery")) {
+            // Need to parse JSON Object to POJO
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                TypeAheadQuery typeAheadQuery = mapper.readValue(json.getJsonObject("typeAheadQuery").toString(),
+                        TypeAheadQuery.class);
+                builder.withTypeAheadQuery(typeAheadQuery);
+            } catch (JsonProcessingException e) {
+                throw new BadRequestException("typeAheadQuery json is in incorrect form", e);
+            }
+        }
+
 
         if (json.getJsonObject("queryStringParams") != null) {
             Map<String, Object> queryStringParams = json.getJsonObject("queryStringParams").getMap();

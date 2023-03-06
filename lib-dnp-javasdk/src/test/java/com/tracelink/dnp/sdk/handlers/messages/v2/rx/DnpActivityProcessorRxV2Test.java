@@ -182,7 +182,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         }
         Mockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                         any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
+                .thenReturn(Completable.complete());
         Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
@@ -528,7 +528,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Completable.complete());
+                .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage)

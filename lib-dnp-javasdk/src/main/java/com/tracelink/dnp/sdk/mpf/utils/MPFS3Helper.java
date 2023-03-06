@@ -52,6 +52,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TimeZone;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -607,7 +608,8 @@ public class MPFS3Helper {
                     List<String> fields = Arrays.stream(sourcePresignedUrlFieldPath
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
-                    return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key, logger)
+                    return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key,
+                            logger, Optional.empty(), null)
                             .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
                                             S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                                     .ignoreElement())
@@ -633,7 +635,8 @@ public class MPFS3Helper {
      *                          MPF's s3 location, else Maybe.empty.
      */
     private Maybe<String> getUrlValueAndReplaceWithUri(List<String> fieldNames, Map<String, Object> payload,
-                                                       String destinationS3Key, ContextLogger logger) {
+                                                       String destinationS3Key, ContextLogger logger,
+                                                       Optional<Message> message, MPFS3Client mpfs3Client) {
         return Single.fromCallable(fieldNames::isEmpty)
                 .flatMapMaybe(isEmpty -> {
                     if (!isEmpty) {
@@ -651,6 +654,14 @@ public class MPFS3Helper {
                                             logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                                                     + "] is already in MPF's s3. Replacing with URI: " + uri);
                                             payload.put(fieldNames.get(0), uri);
+                                            if (message.isPresent()) {
+                                                return mpfs3Client.getObjectAttributes(uri)
+                                                        .flatMapMaybe(attrResp -> {
+                                                            message.get().increaseTotalMessageSize(
+                                                                    attrResp.objectSize());
+                                                            return Maybe.empty();
+                                                        });
+                                            }
                                             return Maybe.empty();
                                         }
                                     });
@@ -661,7 +672,8 @@ public class MPFS3Helper {
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 return getUrlValueAndReplaceWithUri(fieldNames,
-                                        (Map<String, Object>) currentFieldValue, destinationS3Key, logger);
+                                        (Map<String, Object>) currentFieldValue,
+                                        destinationS3Key, logger, message, mpfs3Client);
                             } else {
                                 // field was null, return empty
                                 logger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
@@ -749,12 +761,9 @@ public class MPFS3Helper {
                                                                 ContextLogger logger, Message message) {
         return Single.fromCallable(() -> Arrays.stream(sourcePresignedUrlFieldPath
                         .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
-                .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key, logger))
-                .flatMapCompletable(uri -> isMPFS3Location(uri)
-                        ? mpfS3Client.getObjectAttributes(uri).flatMap(attrResp -> {
-                            message.increaseTotalMessageSize(attrResp.objectSize());
-                            return Single.just(uri);
-                        }).ignoreElement() : mpfS3Client.copyPresignedUrl(uri,
+                .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key,
+                        logger, Optional.of(message), mpfS3Client))
+                .flatMapCompletable(uri -> mpfS3Client.copyPresignedUrl(uri,
                         destinationS3Key, ownerId).map(contentLength -> {
                             message.increaseTotalMessageSize(contentLength);
                             return destinationS3Key;
@@ -788,7 +797,7 @@ public class MPFS3Helper {
      * @param uri         URI to check
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Boolean isMPFS3Location(String uri) {
+    public Boolean isMPFS3Location(String uri) {
         return MPFS3PATHPATTERN.matcher(uri).find();
     }
 

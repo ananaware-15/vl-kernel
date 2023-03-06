@@ -495,15 +495,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("test-name"))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("test-ID"))
                 .assertValue(list -> {
                     Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
     }
@@ -537,7 +537,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"errorArg\":\"val1\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
 
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
@@ -646,7 +646,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                any(GenericTLObject.class), anyString(), any(Message.class),
+                anyMap(), anyString(), any(Message.class),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));

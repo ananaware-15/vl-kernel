@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -714,8 +714,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
-                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
+                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
+                                messageProcessingStartedTime, DATASPACE), null)
                 .blockingGet();
     }
 
@@ -727,8 +727,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Client.generateKeyV2(messageProcessingId, OWNER_ID,
-                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE), null)
+                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
+                                messageProcessingStartedTime, DATASPACE), null)
                 .blockingGet();
     }
 

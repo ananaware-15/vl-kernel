@@ -672,8 +672,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
-                        : RequestMessageUtils.createOutboundMpfRequestMessage(outboundMessagePayload,
-                        multiRegionMessage.getContext().getHeaders(), logger, translateClient));
+                        : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
+                        outboundMessagePayload, logger, translateClient));
     }
 
     /**
@@ -688,7 +688,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
                         mpfS3Client)
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
-                .flatMap(encodedMessage -> encodedMessage.length() > MapUtils.getInteger(moduleContext.getConfigMap(),
+                .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
                         multiRegionMessage.getDestinationTLRegion()))

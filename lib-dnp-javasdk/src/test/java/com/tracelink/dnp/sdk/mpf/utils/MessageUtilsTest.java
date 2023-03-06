@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
@@ -16,7 +17,9 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
@@ -69,8 +72,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
@@ -78,6 +83,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -454,6 +460,30 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testS3Censor(){
         String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
         assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+    }
+
+    @Test
+    public void testGetDestinationTLRegion() {
+        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(null));
+        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(new MessageOptions()));
+        MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
+        assertEquals(Optional.of(OTHER_REGION), MessageUtils.getDestinationTLRegion(messageOptions));
+    }
+
+    @Test
+    public void testCreateForwardingOutboundPayloads() {
+        String mockMessageFile = "transfer/default/mpf-system/owner/20230303/messageFile";
+        String mockEncodedMessage = "{messageProcessingId: messageFile}";
+        ForwardingOutboundMpfMessageV1 messageFileOutboundPayload =
+                MessageUtils.createOutboundPayloadWithMessageFile(mockMessageFile, OTHER_REGION);
+        ForwardingOutboundMpfMessageV1 encodedMessageOutboundPayload =
+                MessageUtils.createOutboundPayloadWithEncodedMessage(mockEncodedMessage, OTHER_REGION);
+        assertEquals(OTHER_REGION, messageFileOutboundPayload.getData().getDestinationTLRegion());
+        assertEquals(OTHER_REGION, encodedMessageOutboundPayload.getData().getDestinationTLRegion());
+        assertEquals(mockMessageFile, messageFileOutboundPayload.getData().getPresignedS3MessageFile());
+        assertEquals(mockEncodedMessage, encodedMessageOutboundPayload.getData().getAppS3Message());
+        assertNull(messageFileOutboundPayload.getData().getAppS3Message());
+        assertNull(encodedMessageOutboundPayload.getData().getPresignedS3MessageFile());
     }
 
     @Test

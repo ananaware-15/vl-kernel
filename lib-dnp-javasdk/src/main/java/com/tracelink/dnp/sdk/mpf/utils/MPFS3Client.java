@@ -222,7 +222,7 @@ public class MPFS3Client {
      * @param keyRelative Key relative
      * @param dataspace   Data space
      * @return String key
-     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String)}
+     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String, S3TypeEnum)}
      */
     @Deprecated
     protected String generateKeyV1(String keyRelative, String dataspace) {
@@ -236,19 +236,20 @@ public class MPFS3Client {
     }
 
     /**
-     * Generates an s3 key for a v2 message.
+     * Generates a s3 key for a v2 message.
      *
      * @param keyRelative   Message processing ID
      * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace     data space
+     * @param s3TypeEnum    s3 bucket type where message is saved.
      * @return String key
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace) {
+                                          String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
+                s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,
@@ -444,7 +445,7 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return readV2MessageFromS3(fullKey);
     }
 
@@ -471,7 +472,7 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return readV2MessageFromS3(fullKey, versionId);
     }
 

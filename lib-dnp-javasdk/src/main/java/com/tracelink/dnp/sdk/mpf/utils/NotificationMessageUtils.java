@@ -214,6 +214,7 @@ public class NotificationMessageUtils {
             updateProcessNetworkIdIfNeeded(header, messageOptions);
             return Completable.complete();
         }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient,
+                // TODO TL-2854: Use current region as default instead of null
                 MessageUtils.getDestinationTLRegion(messageOptions).orElse(null))));
     }
 

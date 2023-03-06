@@ -410,6 +410,7 @@ public class RequestMessageUtils {
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId,
+                                            // TODO TL-2854: Use current region as default instead of null
                                             MessageUtils.getDestinationTLRegion(messageOptions).orElse(null),
                                             translateClient, stack, messageFlow)
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
@@ -420,19 +421,22 @@ public class RequestMessageUtils {
     /**
      * The method to create a Multi-Region Message instance for send request message
      *
+     * @param requestMessage         - Message to send cross-region
      * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
-     * @param messageHeaders         - Message context headers to use for outbound message
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createOutboundMpfRequestMessage(ForwardingOutboundMpfMessageV1 outboundMessagePayload,
-                                                                  HeadersInternalRequestHeaderV2 messageHeaders,
+    public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage,
+                                                                  ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                   ContextLogger logger,
                                                                   Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger,
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
-                outboundMessagePayload, messageHeaders, translateClient);
+                outboundMessagePayload, requestMessage.getContext().getHeaders(), translateClient,
+                requestMessage.getStack(),
+                new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
+                requestMessage.getMessageFlow());
     }
 
     /**

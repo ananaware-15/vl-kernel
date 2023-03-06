@@ -10,11 +10,11 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.Objects;
 
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
@@ -110,7 +110,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
                                                           TLRequestMessageV2 deciderMessage) {
         return workflowVersionExistsInRedis(context, redisClient, messageFlowState.getWorkflowObjectType())
                 .flatMap(workflowVersionId -> getBaseWorkflowData(context, workflowVersionId, redisClient))
-                .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
+                .flatMap(workflowBlob -> Json.decodeValue(workflowBlob, WorkflowData.class).toSingle())
                 .flatMap(workflowData -> Single.just(deciderMessage
                         .withMessageService(workflowData.getEndMessageFlowService())
                         .withMessageType(workflowData.getEndMessageFlowTypeFqn())));

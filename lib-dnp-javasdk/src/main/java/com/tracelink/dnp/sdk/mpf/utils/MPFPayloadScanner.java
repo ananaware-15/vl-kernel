@@ -155,7 +155,7 @@ public class MPFPayloadScanner implements TLCache {
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    public Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName) {
+    public synchronized Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName) {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
@@ -194,7 +194,14 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName,
                                                        List<String> fields) {
-        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+        return Single.fromCallable(() -> fields == null).flatMap(isNull -> {
+            if (isNull) {
+                System.out.println("Fields are null. Getting from SMDM");
+                return getObjectAndPopulateCache(eventClient, payloadSchemaName);
+            } else {
+                return Single.just(fields);
+            }
+        });
     }
 
     /**

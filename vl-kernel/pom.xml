@@ -10,12 +10,10 @@
         <version>4.34.0-SNAPSHOT</version>
     </parent>
 
-    <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
 
     <properties>
         <moduleType>image</moduleType>
-        <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>

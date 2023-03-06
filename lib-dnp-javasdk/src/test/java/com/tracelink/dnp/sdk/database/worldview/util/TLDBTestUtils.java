@@ -391,4 +391,25 @@ public class TLDBTestUtils {
                 + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
                 + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }
+
+    public static String messageflowBlob() {
+        return "{\"baseStates\":["
+                + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"
+                + "{\"baseStateName\":\"secondState\",\"displayName\":\"displaySecond\"},"
+                + "{\"baseStateName\":\"thirdState\",\"displayName\":\"displayThird\"}],"
+                + "\"transitions\":["
+                + "{\"fromBaseState\":\"Begin\",\"toBaseState\":\"firstState\",\"displayName\":\"FIRST\","
+                + "\"transitionDescription\":\"no\",\"transitionName\":\"transitionOne\","
+                + "\"messageService\":\"mockEndMessageFlowService\",\"messageTypeFqn\":\"mockEndMessageFlowTypeFqn\"},"
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\",\"displayName\":\"SECOND\","
+                + "\"transitionDescription\":\"plz\",\"transitionName\":\"transitionTwo\","
+                + "\"messageService\":\"mockEndMessageFlowService\",\"messageTypeFqn\":\"mockEndMessageFlowTypeFqn\"},"
+                + "{\"fromBaseState\":\"secondState\",\"toBaseState\":\"thirdState\",\"displayName\":\"THIRD\","
+                + "\"transitionDescription\":\"fruit\",\"transitionName\":\"transitionThree\","
+                + "\"messageService\":\"mockEndMessageFlowService\",\"messageTypeFqn\":\"mockEndMessageFlowTypeFqn\"}],"
+                + "\"description\":\"Workflow test bonus (this is bonus)\",\"objectTypeId\":\"OBJECT_ID\","
+                + "\"applicationId\":\"APP_ID\",\"baseWorkflowId\":\"WORKFLOW_ID\","
+                + "\"endMessageFlowService\":\"mockEndMessageFlowService\","
+                + "\"endMessageFlowTypeFqn\":\"mockEndMessageFlowTypeFqn\"}";
+    }
 }

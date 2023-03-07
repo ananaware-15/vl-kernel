@@ -689,9 +689,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         mpfS3Client)
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
                 // TODO TLNK-65519 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
-                // TODO TL-1602 Remove true once consume logic to generate url is in place if message is large
-                .flatMap(encodedMessage -> true
-                        || encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
+                .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
                         multiRegionMessage.getDestinationTLRegion()))

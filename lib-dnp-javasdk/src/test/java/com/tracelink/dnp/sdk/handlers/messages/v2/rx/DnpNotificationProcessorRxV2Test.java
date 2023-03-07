@@ -57,7 +57,6 @@ import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -515,7 +514,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore // TODO TL-1602 remove ignore, once kafkaStoragePayloadSize is checked
     public void notificationSendLargeMultiRegionMessagesTest() {
         MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2()
@@ -601,7 +599,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore // TODO TL-1602 remove ignore, once kafkaStoragePayloadSize is checked
     public void deciderResponseMultiRegionFactTest_failedS3Save() {
         String errorMessage = "expected error";
         when(mpfS3Helper.saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class)))

@@ -165,7 +165,7 @@ public class MPFS3Client {
      * @return S3Presigner
      */
     private synchronized S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
-        getLogger().info("Creating S3 Async Client");
+        getLogger().info("Creating S3 Pre-signed Client");
         return S3Presigner.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .region(awsClientConfiguration.getRegion())

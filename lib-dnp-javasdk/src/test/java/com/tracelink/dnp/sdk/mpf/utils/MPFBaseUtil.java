@@ -59,6 +59,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -221,7 +222,8 @@ public class MPFBaseUtil {
         return getMockMessageType()
                 .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)
                 .withMessageClass(MessageType.MessageClass.FACT)
-                .withDefaultTopicFqn(OUTBOUND_TOPIC);
+                .withDefaultTopicFqn(OUTBOUND_TOPIC)
+                .withPayloadSchemaName(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN);
     }
 
     public static MessageType getActivityMessageType() {
@@ -240,7 +242,8 @@ public class MPFBaseUtil {
         return getMockMessageType()
                 .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageClass(MessageType.MessageClass.ACTIVITY_REQUEST)
-                .withDefaultTopicFqn(OUTBOUND_TOPIC);
+                .withDefaultTopicFqn(OUTBOUND_TOPIC)
+                .withPayloadSchemaName(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN);
     }
 
     public static MessageType getDeciderMessageType() {

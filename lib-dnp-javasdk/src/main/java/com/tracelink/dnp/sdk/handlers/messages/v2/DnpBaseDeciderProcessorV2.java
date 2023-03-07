@@ -58,7 +58,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
@@ -717,13 +717,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     if (messageHasStackToUpdate) {
                         updateCompletable = Completable.fromAction(() ->
                                 getLatestMessageStackEntry(outgoingMessage).setS3VersionId(parentVersionId));
+                        if (outgoingMessage.getPayloadSchemaName()
+                                .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
+                            updateCompletable = updateCompletable.andThen(Completable.defer(() ->
+                                    updateVersionIdOnForwardingOutboundPayload(outgoingMessage, parentVersionId,
+                                            logger)));
+                        }
                     } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
                         updateCompletable =
                                 updateVersionIdOnTimerMessageStack(outgoingMessage, parentVersionId, logger);
-                    } else if (outgoingMessage.getPayloadSchemaName()
-                            .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA)) {
-                        updateCompletable =
-                                updateVersionIdOnForwardingOutboundPayload(outgoingMessage, parentVersionId, logger);
                     }
                     return updateCompletable;
                 });
@@ -826,7 +828,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                       TLDeciderReturnV2.ActionType actionType) {
         Map<Boolean, List<MessageChildListEntry>> messageChildListEntries = children.stream()
                 .map(MessageChildListEntry::convertToChildListEntry)
-                .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT));
+                .collect(Collectors.partitioningBy(childMessage ->
+                        childMessage.getMessageClass() == FACT || childMessage.getPayloadSchemaName()
+                                .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message.getS3Details().getChildList().addAll(messageChildListEntries.get(false));
         }

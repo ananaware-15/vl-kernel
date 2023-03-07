@@ -136,7 +136,6 @@ public class JsTestBase extends ContextTestHelper {
                 httpsTestHelper.mockHttpsClientForPost(true);
         httpsClientRx = clientTriple.getLeft();
 
-        whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
         whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
 

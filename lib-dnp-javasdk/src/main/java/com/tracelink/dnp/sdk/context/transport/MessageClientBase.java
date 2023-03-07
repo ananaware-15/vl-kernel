@@ -68,7 +68,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_PAYLOAD_SIZE_KAFKA_STORAGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -306,7 +306,7 @@ public class MessageClientBase {
     private Single<Data> createAppOrPresignedS3MessageData(Message message, String destinationRegion) {
         // TODO TLNK-65519: Move kafkaStoragePayloadSize from app config to
         //                  deployment config
-        return Json.encode(message).get().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE
+        return Json.encode(message).get().length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT
                 ? Single.just(new Data()
                         .withAppS3Message(Json.encode(message).get())
                         .withDestinationTLRegion(destinationRegion))

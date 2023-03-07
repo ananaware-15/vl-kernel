@@ -76,13 +76,17 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPresignedS3MessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -116,10 +120,17 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static MessageAdapterV2Impl adapter;
     private static EventClientRx eventClientRx;
     private static ContextLogger contextLogger;
+    private static Message savedInnerMessage;
+    private static Message capturedKafkaMessage;
+    private static Message savedOutboundMessage;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
 
     @Captor
     private static ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
+    @Captor
+    private static ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
+    @Captor
+    private static ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
 
     @BeforeClass
     public static void before() {
@@ -155,6 +166,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFContextReqsCarrier.class))).thenReturn(Single.just(kafkaMessageInternal));
         when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
+                anyBoolean(), any(S3ClientRx.class)))
+                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
+        when(mpfs3Helper.saveMPFMessageToS3Transfer(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
                 anyBoolean(), any(S3ClientRx.class)))
                 .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
@@ -335,61 +349,92 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishV2MultiRegionFactSuccessTest() {
+    public void publishV2MultiRegionFactSuccessTestAppS3Message() {
         spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
                         new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        assertSuccessfulPublishMultiRegionFact();
+
+        verifyMultiRegionMessage();
+        assertSuccessfulPublishMultiRegionFactBase();
+        assertSuccessfulPublishMultiRegionFactAppS3();
     }
 
     @Test
-    public void publishV2MultiRegionUnsafeFactSuccessTest() {
-        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE, new HelloRequest(),
+    public void publishV2MultiRegionUnsafeFactSuccessTestPresignedS3MessageFile() {
+        spiedMessageClientBase.publishFactAdminBase(FACT_MESSAGE_TYPE,
+                        new HelloRequest("a".repeat(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)),
                         new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
-        assertSuccessfulPublishMultiRegionFact();
+
+        verifyMultiRegionMessage();
+        assertSuccessfulPublishMultiRegionFactBase();
+        assertSuccessfulPublishMultiRegionFactPresignedS3();
+    }
+
+    /**
+     * Verifying that multi-region message was called in saveMPFMessageToS3, uploadMessageToS3, and createKafkaMessage methods
+     * And capturing messages needed for assertions in other assertion methods
+     */
+    private void verifyMultiRegionMessage() {
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
+                anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
+        savedInnerMessage = savedMessageCaptor.getValue();
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                nullable(MPFKafkaConfig.class));
+        capturedKafkaMessage = kafkaMessageCaptor.getValue();
+
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        savedOutboundMessage = s3MessageCaptor.getValue();
     }
 
     /**
      * For multi-region fact scenarios assert that the outbound message is correct, the inner message gets saved
      * to s3, and the outbound message is what is published to kafka and saved from the adapter.
      */
-    private void assertSuccessfulPublishMultiRegionFact() {
-        ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
-                anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
-        Message savedInnerFactMessage = savedMessageCaptor.getValue();
-        assertEquals(FACT_MESSAGE_TYPE, savedInnerFactMessage.getMessageType());
-        assertEquals(OTHER_REGION, savedInnerFactMessage.getDestinationTLRegion());
+    private void assertSuccessfulPublishMultiRegionFactBase() {
 
-        ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
-        Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, savedInnerMessage.getMessageType());
+        assertEquals(OTHER_REGION, savedInnerMessage.getDestinationTLRegion());
+
         assertEquals(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
-        verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        Message savedOutboundFactMessage = s3MessageCaptor.getValue();
-        assertEquals(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
+        assertEquals(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, savedOutboundMessage.getMessageType());
         assertEquals(OTHER_REGION,
-                decodeOutboundPayload(savedOutboundFactMessage.getPayload()).getData().getDestinationTLRegion());
-        assertEquals(FACT_MESSAGE_TYPE,
-                decodeOutboundAppS3Message(savedOutboundFactMessage.getPayload()).getMessageType());
-        assertEquals(savedInnerFactMessage.getMessageProcessingId(),
-                decodeOutboundAppS3Message(savedOutboundFactMessage.getPayload()).getMessageProcessingId());
-        assertEquals(savedOutboundFactMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
+                decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getDestinationTLRegion());
+        assertEquals(savedOutboundMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
 
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundFactMessage.getMessageProcessingId()),
-                eq(savedOutboundFactMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundFactMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundFactMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
+                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
+                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
+                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
                 any(ContextLogger.class));
+    }
+
+    /**
+     * Asserting that published message is outbound message and has only AppS3Message field.
+     */
+    private void assertSuccessfulPublishMultiRegionFactAppS3() {
+        assertEquals(FACT_MESSAGE_TYPE,
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
+        assertEquals(savedInnerMessage.getMessageProcessingId(),
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageProcessingId());
+        assertNull(decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
+        assertNotNull(decodeOutboundAppS3Message(savedOutboundMessage.getPayload()));
+    }
+
+    /**
+     * Asserting that published message has presignedS3MessageFile field.
+     */
+    private void assertSuccessfulPublishMultiRegionFactPresignedS3() {
+        assertEquals(savedInnerMessage.getS3MessageKey(),
+                decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
 
     @Test
@@ -489,54 +534,76 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        verifyMultiRegionMessage();
         assertSuccessfulSendMultiRegionRequest();
     }
 
     @Test
-    public void sendMultiRegionRequestUnsafeSuccessTest() {
+    public void sendMultiRegionRequestUnsafeSuccessTestAppS3Message() {
         spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
                         new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
                 .test()
                 .awaitCount(1)
                 .assertResult();
+        verifyMultiRegionMessage();
+        assertSuccessfulSendMultiRegionRequestAppS3Message();
+        assertSuccessfulSendMultiRegionRequest();
+    }
+
+    @Test
+    public void sendMultiRegionRequestUnsafeSuccessTestPresignedS3MessageFile() {
+        spiedMessageClientBase.sendRequestAdminBase(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                        new HelloRequest("a".repeat(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)),
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION), eventClientRx)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verifyMultiRegionMessage();
+        assertSuccessfulSendMultiRegionRequestPresignedS3MessageFile();
         assertSuccessfulSendMultiRegionRequest();
     }
 
     private void assertSuccessfulSendMultiRegionRequest() {
-        ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
-                anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
-        Message savedInnerRequestMessage = savedMessageCaptor.getValue();
-        assertEquals(DECIDER_MESSAGE_TYPE, savedInnerRequestMessage.getMessageType());
-        assertEquals(DECIDER_MESSAGE_SERVICE, savedInnerRequestMessage.getMessageService());
-        assertEquals(OTHER_REGION, savedInnerRequestMessage.getDestinationTLRegion());
+        assertEquals(DECIDER_MESSAGE_TYPE, savedInnerMessage.getMessageType());
+        assertEquals(DECIDER_MESSAGE_SERVICE, savedInnerMessage.getMessageService());
+        assertEquals(OTHER_REGION, savedInnerMessage.getDestinationTLRegion());
 
-        ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
-                nullable(MPFKafkaConfig.class));
-        Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE, capturedKafkaMessage.getMessageService());
 
-        verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        Message savedOutboundRequestMessage = s3MessageCaptor.getValue();
-        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedOutboundRequestMessage.getMessageType());
-        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE, savedOutboundRequestMessage.getMessageService());
+        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedOutboundMessage.getMessageType());
+        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE, savedOutboundMessage.getMessageService());
         assertEquals(OTHER_REGION,
-                decodeOutboundPayload(savedOutboundRequestMessage.getPayload()).getData().getDestinationTLRegion());
-        assertEquals(DECIDER_MESSAGE_TYPE,
-                decodeOutboundAppS3Message(savedOutboundRequestMessage.getPayload()).getMessageType());
-        assertEquals(savedInnerRequestMessage.getMessageProcessingId(),
-                decodeOutboundAppS3Message(savedOutboundRequestMessage.getPayload()).getMessageProcessingId());
-        assertEquals(savedOutboundRequestMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
+                decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getDestinationTLRegion());
+
+        assertEquals(savedOutboundMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
 
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundRequestMessage.getMessageProcessingId()),
-                eq(savedOutboundRequestMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundRequestMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundRequestMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
+                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
+                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
+                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
                 any(ContextLogger.class));
+    }
+
+    /**
+     * Asserting that published message is outbound message and has only AppS3Message field.
+     */
+    private void assertSuccessfulSendMultiRegionRequestAppS3Message () {
+        assertEquals(DECIDER_MESSAGE_TYPE,
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
+        assertEquals(savedInnerMessage.getMessageProcessingId(),
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageProcessingId());
+        assertNull(decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
+        assertNotNull(decodeOutboundAppS3Message(savedOutboundMessage.getPayload()));
+    }
+
+    /**
+     * Asserting that published message has presignedS3MessageFile field.
+     */
+    private void assertSuccessfulSendMultiRegionRequestPresignedS3MessageFile () {
+        assertEquals(savedInnerMessage.getS3MessageKey(),
+                decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
 
     @Test

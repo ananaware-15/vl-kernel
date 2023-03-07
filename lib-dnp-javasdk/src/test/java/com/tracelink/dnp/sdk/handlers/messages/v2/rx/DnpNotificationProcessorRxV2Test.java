@@ -27,7 +27,8 @@ import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -77,10 +78,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -88,6 +92,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -106,10 +111,14 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpNotificationProcessorRxV2 disableTranslateDnpNotificationProcessorRx;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
+    private Message outboundMessage;
+    private MPFIntermediateMessageV2 mpfIntermediateMessageOutbound;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private EventHeaders eventHeaders;
     private static ModuleContext moduleContext;
+    private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
+    private static MPFS3Client mpfS3Client;
     private TransportClientRx transportClient;
     private EventClientRx eventClient;
 
@@ -144,7 +153,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         super.init();
         notificationMessageHandlerRx = mock(Notification.class);
         DnpContextRx context = mock(DnpContextRx.class);
-        ContextLogger logger = mock(ContextLogger.class);
+        logger = mock(ContextLogger.class);
         Mockito.when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
@@ -160,11 +169,14 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockNotificationMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 
         mpfS3Helper = mock(MPFS3Helper.class);
+        mpfS3Client = mock(MPFS3Client.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfS3Helper);
+            whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfS3Client);
         } catch (Exception e) {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
@@ -233,6 +245,85 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void notificationPositiveTestAppS3() throws Exception {
+        Class clazz = ForwardingOutboundMpfMessageV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new ForwardingOutboundMpfMessageV1().withData(
+                new Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message("S3msg")
+        ));
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        outboundMessage = MPFBaseUtil.createMockNotificationMultiRegionMessage(logger, message,
+                new ForwardingOutboundMpfMessageV1().withData(
+                        new Data().withDestinationTLRegion(OTHER_REGION).withAppS3Message("S3msg")
+                ));
+        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+
+        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessageOutbound)
+                .test()
+                .assertNoErrors();
+
+        SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
+
+        verify(mpfS3Client, never()).generatePresignedUrl(anyString());
+        assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
+                .getData().getPresignedS3MessageFile());
+        assertEquals("S3msg", ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
+                        .getData().getAppS3Message());
+    }
+
+    @Test
+    public void notificationPositiveTestPresignedS3MessageFile() throws Exception {
+        Class clazz = ForwardingOutboundMpfMessageV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new ForwardingOutboundMpfMessageV1().withData(
+                new Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile("S3msg")
+        ));
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        outboundMessage = MPFBaseUtil.createMockNotificationMultiRegionMessage(logger, message,
+                new ForwardingOutboundMpfMessageV1().withData(
+                        new Data().withDestinationTLRegion(OTHER_REGION).withPresignedS3MessageFile("S3MessageFile")
+                ));
+        mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
+
+        String presignedS3MessageFile = "presignedS3MessageFile";
+        when(mpfS3Client.generatePresignedUrl(any())).thenReturn(presignedS3MessageFile);
+
+        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessageOutbound)
+                .test()
+                .assertNoErrors();
+
+        SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
+
+        verify(mpfS3Client, times(1)).generatePresignedUrl(anyString());
+        assertEquals(presignedS3MessageFile, ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
+                .getData().getPresignedS3MessageFile());
     }
 
     @Test

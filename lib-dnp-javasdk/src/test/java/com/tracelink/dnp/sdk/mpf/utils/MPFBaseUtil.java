@@ -786,6 +786,12 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
+    public static Message createMockNotificationMultiRegionMessage(
+            ContextLogger logger, Message requestMessage, ForwardingOutboundMpfMessageV1 payload) {
+        return NotificationMessageUtils.createOutboundMpfFactMessage(requestMessage, logger,
+                Optional.empty(), payload.getData()).blockingGet();
+    }
+
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
                 FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
@@ -910,5 +916,9 @@ public class MPFBaseUtil {
     public static Message decodeOutboundAppS3Message(String encodedOutboundPayload) {
         return Json.decodeValueRelaxed(decodeOutboundPayload(encodedOutboundPayload).getData().getAppS3Message(),
                 Message.class).get();
+    }
+
+    public static String decodeOutboundPresignedS3MessageFile(String encodedOutboundPayload) {
+        return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
     }
 }

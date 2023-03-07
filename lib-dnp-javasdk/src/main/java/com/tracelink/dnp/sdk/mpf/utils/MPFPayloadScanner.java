@@ -174,7 +174,8 @@ public class MPFPayloadScanner implements TLCache {
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    public static synchronized Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName) {
+    public static synchronized Single<List<String>> getPreSignedUrlFields(EventClient eventClient,
+                                                                          String payloadSchemaName) {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
@@ -240,7 +241,7 @@ public class MPFPayloadScanner implements TLCache {
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    private Single<List<String>> getObjectAndPopulateCache(EventClientRx eventClient, String payloadSchemaName) {
+    private static Single<List<String>> getObjectAndPopulateCache(EventClientRx eventClient, String payloadSchemaName) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
                         getRequestPayload(payloadSchemaName), getAppName())
@@ -324,7 +325,8 @@ public class MPFPayloadScanner implements TLCache {
      * @param attributes        List of pre-signed URL attributes associated with the schema
      * @return Single list of payload fields
      */
-    private static List<String> populateCache(String payloadSchemaName, List<ActionAttributeAuditInfoTypeDef> attributes) {
+    private static List<String> populateCache(String payloadSchemaName,
+                                              List<ActionAttributeAuditInfoTypeDef> attributes) {
         List<String> urlPaths = new ArrayList<>();
         traversModeledObject(attributes, "", urlPaths);
         presignedUrlFieldCache.put(payloadSchemaName, urlPaths);

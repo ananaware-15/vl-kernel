@@ -610,7 +610,7 @@ public class MPFS3Helper {
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
                     return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key,
-                            logger, Optional.empty(), null)
+                            logger, Optional.empty(), null) // TODO TL-5705 remove null client when switch is made
                             .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
                                             S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                                     .ignoreElement())
@@ -754,8 +754,8 @@ public class MPFS3Helper {
      * @param destinationS3Key            Full S3 key of MPF S3 location to copy presigned url to
      * @param ownerId                     Owner id of message containing presignedUrls to copy
      * @param mpfS3Client                 MPF S3 client
-     * @param message                     message to update
      * @param logger                      ContextLogger
+     * @param message                     message to update
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
      */
     private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldPath,

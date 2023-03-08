@@ -157,12 +157,13 @@ public class MPFPayloadScanner implements TLCache {
      */
     public static synchronized Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient,
                                                                    String payloadSchemaName) {
-        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+        return Single.just(Collections.emptyList());
+        /*return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
                     .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
-        });
+        });*/
     }
 
     /**
@@ -176,12 +177,13 @@ public class MPFPayloadScanner implements TLCache {
      */
     public static synchronized Single<List<String>> getPreSignedUrlFields(EventClient eventClient,
                                                                           String payloadSchemaName) {
-        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+        return Single.just(Collections.emptyList());
+        /*return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
                     .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
-        });
+        });*/
     }
 
 

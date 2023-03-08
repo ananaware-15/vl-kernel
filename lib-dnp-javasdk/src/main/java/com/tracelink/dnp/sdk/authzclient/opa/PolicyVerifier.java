@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.google.common.base.Splitter;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -101,18 +103,14 @@ public class PolicyVerifier {
             String solutionIdStart = solutionId + ".";
             var fullPolicyNames = policyNames.stream()
                     .map(policyName -> policyName.startsWith(solutionIdStart)
-                                       ? policyName
-                                       : solutionIdStart + policyName)
+                            ? policyName
+                            : solutionIdStart + policyName)
                     .collect(Collectors.toList());
             return parent.opaClient.getPoliciesRawContent(fullPolicyNames)
                     .doOnError(error -> opaInput.getLogger().error("Failed to get policies", error))
                     .onErrorReturnItem(new ArrayList<>())
-                    .doOnSuccess(policiesContents -> opaInput.getLogger().warn(
-                            "OPA policy verification denied for solutionId [{}] and policies {}."
-                                    + " OpaInput: {} \nOpaResponses: {} \nPoliciesContents: {} ",
-                            solutionId, policyNames,
-                            opaInput.toJson().encodePrettily().orElse(StringUtils.EMPTY),
-                            opaResponses, policiesContents))
+                    .doOnSuccess(policiesContents -> PolicyVerifier.logPolicyVerifyDenied(opaInput, solutionId,
+                            policyNames, opaResponses, policiesContents, 15000))
                     .ignoreElement();
         }
 
@@ -120,8 +118,56 @@ public class PolicyVerifier {
                                                    String solutionId, List<String> policyNames);
     }
 
+    static void logPolicyVerifyDenied(DnpOpaInput opaInput, String solutionId,
+                                      List<String> policyNames, List<JsonObject> opaResponses,
+                                      List<String> policiesContents, int opaInputMaxLengthPerLog) {
+        var opaInputString = opaInput.toJson().encodePrettily().orElse(StringUtils.EMPTY);
+        if (opaInputString.length() < opaInputMaxLengthPerLog) {
+            opaInput.getLogger().warn(
+                    "OPA policy verification denied for solutionId [{}] and policies {}."
+                            + " \nOpaInput: {} \nOpaResponses: {} \nPoliciesContents: {} ",
+                    solutionId, policyNames, opaInputString, opaResponses, policiesContents);
+        } else {
+            var largeOpaInputId = DnpUtils.uuid();
+            var opaInputParts = splitByNewLineAroundMaxLimit(opaInputString, opaInputMaxLengthPerLog);
+            var opaPartsCount = opaInputParts.size();
+            var opaInputMessage = String.format("The OpaInput is to large and is split into %d parts. "
+                            + "Use the OpaInput id %s to find all its parts",
+                    opaPartsCount, largeOpaInputId);
+            opaInput.getLogger().warn(
+                    "OPA policy verification denied for solutionId [{}] and policies {}."
+                            + " \nOpaInput: {} \nOpaResponses: {} \nPoliciesContents: {} ",
+                    solutionId, policyNames, opaInputMessage, opaResponses, policiesContents);
+
+            for (int i = 0; i < opaPartsCount; i++) {
+                opaInput.getLogger().warn("OpaInput part {} of {} for OpaInput id {} \n{}",
+                        i + 1, opaPartsCount, largeOpaInputId, opaInputParts.get(i));
+            }
+        }
+    }
+
+    static List<String> splitByNewLineAroundMaxLimit(String parsingString, int maxLimit) {
+        List<String> result = new ArrayList<>();
+        int lastNewLineIndexFromMaxLimit;
+        while (StringUtils.length(parsingString) > maxLimit) {
+            lastNewLineIndexFromMaxLimit = StringUtils.lastIndexOf(parsingString, System.lineSeparator(), maxLimit);
+            if (lastNewLineIndexFromMaxLimit < 0) {
+                result.addAll(Lists.newArrayList(Splitter.fixedLength(maxLimit).split(parsingString)));
+                return result;
+            }
+            result.add(StringUtils.substring(parsingString, 0, lastNewLineIndexFromMaxLimit));
+            parsingString = StringUtils.substring(parsingString, ++lastNewLineIndexFromMaxLimit);
+        }
+
+        if (parsingString.length() <= maxLimit) {
+            result.add(parsingString);
+        }
+
+        return result;
+    }
+
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
-    //until Authz builds the policies bundles for them an their opa containers downloads them.
+//until Authz builds the policies bundles for them and their opa containers downloads them.
     private class StartupVerifier extends InternalVerifier {
 
         private StartupVerifier(PolicyVerifier parent) {
@@ -213,8 +259,8 @@ public class PolicyVerifier {
                 String solutionIdStart = solutionId + ".";
                 var res = policyNames.stream()
                         .map(policyName -> policyName.startsWith(solutionIdStart)
-                                           ? policyName
-                                           : solutionIdStart + policyName)
+                                ? policyName
+                                : solutionIdStart + policyName)
                         .collect(Collectors.toList());
                 return Single.just(res);
             }

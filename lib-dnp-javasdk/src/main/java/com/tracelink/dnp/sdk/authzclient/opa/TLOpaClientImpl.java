@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -22,9 +23,9 @@ import java.util.regex.Pattern;
 public class TLOpaClientImpl implements TLOpaClient {
     private static final int OPA_CLIENT_PORT = 8181;
     private static final String OPA_CLIENT_HOST = "localhost";
-    private static final String VERSION_PREFIX = "/v1";
-    private static final String DATA_OPERATION = "/data";
-    private static final String POLICY_OPERATION = "/policies";
+    private static final String VERSION_AND_DATA_PATH = "/v1/data/";
+    private static final String VERSION_AND_POLICIES_PATH = "/v1/policies/";
+    private static final String TAR_GZ_EXT_PATH = ".tar.gz/";
     private static final List<String> RESERVED_REGO_KEYWORDS = List.of("as", "default", "else", "false", "import",
             "package", "not", "null", "true", "with", "some");
     private static final String UNSUPPORTED_REGO_SYMBOLS_REGEX =
@@ -45,8 +46,8 @@ public class TLOpaClientImpl implements TLOpaClient {
     @Override
     public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
         return Single.fromCallable(() -> httpClient
-                .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                .as(BodyCodec.string()))
+                        .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                        .as(BodyCodec.string()))
                 .flatMap(request -> this.send(request, input));
     }
 
@@ -57,8 +58,8 @@ public class TLOpaClientImpl implements TLOpaClient {
     @Override
     public Single<JsonObject> getDataForPath(String dataPath) {
         return Single.fromCallable(() -> httpClient
-                .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
-                .as(BodyCodec.string()))
+                        .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                        .as(BodyCodec.string()))
                 .flatMap(request -> this.send(request, StringUtils.EMPTY));
     }
 
@@ -84,7 +85,7 @@ public class TLOpaClientImpl implements TLOpaClient {
     }
 
     private String buildFullOpaDataPath(String partialDataPath) {
-        return VERSION_PREFIX + DATA_OPERATION + "/" + normalizeDataPath(partialDataPath);
+        return VERSION_AND_DATA_PATH + normalizeDataPath(partialDataPath);
     }
 
     static String normalizeDataPath(String dataPath) {
@@ -124,8 +125,8 @@ public class TLOpaClientImpl implements TLOpaClient {
     @Override
     public Single<JsonObject> getPolicy(String policyFullName) {
         return Single.fromCallable(() -> httpClient
-                .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))
-                .as(BodyCodec.string()))
+                        .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaPolicyPath(policyFullName))
+                        .as(BodyCodec.string()))
                 .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
                 .flatMap(response -> {
                     if (response.statusCode() > 300) {
@@ -145,8 +146,15 @@ public class TLOpaClientImpl implements TLOpaClient {
                 .flatMap(Try::toSingle);
     }
 
-    private String buildFullOpaPolicyPath(String partialDataPath) {
-        return VERSION_PREFIX + POLICY_OPERATION + "/"
+    static String buildFullOpaPolicyPath(String partialDataPath) {
+        var policiesBundleName = EnvironmentUtils.getDeploymentName();
+        if (StringUtils.isBlank(policiesBundleName)) {
+            throw new IllegalStateException("Failed to compute policy bundle name "
+                    + "because the deployment name could not be found");
+        } else {
+            policiesBundleName += TAR_GZ_EXT_PATH;
+        }
+        return VERSION_AND_POLICIES_PATH + policiesBundleName
                 + normalizePolicyPackageNameForRego(partialDataPath) + ".rego";
     }
 

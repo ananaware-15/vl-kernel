@@ -229,9 +229,25 @@ public class MPFS3Client {
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
                                           String dataspace) {
+        return generateKeyV2Bucket(
+                keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.STATIC.toString().toLowerCase());
+    }
+
+    /**
+     * Generates an s3 key for a v2 message with a specified bucket.
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @param bucketName    name of the bucket
+     * @return String key
+     */
+    protected static String generateKeyV2Bucket(String keyRelative, String ownerId, String publishedDate,
+                                          String dataspace, String bucketName) {
         String delimiter = "/";
         return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
+                bucketName,
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,

@@ -549,8 +549,8 @@ public class MPFS3Helper {
                                     .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                                     .map(resp -> {
                                         message.setS3VersionId(resp.versionId());
-                                        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate,
-                                                dataspace);
+                                        return MPFS3Client.generateKeyV2Bucket(messageProcessingId, ownerId, publishedDate,
+                                                dataspace, bucket.toString().toLowerCase());
                                     }));
                 });
     }

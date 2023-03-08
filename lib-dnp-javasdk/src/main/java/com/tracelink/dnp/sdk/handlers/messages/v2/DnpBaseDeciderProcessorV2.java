@@ -239,7 +239,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
-        .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
         .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                 || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
                 ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
@@ -680,8 +679,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         mpfIntermediateMessage.getContextLogger()
                 .debug("Writing children to s3 message key: {}", s3MessageKey);
         return mpfS3Helper.getAndDecodeS3File(s3MessageKey, mpfS3Client, mpfIntermediateMessage.getContextLogger())
-                .flatMap(message -> timerOrOutboundRequestExists ? Single.just(message)
-                        : updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType()))
+                .flatMap(message -> timerOrOutboundRequestExists
+                        ? Single.just(message)
+                        : addAllOutgoingOutboundMessages(childRequests, mpfIntermediateMessage)
+                        .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
+                                deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey, mpfS3Client)
                         .map(s3Id -> message))
@@ -689,7 +691,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
                                 message.getS3VersionId(), mpfIntermediateMessage.getContextLogger()))
                         .andThen(Completable.defer(() -> timerOrOutboundRequestExists
-                                ? updateChildListAndHistory(message, childRequests, deciderReturnV2.getActionType())
+                                ? addAllOutgoingOutboundMessages(childRequests, mpfIntermediateMessage)
+                                .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
+                                        deciderReturnV2.getActionType()))
                                 .flatMap(updatedMessage -> mpfS3Helper.saveMPFMessageToS3(updatedMessage,
                                         s3MessageKey, mpfS3Client))
                                 .ignoreElement()

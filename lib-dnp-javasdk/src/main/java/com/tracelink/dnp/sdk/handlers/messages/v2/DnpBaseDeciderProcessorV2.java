@@ -805,17 +805,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                       String parentVersionId) {
         return Json.decodeValueRelaxed(outboundMessagePayload.getData().getAppS3Message(), Message.class).toSingle()
                 .flatMapCompletable(decodedAppS3Message -> {
+                    Completable updateCompletable = Completable.complete();
                     if (CollectionUtils.isNotEmpty(decodedAppS3Message.getStack())) {
-                        getLatestMessageStackEntry(decodedAppS3Message).setS3VersionId(parentVersionId);
-                        return Json.encode(decodedAppS3Message).toSingle()
+                        updateCompletable = Completable.fromAction(() ->
+                                getLatestMessageStackEntry(decodedAppS3Message).setS3VersionId(parentVersionId))
+                                .andThen(Single.defer(() -> Json.encode(decodedAppS3Message).toSingle()))
                                 .flatMap(encodedAppS3Message -> {
                                     outboundMessagePayload.getData().setAppS3Message(encodedAppS3Message);
                                     return Json.encode(outboundMessagePayload).toSingle();
                                 }).flatMapCompletable(encodedOutboundMessagePayload -> Completable.fromAction(() ->
                                         outgoingOutboundMessage.setPayload(encodedOutboundMessagePayload)));
-                    } else {
-                        return Completable.complete();
                     }
+                    return updateCompletable;
                 });
     }
 

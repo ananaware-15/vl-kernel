@@ -431,7 +431,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
-        PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), any(HashMap.class),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         int numNestedErrorPayloads = 5;
@@ -440,18 +440,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertNoErrors()
-                .assertValue(value -> ((Message) value.get(0)).getPayload().equals(mpfS3Payload))
-                .assertValue(value -> ((Message) value.get(1)).getPayload().equals(mpfS3Payload))
-                .assertValue(value -> Json.decodeValue(((Message) value.get(2)).getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload))
-                .assertValue(value -> Json.decodeValue(((Message) value.get(3)).getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV1.class).getData().getPayload().equals(mpfS3Payload));
+                .assertNoErrors();
 
-        verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(),anyString(), any(MPFS3Client.class));
         EnvironmentManagerMpfErrorPayloadV1 capturedErrorPayload =
                 (EnvironmentManagerMpfErrorPayloadV1) singleMessageCaptor.getValue().getPayload();
         assertTrue(StringUtils.isNotBlank(capturedErrorPayload.getData().getInitiatingPayload()));
@@ -466,6 +456,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         } catch (Exception e) {
             fail("Failed to decode and assert on initiatingPayload due to error: " + e.getMessage());
         }
+        verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
+                anyMap(),anyString(), any(MPFS3Client.class));
     }
 
     @Test

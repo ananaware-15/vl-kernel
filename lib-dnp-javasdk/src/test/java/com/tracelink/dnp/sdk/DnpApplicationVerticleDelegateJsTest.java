@@ -495,8 +495,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("test-name"))
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("test-ID"))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
                 .assertValue(list -> {
                     Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();

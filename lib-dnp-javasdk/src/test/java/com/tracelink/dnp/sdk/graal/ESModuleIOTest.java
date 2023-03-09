@@ -54,12 +54,12 @@ public class ESModuleIOTest {
     }
 
     @Test
-    public void testExistsSuccess() throws URISyntaxException {
+    public void testExistsSuccess() {
         assertTrue(moduleIO.exists("file:" + validFile));
     }
 
     @Test
-    public void testExistsFalse() throws URISyntaxException {
+    public void testExistsFalse() {
         assertFalse(moduleIO.exists("file:" + invalidFile));
     }
 
@@ -78,7 +78,7 @@ public class ESModuleIOTest {
 
     @Test(expected = IOException.class)
     public void testParentNotFound() throws IOException, URISyntaxException {
-        String uri = "file:" + rootDirectory.resolve("no-such-directory");
+        String uri = "file:" + rootDirectory.resolve("no-such-directory/no-such-file.js");
         moduleIO.getParent(uri);
     }
 

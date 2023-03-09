@@ -90,7 +90,7 @@ public class WorldviewWorkflowHelper {
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
-    private static final String INVALID_TRANSITION = "Invalid transition";
+    public static final String INVALID_TRANSITION = "Invalid transition";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE";
@@ -474,6 +474,19 @@ public class WorldviewWorkflowHelper {
                         .withFromState(new WorkflowState()
                                 .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
+        return sendConditionEvent(context, condition, redisClient);
+    }
+
+    /**
+     * Sends the event to the app to evaluate the transition condition.
+     *
+     * @param context DNP Context
+     * @param condition Evnet ot send
+     * @param redisClient Redis client to check for rebuild
+     * @return Completable if successful
+     */
+    public static Completable sendConditionEvent(
+            DnpContextRx context, CommonConditionV1 condition, RedisClient redisClient) {
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().getBaseState()
                 .equals(condition.getData().getToState().getBaseState())) {
@@ -503,9 +516,13 @@ public class WorldviewWorkflowHelper {
                                                     DnpContextRx context,
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
                                                     RedisClient redisClient) {
-        return !shouldProcessTransition(condition, bypassWorkflow)
-                ? Single.just(false)
-                : startTransition(condition, context, workflowWorldviewAdapter, redisClient);
+
+        if (!shouldProcessTransition(condition, bypassWorkflow)) {
+            return Single.just(false);
+        } else {
+            condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
+            return startTransition(condition, context, redisClient);
+        }
     }
 
     /**
@@ -582,16 +599,12 @@ public class WorldviewWorkflowHelper {
      *
      * @param condition   Condition request to be populated
      * @param context     write context
-     * @param workflowWorldviewAdapter Adapter that carries out workflow operations against WV client
      * @param redisClient redis client
      * @return Status of the transition and write result
      */
-    private static Single<Boolean> startTransition(CommonConditionV1 condition,
-                                                   DnpContextRx context,
-                                                   WorkflowWorldviewAdapter workflowWorldviewAdapter,
-                                                   RedisClient redisClient) {
+    public static Single<Boolean> startTransition(
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient) {
         Timer.Sample timerMeasure = Timer.start();
-        condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
@@ -899,7 +912,7 @@ public class WorldviewWorkflowHelper {
      * @param objectType  - objectType for Workflow
      * @return workflow version id
      */
-    private static Single<String> workflowVersionExistsInRedis(
+    public static Single<String> workflowVersionExistsInRedis(
             DnpContextRx context, RedisClient redisClient, String objectType) {
         String contextualOwner = context.headers().event().contextualOwner();
         String workflowVersionKey = String.join(":", contextualOwner, objectType);
@@ -1132,17 +1145,32 @@ public class WorldviewWorkflowHelper {
     public static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflowFromRedis(
             DnpContextRx context, String workflowType, String baseState, String subState, String workflowVersionId,
             RedisClient redisClient) {
-        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
         return getWorkflowData(context, workflowType, workflowVersionId, redisClient)
-                .flatMap(workflow -> WorkflowUtils.getNextStates(
-                        context, workflow, currentState, context.headers().event().contextualOwner())
-                        .flatMap(nextStates -> nextStates.isEmpty()
-                                && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
-                                && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
-                                context.headers().event().contextualOwner())
-                                ? WorkflowUtils.getNextStates(
-                                context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
-                                : Single.just(nextStates)));
+                .flatMap(workflow ->
+                        getNextStatesInWorkflow(context, workflowType, baseState, subState, workflow));
+    }
+
+    /**
+     * Gets the next states in the workflow from provided workflow blob.
+     *
+     * @param context      - dnp context
+     * @param workflowType - type of workflow and id
+     * @param baseState    - base state
+     * @param subState     - sub state
+     * @param workflow     - full workflow information
+     * @return List of possible next states
+     */
+    public static Single<List<WorkflowUtils.WorkflowState>> getNextStatesInWorkflow(
+            DnpContextRx context, String workflowType, String baseState, String subState, WorkflowData workflow) {
+        WorkflowUtils.WorkflowState currentState = new WorkflowUtils.WorkflowState(baseState, subState, null, null);
+        return WorkflowUtils.getNextStates(context, workflow, currentState, context.headers().event().contextualOwner())
+                .flatMap(nextStates -> nextStates.isEmpty()
+                        && StringUtils.contains(workflowType, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
+                        && !StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID,
+                        context.headers().event().contextualOwner())
+                        ? WorkflowUtils.getNextStates(
+                        context, workflow, currentState, GlobalConstants.PROMETHEUS_OWNER_ID)
+                        : Single.just(nextStates));
     }
 
     /**
@@ -1154,7 +1182,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return Single of Workflow
      */
-    private static Single<WorkflowData> getWorkflowData(DnpContextRx context, String workflowType,
+    public static Single<WorkflowData> getWorkflowData(DnpContextRx context, String workflowType,
                                                         String workflowVersionId, RedisClient redisClient) {
 
         return getBaseWorkflowData(context, workflowVersionId, redisClient)
@@ -1174,7 +1202,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return workflow data
      */
-    private static Single<String> getBaseWorkflowData(DnpContextRx context,
+    public static Single<String> getBaseWorkflowData(DnpContextRx context,
                                                       String workflowVersionId,
                                                       RedisClient redisClient) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_BASE_WORKFLOW_DATA_HASH,

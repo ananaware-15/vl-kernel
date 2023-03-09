@@ -11,9 +11,9 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -28,8 +28,6 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchCoreClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -2118,6 +2116,119 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Assert.assertEquals(2, deleteResponse.getDeleted());
     }
 
+    /**
+     * To test the type ahead query on single non nested field
+     *
+     * @throws Exception
+     */
+    @Test
+    public void testTypeAheadQueryOnNonNestedField() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        //To create an object of type ahead query
+        TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
+        typeAheadQuery.setQuery("sc");
+        typeAheadQuery.setFields("dnpUser.college");
+
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser", "")
+                .withTypeAheadQuery(typeAheadQuery)
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    /**
+     * To test the type ahead query on single nested field
+     *
+     * @throws Exception
+     */
+    @Test
+    public void testTypeAheadQueryOnSingleNestedField() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        //To create an object of type ahead query
+        TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
+        typeAheadQuery.setQuery("bas");
+        typeAheadQuery.setFields("dnpUser.hobbies.tag");
+
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser", "")
+                .withTypeAheadQuery(typeAheadQuery)
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    /**
+     * To test the type ahead query on multiple nested field belong to different nested paths
+     *
+     * @throws Exception
+     */
+    @Test
+    public void testTypeAheadQueryOnMultipleNestedField() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        //To create an object of type ahead query
+        TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
+        typeAheadQuery.setQuery("tes");
+        typeAheadQuery.setFields("dnpUser.hobbies.tag", "dnpUser.phones.phoneNumberType");
+
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser", "")
+                .withTypeAheadQuery(typeAheadQuery)
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+
+    }
+
+    /**
+     * To test the type ahead query in combination with queryStringQuery & nested query
+     *
+     * @throws Exception
+     */
+    @Test
+    public void testTypeAheadQueryWithQueryStringQueryAndNestedQuery() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
+                "\"query\": {\n" +
+                "\"bool\": {\n" +
+                "\"must\": [\n" +
+                "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
+                "]\n" +
+                " }\n" +
+                "},\n" +
+                "\"score_mode\": \"avg\"\n" +
+                "  }";
+
+
+        //To create an object of type ahead query
+        TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
+        typeAheadQuery.setQuery("sc");
+        typeAheadQuery.setFields("dnpUser.college");
+
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
+                        "john",
+                        nestedQueryJsonString,
+                        "AND")
+                .withTypeAheadQuery(typeAheadQuery)
+                .build();
+        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+    }
 
     private BulkResponse deleteData(ElasticsearchClientRx elasticsearchClientRx, List<String> keys) {
         return elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, keys).blockingGet();

@@ -22,7 +22,7 @@ public class HotReloadProviderImpl implements HotReloadProvider {
         return Try.ofNullable(context)
                 .map(DnpContextRxImpl.class::cast)
                 .map(DnpContextRxImpl::getModuleContext)
-                .map(mc -> HotReloadRegistry.getController(moduleName, mc.getManifestId()))
+                .map(mc -> HotReloadRegistry.getController(moduleName, mc.getManifestId(), context.log()))
                 .getOrElseGet(ex -> {
                     context.log().error("Failed to get controller for [" + moduleName + "]", ex);
                     return Optional.empty();

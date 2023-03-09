@@ -11,6 +11,8 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -27,7 +29,7 @@ public class VerticleMessenger {
     private final Map<VerticleTopic, List<SubscriptionInfo>> subscriptionTable;
 
     public VerticleMessenger() {
-        subscriptionTable = Maps.newHashMap();
+        subscriptionTable = Maps.newConcurrentMap();
     }
 
     /**
@@ -50,7 +52,9 @@ public class VerticleMessenger {
      * @return True if the subscription was removed; false if it was not found
      */
     public boolean unsubscribe(String subscriptionId) {
-        return subscriptionTable.values().stream().flatMap(Collection::stream)
+        return Lists.newArrayList(subscriptionTable.values()).stream()
+                .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
                 .filter(info -> info.id.equals(subscriptionId))
                 .findFirst()
                 .map(sub -> subscriptionTable.get(sub.topic).remove(sub))
@@ -64,7 +68,10 @@ public class VerticleMessenger {
      * @param data  - Data message to send to the topic
      */
     public void publish(VerticleTopic topic, JsonObject data) {
-        var subs = subscriptionTable.get(topic);
+        List<SubscriptionInfo> subs = Optional.ofNullable(subscriptionTable.get(topic))
+                .map(Lists::newArrayList)
+                .orElse(Lists.newArrayList());
+
         if (CollectionUtils.isNotEmpty(subs)) {
             Observable.fromIterable(subs)
                     .map(SubscriptionInfo::getCallback)

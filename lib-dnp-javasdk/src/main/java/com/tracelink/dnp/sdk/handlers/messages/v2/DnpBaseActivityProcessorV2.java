@@ -95,12 +95,14 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                  TLActivityReturnV2 activityReturn) {
+                                                     TLActivityReturnV2 activityReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()));
+                        mpfIntermediateMessage.getContext()))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

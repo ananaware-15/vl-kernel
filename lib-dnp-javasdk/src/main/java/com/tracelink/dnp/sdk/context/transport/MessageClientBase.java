@@ -216,6 +216,8 @@ public class MessageClientBase {
      */
     protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
         return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
+                .map(message -> message.withDestinationTLRegion(null))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -254,14 +256,14 @@ public class MessageClientBase {
     private Completable publishFactMultiRegion(String messageType, TLObject payload, AdminMessageOptions messageOptions,
                                                EventClientHolder eventClientHolder) {
         return validateAndCreateFactMessage(messageType, payload, messageOptions)
-                // TODO TL-2854: Pass to create fact message once have current region default
-                .map(message -> message.withDestinationTLRegion(messageOptions.getDestinationRegion()))
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(factMessage -> saveMultiRegionMessageToS3(factMessage)
                         // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                NotificationMessageUtils.createOutboundMpfFactMessage(factMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> Json.encode(factMessage).toSingle().flatMap(encodedMessage ->
+                                NotificationMessageUtils.createOutboundMpfFactMessage(
+                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
+                                                factMessage.getDestinationTLRegion()),
+                                        factMessage.getContext().getHeaders(), logger, Optional.empty())))))
                 .flatMapCompletable(outboundFactMessage -> sendKafkaMessage(outboundFactMessage, false,
                         false, false, eventClientHolder));
     }
@@ -565,7 +567,9 @@ public class MessageClientBase {
                                           EventClientHolder holder) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
-                        messageService, payload, header, Optional.empty(), messageOptions)))
+                        messageService, payload, header, Optional.empty(), messageOptions)
+                        // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
+                        .map(message -> message.withDestinationTLRegion(null))))
                 .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
                         holder));
     }
@@ -612,14 +616,13 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                // TODO TL-2854: Pass to create request message once have current region default
-                .map(requestMessage -> requestMessage.withDestinationTLRegion(messageOptions.getDestinationRegion()))
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(requestMessage -> saveMultiRegionMessageToS3(requestMessage)
                         // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> Json.encode(requestMessage).toSingle().flatMap(encodedMessage ->
+                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage,
+                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
+                                                requestMessage.getDestinationTLRegion()), logger, Optional.empty())))))
                 .flatMapCompletable(outboundRequestMessage -> sendKafkaMessage(outboundRequestMessage, false,
                         false, false, eventClientHolder));
     }

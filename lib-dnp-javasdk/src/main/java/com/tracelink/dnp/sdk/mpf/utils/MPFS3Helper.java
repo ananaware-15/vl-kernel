@@ -656,14 +656,14 @@ public class MPFS3Helper {
                                                     + "] is already in MPF's s3. Replacing with URI: " + uri);
                                             payload.put(fieldNames.get(0), uri);
                                             if (message.isPresent()) {
-                                                return Maybe.fromCallable(() -> Timer.start())
-                                                        .flatMap(sample -> mpfs3Client.getObjectAttributes(uri)
+                                                return Single.fromCallable(() -> Timer.start())
+                                                        .flatMapMaybe(sample -> mpfs3Client.getObjectAttributes(uri)
                                                             .flatMapMaybe(attrResp -> {
                                                                 message.get().increaseTotalMessageSize(
                                                                         attrResp.objectSize());
                                                                 return Maybe.empty();
-                                                            }).doOnEvent((val, err) ->
-                                                                        sample.stop(getObjectAttributesTimer))
+                                                            }).doOnEvent((val, err) -> sample.stop(
+                                                                    getObjectAttributesTimer))
                                                                 .flatMap(ign -> Maybe.empty()));
                                             }
                                             return Maybe.empty();

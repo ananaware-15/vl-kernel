@@ -111,7 +111,7 @@ public class PolicyVerifier {
                     .doOnError(error -> opaInput.getLogger().error("Failed to get policies", error))
                     .onErrorReturnItem(new ArrayList<>())
                     .doOnSuccess(policiesContents -> PolicyVerifier.logPolicyVerifyDenied(opaInput, solutionId,
-                            policyNames, opaResponses, policiesContents, 15000))
+                            policyNames, opaResponses, policiesContents, 10000))
                     .doOnError(error -> opaInput.getLogger().error("Logging opa results failed", error))
                     .ignoreElement()
                     .onErrorComplete();

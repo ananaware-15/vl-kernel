@@ -111,7 +111,7 @@ public class PolicyVerifier {
                     .doOnError(error -> opaInput.getLogger().error("Failed to get policies", error))
                     .onErrorReturnItem(new ArrayList<>())
                     .doOnSuccess(policiesContents -> PolicyVerifier.logPolicyVerifyDenied(opaInput, solutionId,
-                            policyNames, opaResponses, policiesContents, 10000))
+                            policyNames, opaResponses, policiesContents, 12000))
                     .doOnError(error -> opaInput.getLogger().error("Logging opa results failed", error))
                     .ignoreElement()
                     .onErrorComplete();
@@ -157,7 +157,6 @@ public class PolicyVerifier {
             var sbIdx = StringUtils.lastIndexOf(parsingString, "]", maxLimit);
             var cbIdx = StringUtils.lastIndexOf(parsingString, "}", maxLimit);
             lastMarkerIndexFromMaxLimit = NumberUtils.max(commaIdx, sbIdx, cbIdx);
-            //lastNewLineIndexFromMaxLimit = StringUtils.lastIndexOf(parsingString, ",", maxLimit);
             if (lastMarkerIndexFromMaxLimit < 0) {
                 result.addAll(Lists.newArrayList(Splitter.fixedLength(maxLimit).split(parsingString)));
                 return result;

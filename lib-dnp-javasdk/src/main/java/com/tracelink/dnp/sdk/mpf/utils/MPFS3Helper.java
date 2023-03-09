@@ -42,7 +42,6 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.net.URL;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -76,6 +75,7 @@ public class MPFS3Helper {
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
+    private final Timer getObjectAttributesTimer;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Failed to copy presignedUrl for field [%s] of payload with schema name %s";
     static final String PRESIGNED_URL_GENERATE_FAILED =
@@ -101,6 +101,7 @@ public class MPFS3Helper {
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
+        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
     }
 
     /**
@@ -609,7 +610,7 @@ public class MPFS3Helper {
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
                     return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key,
-                            logger, Optional.empty(), null)
+                            logger, Optional.empty(), null) // TODO TL-5705 remove null client when switch is made
                             .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
                                             S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
                                     .ignoreElement())
@@ -655,12 +656,15 @@ public class MPFS3Helper {
                                                     + "] is already in MPF's s3. Replacing with URI: " + uri);
                                             payload.put(fieldNames.get(0), uri);
                                             if (message.isPresent()) {
-                                                return mpfs3Client.getObjectAttributes(uri)
-                                                        .flatMapMaybe(attrResp -> {
-                                                            message.get().increaseTotalMessageSize(
-                                                                    attrResp.objectSize());
-                                                            return Maybe.empty();
-                                                        });
+                                                return Maybe.fromCallable(() -> Timer.start())
+                                                        .flatMap(sample -> mpfs3Client.getObjectAttributes(uri)
+                                                            .flatMapMaybe(attrResp -> {
+                                                                message.get().increaseTotalMessageSize(
+                                                                        attrResp.objectSize());
+                                                                return Maybe.empty();
+                                                            }).doOnEvent((val, err) -> sample.stop(
+                                                                    getObjectAttributesTimer))
+                                                                .flatMap(ign -> Maybe.empty()));
                                             }
                                             return Maybe.empty();
                                         }
@@ -750,8 +754,8 @@ public class MPFS3Helper {
      * @param destinationS3Key            Full S3 key of MPF S3 location to copy presigned url to
      * @param ownerId                     Owner id of message containing presignedUrls to copy
      * @param mpfS3Client                 MPF S3 client
-     * @param message                     message to update
      * @param logger                      ContextLogger
+     * @param message                     message to update
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
      */
     private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldPath,

@@ -306,7 +306,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
                                 .withData(((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
                                         .getData().withPresignedS3MessageFile(
-                                                mpfS3Client.generatePresignedUrl(
+                                                mpfS3Client.generatePresignedUrlTransfer(
                                                         ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
                                                                 .getData().getPresignedS3MessageFile()
                                                 )

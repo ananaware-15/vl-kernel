@@ -402,7 +402,8 @@ public class MPFS3Client {
     /**
      * Generate pre-signed url for given s3 file.
      *
-     * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @param sourceS3Key   S3 location to generate pre-signedurl for.
+     * @param bucket        S3 bucket to generate pre-signedurl for.
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */

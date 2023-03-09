@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -24,7 +25,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -227,14 +227,15 @@ public class RequestMessageUtils {
     /**
      * The method to create a v2 Request message from an executed timer.
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param stack           - message stack
-     * @param timerHolder     - timer message holder
+     * @param logger           - contextLogger to log errors
+     * @param messageType      - message type
+     * @param messageService   - message service
+     * @param payload          - payload
+     * @param header           - Headers for the message being created
+     * @param translateClient  - translateClient
+     * @param stack            - message stack
+     * @param timerHolder      - timer message holder
+     * @param messageFlowState - message flow state
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestFromTimer(ContextLogger logger, String messageType,
@@ -242,7 +243,8 @@ public class RequestMessageUtils {
                                                          HeadersInternalRequestHeaderV2 header,
                                                          Optional<TranslateClient> translateClient,
                                                          List<MessageStackEntry> stack,
-                                                         TimerRequestHolder timerHolder) {
+                                                         TimerRequestHolder timerHolder,
+                                                         TLMessageFlowState messageFlowState) {
 
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
@@ -256,7 +258,7 @@ public class RequestMessageUtils {
                                             MessageUtils.createTimerMessageInternalRequestHeader(
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
-                                            stack, timerHolder)
+                                            stack, timerHolder, messageFlowState)
                                     .withRetrialConfiguration(retrialConfig);
                         }
                 );
@@ -401,7 +403,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, MessageFlowState messageFlow) {
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
         return Completable.fromCallable(() -> {
             validateMessageOptions(messageOptions);
             populateRetrialDefaultsIfNeeded(messageOptions);
@@ -482,7 +484,7 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageKey, MessageFlowState messageFlow) {
+                                                        String requestS3MessageKey, TLMessageFlowState messageFlow) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,

@@ -481,7 +481,8 @@ public class MessageClientBase {
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder)))
+                        Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
+                        requestHolder.getMessageFlowState())))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                 message, mpfs3Helper, s3Client))

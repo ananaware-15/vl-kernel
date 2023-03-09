@@ -7,11 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -118,7 +118,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {
-        MessageFlowState state = message.getMessageFlow();
+        TLMessageFlowState state = message.getMessageFlow();
         return Objects.isNull(state) ? Pair.of("", "")
                 : Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
     }
@@ -129,7 +129,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      *
      * @param state object to update
      */
-    public void updateMessageFlowState(MessageFlowState state) {
+    public void updateMessageFlowState(TLMessageFlowState state) {
         message.setMessageFlow(state);
     }
 
@@ -139,7 +139,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      *
      * @return state object to read
      */
-    public MessageFlowState getMessageFlowState() {
+    public TLMessageFlowState getMessageFlowState() {
         return message.getMessageFlow();
     }
 }

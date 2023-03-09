@@ -63,6 +63,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TLObject payload,
                                                      long msUntilExecute, long timerRecurInterval,
                                                      ContextLogger logger) {
+        //TODO TL-3079 update after data model changes
         return MPFErrorHandlingUtil
                 .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute)
                 .andThen(NotificationMessageUtils.createFactMessage(logger,

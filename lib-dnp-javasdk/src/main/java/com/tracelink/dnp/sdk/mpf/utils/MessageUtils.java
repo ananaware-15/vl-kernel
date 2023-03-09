@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
@@ -50,7 +51,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
@@ -743,7 +743,7 @@ public class MessageUtils {
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        MessageFlowState messageFlow) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -781,6 +781,7 @@ public class MessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param timerHolder         - holder for timer values
+     * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
     public static Message createTimerRequestMessage(ContextLogger logger, String messageType,
@@ -790,7 +791,8 @@ public class MessageUtils {
                                                     String messageProcessingId,
                                                     Optional<TranslateClient> translateClient,
                                                     List<MessageStackEntry> stack,
-                                                    TimerRequestHolder timerHolder) {
+                                                    TimerRequestHolder timerHolder,
+                                                    TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -799,7 +801,7 @@ public class MessageUtils {
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
-                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
+                .withMessageFlow(messageFlowState)
                 .withContext(new MessageContext()
                         .withHeaders(header)
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
@@ -850,7 +852,7 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                MessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();

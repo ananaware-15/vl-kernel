@@ -11,6 +11,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.math.NumberUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -111,7 +112,9 @@ public class PolicyVerifier {
                     .onErrorReturnItem(new ArrayList<>())
                     .doOnSuccess(policiesContents -> PolicyVerifier.logPolicyVerifyDenied(opaInput, solutionId,
                             policyNames, opaResponses, policiesContents, 15000))
-                    .ignoreElement();
+                    .doOnError(error -> opaInput.getLogger().error("Logging opa results failed", error))
+                    .ignoreElement()
+                    .onErrorComplete();
         }
 
         abstract Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson,
@@ -148,15 +151,19 @@ public class PolicyVerifier {
 
     static List<String> splitByNewLineAroundMaxLimit(String parsingString, int maxLimit) {
         List<String> result = new ArrayList<>();
-        int lastNewLineIndexFromMaxLimit;
+        int lastMarkerIndexFromMaxLimit;
         while (StringUtils.length(parsingString) > maxLimit) {
-            lastNewLineIndexFromMaxLimit = StringUtils.lastIndexOf(parsingString, System.lineSeparator(), maxLimit);
-            if (lastNewLineIndexFromMaxLimit < 0) {
+            var commaIdx = StringUtils.lastIndexOf(parsingString, ",", maxLimit);
+            var sbIdx = StringUtils.lastIndexOf(parsingString, "]", maxLimit);
+            var cbIdx = StringUtils.lastIndexOf(parsingString, "}", maxLimit);
+            lastMarkerIndexFromMaxLimit = NumberUtils.max(commaIdx, sbIdx, cbIdx);
+            //lastNewLineIndexFromMaxLimit = StringUtils.lastIndexOf(parsingString, ",", maxLimit);
+            if (lastMarkerIndexFromMaxLimit < 0) {
                 result.addAll(Lists.newArrayList(Splitter.fixedLength(maxLimit).split(parsingString)));
                 return result;
             }
-            result.add(StringUtils.substring(parsingString, 0, lastNewLineIndexFromMaxLimit));
-            parsingString = StringUtils.substring(parsingString, ++lastNewLineIndexFromMaxLimit);
+            result.add(StringUtils.substring(parsingString, 0, ++lastMarkerIndexFromMaxLimit));
+            parsingString = StringUtils.substring(parsingString, lastMarkerIndexFromMaxLimit);
         }
 
         if (parsingString.length() <= maxLimit) {

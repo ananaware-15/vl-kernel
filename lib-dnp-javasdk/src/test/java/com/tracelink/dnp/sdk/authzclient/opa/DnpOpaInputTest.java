@@ -505,7 +505,7 @@ public class DnpOpaInputTest {
         var opaInputString = input.toJson().encodePrettily().get();
         var opaParts = PolicyVerifier.splitByNewLineAroundMaxLimit(opaInputString, partMaxLimit);
         assertEquals((int) Math.ceil((double) opaInputString.length() / partMaxLimit), opaParts.size());
-        opaParts.forEach(part -> assertTrue(part.length() < partMaxLimit));
+        opaParts.forEach(part -> assertTrue(part.length() <= partMaxLimit));
     }
 
     private DnpOpaInput createDnpOpaInputForIsSystemDebugInvokedByThisApp(Map<String, Object> stackInfo) {

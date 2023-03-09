@@ -280,6 +280,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
         verify(mpfS3Client, never()).generatePresignedUrl(anyString());
+        verify(mpfS3Client, never()).generatePresignedUrlTransfer(anyString());
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
         assertEquals("S3msg", ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
@@ -308,7 +309,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         String presignedS3MessageFile = "presignedS3MessageFile";
-        when(mpfS3Client.generatePresignedUrl(any())).thenReturn(presignedS3MessageFile);
+        when(mpfS3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
 
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
@@ -321,7 +322,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
-        verify(mpfS3Client, times(1)).generatePresignedUrl(anyString());
+        verify(mpfS3Client, times(1)).generatePresignedUrlTransfer(anyString());
         assertEquals(presignedS3MessageFile, ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
     }

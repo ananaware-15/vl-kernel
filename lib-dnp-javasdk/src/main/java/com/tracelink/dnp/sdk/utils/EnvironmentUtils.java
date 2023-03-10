@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,6 +29,9 @@ public class EnvironmentUtils {
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
                     "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
+
+    private static final String DEPLOYMENT_NAME =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEPLOYMENT_NAME", StringUtils.EMPTY);
 
     /**
      * Gets the default number of retries for exception thrown by app-config not found in redis
@@ -125,6 +130,15 @@ public class EnvironmentUtils {
      */
     public static List<String> getMpfRetryableExceptions() {
         return MPF_RETRYABLE_EXCEPTIONS;
+    }
+
+    /**
+     * Gets the deployment name
+     *
+     * @return a String denoting the deployment name
+     */
+    public static String getDeploymentName() {
+        return DEPLOYMENT_NAME;
     }
 
     /**

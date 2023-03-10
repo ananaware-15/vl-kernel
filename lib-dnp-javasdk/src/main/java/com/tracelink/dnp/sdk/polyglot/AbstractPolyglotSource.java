@@ -1,0 +1,70 @@
+package com.tracelink.dnp.sdk.polyglot;
+
+import com.tracelink.dnp.sdk.utils.JsUtils;
+import org.graalvm.polyglot.Source;
+
+import java.nio.file.Path;
+
+public abstract class AbstractPolyglotSource implements PolyglotSource {
+
+    private final Source source;
+
+    /**
+     * Construct AbstractPolyglotSource.
+     *
+     * @param language - Source language
+     * @param mimeType - Mime type
+     * @param builder  - Source builder
+     */
+    protected AbstractPolyglotSource(Language language, String mimeType, PolyglotSourceBuilder builder) {
+        Source.Builder sourceBuilder;
+
+        Path path = builder.getPath();
+        if (path != null) {
+            sourceBuilder = Source.newBuilder(language.id(), path.toFile()).name(builder.getName());
+        } else {
+            sourceBuilder = Source.newBuilder(language.id(), builder.getCharacters(), builder.getName());
+        }
+
+        this.source = sourceBuilder
+                .mimeType(mimeType)
+                .cached(builder.isCached())
+                .internal(builder.isInternal())
+                .buildLiteral();
+    }
+
+    /**
+     * Get the underlying Graal Source.
+     *
+     * @return Source
+     */
+    @Override
+    public Source getSource() {
+        return source;
+    }
+
+    /**
+     * Get the source name.
+     *
+     * @return Name
+     */
+    @Override
+    public String getName() {
+        return source.getName();
+    }
+
+    /**
+     * Get the source simple name.
+     *
+     * @return Simple name
+     */
+    @Override
+    public String getSimpleName() {
+        if (source.getName().equals(JsUtils.CODE_NAME)) {
+            return "CUSTOM_SCRIPT";
+        } else {
+            String[] parts = source.getName().split("/");
+            return parts[parts.length - 1];
+        }
+    }
+}

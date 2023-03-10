@@ -142,7 +142,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     private DnpContextRx context = mock(DnpContextRx.class);
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
-    private static MPFS3Client mpfs3Client;
 
     @Captor
     private ArgumentCaptor<List<MessageStackEntry>> messageStackCaptor;

@@ -307,20 +307,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         &&
                 ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
                         .getData().getPresignedS3MessageFile() != null;
+        ForwardingOutboundMpfMessageV1 outboundMessagePayload =
+                (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
         return isOutboundMessageWithPresignedS3
                 ?
                 Single.just(imMessage.withDecodedPayload(
-                        ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                                .withData(((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                                        .getData().withPresignedS3MessageFile(
-                                                mpfS3Client.generatePresignedUrlTransfer(
-                                                        ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                                                                .getData().getPresignedS3MessageFile()
-                                                )
+                        outboundMessagePayload.withData(outboundMessagePayload.getData()
+                                .withPresignedS3MessageFile(
+                                        mpfS3Client.generatePresignedUrlTransfer(
+                                                outboundMessagePayload.getData().getPresignedS3MessageFile()
                                         )
                                 )
                         )
-                )
+                ))
                 :
                 Single.just(imMessage);
     }

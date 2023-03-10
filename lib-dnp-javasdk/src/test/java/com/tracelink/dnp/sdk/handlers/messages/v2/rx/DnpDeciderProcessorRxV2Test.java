@@ -213,10 +213,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
         mpfs3Helper = mock(MPFS3Helper.class);
-        mpfs3Client = mock(MPFS3Client.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-            whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         } catch (Exception e) {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }

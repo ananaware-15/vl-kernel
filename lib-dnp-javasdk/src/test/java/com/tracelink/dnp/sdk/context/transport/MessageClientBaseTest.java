@@ -358,7 +358,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verifyMultiRegionMessage();
         assertSuccessfulPublishMultiRegionFactBase();
-        assertSuccessfulPublishMultiRegionFactAppS3();
+        assertEquals(FACT_MESSAGE_TYPE,
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
+        assertSuccessfulPublishMultiRegionEncodedMessage();
     }
 
     @Test
@@ -372,7 +374,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         verifyMultiRegionMessage();
         assertSuccessfulPublishMultiRegionFactBase();
-        assertSuccessfulPublishMultiRegionFactPresignedS3();
+        assertSuccessfulPublishMultiRegionMessageFile();
     }
 
     /**
@@ -420,9 +422,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     /**
      * Asserting that published message is outbound message and has only AppS3Message field.
      */
-    private void assertSuccessfulPublishMultiRegionFactAppS3() {
-        assertEquals(FACT_MESSAGE_TYPE,
-                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
+    private void assertSuccessfulPublishMultiRegionEncodedMessage() {
         assertEquals(savedInnerMessage.getMessageProcessingId(),
                 decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageProcessingId());
         assertNull(decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
@@ -432,7 +432,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     /**
      * Asserting that published message has presignedS3MessageFile field.
      */
-    private void assertSuccessfulPublishMultiRegionFactPresignedS3() {
+    private void assertSuccessfulPublishMultiRegionMessageFile() {
         assertEquals(savedInnerMessage.getS3MessageKey(),
                 decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
@@ -546,8 +546,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verifyMultiRegionMessage();
-        assertSuccessfulSendMultiRegionRequestAppS3Message();
         assertSuccessfulSendMultiRegionRequest();
+        assertEquals(DECIDER_MESSAGE_TYPE,
+                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
+        assertSuccessfulPublishMultiRegionEncodedMessage();
     }
 
     @Test
@@ -559,8 +561,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verifyMultiRegionMessage();
-        assertSuccessfulSendMultiRegionRequestPresignedS3MessageFile();
         assertSuccessfulSendMultiRegionRequest();
+        assertSuccessfulPublishMultiRegionMessageFile();
     }
 
     private void assertSuccessfulSendMultiRegionRequest() {
@@ -584,26 +586,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 eq(savedOutboundMessage.getMessageProcessingStartedTime()),
                 eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
                 any(ContextLogger.class));
-    }
-
-    /**
-     * Asserting that published message is outbound message and has only AppS3Message field.
-     */
-    private void assertSuccessfulSendMultiRegionRequestAppS3Message () {
-        assertEquals(DECIDER_MESSAGE_TYPE,
-                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
-        assertEquals(savedInnerMessage.getMessageProcessingId(),
-                decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageProcessingId());
-        assertNull(decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
-        assertNotNull(decodeOutboundAppS3Message(savedOutboundMessage.getPayload()));
-    }
-
-    /**
-     * Asserting that published message has presignedS3MessageFile field.
-     */
-    private void assertSuccessfulSendMultiRegionRequestPresignedS3MessageFile () {
-        assertEquals(savedInnerMessage.getS3MessageKey(),
-                decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
 
     @Test

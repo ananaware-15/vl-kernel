@@ -57,6 +57,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
@@ -322,9 +323,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         );
 
         Message outboundMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(
-                message, forwardingMessagePayload, logger)
-                .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
-                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
+                message, forwardingMessagePayload, logger);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
                 new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
@@ -364,9 +363,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         );
 
         Message outboundMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(
-                        message, forwardingMessagePayload, logger)
-                .withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
-                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
+                        message, forwardingMessagePayload, logger);
         MPFIntermediateMessageV2 outboundIntermediateMessage =
                 new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
@@ -388,7 +385,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         SingleMessage<TLObject> processedMessage = argumentCaptor.getValue();
 
-        verify(mpfs3Client, times(1)).generatePresignedUrlTransfer(anyString());
+        verify(mpfs3Client, times(1)).generatePresignedUrlTransfer(
+                ArgumentMatchers.eq("s3MessageFile"));
         assertEquals(presignedS3MessageFile, ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
     }

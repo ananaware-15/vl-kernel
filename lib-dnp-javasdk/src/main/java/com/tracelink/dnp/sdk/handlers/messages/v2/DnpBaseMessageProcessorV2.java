@@ -300,7 +300,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return message with updated presignedS3MessageFile if present.
      * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
      */
-    protected Single<MPFIntermediateMessageV2> validateAndUpdatePresignedS3MessageFile(
+    protected MPFIntermediateMessageV2 validateAndUpdatePresignedS3MessageFile(
             MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
         boolean isOutboundMessageWithPresignedS3 =
                 imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
@@ -310,7 +310,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         if (isOutboundMessageWithPresignedS3) {
             ForwardingOutboundMpfMessageV1 outboundMessagePayload =
                     (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
-            return Single.just(imMessage.withDecodedPayload(
+            return imMessage.withDecodedPayload(
                     outboundMessagePayload.withData(outboundMessagePayload.getData()
                             .withPresignedS3MessageFile(
                                     mpfS3Client.generatePresignedUrlTransfer(
@@ -318,9 +318,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                     )
                             )
                     )
-            ));
+            );
         } else {
-            return Single.just(imMessage);
+            return imMessage;
         }
     }
 

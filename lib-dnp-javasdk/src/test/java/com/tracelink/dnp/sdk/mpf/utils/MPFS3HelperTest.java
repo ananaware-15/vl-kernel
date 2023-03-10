@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
@@ -66,10 +67,12 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.net.http.HttpClient;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -82,6 +85,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAI
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -350,12 +355,21 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         Map<String, Object> payload = new ObjectMapper().convertValue(originalPayload, new TypeReference<>() {});
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json").withMessageClass(
+                        MessageType.MessageClass.DECIDER_RESPONSE);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
                         message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), true, contextLogger)
                 .doOnComplete(() -> {
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
+                        message, mpfs3Client)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString -> {
                     List<String> expectedPresignedUrlValues =
                             MPFBaseUtil.getPresignedUrlTestClassFieldNames("").stream().map(presignedUrl ->
                                             getExpectedMPFS3Location(presignedUrl, message.getS3MessageKey(), true))
@@ -431,7 +445,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
-                .thenReturn(getMockSinglePutObjectResponse());
+                .thenReturn(Single.just(5L));
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
@@ -629,6 +643,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .versionId(VERSION_ID)
                 .build();
         return Single.just(putObjectResponse);
+    }
+
+    private static Single<GetObjectAttributesResponse> getMockSingleGetObjectAttributesResponse() {
+        GetObjectAttributesResponse response = GetObjectAttributesResponse.builder()
+                .objectSize(5L).build();
+        return Single.just(response);
     }
 
     private static Maybe<byte[]> getMockMaybeBytes() {

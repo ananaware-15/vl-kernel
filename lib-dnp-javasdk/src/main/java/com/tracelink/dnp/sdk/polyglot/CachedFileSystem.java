@@ -1,0 +1,38 @@
+package com.tracelink.dnp.sdk.polyglot;
+
+import org.graalvm.polyglot.io.FileSystem;
+
+import java.nio.file.Path;
+import java.util.List;
+
+public interface CachedFileSystem extends FileSystem {
+
+    /**
+     * Copy file to cache, converting it in the process.
+     *
+     * @param path           - Path to file to cache
+     * @param defaultExports - Functions to export from file if "module.exports" is missing
+     * @return Path of cached file
+     */
+    Path cacheFile(Path path, List<String> defaultExports);
+
+    /**
+     * Get file from cache, adding it if required.
+     *
+     * @param path - Path to file to cache
+     * @return Path of cached file
+     */
+    Path getCachedFile(Path path);
+
+    /**
+     * Remove file from cache.
+     *
+     * @param path - Path to file
+     */
+    void invalidateCacheFile(Path path);
+
+    /**
+     * Clear the file system cache.
+     */
+    void clearCache();
+}

@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -28,7 +29,7 @@ import static org.junit.Assert.fail;
 
 public class RestrictedFileSystemTest {
     private final Path rootDirectory = PolyglotTestUtils.ROOT_DIRECTORY.resolve("polyglot/filesystem");
-    private RestrictedFileSystem fileSystem;
+    private CachedFileSystem fileSystem;
 
     @Before
     public void beforeEach() {
@@ -47,7 +48,7 @@ public class RestrictedFileSystemTest {
     }
 
     private void testCacheFile(Path path) {
-        Path cacheFile = fileSystem.cacheFile(path);
+        Path cacheFile = fileSystem.cacheFile(path, List.of());
         assertThat(cacheFile, is(notNullValue()));
         assertTrue(cacheFile.toFile().isFile());
 
@@ -67,7 +68,7 @@ public class RestrictedFileSystemTest {
         try (Context context = PolyglotTestUtils.createContext(fileSystem)) {
             context.eval("js", "globalThis.module = {}");
             Path file = rootDirectory.resolve("main.js");
-            Path cacheFile = fileSystem.cacheFile(file);
+            Path cacheFile = fileSystem.cacheFile(file, List.of());
             Source source = PolyglotTestUtils.createSource(cacheFile);
             Value eval = context.eval(source);
 

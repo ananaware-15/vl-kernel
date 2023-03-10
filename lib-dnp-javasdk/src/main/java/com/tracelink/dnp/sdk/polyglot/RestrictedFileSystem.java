@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import org.apache.commons.collections4.CollectionUtils;
+import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.io.FileSystem;
@@ -26,30 +26,17 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileAttributeView;
 import java.nio.file.spi.FileSystemProvider;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
-import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.function.Supplier;
 
-import static java.lang.String.format;
+public class RestrictedFileSystem implements CachedFileSystem {
 
-public class RestrictedFileSystem implements FileSystem {
-
-    private static final Pattern IMPORT_DEF =
-            Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?",
-                    Pattern.DOTALL);
-
-    private static final Pattern EXPORT_DEF =
-            Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
-
-    private static final Pattern ALIAS_DEF =
-            Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
-
-    private static final Pattern MODULE_EXPORTS_DEF =
-            Pattern.compile("module\\.exports\\h*=\\s*\\{");
+    private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
+            Collections.singletonList(JavaScriptFileAdapter::new);
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -58,6 +45,7 @@ public class RestrictedFileSystem implements FileSystem {
     private final Path tracelinkNpmDirectory;
     private final Path cacheDirectory;
     private final ConcurrentMap<Path, Path> fileCache = Maps.newConcurrentMap();
+    private final Map<String, FileAdapter> fileAdapters = Maps.newHashMap();
 
     /**
      * Construct SecureFileSystem.
@@ -84,16 +72,12 @@ public class RestrictedFileSystem implements FileSystem {
 
         String cacheDirName = rootDirectory.getFileName().toString() + "__cache";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
-    }
 
-    /**
-     * Copy file to cache, converting it in the process.
-     *
-     * @param path - Path to file to cache
-     * @return Path of cached file
-     */
-    public Path cacheFile(Path path) {
-        return cacheFile(path, List.of());
+        // Populate file adapters map
+        FILE_ADAPTER_FACTORIES.forEach(factory -> {
+            FileAdapter fileAdapter = factory.get();
+            fileAdapter.supportedFileExtensions().forEach(ext -> fileAdapters.put(ext, fileAdapter));
+        });
     }
 
     /**
@@ -103,15 +87,38 @@ public class RestrictedFileSystem implements FileSystem {
      * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return Path of cached file
      */
+    @Override
     public Path cacheFile(Path path, List<String> defaultExports) {
+        return fileCache.computeIfAbsent(path, p -> cacheFileInternal(p, defaultExports));
+    }
+
+    /**
+     * Get file from cache, adding it if required.
+     *
+     * @param path - Path to file to cache
+     * @return Path of cached file
+     */
+    @Override
+    public Path getCachedFile(Path path) {
         return isPathInRoot(cacheDirectory, path) || isPathNonTraceLinkNodeModule(path)
                 ? path
-                : fileCache.computeIfAbsent(path, p -> cacheFileInternal(p, defaultExports));
+                : fileCache.computeIfAbsent(path, this::cacheFileInternal);
+    }
+
+    /**
+     * Remove file from cache.
+     *
+     * @param path - Path to file
+     */
+    @Override
+    public void invalidateCacheFile(Path path) {
+        fileCache.remove(path);
     }
 
     /**
      * Clear the file system cache.
      */
+    @Override
     public void clearCache() {
         try {
             FileUtils.deleteDirectory(cacheDirectory.toFile());
@@ -238,7 +245,7 @@ public class RestrictedFileSystem implements FileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
-        Path cachePath = cacheFile(path);
+        Path cachePath = getCachedFile(path);
         logger.info("newByteChannel [{}]", cachePath);
         return Files.newByteChannel(cachePath, options, attrs);
     }
@@ -327,12 +334,31 @@ public class RestrictedFileSystem implements FileSystem {
         return FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
     }
 
+    private Path cacheFileInternal(Path path) {
+        return cacheFileInternal(path, Collections.emptyList());
+    }
+
     private Path cacheFileInternal(Path path, List<String> defaultExports) {
         Path cachePath = cacheDirectory.resolve(rootDirectory.relativize(path));
         try {
-            String contents = adaptFile(path, defaultExports);
+            // Get file extension
+            String fileName = path.getFileName().toString();
+            int extensionIdx = fileName.lastIndexOf(".");
+            if (extensionIdx < 0) {
+                throw new IOException("Unknown file type for [" + fileName + "]");
+            }
+
+            // Get file adapter based on file type
+            String extension = fileName.substring(extensionIdx + 1);
+            FileAdapter fileAdapter = fileAdapters.get(extension);
+
+            String fileContents = Files.readString(path, StandardCharsets.UTF_8);
+            String adaptedContents = (fileAdapter != null)
+                    ? fileAdapter.adaptFile(fileContents, defaultExports)
+                    : fileContents;
+
             Files.createDirectories(cachePath.getParent());
-            Files.writeString(cachePath, contents, StandardCharsets.UTF_8,
+            Files.writeString(cachePath, adaptedContents, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
         } catch (IOException ex) {
             logger.error("Failed to cache file [" + path + "]", ex);
@@ -358,118 +384,12 @@ public class RestrictedFileSystem implements FileSystem {
                 || isPathInRoot(nodeModulesDirectory, maybeChild);
     }
 
-    private boolean isPathInRoot(Path root, Path maybeChild) {
+    private static boolean isPathInRoot(Path root, Path maybeChild) {
         String relative = root.relativize(maybeChild).toString();
         return !relative.startsWith("..");
     }
 
-    private boolean fileNotExists(Path path) {
+    private static boolean fileNotExists(Path path) {
         return !path.toFile().exists();
-    }
-
-    /**
-     * Adapt JavaScript file and add default exports if none are specified.
-     *
-     * @param inputFile      - Input file
-     * @param defaultExports - Default exports list
-     * @return Adapted file contents
-     * @throws IOException File reading failed
-     */
-    private static String adaptFile(Path inputFile, List<String> defaultExports) throws IOException {
-        String contents = Files.readString(inputFile, StandardCharsets.UTF_8);
-        String adaptedContents = adapt(contents);
-
-        if (CollectionUtils.isNotEmpty(defaultExports)) {
-            Matcher matcher = MODULE_EXPORTS_DEF.matcher(adaptedContents);
-            if (!matcher.find()) {
-                // module.exports missing, add default exports
-                StringBuilder sb = new StringBuilder();
-                sb.append(adaptedContents);
-                sb.append("\n");
-                sb.append("module.exports = { ");
-                String prefix = "\n";
-                for (var item : defaultExports) {
-                    Pattern pattern = Pattern.compile("function\\s+" + item + "\\s+\\(");
-                    if (pattern.matcher(adaptedContents).find()) {
-                        sb.append(prefix);
-                        var export = format("  %s: %s", item, item);
-                        prefix = ",\n";
-                        sb.append(export);
-                    }
-                }
-                sb.append("\n}\n");
-
-                adaptedContents = sb.toString();
-            }
-        }
-
-        return adaptedContents;
-    }
-
-    /**
-     * Parse the given JavaScript statement and convert "import" to "require".
-     *
-     * @param statement - JS statement
-     * @return Adapted JavaScript
-     */
-    private static String adapt(String statement) {
-        return replace(statement, IMPORT_DEF, importMatcher -> {
-            final String exports = importMatcher.group(1);
-            final String module = importMatcher.group(2);
-            // is it single or multiple
-            final Matcher exportMatcher = EXPORT_DEF.matcher(exports);
-            final StringBuilder sb = new StringBuilder();
-
-            if (exportMatcher.find()) {
-                final String[] multi = exportMatcher.group(1).split("\\s*,\\s*");
-                for (String single : multi) {
-                    sb.append(adaptImport(single.trim(), module));
-                }
-            } else {
-                sb.append(adaptImport(exports.trim(), module));
-            }
-            // ensure that the line numbers match
-            for (int i = 0; i < exports.length(); i++) {
-                if (exports.charAt(i) == '\r' || exports.charAt(i) == '\n') {
-                    sb.append(exports.charAt(i));
-                }
-            }
-
-            return sb.toString();
-        });
-    }
-
-    @SuppressWarnings("SameParameterValue")
-    private static String replace(String source, Pattern pattern, Function<Matcher, String> fn) {
-        final Matcher matcher = pattern.matcher(source);
-        boolean result = matcher.find();
-        if (result) {
-            StringBuilder sb = new StringBuilder(source.length());
-            int pos = 0;
-            do {
-                sb.append(source, pos, matcher.start());
-                sb.append(fn.apply(matcher));
-                pos = matcher.end();
-            } while (matcher.find());
-            sb.append(source, pos, source.length());
-            return sb.toString();
-        }
-        return source;
-    }
-
-    private static String adaptImport(final String exports, final String module) {
-        final Matcher aliasMatcher = ALIAS_DEF.matcher(exports);
-        if (aliasMatcher.find()) {
-            final String base = aliasMatcher.group(1).trim();
-            final String alias = aliasMatcher.group(2).trim();
-
-            if ("*".equals(base)) {
-                return "const " + alias + " = require('" + module + "');";
-            } else {
-                return "const " + alias + " = require('" + module + "')." + base + ";";
-            }
-        } else {
-            return "const " + exports + " = require('" + module + "')." + exports + ";";
-        }
     }
 }

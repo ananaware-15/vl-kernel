@@ -418,10 +418,22 @@ public class MPFS3Helper {
     }*/
 
     /**
-     * Saves the given MPF V2 Message to s3 static bucket using mpf s3 client and updates message with new version id.
+     * Saves the given MPF Message to s3 static bucket using mpf s3 client and updates message with new version id.
      *
      * @param message      message to store in s3
      * @param s3MessageKey file key where message will be stored in s3
+     * @return full s3 key and version id of the object that was stored
+     */
+    public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey) {
+        return saveMPFMessageToS3(message, s3MessageKey, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Saves the given MPF Message to s3 using mpf s3 client and updates message with new version id.
+     *
+     * @param message      message to store in s3
+     * @param s3MessageKey file key where message will be stored in s3
+     * @param s3TypeEnum   S3 bucket to save messsage to
      * @return full s3 key and version id of the object that was stored
      */
     public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey,
@@ -429,7 +441,7 @@ public class MPFS3Helper {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                         .flatMap(messagePayloadJson ->
-                                mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes(), s3TypeEnum))
+                                mpfS3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes(), s3TypeEnum))
                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer)))
                 .map(resp -> {
                     message.setS3VersionId(resp.versionId());
@@ -496,7 +508,8 @@ public class MPFS3Helper {
                             .flatMap(messagePayloadJson -> {
                                 String fullKey = generateKeyV2(messageProcessingId, ownerId, publishedDate,
                                         dataspace);
-                                return mpfS3Client.putObjectAsBytes(fullKey, messagePayloadJson.getBytes())
+                                return mpfS3Client.putObjectAsBytes(fullKey, messagePayloadJson.getBytes(),
+                                                S3TypeEnum.STATIC)
                                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
                                         .map(resp -> {
                                             message.setS3VersionId(resp.versionId());
@@ -510,16 +523,14 @@ public class MPFS3Helper {
      * Saves the given MPF V2 Message to s3 transfer bucket using mpf s3 client and updates message with new version id.
      *
      * @param message     message to store in s3 transfer bucket
-     * @param mpfs3Client the mpf s3 client
      * @return full s3 key of the object that was stored
      */
-    public Single<String> saveMPFMessageToTransferS3(Message message, MPFS3Client mpfs3Client) {
+    public Single<String> saveMPFMessageToTransferS3(Message message) {
         return saveMPFMessageToS3(message, generateS3KeyForV2Message(message.getMessageProcessingId(),
                 message.getContext().getHeaders().getContext().getOwnerId(),
                 message.getMessageProcessingStartedTime(),
-                message.getContext().getHeaders().getDataspace(),
-                S3TypeEnum.TRANSFER),
-                mpfs3Client, S3TypeEnum.TRANSFER);
+                message.getContext().getHeaders().getDataspace()),
+                S3TypeEnum.TRANSFER);
     }
 
     /**

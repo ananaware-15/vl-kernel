@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -39,6 +40,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -83,9 +85,12 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
+    private final String transferBucketName;
     private final Optional<TLMessagePipelineManager> pipelineManager;
     private final Optional<ContextLogger> contextLogger;
-
+    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
+    private static final String AWS_HOST = ".amazonaws.com";
+    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
@@ -113,6 +118,7 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
+        this.transferBucketName = getBucketName(S3TypeEnum.TRANSFER);
     }
 
     /**

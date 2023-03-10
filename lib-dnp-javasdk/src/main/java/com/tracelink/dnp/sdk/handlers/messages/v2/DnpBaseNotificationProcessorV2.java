@@ -107,7 +107,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext(), mpfs3Helper))
-                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage,
+                        mpfs3Helper))
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 

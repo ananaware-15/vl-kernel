@@ -104,7 +104,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext(), mpfS3Helper))
-                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage,
+                        mpfS3Helper))
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 

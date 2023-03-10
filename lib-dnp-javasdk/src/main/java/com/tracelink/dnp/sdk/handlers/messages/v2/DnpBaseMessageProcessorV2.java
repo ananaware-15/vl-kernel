@@ -596,7 +596,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             List<MPFPayloadBase> outgoingMessages, TLContext context, MPFS3Helper mpfS3Helper) {
         return Observable.fromIterable(outgoingMessages)
                 .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, context, mpfS3Helper)).toList();
+                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, context, mpfS3Helper))
+                .toList();
     }
 
     /**
@@ -637,17 +638,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param outgoingMessages         Outgoing messages
      * @param mpfIntermediateMessageV2 Incoming intermediate message
+     * @param mpfS3helper              Helper for s3 ops
      * @return Single list of outgoing messages with outbound message for each multi-region message.
      */
     protected Single<List<Message>> addAllOutgoingOutboundMessages(List<Message> outgoingMessages,
-                                                                   MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+                                                                   MPFIntermediateMessageV2 mpfIntermediateMessageV2,
+                                                                   MPFS3Helper mpfS3helper) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         // TODO TL-2854: Also check region against current region to determine if multi-region
                         .filter(message -> StringUtils.isNotBlank(message.getDestinationTLRegion()))
                         .flatMapSingle(message -> createOutboundMessage(message,
                                 mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)))
+                                disableTranslate ? Optional.empty() : Optional.of(translateClient), mpfS3helper))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()
@@ -663,11 +666,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param multiRegionMessage Outgoing message being sent cross-region
      * @param logger             Logger to create message with
      * @param translateClient    Translate client to create message with
+     * @param mpfs3Helper        Helper for s3 ops
      * @return Forwarding outbound message wrapping the given multi-region message
      */
     private Single<Message> createOutboundMessage(Message multiRegionMessage, ContextLogger logger,
-                                                  Optional<TranslateClient> translateClient) {
-        return saveMessageAndCreateOutboundPayload(multiRegionMessage)
+                                                  Optional<TranslateClient> translateClient,
+                                                  MPFS3Helper mpfs3Helper) {
+        return saveMessageAndCreateOutboundPayload(multiRegionMessage, mpfs3Helper)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
@@ -683,16 +688,16 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param multiRegionMessage Multi-region message to save
      * @return Forwarding outbound message payload containing either the message itself or the URI for its message file
      */
-    private Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(Message multiRegionMessage) {
-        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
-                        mpfS3Client)
+    private Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(Message multiRegionMessage,
+                                                                                       MPFS3Helper mpfS3Helper) {
+        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey())
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
                 // TODO TLNK-65519 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
                 .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
                         multiRegionMessage.getDestinationTLRegion()))
-                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage, mpfS3Client)
+                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage)
                         .map(transferS3Key -> createOutboundPayloadWithMessageFile(transferS3Key,
                                 multiRegionMessage.getDestinationTLRegion())));
     }

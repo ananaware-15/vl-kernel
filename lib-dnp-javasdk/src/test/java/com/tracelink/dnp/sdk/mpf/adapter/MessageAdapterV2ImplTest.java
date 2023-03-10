@@ -281,7 +281,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test

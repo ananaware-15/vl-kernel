@@ -123,10 +123,10 @@ public class JsTestBase extends ContextTestHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyLong(), anyString(), any(ContextLogger.class)))
+                        any(Message.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
         when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));

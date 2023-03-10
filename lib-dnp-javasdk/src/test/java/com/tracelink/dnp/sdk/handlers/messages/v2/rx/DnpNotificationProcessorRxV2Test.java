@@ -183,19 +183,18 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         }
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                        any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
-        when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString(), any(MPFS3Client.class)))
+        when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString()))
                 .thenAnswer(invocation -> Single.just(invocation.getArgument(1)));
-        when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
+        when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture()))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
-                            S3TypeEnum.TRANSFER));
+                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace()));
                 });
 
         Vertx vertx = mock(Vertx.class);
@@ -298,7 +297,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
@@ -308,7 +307,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfS3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString());
     }
@@ -447,7 +446,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
@@ -465,9 +464,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getPresignedS3MessageFile()));
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -486,7 +484,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
@@ -506,9 +504,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getPresignedS3MessageFile()));
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -539,7 +536,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> 4 == value.size())
@@ -563,10 +560,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .filter(outboundPayload ->
                                 StringUtils.isNotBlank(outboundPayload.getData().getPresignedS3MessageFile()))
                         .count());
-        verify(mpfS3Helper, times(4)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(2)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+        verify(mpfS3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(2)).saveMPFMessageToTransferS3(any(Message.class));
         List<Message> largeMultiRegionMessages = s3TransferMessageCaptor.getAllValues();
         assertEquals(2, largeMultiRegionMessages.size());
         assertTrue(largeMultiRegionMessages.stream().map(Message::getMessageType).collect(Collectors.toSet())
@@ -586,20 +581,19 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Invalid messageType "
                         + DECIDER_MESSAGE_TYPE + " for sending request.");
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
     public void deciderResponseMultiRegionFactTest_failedS3Save() {
         String errorMessage = "expected error";
-        when(mpfS3Helper.saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class)))
+        when(mpfS3Helper.saveMPFMessageToTransferS3(any(Message.class)))
                 .thenReturn(Single.error(new RuntimeException(errorMessage)));
         MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2()
@@ -612,13 +606,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(RuntimeException.class, errorMessage);
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                anyString());
+        verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -813,7 +806,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                        anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                        anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpNotificationProcessorRx
@@ -822,7 +815,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

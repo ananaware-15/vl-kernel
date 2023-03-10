@@ -205,8 +205,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MetricTestUtils.setupRegistry();
 
         mpfs3Client = mock(MPFS3Client.class);
-        when(mpfs3Client.putObjectAsBytes(anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(Single.just(1L));
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
@@ -332,7 +332,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
+                        message, contextLogger)
                 .doOnComplete(() -> {
                     List<String> expectedPresignedUrlValues =
                             MPFBaseUtil.getPresignedUrlTestClassFieldNames("").stream().map(presignedUrl ->
@@ -353,23 +353,16 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testCopyPresignedUrlsToMPFS3Location_response() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
-        Map<String, Object> payload = new ObjectMapper().convertValue(originalPayload, new TypeReference<>() {});
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json").withMessageClass(
                         MessageType.MessageClass.DECIDER_RESPONSE);
-        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
-                GenericTLObject.class).get();
+        Map<String, Object> payload = new ObjectMapper().convertValue(Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get(), new TypeReference<>() {});
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), true, contextLogger)
+                        message, contextLogger)
                 .doOnComplete(() -> {
-                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message, mpfs3Client)
-                .test()
-                .assertNoErrors()
-                .assertValue(updatedPayloadString -> {
                     List<String> expectedPresignedUrlValues =
                             MPFBaseUtil.getPresignedUrlTestClassFieldNames("").stream().map(presignedUrl ->
                                             getExpectedMPFS3Location(presignedUrl, message.getS3MessageKey(), true))
@@ -396,7 +389,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
+                        message, contextLogger)
                 .doOnComplete(() -> {
                     String updatedPayloadString = Json.encode(payload).get();
                     assertEquals(Json.decodeValue(updatedPayloadString,
@@ -405,35 +398,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
-    }
-
-    @Test
-    public void testCopyPresignedUrlsToMPFS3Location_wvS3Client() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
-        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
-                GenericTLObject.class).get();
-        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
-
-        spiedMpfs3Helper
-                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(updatedPayloadString -> {
-                    List<String> expectedPresignedUrlValues = MPFBaseUtil.getPresignedUrlTestClassFieldNames("")
-                            .stream().map(presignedUrl ->
-                                    getExpectedMPFS3Location(presignedUrl, message.getS3MessageKey(), false))
-                            .collect(Collectors.toList());
-                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
-                            PresignedUrlTestClass.class).get();
-                    return expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
-                            && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false);
-                });
     }
 
     @Test
@@ -449,7 +413,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
+                        message, contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));
@@ -466,7 +430,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
+                        message, contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         fieldName, message.getPayloadSchemaName()));
@@ -487,7 +451,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, contextLogger)
+                        message, contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         fieldPath, message.getPayloadSchemaName()));
@@ -606,7 +570,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
 
         spiedMpfs3Helper
-                .saveMPFMessageToTransferS3(message, mpfs3Client)
+                .saveMPFMessageToTransferS3(message)
                 .doOnSuccess(s -> System.out.println("save succeeded: message id: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -621,244 +585,244 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
      * Helper methods
      */
 
-    private static Map<String, Object> getMockDefaultConfigMap() {
-        Map<String, Object> defaultConfigMap = new HashMap<>();
-        Map<String, Object> moduleConfigMap = new HashMap<>();
-        moduleConfigMap.put("s3bucket", MOCK_S3_BUCKET);
-        moduleConfigMap.put("seedFilePath", MOCK_SEED_FILE_PATH);
-        moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
-        moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
-        defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
-        defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
-        defaultConfigMap.put("provider", MOCK_PROVIDER);
-        defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
-        defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
-        defaultConfigMap.put("moduleConfigMap", moduleConfigMap);
-        return defaultConfigMap;
-    }
-
-    private static Single<PutObjectResponse> getMockSinglePutObjectResponse() {
-        PutObjectResponse putObjectResponse = PutObjectResponse.builder()
-                .eTag("123")
-                .versionId(VERSION_ID)
-                .build();
-        return Single.just(putObjectResponse);
-    }
-
-    private static Single<GetObjectAttributesResponse> getMockSingleGetObjectAttributesResponse() {
-        GetObjectAttributesResponse response = GetObjectAttributesResponse.builder()
-                .objectSize(5L).build();
-        return Single.just(response);
-    }
-
-    private static Maybe<byte[]> getMockMaybeBytes() {
-        return Maybe.just(messageInternalAsString.getBytes());
-    }
-
-    private static Maybe<byte[]> getMockEmptyMaybeBytes() {
-        return Maybe.empty();
-    }
-
-    private MessageInternal createMockMessageInternal() {
-        MPFContextInternal mpfContextInternal = createMockMPFContextInternal();
-        MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = createMockDNPMessageHeaderInternal();
-
-        MessageInternal messageInternal = new MessageInternal();
-        messageInternal.setMpfContextInternal(mpfContextInternal);
-        messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-        messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-        messageInternal.setPayload("{\n"
-                + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
-                + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
-                + "  \"type\" : \"object\",\n"
-                + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
-                + "  \"properties\" : {\n"
-                + "    \"result\" : {\n"
-                + "      \"title\" : \"Result\",\n"
-                + "      \"description\" : \"String result\",\n"
-                + "      \"type\" : \"string\"\n"
-                + "    }\n"
-                + "  },\n"
-                + "  \"required\" : [ \"result\" ]\n"
-                + "}");
-        return messageInternal;
-    }
-
-    private MPFContextInternal createMockMPFContextInternal() {
-        MPFHistoryInternal mpfHistoryInternal = createMockMPFHistoryInternal();
-        MPFStackInternal mpfStackInternal = createMockMPFStackInternal();
-
-        MPFContextInternal mpfContextInternal = new MPFContextInternal();
-        mpfContextInternal.setMpfHistoryInternal(mpfHistoryInternal);
-        mpfContextInternal.setMpfStackInternal(mpfStackInternal);
-        mpfContextInternal.setMessageProcessingId(messageProcessingId);
-        return mpfContextInternal;
-    }
-
-    private MPFHistoryInternal createMockMPFHistoryInternal() {
-        List<MPFHistoryEntryInternal> historyList = createMockMPFHistoryEntryInternalList();
-        MPFHistoryInternal mpfHistoryInternal = new MPFHistoryInternal();
-        mpfHistoryInternal.setHistory(historyList);
-        return mpfHistoryInternal;
-    }
-
-    private List<MPFHistoryEntryInternal> createMockMPFHistoryEntryInternalList() {
-
-        List<MPFHistoryEntryInternal> historyList = new ArrayList<>();
-        for (int i = 0; i < historySize; i++) {
-            MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
-            MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
-            mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
-            mpfHistoryEntryInternal.setSequenceNumber(i + 1);
-            mpfHistoryEntryInternal.setConsumedTime(1L);
-            mpfHistoryEntryInternal.setProcessTime(1L);
-            mpfHistoryEntryInternal.setPublishTime(1L);
-            historyList.add(mpfHistoryEntryInternal);
+        private static Map<String, Object> getMockDefaultConfigMap() {
+            Map<String, Object> defaultConfigMap = new HashMap<>();
+            Map<String, Object> moduleConfigMap = new HashMap<>();
+            moduleConfigMap.put("s3bucket", MOCK_S3_BUCKET);
+            moduleConfigMap.put("seedFilePath", MOCK_SEED_FILE_PATH);
+            moduleConfigMap.put("initialOutboundDataSpace", MOCK_INITIAL_OUTBOUND_DATASPACE);
+            moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
+            defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
+            defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
+            defaultConfigMap.put("provider", MOCK_PROVIDER);
+            defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
+            defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
+            defaultConfigMap.put("moduleConfigMap", moduleConfigMap);
+            return defaultConfigMap;
         }
-        return historyList;
-    }
 
-    private MPFStackInternal createMockMPFStackInternal() {
-        List<MPFStackEntryInternal> stackInternalList = createMockMPFStackEntryInternalList();
-        MPFStackInternal mpfStackInternal = new MPFStackInternal();
-        mpfStackInternal.setStack(stackInternalList);
-        return mpfStackInternal;
-    }
+        private static Single<PutObjectResponse> getMockSinglePutObjectResponse() {
+            PutObjectResponse putObjectResponse = PutObjectResponse.builder()
+                    .eTag("123")
+                    .versionId(VERSION_ID)
+                    .build();
+            return Single.just(putObjectResponse);
+        }
 
-    private List<MPFStackEntryInternal> createMockMPFStackEntryInternalList() {
+        private static Single<GetObjectAttributesResponse> getMockSingleGetObjectAttributesResponse() {
+            GetObjectAttributesResponse response = GetObjectAttributesResponse.builder()
+                    .objectSize(5L).build();
+            return Single.just(response);
+        }
 
-        List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
-        MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
-        mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
-        mpfStackEntryInternal.setSequenceNumber(1);
-        mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
-        mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
-        stackEntryInternalList.add(mpfStackEntryInternal);
-        for (int i = 1; i < stackSize; i++) {
-            mpfStackEntryInternal = new MPFStackEntryInternal();
-            mpfStackEntryInternal.setMessageClass(MPFMessageClass.FACT);
-            mpfStackEntryInternal.setSequenceNumber(i + 1);
+        private static Maybe<byte[]> getMockMaybeBytes() {
+            return Maybe.just(messageInternalAsString.getBytes());
+        }
+
+        private static Maybe<byte[]> getMockEmptyMaybeBytes() {
+            return Maybe.empty();
+        }
+
+        private MessageInternal createMockMessageInternal() {
+            MPFContextInternal mpfContextInternal = createMockMPFContextInternal();
+            MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
+            DNPMessageHeaderInternal dnpMessageHeaderInternal = createMockDNPMessageHeaderInternal();
+
+            MessageInternal messageInternal = new MessageInternal();
+            messageInternal.setMpfContextInternal(mpfContextInternal);
+            messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+            messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+            messageInternal.setPayload("{\n"
+                    + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
+                    + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
+                    + "  \"type\" : \"object\",\n"
+                    + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
+                    + "  \"properties\" : {\n"
+                    + "    \"result\" : {\n"
+                    + "      \"title\" : \"Result\",\n"
+                    + "      \"description\" : \"String result\",\n"
+                    + "      \"type\" : \"string\"\n"
+                    + "    }\n"
+                    + "  },\n"
+                    + "  \"required\" : [ \"result\" ]\n"
+                    + "}");
+            return messageInternal;
+        }
+
+        private MPFContextInternal createMockMPFContextInternal() {
+            MPFHistoryInternal mpfHistoryInternal = createMockMPFHistoryInternal();
+            MPFStackInternal mpfStackInternal = createMockMPFStackInternal();
+
+            MPFContextInternal mpfContextInternal = new MPFContextInternal();
+            mpfContextInternal.setMpfHistoryInternal(mpfHistoryInternal);
+            mpfContextInternal.setMpfStackInternal(mpfStackInternal);
+            mpfContextInternal.setMessageProcessingId(messageProcessingId);
+            return mpfContextInternal;
+        }
+
+        private MPFHistoryInternal createMockMPFHistoryInternal() {
+            List<MPFHistoryEntryInternal> historyList = createMockMPFHistoryEntryInternalList();
+            MPFHistoryInternal mpfHistoryInternal = new MPFHistoryInternal();
+            mpfHistoryInternal.setHistory(historyList);
+            return mpfHistoryInternal;
+        }
+
+        private List<MPFHistoryEntryInternal> createMockMPFHistoryEntryInternalList() {
+
+            List<MPFHistoryEntryInternal> historyList = new ArrayList<>();
+            for (int i = 0; i < historySize; i++) {
+                MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
+                MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
+                mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
+                mpfHistoryEntryInternal.setSequenceNumber(i + 1);
+                mpfHistoryEntryInternal.setConsumedTime(1L);
+                mpfHistoryEntryInternal.setProcessTime(1L);
+                mpfHistoryEntryInternal.setPublishTime(1L);
+                historyList.add(mpfHistoryEntryInternal);
+            }
+            return historyList;
+        }
+
+        private MPFStackInternal createMockMPFStackInternal() {
+            List<MPFStackEntryInternal> stackInternalList = createMockMPFStackEntryInternalList();
+            MPFStackInternal mpfStackInternal = new MPFStackInternal();
+            mpfStackInternal.setStack(stackInternalList);
+            return mpfStackInternal;
+        }
+
+        private List<MPFStackEntryInternal> createMockMPFStackEntryInternalList() {
+
+            List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
+            MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
+            mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
+            mpfStackEntryInternal.setSequenceNumber(1);
             mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
             mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
             stackEntryInternalList.add(mpfStackEntryInternal);
+            for (int i = 1; i < stackSize; i++) {
+                mpfStackEntryInternal = new MPFStackEntryInternal();
+                mpfStackEntryInternal.setMessageClass(MPFMessageClass.FACT);
+                mpfStackEntryInternal.setSequenceNumber(i + 1);
+                mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
+                mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
+                stackEntryInternalList.add(mpfStackEntryInternal);
+            }
+            return stackEntryInternalList;
         }
-        return stackEntryInternalList;
-    }
 
-    private MPFHeaderInternal createMockMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
-        mpfHeaderInternal.setInputMessageType(MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
+        private MPFHeaderInternal createMockMPFHeaderInternal() {
+            MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
+            mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
+            mpfHeaderInternal.setInputMessageType(MESSAGE_TYPE);
+            mpfHeaderInternal.setMessageKeyId("1");
+            mpfHeaderInternal.setDestinationMessageService(MESSAGE_SERVICE);
+            mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
+            mpfHeaderInternal.setPublishTime(1L);
+            mpfHeaderInternal.setNeedSkip(false);
+            return mpfHeaderInternal;
+        }
 
-    private DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
-        dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
-        dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
-        dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
-        dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
-        dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
-        return dnpMessageHeaderInternal;
-    }
+        private DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
+            DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
+            dnpMessageHeaderInternal.setDataSpace(DATASPACE);
+            dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
+            dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
+            dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
+            dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
+            dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
+            return dnpMessageHeaderInternal;
+        }
 
-    static String messageInternalAsString = "{\n"
-            + "\t\"mpfContextInternal\": {\n"
-            + "\t\t\"messageProcessingId\": \"123456789\",\n"
-            + "\t\t\"mpfHistoryInternal\": {\n"
-            + "\t\t\t\"history\": [{\n"
-            + "\t\t\t\t\"sequenceNumber\": 1,\n"
-            + "\t\t\t\t\"mpfHeader\": {\n"
-            + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
-            + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
-            + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
-            + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
-            + "\t\t\t\t\t\"publishTime\": 1,\n"
-            + "\t\t\t\t\t\"consumedTime\": 0,\n"
-            + "\t\t\t\t\t\"needSkip\": false\n"
-            + "\t\t\t\t},\n"
-            + "\t\t\t\t\"publishTime\": 1,\n"
-            + "\t\t\t\t\"consumedTime\": 1,\n"
-            + "\t\t\t\t\"processTime\": 1\n"
-            + "\t\t\t}, {\n"
-            + "\t\t\t\t\"sequenceNumber\": 2,\n"
-            + "\t\t\t\t\"mpfHeader\": {\n"
-            + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
-            + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
-            + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
-            + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
-            + "\t\t\t\t\t\"publishTime\": 1,\n"
-            + "\t\t\t\t\t\"consumedTime\": 0,\n"
-            + "\t\t\t\t\t\"needSkip\": false\n"
-            + "\t\t\t\t},\n"
-            + "\t\t\t\t\"publishTime\": 1,\n"
-            + "\t\t\t\t\"consumedTime\": 1,\n"
-            + "\t\t\t\t\"processTime\": 1\n"
-            + "\t\t\t}]\n"
-            + "\t\t},\n"
-            + "\t\t\"mpfStackInternal\": {\n"
-            + "\t\t\t\"stack\": [{\n"
-            + "\t\t\t\t\"sequenceNumber\": 1,\n"
-            + "\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
-            + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
-            + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
-            + "\t\t\t}, {\n"
-            + "\t\t\t\t\"sequenceNumber\": 2,\n"
-            + "\t\t\t\t\"messageClass\": \"FACT\",\n"
-            + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
-            + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
-            + "\t\t\t}]\n"
-            + "\t\t}\n"
-            + "\t},\n"
-            + "\t\"mpfHeaderInternal\": {\n"
-            + "\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
-            + "\t\t\"messageKeyId\": \"1\",\n"
-            + "\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
-            + "\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
-            + "\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
-            + "\t\t\"publishTime\": 1,\n"
-            + "\t\t\"consumedTime\": 0,\n"
-            + "\t\t\"needSkip\": false\n"
-            + "\t},\n"
-            + "\t\"dnpMessageHeaderInternal\": {\n"
-            + "\t\t\"licensePlate\": \"licensePlate\",\n"
-            + "\t\t\"localizationCode\": \"localizationCode\",\n"
-            + "\t\t\"ownerId\": \"ownerId\",\n"
-            + "\t\t\"networkNodeId\": \"networkNodeId\",\n"
-            + "\t\t\"publishingAppName\": \"app-name\",\n"
-            + "\t\t\"dataSpace\": \"dataspace\"\n"
-            + "\t},\n"
-            + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"
-            + "}";
-    private static final String MOCK_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
-            + "static/default/mpf-system/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
-            + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
-            + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
-            + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
-            + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
-            + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
-            + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
-            + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
-    private static final String MOCK_NON_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
-            + "static/default/mpf-test/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
-            + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
-            + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
-            + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
-            + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
-            + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
-            + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
-            + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
-    private static final String MOCK_MPF_PRESIGNED_URL_URI = "static/default/mpf-system/20221130/00000000-0000-0000-"
-            + "0000-000000000000/mpf-test:simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-"
-            + "data-testPresignedUrl";
+        static String messageInternalAsString = "{\n"
+                + "\t\"mpfContextInternal\": {\n"
+                + "\t\t\"messageProcessingId\": \"123456789\",\n"
+                + "\t\t\"mpfHistoryInternal\": {\n"
+                + "\t\t\t\"history\": [{\n"
+                + "\t\t\t\t\"sequenceNumber\": 1,\n"
+                + "\t\t\t\t\"mpfHeader\": {\n"
+                + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+                + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
+                + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
+                + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+                + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+                + "\t\t\t\t\t\"publishTime\": 1,\n"
+                + "\t\t\t\t\t\"consumedTime\": 0,\n"
+                + "\t\t\t\t\t\"needSkip\": false\n"
+                + "\t\t\t\t},\n"
+                + "\t\t\t\t\"publishTime\": 1,\n"
+                + "\t\t\t\t\"consumedTime\": 1,\n"
+                + "\t\t\t\t\"processTime\": 1\n"
+                + "\t\t\t}, {\n"
+                + "\t\t\t\t\"sequenceNumber\": 2,\n"
+                + "\t\t\t\t\"mpfHeader\": {\n"
+                + "\t\t\t\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+                + "\t\t\t\t\t\"messageKeyId\": \"1\",\n"
+                + "\t\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
+                + "\t\t\t\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+                + "\t\t\t\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+                + "\t\t\t\t\t\"publishTime\": 1,\n"
+                + "\t\t\t\t\t\"consumedTime\": 0,\n"
+                + "\t\t\t\t\t\"needSkip\": false\n"
+                + "\t\t\t\t},\n"
+                + "\t\t\t\t\"publishTime\": 1,\n"
+                + "\t\t\t\t\"consumedTime\": 1,\n"
+                + "\t\t\t\t\"processTime\": 1\n"
+                + "\t\t\t}]\n"
+                + "\t\t},\n"
+                + "\t\t\"mpfStackInternal\": {\n"
+                + "\t\t\t\"stack\": [{\n"
+                + "\t\t\t\t\"sequenceNumber\": 1,\n"
+                + "\t\t\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
+                + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
+                + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
+                + "\t\t\t}, {\n"
+                + "\t\t\t\t\"sequenceNumber\": 2,\n"
+                + "\t\t\t\t\"messageClass\": \"FACT\",\n"
+                + "\t\t\t\t\"inputMessgeType\": \"application-manager:messageType1:v1\",\n"
+                + "\t\t\t\t\"returnMessageService\": \"application-manager:messageService1\"\n"
+                + "\t\t\t}]\n"
+                + "\t\t}\n"
+                + "\t},\n"
+                + "\t\"mpfHeaderInternal\": {\n"
+                + "\t\t\"inputMessageType\": \"application-manager:messageType1:v1\",\n"
+                + "\t\t\"messageKeyId\": \"1\",\n"
+                + "\t\t\"messageClass\": \"DECIDER_REQUEST\",\n"
+                + "\t\t\"destinationMessageService\": \"application-manager:messageService1\",\n"
+                + "\t\t\"payloadSchemaName\": \"application-manager:objectType:v1\",\n"
+                + "\t\t\"publishTime\": 1,\n"
+                + "\t\t\"consumedTime\": 0,\n"
+                + "\t\t\"needSkip\": false\n"
+                + "\t},\n"
+                + "\t\"dnpMessageHeaderInternal\": {\n"
+                + "\t\t\"licensePlate\": \"licensePlate\",\n"
+                + "\t\t\"localizationCode\": \"localizationCode\",\n"
+                + "\t\t\"ownerId\": \"ownerId\",\n"
+                + "\t\t\"networkNodeId\": \"networkNodeId\",\n"
+                + "\t\t\"publishingAppName\": \"app-name\",\n"
+                + "\t\t\"dataSpace\": \"dataspace\"\n"
+                + "\t},\n"
+                + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"
+                + "}";
+        private static final String MOCK_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
+                + "static/default/mpf-system/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
+                + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
+                + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
+                + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
+                + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
+                + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
+                + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
+                + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
+        private static final String MOCK_NON_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
+                + "static/default/mpf-test/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
+                + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
+                + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
+                + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
+                + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
+                + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
+                + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
+                + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
+        private static final String MOCK_MPF_PRESIGNED_URL_URI = "static/default/mpf-system/20221130/00000000-0000-0000-"
+                + "0000-000000000000/mpf-test:simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-"
+                + "data-testPresignedUrl";
 }
 

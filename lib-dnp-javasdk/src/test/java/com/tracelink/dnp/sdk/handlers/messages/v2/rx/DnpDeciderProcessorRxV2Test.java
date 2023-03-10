@@ -239,9 +239,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
                 any(ContextLogger.class))).thenCallRealMethod();
 
-        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), anyString(),
-                anyString(), anyBoolean(), any(ContextLogger.class)))
-                .thenReturn(Completable.complete());
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
+                any(ContextLogger.class))).thenReturn(Completable.complete());
         Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString()))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
@@ -393,7 +392,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
         dnpDeciderProcessorRx
@@ -402,7 +401,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString());
         assertEquals(singleMessageCaptor.getValue().getPayload(), presignedUrlPayload);
@@ -1052,14 +1051,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, "Invalid messageType "
                                 + DECIDER_MESSAGE_TYPE + " for decider handler response.");
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1277,7 +1275,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                        anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class)))
+                        anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpDeciderProcessorRx
@@ -1286,7 +1284,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()), anyBoolean(),

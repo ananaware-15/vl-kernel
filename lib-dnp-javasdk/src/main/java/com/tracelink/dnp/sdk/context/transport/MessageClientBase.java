@@ -773,11 +773,9 @@ public class MessageClientBase {
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                     map,
                                     payloadToUpdate.getRight(),
-                                    message.getMessageProcessingId(),
-                                    message.getContext().getHeaders().getContext().getOwnerId(),
-                                    message.getMessageProcessingStartedTime(),
-                                    message.getContext().getHeaders().getDataspace(),
-                                    logger);
+                                    message,
+                                    logger)
+                                    .andThen(Single.defer(() -> Json.encode(map).toSingle()));
                         }))
                 .flatMap(updatedInnerPayload ->
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)

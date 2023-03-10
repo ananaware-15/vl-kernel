@@ -654,10 +654,9 @@ public class MPFErrorHandlingUtil {
                             .withCurrentRetryCount(currentRetryCount)
                             .withTotalMessageSize(messageInError.getTotalMessageSize())
                             .withMessageError(messageError);
-                    message = message.withS3Details(requestMessage.getS3Details()
+                    message = message.withS3Details(latestRequestMessage.getS3Details()
                                     .withRequestDetails(message.getS3Details().getRequestDetails()))
                             .withStepName(originalRequestMessage.getStepName());
-                            .withStepName(requestMessage.getStepName());
                     String newMessageStr = Json.encode(message).orElse("");
                     // recalculate totalMessageSize for error message.
                     if (null != messageInError.getTotalMessageSize()) {

@@ -611,27 +611,29 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context,
                                                                    MPFS3Helper mpfS3Helper) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdateAndSchemaName -> {
-                    List<String> presignedUrlFields = MPFPayloadScanner.getInstance()
-                            .findAllNonBlankPresignedUrlFields(payloadToUpdateAndSchemaName.getLeft(),
-                                    payloadToUpdateAndSchemaName.getRight(), logger);
-                    logger.debug(() -> "Found presignedUrl fields " + presignedUrlFields + " for "
-                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                    return mpfS3Helper.copyPresignedUrlsToMPFS3Location(presignedUrlFields,
-                            payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                            message, mpfS3Client);
-                }).flatMap(updatedInnerPayload ->
-                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .map(message::withPayload)
-                                .map(updatedMessage -> {
-                                    String messageStr = Json.encode(updatedMessage).orElse("");
-                                    long messageSize = messageStr.length();
-                                    message.increaseTotalMessageSize(messageSize);
-                                    logger.debug("Total Message Size: "
-                                            + updatedMessage.getTotalMessageSize() + " bytes");
-                                    return updatedMessage;
-                                })
-                                .toSingle());
+                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
+                        .flatMap(urlFields -> {
+                            context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
+                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                            Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
+                                    new TypeReference<>() {});
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
+                                            payloadMap,
+                                            payloadToUpdateAndSchemaName.getRight(),
+                                            message, context.log())
+                                    .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
+                        })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
+                                updatedPayload)
+                        .map(message::withPayload)
+                        .map(updatedMessage -> {
+                            String messageStr = Json.encode(updatedMessage).orElse("");
+                            long messageSize = messageStr.length();
+                            message.increaseTotalMessageSize(messageSize);
+                            context.log().debug("Total Message Size: "
+                                    + updatedMessage.getTotalMessageSize() + " bytes");
+                            return updatedMessage;
+                        }).toSingle());
     }
 
     /**

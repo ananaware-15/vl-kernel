@@ -42,6 +42,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TimeZone;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -66,6 +67,7 @@ public class MPFS3Helper {
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
+    private final Timer getObjectAttributesTimer;
     private final MPFS3Client mpfS3Client;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Failed to copy presignedUrl for field [%s] of payload with schema name %s";
@@ -93,6 +95,7 @@ public class MPFS3Helper {
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
+        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
     }
 
     /**
@@ -539,60 +542,27 @@ public class MPFS3Helper {
     /**
      * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
      *
-     * @param sourcePresignedUrlFieldpaths Field names containing presigned urls to copy
-     * @param payload                      Message payload to update with destination MPF S3 locations
-     * @param payloadSchemaName            Payload schema name of payload to update
-     * @param messageProcessingId          Message processing id of message containing presignedUrls to copy.
-     * @param ownerId                      Owner id of message containing presignedUrls to copy.
-     * @param messageProcessingStartedTime Message processing started time of message containing presignedUrls to copy.
-     * @param dataspace                    Dataspace of message containing presignedUrls to copy.
-     * @param logger                       ContextLogger
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
-     */
-    public Single<String> copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldpaths,
-                                                           Map<String, Object> payload,
-                                                           String payloadSchemaName,
-                                                           String messageProcessingId,
-                                                           String ownerId, long messageProcessingStartedTime,
-                                                           String dataspace, ContextLogger logger) {
-        return Observable.fromIterable(sourcePresignedUrlFieldpaths).flatMapCompletable(sourcePresignedUrlFieldName -> {
-            Timer.Sample sample = Timer.start();
-            String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
-                    messageProcessingId, false);
-            String publishDate = getDateFromEpochTime(messageProcessingStartedTime);
-//          String destinationS3ClientKeyRelative = generateKeyV2(messageProcessingId, ownerId, publishDate, dataspace);
-            String destinationS3Key = generateKeyV2(destinationS3FileName, ownerId, publishDate, dataspace);
-            return copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                    destinationS3Key, ownerId, logger)
-                    .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
-        }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
-    }
-
-    /**
-     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
-     *
      * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
      * @param payload                      Message payload to update with destination MPF S3 locations
      * @param payloadSchemaName            Payload schema name of payload to update
      * @param message                      message values to use
-     * @param mpfS3Client                  MPF S3 client
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     * @param logger                       ContextLogger
+     * @return Completable
      */
-    public Single<String> copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldNames,
-                                                           HashMap<String, Object> payload,
+    public Completable copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldNames,
+                                                           Map<String, Object> payload,
                                                            String payloadSchemaName,
                                                            Message message,
-                                                           ContextLogger logger {
+                                                           ContextLogger logger) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
             Timer.Sample sample = Timer.start();
             return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
-                            message.getS3MessageKey(), payloadSchemaName,
+                            message.getS3MessageKey(),
                             message.getMessageClass().isResponse
                                     || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE)))
                     .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3LocationIfNeeded(
                             sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            destinationS3Key, message.getContext().getPublishingOwnerId(),
-                            mpfS3Client, message))
+                            destinationS3Key, message.getContext().getPublishingOwnerId(), message, logger))
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         });
     }
@@ -645,7 +615,8 @@ public class MPFS3Helper {
      *                          MPF's s3 location, else Maybe.empty.
      */
     private Maybe<String> getUrlValueAndReplaceWithUri(List<String> fieldNames, Map<String, Object> payload,
-                                                       String destinationS3Key, ContextLogger logger) {
+                                                       String destinationS3Key, ContextLogger logger,
+                                                       Optional<Message> message) {
         return Single.fromCallable(fieldNames::isEmpty)
                 .flatMapMaybe(isEmpty -> {
                     if (!isEmpty) {
@@ -663,6 +634,17 @@ public class MPFS3Helper {
                                             logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                                                     + "] is already in MPF's s3. Replacing with URI: " + uri);
                                             payload.put(fieldNames.get(0), uri);
+                                            if (message.isPresent()) {
+                                                return Maybe.fromCallable(() -> Timer.start())
+                                                        .flatMap(sample -> mpfS3Client.getObjectAttributes(uri)
+                                                                .flatMapMaybe(attrResp -> {
+                                                                    message.get().increaseTotalMessageSize(
+                                                                            attrResp.objectSize());
+                                                                    return Maybe.empty();
+                                                                }).doOnEvent((val, err) -> sample.stop(
+                                                                        getObjectAttributesTimer))
+                                                                .flatMap(ign -> Maybe.empty()));
+                                            }
                                             return Maybe.empty();
                                         }
                                     });
@@ -673,7 +655,8 @@ public class MPFS3Helper {
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 return getUrlValueAndReplaceWithUri(fieldNames,
-                                        (Map<String, Object>) currentFieldValue, destinationS3Key, logger);
+                                        (Map<String, Object>) currentFieldValue,
+                                        destinationS3Key, logger, message);
                             } else {
                                 // field was null, return empty
                                 logger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
@@ -749,7 +732,6 @@ public class MPFS3Helper {
      * @param payloadSchemaName           Payload schema name of payload to update
      * @param destinationS3Key            Full S3 key of MPF S3 location to copy presigned url to
      * @param ownerId                     Owner id of message containing presignedUrls to copy
-     * @param mpfS3Client                 MPF S3 client
      * @param message                     message to update
      * @param logger                      ContextLogger
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
@@ -758,32 +740,20 @@ public class MPFS3Helper {
                                                                 Map<String, Object> payload,
                                                                 String payloadSchemaName, String destinationS3Key,
                                                                 String ownerId,
-                                                                MPFS3Client mpfS3Client, Message message,
+                                                                Message message,
                                                                 ContextLogger logger) {
-        return getPresignedUrlAndContainingObject(sourcePresignedUrlFieldName, payload, payloadSchemaName)
-                .flatMapCompletable(presignedUrlAndNestedObject ->
-                        getHostAndURIFromURL(presignedUrlAndNestedObject.getMiddle()).toSingle()
-                                .onErrorReturn(err -> Pair.of("", ""))
-                                .flatMapCompletable(s3HostAndUri -> isMPFS3Location(s3HostAndUri.getLeft(),
-                                        s3HostAndUri.getRight(), mpfS3Client)
-                                        .flatMap(urlIsFromMPFS3 -> urlIsFromMPFS3
-                                                ? mpfS3Client.getObjectAttributes(s3HostAndUri.getRight())
-                                                .flatMap(attrResp -> {
-                                                    message.increaseTotalMessageSize(attrResp.objectSize());
-                                                    return Single.just(s3HostAndUri.getRight());
-                                                })
-                                                : mpfS3Client.copyPresignedUrl(presignedUrlAndNestedObject.getMiddle(),
-                                                        destinationS3Key, ownerId)
-                                                .map(contentLength -> {
-                                                    message.increaseTotalMessageSize(contentLength);
-                                                    return destinationS3Key;
-                                                }))
-                                        .flatMapCompletable(copiedS3Uri -> Completable.fromAction(() ->
-                                                presignedUrlAndNestedObject.getRight()
-                                                        .put(presignedUrlAndNestedObject.getLeft(), copiedS3Uri))))
-                                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
-                                        PRESIGNED_URL_COPY_FAILED, presignedUrlAndNestedObject.getMiddle(),
-                                        sourcePresignedUrlFieldName, payloadSchemaName), err))));
+        return Single.fromCallable(() -> Arrays.stream(sourcePresignedUrlFieldPath
+                        .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
+                .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key,
+                        logger, Optional.of(message)))
+                .flatMapCompletable(uri -> mpfS3Client.copyPresignedUrl(uri,
+                        destinationS3Key, ownerId).map(contentLength -> {
+                            message.increaseTotalMessageSize(contentLength);
+                            return destinationS3Key;
+                        }).ignoreElement())
+                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
+                        PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
+                        err)));
     }
 
     /**

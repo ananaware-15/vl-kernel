@@ -15,9 +15,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -34,33 +32,22 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -69,11 +56,8 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
-import java.net.http.HttpClient;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,8 +69,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAI
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -623,92 +605,92 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             return Maybe.empty();
         }
 
-        private MessageInternal createMockMessageInternal() {
-            MPFContextInternal mpfContextInternal = createMockMPFContextInternal();
-            MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
-            DNPMessageHeaderInternal dnpMessageHeaderInternal = createMockDNPMessageHeaderInternal();
-
-            MessageInternal messageInternal = new MessageInternal();
-            messageInternal.setMpfContextInternal(mpfContextInternal);
-            messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-            messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-            messageInternal.setPayload("{\n"
-                    + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
-                    + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
-                    + "  \"type\" : \"object\",\n"
-                    + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
-                    + "  \"properties\" : {\n"
-                    + "    \"result\" : {\n"
-                    + "      \"title\" : \"Result\",\n"
-                    + "      \"description\" : \"String result\",\n"
-                    + "      \"type\" : \"string\"\n"
-                    + "    }\n"
-                    + "  },\n"
-                    + "  \"required\" : [ \"result\" ]\n"
-                    + "}");
-            return messageInternal;
-        }
-
-        private MPFContextInternal createMockMPFContextInternal() {
-            MPFHistoryInternal mpfHistoryInternal = createMockMPFHistoryInternal();
-            MPFStackInternal mpfStackInternal = createMockMPFStackInternal();
-
-            MPFContextInternal mpfContextInternal = new MPFContextInternal();
-            mpfContextInternal.setMpfHistoryInternal(mpfHistoryInternal);
-            mpfContextInternal.setMpfStackInternal(mpfStackInternal);
-            mpfContextInternal.setMessageProcessingId(messageProcessingId);
-            return mpfContextInternal;
-        }
-
-        private MPFHistoryInternal createMockMPFHistoryInternal() {
-            List<MPFHistoryEntryInternal> historyList = createMockMPFHistoryEntryInternalList();
-            MPFHistoryInternal mpfHistoryInternal = new MPFHistoryInternal();
-            mpfHistoryInternal.setHistory(historyList);
-            return mpfHistoryInternal;
-        }
-
-        private List<MPFHistoryEntryInternal> createMockMPFHistoryEntryInternalList() {
-
-            List<MPFHistoryEntryInternal> historyList = new ArrayList<>();
-            for (int i = 0; i < historySize; i++) {
-                MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
-                MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
-                mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
-                mpfHistoryEntryInternal.setSequenceNumber(i + 1);
-                mpfHistoryEntryInternal.setConsumedTime(1L);
-                mpfHistoryEntryInternal.setProcessTime(1L);
-                mpfHistoryEntryInternal.setPublishTime(1L);
-                historyList.add(mpfHistoryEntryInternal);
-            }
-            return historyList;
-        }
-
-        private MPFStackInternal createMockMPFStackInternal() {
-            List<MPFStackEntryInternal> stackInternalList = createMockMPFStackEntryInternalList();
-            MPFStackInternal mpfStackInternal = new MPFStackInternal();
-            mpfStackInternal.setStack(stackInternalList);
-            return mpfStackInternal;
-        }
-
-        private List<MPFStackEntryInternal> createMockMPFStackEntryInternalList() {
-
-            List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
-            MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
-            mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
-            mpfStackEntryInternal.setSequenceNumber(1);
-            mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
-            mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
-            stackEntryInternalList.add(mpfStackEntryInternal);
-            for (int i = 1; i < stackSize; i++) {
-                mpfStackEntryInternal = new MPFStackEntryInternal();
-                mpfStackEntryInternal.setMessageClass(MPFMessageClass.FACT);
-                mpfStackEntryInternal.setSequenceNumber(i + 1);
-                mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
-                mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
-                stackEntryInternalList.add(mpfStackEntryInternal);
-            }
-            return stackEntryInternalList;
-        }
+//        private MessageInternal createMockMessageInternal() {
+//            MPFContextInternal mpfContextInternal = createMockMPFContextInternal();
+//            MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
+//            DNPMessageHeaderInternal dnpMessageHeaderInternal = createMockDNPMessageHeaderInternal();
+//
+//            MessageInternal messageInternal = new MessageInternal();
+//            messageInternal.setMpfContextInternal(mpfContextInternal);
+//            messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
+//            messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
+//            messageInternal.setPayload("{\n"
+//                    + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
+//                    + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
+//                    + "  \"type\" : \"object\",\n"
+//                    + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
+//                    + "  \"properties\" : {\n"
+//                    + "    \"result\" : {\n"
+//                    + "      \"title\" : \"Result\",\n"
+//                    + "      \"description\" : \"String result\",\n"
+//                    + "      \"type\" : \"string\"\n"
+//                    + "    }\n"
+//                    + "  },\n"
+//                    + "  \"required\" : [ \"result\" ]\n"
+//                    + "}");
+//            return messageInternal;
+//        }
+//
+//        private MPFContextInternal createMockMPFContextInternal() {
+//            MPFHistoryInternal mpfHistoryInternal = createMockMPFHistoryInternal();
+//            MPFStackInternal mpfStackInternal = createMockMPFStackInternal();
+//
+//            MPFContextInternal mpfContextInternal = new MPFContextInternal();
+//            mpfContextInternal.setMpfHistoryInternal(mpfHistoryInternal);
+//            mpfContextInternal.setMpfStackInternal(mpfStackInternal);
+//            mpfContextInternal.setMessageProcessingId(messageProcessingId);
+//            return mpfContextInternal;
+//        }
+//
+//        private MPFHistoryInternal createMockMPFHistoryInternal() {
+//            List<MPFHistoryEntryInternal> historyList = createMockMPFHistoryEntryInternalList();
+//            MPFHistoryInternal mpfHistoryInternal = new MPFHistoryInternal();
+//            mpfHistoryInternal.setHistory(historyList);
+//            return mpfHistoryInternal;
+//        }
+//
+//        private List<MPFHistoryEntryInternal> createMockMPFHistoryEntryInternalList() {
+//
+//            List<MPFHistoryEntryInternal> historyList = new ArrayList<>();
+//            for (int i = 0; i < historySize; i++) {
+//                MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
+//                MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
+//                mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
+//                mpfHistoryEntryInternal.setSequenceNumber(i + 1);
+//                mpfHistoryEntryInternal.setConsumedTime(1L);
+//                mpfHistoryEntryInternal.setProcessTime(1L);
+//                mpfHistoryEntryInternal.setPublishTime(1L);
+//                historyList.add(mpfHistoryEntryInternal);
+//            }
+//            return historyList;
+//        }
+//
+//        private MPFStackInternal createMockMPFStackInternal() {
+//            List<MPFStackEntryInternal> stackInternalList = createMockMPFStackEntryInternalList();
+//            MPFStackInternal mpfStackInternal = new MPFStackInternal();
+//            mpfStackInternal.setStack(stackInternalList);
+//            return mpfStackInternal;
+//        }
+//
+//        private List<MPFStackEntryInternal> createMockMPFStackEntryInternalList() {
+//
+//            List<MPFStackEntryInternal> stackEntryInternalList = new ArrayList<>();
+//            MPFStackEntryInternal mpfStackEntryInternal = new MPFStackEntryInternal();
+//            mpfStackEntryInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
+//            mpfStackEntryInternal.setSequenceNumber(1);
+//            mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
+//            mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
+//            stackEntryInternalList.add(mpfStackEntryInternal);
+//            for (int i = 1; i < stackSize; i++) {
+//                mpfStackEntryInternal = new MPFStackEntryInternal();
+//                mpfStackEntryInternal.setMessageClass(MPFMessageClass.FACT);
+//                mpfStackEntryInternal.setSequenceNumber(i + 1);
+//                mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
+//                mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
+//                stackEntryInternalList.add(mpfStackEntryInternal);
+//            }
+//            return stackEntryInternalList;
+//        }
 
         private MPFHeaderInternal createMockMPFHeaderInternal() {
             MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();

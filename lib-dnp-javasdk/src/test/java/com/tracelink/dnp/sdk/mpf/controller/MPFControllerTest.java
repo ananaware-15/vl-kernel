@@ -12,19 +12,12 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLDeciderMessage;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
-import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -52,7 +45,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
@@ -60,9 +52,6 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
@@ -126,8 +115,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
@@ -159,7 +147,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1Impl.class,
+        TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class,
         MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
         SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
@@ -170,7 +158,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static MPFController spiedController;
     private static MPFKafkaProducer kafkaProducer;
-    private static MessageAdapterV1Impl adapterV1;
     private static MessageAdapterV2Impl adapterV2;
     private static MessageAdapterV2Impl adapterErrorV2;
     private static TLMessagePipelineManager pipelineManager;
@@ -407,9 +394,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockStatic(TLDBDelegatorsCache.class);
         when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);
 
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal(contextLogger);
-        MessageInternal messageInternal = createMockDeciderMessageInternal(contextLogger);
-
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
@@ -428,8 +412,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
-        s3Resp.put("s3ID1", messageInternal);
-        s3Resp.put("s3ID2", messageInternal);
 
         mockAdapterV2(vertx, s3Resp);
     }
@@ -638,7 +620,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)));
+                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

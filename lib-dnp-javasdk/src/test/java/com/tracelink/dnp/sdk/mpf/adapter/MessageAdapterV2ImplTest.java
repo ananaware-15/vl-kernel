@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -78,7 +79,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
@@ -399,7 +399,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testErrorV1Message() {
-        spiedMessageAdapter.processMessage(createMockDeciderMessageInternal(contextLogger), dnpBaseDeciderProcessor)
+        spiedMessageAdapter.processMessage((MPFPayloadBase) new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)), dnpBaseDeciderProcessor)
                 .test()
                 .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("V2 Message handler invoked with a non-V2 message."

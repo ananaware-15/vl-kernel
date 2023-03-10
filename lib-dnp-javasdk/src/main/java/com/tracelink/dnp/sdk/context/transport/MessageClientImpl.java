@@ -114,8 +114,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService) {
-        return ScheduledRxUtils.tryFromCompletable(startProcessingBase(messageType, payload, messageService))
-                .onFailure(ex -> logger.error("Fail to send start processing message", ex));
+        return ScheduledRxUtils.tryFromCompletable(startProcessingBase());
     }
 
     /**

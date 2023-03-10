@@ -41,7 +41,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
@@ -62,7 +61,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -566,22 +564,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected <S extends TLObject> SingleMessage<S> buildSingleMessage(MPFIntermediateMessageV2 intermediateMessage,
                                                                        S payload) {
         return new SingleMessageImpl<>(intermediateMessage, payload);
-    }
-
-    /**
-     * Validates an incoming message is not a V1 message.
-     * Throws a graceful error that explains the problem if it is V1.
-     *
-     * @param message generic incoming MPF payload
-     * @return Incoming payload
-     */
-    public Completable validateIntermediateMessage(MPFPayloadBase message) {
-        return message instanceof MessageInternal
-                ? Completable.error(new MPFBadRequestException("V2 Message handler invoked with a non-V2 message."
-                + " Message handler FQN is " + getFQN()
-                + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
-                .getInputMessageType()))
-                : Completable.complete();
     }
 
     /**

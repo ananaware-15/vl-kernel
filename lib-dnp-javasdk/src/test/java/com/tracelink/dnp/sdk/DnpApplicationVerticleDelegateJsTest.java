@@ -4,14 +4,11 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -23,9 +20,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -79,7 +73,6 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -538,27 +531,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 anyMap(), anyString());
     }
 
-    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
-        registerMessageHandlersForTest();
-
-        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-
-        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
-        messagePayload.setId("testId");
-        messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(contextLogger,
-                messagePayload);
-        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
-
-        MPFContext mpfContext = MPFContextImpl.builder()
-                .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
-                .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
-    }
-
     @Test
     public void invokeProcessOnRegisteredActivityMessageHandlerSuccess() {
 //        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateActivityInputMessage("testName");
@@ -588,27 +560,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
                 .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);*/
-    }
-
-    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
-        registerMessageHandlersForTest();
-
-        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-
-        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
-        messagePayload.setId("testId");
-        messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger,
-                messagePayload);
-        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
-
-        MPFContext mpfContext = MPFContextImpl.builder()
-                .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
-                .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
     }
 
     @Test
@@ -662,26 +613,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
                 .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);*/
-    }
-
-    private MPFIntermediateMessageV1 registerMessageHandlersAndCreateNotificationInputMessage(String messagePayloadName) {
-        registerMessageHandlersForTest();
-
-        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
-        PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
-
-        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
-        messagePayload.setId("testId");
-        messagePayload.setName(messagePayloadName);
-        MessageInternal messageInternal = MPFBaseUtil.createMockFactMessageInternal(contextLogger, messagePayload);
-        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
-
-        MPFContext mpfContext = MPFContextImpl.builder()
-                .withInputMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE)
-                .build();
-        return new MPFIntermediateMessageV1(messageInternal, mpfContext, createMPFContextReqsCarrier());
     }
 
     private MPFIntermediateMessageV2 registerMessageHandlersAndCreateNotificationV2InputMessage(String messagePayloadName) {

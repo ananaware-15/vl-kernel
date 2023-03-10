@@ -112,8 +112,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload, String messageService) {
-        return super.startProcessingBase(messageType, payload, messageService)
-                .doOnError(err -> logger.error("Fail to send start processing message", err));
+        return super.startProcessingBase();
     }
 
     /**

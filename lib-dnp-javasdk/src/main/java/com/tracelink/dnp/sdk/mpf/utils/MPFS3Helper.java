@@ -418,17 +418,18 @@ public class MPFS3Helper {
     }*/
 
     /**
-     * Saves the given MPF V2 Message to s3 using mpf s3 client and updates the message with new version id.
+     * Saves the given MPF V2 Message to s3 static bucket using mpf s3 client and updates message with new version id.
      *
      * @param message      message to store in s3
      * @param s3MessageKey file key where message will be stored in s3
      * @return full s3 key and version id of the object that was stored
      */
-    public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey) {
+    public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey,
+                                             S3TypeEnum s3TypeEnum) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                         .flatMap(messagePayloadJson ->
-                                mpfS3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes()))
+                                mpfs3Client.putObjectAsBytes(s3MessageKey, messagePayloadJson.getBytes(), s3TypeEnum))
                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer)))
                 .map(resp -> {
                     message.setS3VersionId(resp.versionId());
@@ -469,7 +470,7 @@ public class MPFS3Helper {
                                     .map(resp -> {
                                         message.setS3VersionId(resp.versionId());
                                         return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, publishedDate,
-                                                dataspace);
+                                                dataspace, S3TypeEnum.STATIC);
                                     }));
                 });
     }*/
@@ -503,6 +504,22 @@ public class MPFS3Helper {
                                         });
                             });
                 });
+    }
+
+    /**
+     * Saves the given MPF V2 Message to s3 transfer bucket using mpf s3 client and updates message with new version id.
+     *
+     * @param message     message to store in s3 transfer bucket
+     * @param mpfs3Client the mpf s3 client
+     * @return full s3 key of the object that was stored
+     */
+    public Single<String> saveMPFMessageToTransferS3(Message message, MPFS3Client mpfs3Client) {
+        return saveMPFMessageToS3(message, generateS3KeyForV2Message(message.getMessageProcessingId(),
+                message.getContext().getHeaders().getContext().getOwnerId(),
+                message.getMessageProcessingStartedTime(),
+                message.getContext().getHeaders().getDataspace(),
+                S3TypeEnum.TRANSFER),
+                mpfs3Client, S3TypeEnum.TRANSFER);
     }
 
     /**
@@ -818,7 +835,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Generate the s3 key that a v2 message will reference and be stored at.
+     * Generate the s3 key for the static bucket that a v2 message will reference and be stored at.
      *
 
     /**

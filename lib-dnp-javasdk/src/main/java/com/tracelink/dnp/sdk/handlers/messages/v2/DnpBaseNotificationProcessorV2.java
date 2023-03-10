@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -106,7 +106,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext(), mpfs3Helper));
+                        mpfIntermediateMessage.getContext(), mpfs3Helper))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

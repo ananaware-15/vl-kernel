@@ -39,7 +39,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -84,7 +83,6 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
-    private final String transferBucketName;
     private final Optional<TLMessagePipelineManager> pipelineManager;
     private final Optional<ContextLogger> contextLogger;
 
@@ -95,10 +93,6 @@ public class MPFS3Client {
             EphemeralS3.class,
             TransferS3.class,
             QuarantineS3.class);
-
-    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
-    private static final String AWS_HOST = ".amazonaws.com";
-    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
 
     /**
      * Constructor for MPFS3Client
@@ -119,7 +113,6 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
-        this.transferBucketName = getBucketName(TransferS3.class);
     }
 
     /**
@@ -172,6 +165,30 @@ public class MPFS3Client {
                 .build();
     }
 
+    /**
+     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
+     * @param s3TypeEnum s3 type enum
+     * @return bucket name
+     */
+    private String getBucketName(S3TypeEnum s3TypeEnum) {
+        switch (s3TypeEnum) {
+            case TRANSFER:
+                return getBucketName(TransferS3.class);
+            case DYNAMIC:
+                return getBucketName(DynamicS3.class);
+            default:
+                // For now we'll return the Static type for default.
+                return getBucketName(StaticS3.class);
+        }
+    }
+
+    /**
+     * Get s3 bucket name based on the given bucket class.
+     *
+     * @param s3BucketClass S3 bucket class
+     * @return S3 bucket name corresponding to given bucket class
+     */
     private String getBucketName(Class<? extends IS3Category> s3BucketClass) {
         return getBucketNamesForS3TypeMap()
                 .getOrDefault(s3BucketClass, Lists.newArrayList())
@@ -209,14 +226,15 @@ public class MPFS3Client {
     /**
      * Writes a v2 message object to S3
      *
-     * @param fullKey Full key of object
-     * @param bytes   the object in bytes
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes) {
+    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(staticBucketName)
+                .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");

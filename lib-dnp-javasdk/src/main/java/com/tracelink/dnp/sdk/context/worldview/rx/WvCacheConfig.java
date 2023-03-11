@@ -20,6 +20,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private List<String> excludedSchemaIds;
     private Integer cacheWriteLockExpiryTimeS3 = 5;
     private Integer cacheReadLockExpiryTime = 10;
+    private Integer numberOfThreadForCacheLocking = 5;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -32,6 +33,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         excludedSchemaIds = builder.excludedSchemaIds;
         cacheWriteLockExpiryTimeS3 = builder.cacheWriteLockExpiryTimeS3;
         cacheReadLockExpiryTime = builder.cacheReadLockExpiryTime;
+        numberOfThreadForCacheLocking = builder.numberOfThreadForCacheLocking;
 
     }
 
@@ -76,6 +78,11 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         return cacheReadLockExpiryTime;
     }
 
+    @Override
+    public Integer getNumberOfThreadsForCacheLocking() { 
+        return numberOfThreadForCacheLocking; 
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -94,6 +101,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private static final String EXCLUDED_SCHEMA_IDS = "excludedSchemaIds";
         private static final String CACHE_WRITE_LOCK_EXPIRY_TIME_S3 = "cacheWriteLockExpiryTimeS3";
         private static final String CACHE_READ_LOCK_EXPIRY_TIME = "cacheReadLockExpiryTime";
+        private static final String NUMBER_OF_THREAD_FOR_CACHE_LOCKING = "numberOfThreadForCacheLocking";
 
         private boolean enableTLDBDataCache = false;
         private Integer tldbDataCacheTTL = 86400;
@@ -105,6 +113,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private List<String> excludedSchemaIds = List.of();
         private Integer cacheWriteLockExpiryTimeS3 = 5;
         private Integer cacheReadLockExpiryTime = 10;
+        private Integer numberOfThreadForCacheLocking = 5;
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.
@@ -124,6 +133,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
                     (List<String>) configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS).getList();
             cacheWriteLockExpiryTimeS3 = configMapAsJsonObject.getInteger(CACHE_WRITE_LOCK_EXPIRY_TIME_S3, 5);
             cacheReadLockExpiryTime = configMapAsJsonObject.getInteger(CACHE_READ_LOCK_EXPIRY_TIME, 10);
+            numberOfThreadForCacheLocking = configMapAsJsonObject.getInteger(NUMBER_OF_THREAD_FOR_CACHE_LOCKING, 5);
             return this;
         }
 
@@ -174,6 +184,11 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
 
         public Builder withCacheReadLockExpiryTime(Integer cacheReadLockExpiryTime) {
             this.cacheReadLockExpiryTime = cacheReadLockExpiryTime;
+            return this;
+        }
+
+        public Builder withNumberOfThreadForCacheLocking(Integer numberOfThreadForCacheLocking) {
+            this.numberOfThreadForCacheLocking = numberOfThreadForCacheLocking;
             return this;
         }
 

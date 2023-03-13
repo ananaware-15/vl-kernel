@@ -97,24 +97,6 @@ public class MPFS3Helper {
     }
 
     /**
-     * Generates an s3 key for a v2 message. Only used for S3ClientRx.
-     *
-     * @param keyRelative   Message processing ID
-     * @param ownerId       the ownerId of the message
-     * @param publishedDate date message was published
-     * @return String key
-     */
-//    protected static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
-//                                                     String publishedDate) {
-//        String delimiter = "/";
-//        return String.join(delimiter,
-//                publishedDate,
-//                ownerId,
-//                keyRelative
-//        );
-//    }
-
-    /**
      * Retrieves the MPF V2 Message from s3.
      *
      * @param s3ObjectId                   s3 id of object to get
@@ -203,50 +185,6 @@ public class MPFS3Helper {
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return responseString;
-                });
-    }
-
-    /**
-     * Retrieves the MPF V2 Message from s3 using worldview S3 client.
-     *
-     * @param s3ObjectId                   s3 id of object to get
-     * @param ownerId                      owner id of the message
-     * @param messageProcessingStartedTime UTC time that message processing was started
-     * @param logger                       context logger
-     * @param dataspace                    dataspace
-     * @return json string of object retrieved from s3
-     */
-//    public Single<String> getMPFMessageFromS3(String s3ObjectId,
-//                                              String ownerId,
-//                                              long messageProcessingStartedTime,
-//                                              S3ClientRx s3Client,
-//                                              ContextLogger logger) {
-//        return Single.fromCallable(Timer::start)
-//                .flatMap(sample -> {
-//                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-//                    String fullKey = generateKeyForS3ClientRx(s3ObjectId, ownerId, publishedDate);
-//                    return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey)
-//                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-//                           .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key " + fullKey
-//                                    + " from s3.")))
-//                            .map(messageBytes -> new String(messageBytes, StandardCharsets.UTF_8))
-//                         .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
-//                                    .censorAuthZToken(responseString)));
-//                });
-//    }
-    public Single<String> getMPFMessageFromS3(String s3ObjectId,
-                                              String ownerId,
-                                              long messageProcessingStartedTime,
-                                              ContextLogger logger,
-                                              String dataspace) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> {
-                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-                    return readV2MessageFromS3(s3ObjectId, ownerId, publishedDate, dataspace)
-                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                            .map(ResponseBytes::toString)
-                            .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
-                                    .censorAuthZToken(responseString)));
                 });
     }
 
@@ -564,38 +502,6 @@ public class MPFS3Helper {
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         });
     }
-
-    /**
-     * Copy a presignedUrl to its MPF S3 location and update the payload's presigned url field with the new location
-     *
-     * @param sourcePresignedUrlFieldPath    Field path containing presigned url to copy
-     * @param payload                        Message payload to update with destination MPF S3 location
-     * @param payloadSchemaName              Payload schema name of payload to update
-     * @param destinationS3ClientKeyRelative Key relative of destination file name to use with Worldview S3 client
-     * @param destinationS3Key               Full S3 key of MPF S3 location to copy presigned url to
-     * @param clientRx                       Worldview S3 client
-     * @param logger                        ContextLogger
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
-     */
-//    private Completable copyPresignedUrlToMPFS3Location(String sourcePresignedUrlFieldPath,
-//                                                        Map<String, Object> payload,
-//                                                        String payloadSchemaName,
-//                                                      String destinationS3ClientKeyRelative, String destinationS3Key,
-//                                                        S3ClientRx clientRx, ContextLogger logger) {
-//        return Single.fromCallable(Timer::start)
-//                .flatMapCompletable(sample -> {
-//                    List<String> fields = Arrays.stream(sourcePresignedUrlFieldPath
-//                                    .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
-//                            .collect(Collectors.toList());
-//                    return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key, logger)
-//                            .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
-//                                            S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
-//                                    .ignoreElement())
-//                            .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
-//                }).onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
-//                        PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
-//                        err)));
-//    }
 
     /**
      * Recursively traverse the payload object to determine  if a pre-signed URL field contains a URL. If a URL,

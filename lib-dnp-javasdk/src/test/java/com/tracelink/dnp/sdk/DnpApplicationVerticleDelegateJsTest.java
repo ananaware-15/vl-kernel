@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -59,6 +61,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -85,7 +88,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class})
+        DnpApplicationVerticleDelegateJs.class, MessageUtils.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
@@ -210,7 +213,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(7));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(5));
         assertThat(jsVerticleDelegate.errorMessageProcessors.size(), is(2));
 
         jsVerticleDelegate.onStartup()
@@ -272,7 +275,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 5 message handlers
-        assertEquals(7, jsVerticleDelegate.messageProcessors.size());
+        assertEquals(5, jsVerticleDelegate.messageProcessors.size());
 
         // the /src/test/resources/js/module-qe directory is a module with 1 error message handler, plus default
         assertEquals(2, jsVerticleDelegate.errorMessageProcessors.size());
@@ -435,38 +438,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     }
 
     @Test
-    public void invokeProcessOnRegisteredDeciderMessageHandlerSuccess() {
-//        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateDeciderInputMessage("testName");
-//        jsVerticleDelegate.messageProcessors.stream()
-//                .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
-//                .findFirst()
-//                .orElseThrow()
-//                .processMessage(message)
-//                .doOnError(err -> fail(err.getMessage()))
-//                .test()
-//                .awaitCount(1)
-//                .assertValue(CollectionUtils::isNotEmpty)
-//                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("decider-payload"));
-    }
-
-    @Test
-    public void invokeProcessOnRegisteredDeciderMessageHandlerError() {
-//        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
-//        jsVerticleDelegate.messageProcessors.stream()
-//                .filter(processor -> processor instanceof DnpDeciderProcessorJsV1)
-//                .findFirst()
-//                .orElseThrow()
-//                .processMessage(message)
-//                .test()
-//                .awaitCount(1)
-//                .assertError(MessageProcessException.class)
-//                .assertErrorMessage("Here is your bad result")
-//                .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-//                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
-    }
-
-    @Ignore
-    @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerV2Success() {
         MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateDeciderV2InputMessage("testName");
         PowerMockito.when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
@@ -483,7 +454,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
-                .assertValue(CollectionUtils::isNotEmpty)
+                .assertValue(val -> !val.isEmpty())
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
                 .assertValue(list -> {
@@ -532,49 +503,23 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     }
 
     @Test
-    public void invokeProcessOnRegisteredActivityMessageHandlerSuccess() {
-//        MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateActivityInputMessage("testName");
-//        jsVerticleDelegate.messageProcessors.stream()
-//                .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
-//                .findFirst()
-//                .orElseThrow()
-//                .processMessage(message)
-//                .doOnError(err -> fail(err.getMessage()))
-//                .test()
-//                .awaitCount(1)
-//                .assertValue(CollectionUtils::isNotEmpty)
-//                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("activity-payload"));
-    }
-
-    @Test
-    public void invokeProcessOnRegisteredActivityMessageHandlerError() {
-        /*MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateActivityInputMessage("giveMeBadResult");
+    public void invokeProcessOnRegisteredActivityMessageHandlerV2Success() {
+        MPFIntermediateMessageV2 message = registerMessageHandlersAndCreateActivityV2InputMessage();
         jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpActivityProcessorJsV1)
+                .filter(processor -> processor instanceof DnpActivityProcessorJsV2)
                 .findFirst()
                 .orElseThrow()
-                .processMessage(message)
-                .test()
-                .awaitCount(1)
-                .assertError(MessageProcessException.class)
-                .assertErrorMessage("Here is your bad result")
-                .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);*/
-    }
-
-    @Test
-    public void invokeProcessOnRegisteredNotificationMessageHandlerSuccess() {
-        /*MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateNotificationInputMessage("testName");
-        jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
-                .findFirst()
-                .orElseThrow()
-                .processMessage(message)
+                .processMessage(message, mpfs3Helper)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitCount(1)
-                .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> ((MessageInternal) list.get(0)).getPayload().contains("notification-payload"));*/
+                .assertValue(val -> !val.isEmpty())
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
+                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
+                anyMap(), anyString());
     }
 
     @Test
@@ -595,24 +540,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString());
-    }
-
-    @Test
-    public void invokeProcessOnRegisteredNotificationMessageHandlerError() {
-        /*MPFIntermediateMessageV1 message = registerMessageHandlersAndCreateNotificationInputMessage("giveMeBadResult");
-        jsVerticleDelegate.messageProcessors.stream()
-                .filter(processor -> processor instanceof DnpNotificationProcessorJsV1)
-                .findFirst()
-                .orElseThrow()
-                .processMessage(message)
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitCount(1)
-                .awaitDone(10, TimeUnit.SECONDS)
-                .assertError(MessageProcessException.class)
-                .assertErrorMessage("Here is your bad result")
-                .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);*/
     }
 
     private MPFIntermediateMessageV2 registerMessageHandlersAndCreateNotificationV2InputMessage(String messagePayloadName) {
@@ -642,6 +569,19 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("var1", "val1");
         message.getMessage().setContextVariables(contextVariables);
+        return message;
+    }
+
+    private MPFIntermediateMessageV2 registerMessageHandlersAndCreateActivityV2InputMessage() {
+        registerMessageHandlersForTest();
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockActivityResponseMessage(contextLogger, "mp_id"));
+        message.setContextReqs(createMPFContextReqsCarrier());
+        message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
         return message;
     }
 

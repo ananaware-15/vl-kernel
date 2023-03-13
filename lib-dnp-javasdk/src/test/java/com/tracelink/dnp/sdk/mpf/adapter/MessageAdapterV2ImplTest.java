@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -395,16 +394,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .awaitCount(1)
                 .assertValue(wrapper -> StringUtils.isBlank(wrapper.getTopicName()));
-    }
-
-    @Test
-    public void testErrorV1Message() {
-        spiedMessageAdapter.processMessage((MPFPayloadBase) new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger)), dnpBaseDeciderProcessor)
-                .test()
-                .assertError(MPFBadRequestException.class)
-                .assertErrorMessage("V2 Message handler invoked with a non-V2 message."
-                        + " Message handler FQN is " + "prefixapp-name:decider-service:v1:app-name:decider:v1"
-                        + ", incoming message type is " + "app-name:decider:v1");
     }
 
     @Test

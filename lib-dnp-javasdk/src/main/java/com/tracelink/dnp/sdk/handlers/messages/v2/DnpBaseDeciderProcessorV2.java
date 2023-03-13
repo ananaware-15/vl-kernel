@@ -124,7 +124,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn,
                                 mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        disableTranslate, err, mpfS3Helper));
+                        disableTranslate, err, mpfS3Helper))
+                .doOnSuccess(val -> System.out.println("Val size: " + val.size()));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -167,7 +168,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
-                                mpfs3Helper)));
+                                mpfs3Helper)))
+                .doOnSuccess(val -> System.out.println("Val size: " + val.size()));
     }
 
     /**
@@ -755,6 +757,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 updateVersionIdOnTimerMessageStack(outgoingMessage, parentVersionId, logger);
                     }
                     return updateCompletable;
+                }).onErrorResumeNext(err -> {
+                    System.out.println("Error: " + err.getMessage());
+                    return Completable.error(err);
                 });
     }
 

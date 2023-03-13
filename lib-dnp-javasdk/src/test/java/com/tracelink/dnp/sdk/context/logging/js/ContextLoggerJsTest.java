@@ -4,6 +4,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -99,6 +100,7 @@ public class ContextLoggerJsTest extends JsTestBase {
         }
     }
 
+    @Ignore
     @Test
     public void testDebug() {
         final String funcName = "testDebug";

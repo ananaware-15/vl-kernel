@@ -142,7 +142,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just("s3_id"));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
+                .thenReturn(Completable.complete());
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -174,7 +174,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(Message.class)))
-                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
+                .thenAnswer(invocation -> Single.just(Pair.of("s3_id", invocation.getArgument(0))));
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
 

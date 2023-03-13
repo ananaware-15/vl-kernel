@@ -128,7 +128,8 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
         moduleContext = mock(ModuleContext.class);
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
-        mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger))
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
     }
 
     @Test

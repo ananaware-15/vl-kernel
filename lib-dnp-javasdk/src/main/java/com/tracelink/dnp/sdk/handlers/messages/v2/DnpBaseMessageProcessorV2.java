@@ -304,8 +304,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
         boolean isOutboundMessageWithPresignedS3 =
                 imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
-                        &&
-                        ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
+                        && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
                                 .getData().getPresignedS3MessageFile() != null;
         if (isOutboundMessageWithPresignedS3) {
             ForwardingOutboundMpfMessageV1 outboundMessagePayload =

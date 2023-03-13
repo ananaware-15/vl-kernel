@@ -296,7 +296,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * If the decoded payload of the message has format of the forwarding outbound message and has the presigned
      * S3 message file in it, update it from its URI to presigned url.
      *
-     * @param imMessage     message that is being validated
+     * @param imMessage message that is being validated
      * @return message with updated presignedS3MessageFile if present.
      * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
      */
@@ -305,14 +305,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         boolean isOutboundMessageWithPresignedS3 =
                 imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
                         &&
-                ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                        .getData().getPresignedS3MessageFile() != null;
+                        ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
+                                .getData().getPresignedS3MessageFile() != null;
         if (isOutboundMessageWithPresignedS3) {
             ForwardingOutboundMpfMessageV1 outboundMessagePayload =
                     (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
             return imMessage.withDecodedPayload(
-                    outboundMessagePayload.withData(outboundMessagePayload.getData()
-                            .withPresignedS3MessageFile(
+                    outboundMessagePayload.withData(
+                            outboundMessagePayload.getData().withPresignedS3MessageFile(
                                     mpfS3Client.generatePresignedUrlTransfer(
                                             outboundMessagePayload.getData().getPresignedS3MessageFile()
                                     )

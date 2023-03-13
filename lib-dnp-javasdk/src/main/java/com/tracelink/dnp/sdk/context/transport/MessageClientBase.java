@@ -306,13 +306,14 @@ public class MessageClientBase {
     private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(
             Message message, String destinationRegion) {
         // TODO TL-1282: Move kafkaStoragePayloadSize from app config to deployment config
-        String encodedMessage = Json.encode(message).get();
-        return encodedMessage.length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT
-                ? Single.just(MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage, destinationRegion))
-                : saveMultiRegionMessageToS3Transfer(message)
+        return Json.encode(message)
+                .toSingle()
+                .flatMap(msg -> msg.length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT
+                        ? Single.just(MessageUtils.createOutboundPayloadWithEncodedMessage(msg, destinationRegion))
+                        : saveMultiRegionMessageToS3Transfer(message)
                         .map(fullS3Key -> MessageUtils.createOutboundPayloadWithMessageFile(
                                 fullS3Key, destinationRegion
-                        ));
+                        )));
     }
 
     /**

@@ -1,26 +1,24 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.oracle.truffle.js.runtime.JSContextOptions;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.io.FileSystem;
 
-import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.Map;
 
 public class PolyglotTestUtils {
 
-    public static final Path ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
-    public static final Path NPM_DIRECTORY = ROOT_DIRECTORY.resolve("node_modules");
-
-    public static CachedFileSystem createFileSystem(ContextLogger logger, Path rootDirectory) {
-        return new RestrictedFileSystem(logger, rootDirectory, NPM_DIRECTORY);
-    }
+    private static final Path ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
+    private static final Path NPM_DIRECTORY = ROOT_DIRECTORY.resolve("node_modules");
 
     public static Context createContext(FileSystem fileSystem) {
+        return createContext(fileSystem, System.out);
+    }
+
+    public static Context createContext(FileSystem fileSystem, OutputStream out) {
         Map<String, String> options = Map.of(
                 JSContextOptions.ESM_EVAL_RETURNS_EXPORTS_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_NAME, Boolean.TRUE.toString(),
@@ -33,8 +31,8 @@ public class PolyglotTestUtils {
                 .allowIO(true)
                 .allowExperimentalOptions(true)
                 .allowHostAccess(HostAccess.EXPLICIT)
-                .out(System.out)
-                .err(System.err)
+                .out(out)
+                .err(out)
                 .options(options)
                 .fileSystem(fileSystem)
                 .build();

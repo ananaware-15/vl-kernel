@@ -83,7 +83,12 @@ public class PolyglotSourceBuilder {
         return withName(location).withCharacters(loadResource(location)).withInternal(true);
     }
 
-    PolyglotSource build() {
+    /**
+     * Build a new PolyglotSource.
+     *
+     * @return PolyglotSource
+     */
+    public PolyglotSource build() {
         var builder = SOURCE_FACTORIES.get(language);
         if (builder == null) {
             throw new IllegalArgumentException("Invalid language [" + language + "]");

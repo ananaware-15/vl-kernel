@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -209,13 +211,15 @@ public class NotificationMessageUtils {
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
                                                     MessageOptions messageOptions) {
-        return Completable.fromCallable(() -> {
-            validateMessageOptions(messageOptions);
-            updateProcessNetworkIdIfNeeded(header, messageOptions);
-            return Completable.complete();
-        }).andThen(Single.defer(() -> createFactMessage(logger, messageType, payload, header, translateClient,
-                // TODO TL-2854: Use current region as default instead of null
-                MessageUtils.getDestinationTLRegion(messageOptions).orElse(null))));
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, logger))
+                .flatMap(regionUtils -> regionUtils.getTlRegions().flatMapCompletable(availableTLRegions ->
+                        Completable.fromAction(() -> {
+                            validateMessageOptions(messageOptions, availableTLRegions);
+                            updateProcessNetworkIdIfNeeded(header, messageOptions);
+                        })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils))))
+                .flatMap(currentRegion -> createFactMessage(logger, messageType, payload, header, translateClient,
+                MessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion), currentRegion));
     }
 
     /**
@@ -227,19 +231,20 @@ public class NotificationMessageUtils {
      * @param header              - Headers for the message being created
      * @param translateClient     - translateClient
      * @param destinationTLRegion - destination region to send fact to
+     * @param originatingTLRegion - current region where fact will be sent from
      * @return Message object for sending a fact
      */
     private static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
-                                                    String destinationTLRegion) {
+                                                    String destinationTLRegion, String originatingTLRegion) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId, destinationTLRegion, translateClient,
-                                    new ArrayList<>(), null);
+                                    redisMessageType, messageProcessingId, destinationTLRegion, originatingTLRegion,
+                                    translateClient, new ArrayList<>(), null);
                         }
                 );
     }

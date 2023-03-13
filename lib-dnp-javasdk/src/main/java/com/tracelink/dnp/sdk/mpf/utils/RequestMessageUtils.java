@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -339,7 +341,8 @@ public class RequestMessageUtils {
                 .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
-                        .getAppName()));
+                        .getAppName())
+                .withOriginatingTLRegion(processedMessage.getDestinationTLRegion()));
     }
 
     /**
@@ -400,23 +403,26 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, MessageFlowState messageFlow) {
-        return Completable.fromCallable(() -> {
-            validateMessageOptions(messageOptions);
-            populateRetrialDefaultsIfNeeded(messageOptions);
-            updateProcessNetworkIdIfNeeded(header, messageOptions);
-            return Completable.complete();
-        }).andThen(Single.defer(() -> MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, logger))
+                .flatMap(regionUtils ->
+                    regionUtils.getTlRegions().flatMapCompletable(availableTlRegions ->
+                            Completable.fromAction(() -> {
+                                validateMessageOptions(messageOptions, availableTlRegions);
+                                populateRetrialDefaultsIfNeeded(messageOptions);
+                                updateProcessNetworkIdIfNeeded(header, messageOptions);
+                            })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils))))
+                .flatMap(currentRegion -> MessageUtils.getMessageType(messageType)
+                        .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                             redisMessageType, messageProcessingId,
-                                            // TODO TL-2854: Use current region as default instead of null
-                                            MessageUtils.getDestinationTLRegion(messageOptions).orElse(null),
-                                            translateClient, stack, messageFlow)
+                                            MessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion),
+                                            currentRegion, translateClient, stack, messageFlow)
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
-                )));
+                ));
     }
 
     /**

@@ -60,6 +60,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -224,8 +225,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
         boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
-                .anyMatch(tlRequestMessageV2 -> StringUtils.isNotBlank(
-                        MessageUtils.getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(null)));
+                .anyMatch(tlRequestMessageV2 -> {
+                    String currentRegion = mpfIntermediateMessage.getMessage().getDestinationTLRegion();
+                    String destinationRegion =
+                            getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(currentRegion);
+                    return StringUtils.isNotBlank(destinationRegion) && !destinationRegion.equals(currentRegion);
+                });
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,

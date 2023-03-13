@@ -46,6 +46,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.time.Instant;
@@ -120,7 +121,9 @@ public class MPFBaseUtil {
     public static final String CORRELATION_ID = "correlationId";
     public static final String FROM_METHOD = "fromMethod";
     public static final String VERSION_ID = "versionId";
-    public static final String OTHER_REGION = "otherRegion";
+    public static final String OTHER_REGION = "tl-eu-region";
+    public static final String CURRENT_TL_REGION = "tl-us-region";
+    public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
     public static final String PROVIDER = "provider";

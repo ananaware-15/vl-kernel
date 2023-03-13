@@ -695,6 +695,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
         mpfIntermediateMessage.getContextLogger()
                 .debug("Writing children to s3 message key: {}", s3MessageKey);
+        System.out.println("Writing children to s3 message key: " + s3MessageKey);
         return mpfS3Helper.getAndDecodeS3File(s3MessageKey, mpfIntermediateMessage.getContextLogger())
                 .flatMap(message -> timerOrOutboundRequestExists
                         ? Single.just(message)

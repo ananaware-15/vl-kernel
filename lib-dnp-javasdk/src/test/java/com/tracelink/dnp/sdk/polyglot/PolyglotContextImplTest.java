@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.Before;
@@ -14,11 +13,11 @@ import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
 
 public class PolyglotContextImplTest extends PolyglotTestBase {
 
@@ -76,7 +75,7 @@ public class PolyglotContextImplTest extends PolyglotTestBase {
 
         String id = uuid();
         Value result = eval.getMember("main").execute(id);
-        Map<String, Object> resultMap = result.as(new TypeLiteral<>() {});
+        Map<String, Object> resultMap = result.as(TypeLiterals.MAP_STRING_OBJECT);
         assertThat(resultMap.get("input"), is(id));
 
         String consoleOut = testOutput.toString();
@@ -90,7 +89,7 @@ public class PolyglotContextImplTest extends PolyglotTestBase {
 
         Try<Value> resultTry = polyglotContext.execute(source, "main", id);
         assertTrue(resultTry.isSuccess());
-        Map<String, Object> resultMap = resultTry.get().as(new TypeLiteral<>() {});
+        Map<String, Object> resultMap = resultTry.get().as(TypeLiterals.MAP_STRING_OBJECT);
         assertThat(resultMap.get("input"), is(id));
 
         String consoleOut = testOutput.toString();

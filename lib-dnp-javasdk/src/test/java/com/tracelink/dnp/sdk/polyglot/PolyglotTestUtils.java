@@ -37,10 +37,4 @@ public class PolyglotTestUtils {
                 .fileSystem(fileSystem)
                 .build();
     }
-
-    public static Source createSource(Path file) throws IOException {
-        return Source.newBuilder(Language.JavaScript.id(), file.toFile())
-                .mimeType("application/javascript")
-                .build();
-    }
 }

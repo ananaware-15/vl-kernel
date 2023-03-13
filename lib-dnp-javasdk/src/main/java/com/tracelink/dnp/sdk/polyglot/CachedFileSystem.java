@@ -8,6 +8,13 @@ import java.util.List;
 public interface CachedFileSystem extends FileSystem {
 
     /**
+     * Get the directory that stores public imports.
+     *
+     * @return Import directory
+     */
+    Path getImportDirectory();
+
+    /**
      * Copy file to cache, converting it in the process.
      *
      * @param path           - Path to file to cache

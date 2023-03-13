@@ -13,7 +13,7 @@ import static org.junit.Assert.assertThat;
 
 public class PolyglotSourceBuilderTest {
 
-    private final Path rootDirectory = PolyglotTestUtils.ROOT_DIRECTORY.resolve("polyglot/filesystem");
+    private final Path rootDirectory = PolyglotTestBase.BASE_ROOT_DIRECTORY.resolve("polyglot/simple");
 
     @Test
     public void testBuildWithPath() {

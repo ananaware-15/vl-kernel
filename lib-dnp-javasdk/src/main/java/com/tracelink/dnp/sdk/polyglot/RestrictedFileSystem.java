@@ -81,6 +81,16 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     /**
+     * Get the directory that stores public imports.
+     *
+     * @return Import directory
+     */
+    @Override
+    public Path getImportDirectory() {
+        return nodeModulesDirectory;
+    }
+
+    /**
      * Copy file to cache, converting it in the process.
      *
      * @param path           - Path to file to cache

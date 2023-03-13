@@ -1,13 +1,8 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -27,19 +22,9 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-public class RestrictedFileSystemTest {
-    private final Path rootDirectory = PolyglotTestUtils.ROOT_DIRECTORY.resolve("polyglot/filesystem");
-    private CachedFileSystem fileSystem;
-
-    @Before
-    public void beforeEach() {
-        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        fileSystem = PolyglotTestUtils.createFileSystem(logger, rootDirectory);
-    }
-
-    @After
-    public void afterEach() {
-        fileSystem.clearCache();
+public class RestrictedFileSystemTest extends PolyglotTestBase {
+    public RestrictedFileSystemTest() {
+        super(BASE_ROOT_DIRECTORY.resolve("polyglot/filesystem"));
     }
 
     @Test
@@ -69,12 +54,12 @@ public class RestrictedFileSystemTest {
             context.eval("js", "globalThis.module = {}");
             Path file = rootDirectory.resolve("main.js");
             Path cacheFile = fileSystem.cacheFile(file, List.of());
-            Source source = PolyglotTestUtils.createSource(cacheFile);
-            Value eval = context.eval(source);
+            PolyglotSource source = createSource(cacheFile);
+            Value eval = context.eval(source.getSource());
 
             String id = uuid();
             Value result = eval.getMember("main").execute(id);
-            Map<String, Object> resultMap = result.as(new TypeLiteral<>() {});
+            Map<String, Object> resultMap = result.as(TypeLiterals.MAP_STRING_OBJECT);
             assertThat(resultMap.get("id"), is(id));
             assertTrue(resultMap.containsKey("message"));
             String message = resultMap.get("message").toString();

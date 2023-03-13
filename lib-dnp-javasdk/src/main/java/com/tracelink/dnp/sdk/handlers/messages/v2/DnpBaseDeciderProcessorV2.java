@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -209,7 +210,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
                     requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
                     messageProcessingStartedTime,
-                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()));
+                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()),
+                    S3TypeEnum.STATIC);
             s3VersionId = requestMessage.getS3VersionId();
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
@@ -703,8 +705,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
                                 deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
-                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
-                        .map(s3Id -> message))
+                .flatMap(message -> {
+                    System.out.println("Writing key " + s3MessageKey);
+                    return mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
+                            .map(s3Id -> message);
+                })
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
                                 message.getS3VersionId(), mpfIntermediateMessage.getContextLogger()))

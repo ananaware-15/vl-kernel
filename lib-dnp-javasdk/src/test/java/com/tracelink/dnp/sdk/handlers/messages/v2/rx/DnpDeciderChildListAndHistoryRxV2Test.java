@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -261,7 +262,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace()));
+                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                            S3TypeEnum.TRANSFER));
                 });
         System.out.println("Targeting key: " + message.getS3MessageKey());
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(message.getS3MessageKey())))
@@ -339,10 +341,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         returnSuccess.withContextVariable("CVKey1", "CVValue1");
         returnSuccess.withContextVariable("CVKey2", "CVValue2");
 
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
-
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
@@ -393,10 +391,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         returnSuccess.setRequestList(List.of(requestMessage));
         returnSuccess.withContextVariable("CVKey1", "CVValue1");
         returnSuccess.withContextVariable("CVKey2", "CVValue2");
-
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -462,10 +456,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
-
         PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -500,7 +490,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withContextVariable("CVKey1", "CVValue1")
                 .withContextVariable("CVKey2", "CVValue2");
 
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(),
                 ArgumentMatchers.eq(legacyMessage.determineS3MessageKey())))
                 .thenReturn(Single.just(legacyMessage.determineS3MessageKey()));
@@ -549,9 +538,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -583,9 +569,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -655,9 +638,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -690,9 +670,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -723,9 +700,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload()))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), ArgumentMatchers.eq(message.getS3MessageKey())))
-                .thenReturn(Single.just(message.getS3MessageKey()));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));

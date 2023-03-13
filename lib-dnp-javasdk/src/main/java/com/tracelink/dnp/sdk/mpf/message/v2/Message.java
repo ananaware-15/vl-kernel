@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -470,7 +471,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private String createS3MessageKeyForSelf() {
         return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
                 context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
-                context.getHeaders().getDataspace());
+                context.getHeaders().getDataspace(), S3TypeEnum.STATIC);
     }
 
     /**

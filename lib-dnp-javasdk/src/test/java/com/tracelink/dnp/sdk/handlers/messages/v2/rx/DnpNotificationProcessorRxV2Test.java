@@ -93,7 +93,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -194,7 +193,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace()));
+                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                            S3TypeEnum.TRANSFER));
                 });
 
         Vertx vertx = mock(Vertx.class);

@@ -33,8 +33,6 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.net.URL;
-import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
@@ -274,7 +272,7 @@ public class MPFS3Helper {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return mpfS3Client.readV2MessageFromS3(fullKey);
     }
 
@@ -301,7 +299,7 @@ public class MPFS3Helper {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return mpfS3Client.readV2MessageFromS3(fullKey, versionId);
     }
 
@@ -493,7 +491,7 @@ public class MPFS3Helper {
                 });
     }*/
     /**
-     * Saves the given MPF V2 Message to s3 using worldview S3 client and updates the message with new version id.
+     * Saves the given MPF V2 Message to s3 and updates the message with new version id.
      *
      * @param message                      message to store in s3
      * @param ownerId                      owner id of the message
@@ -513,7 +511,7 @@ public class MPFS3Helper {
                     return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                             .flatMap(messagePayloadJson -> {
                                 String fullKey = generateKeyV2(messageProcessingId, ownerId, publishedDate,
-                                        dataspace);
+                                        dataspace, S3TypeEnum.STATIC);
                                 return mpfS3Client.putObjectAsBytes(fullKey, messagePayloadJson.getBytes(),
                                                 S3TypeEnum.STATIC)
                                         .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
@@ -535,7 +533,7 @@ public class MPFS3Helper {
         return saveMPFMessageToS3(message, generateS3KeyForV2Message(message.getMessageProcessingId(),
                 message.getContext().getHeaders().getContext().getOwnerId(),
                 message.getMessageProcessingStartedTime(),
-                message.getContext().getHeaders().getDataspace()),
+                message.getContext().getHeaders().getDataspace(), S3TypeEnum.TRANSFER),
                 S3TypeEnum.TRANSFER);
     }
 
@@ -916,11 +914,12 @@ public class MPFS3Helper {
      * @param ownerId               the ownerId of the message
      * @param publishedTime         timestamp message was published
      * @param dataspace             data space
+     * @param s3TypeEnum            S3 bucket type to generate key for
      * @return String key
      */
     public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId, long publishedTime,
-                                                   String dataspace) {
-        return generateKeyV2(messageProcessingId, ownerId, getDateFromEpochTime(publishedTime), dataspace);
+                                                   String dataspace, S3TypeEnum s3TypeEnum) {
+        return generateKeyV2(messageProcessingId, ownerId, getDateFromEpochTime(publishedTime), dataspace, s3TypeEnum);
     }
 
     /**
@@ -930,13 +929,14 @@ public class MPFS3Helper {
      * @param ownerId               the ownerId of the message
      * @param publishedDate         date message was published
      * @param dataspace             data space
+     * @param s3TypeEnum            S3 bucket type to generate key for
      * @return String key
      */
     protected static String generateKeyV2(String messageProcessingId, String ownerId, String publishedDate,
-                                          String dataspace) {
+                                          String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
+                s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,

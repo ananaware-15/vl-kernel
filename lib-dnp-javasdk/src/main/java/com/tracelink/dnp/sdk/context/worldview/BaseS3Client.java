@@ -579,7 +579,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 // so decode happens properly
                                 String encodedCustomFilenameForDownload = URLEncoder.encode(customFilenameForDownload,
                                         UTF_8).replaceAll("\\+", "%20");
-                                // To let browser knows about filename is UTF 8 encoded, specifically for Safari and IE
+                                // To let browser know about filename is UTF 8 encoded, specifically for Safari and IE
                                 getObjectRequestBuilder.responseContentDisposition("attachment; filename*=utf-8''"
                                         + encodedCustomFilenameForDownload);
                             }

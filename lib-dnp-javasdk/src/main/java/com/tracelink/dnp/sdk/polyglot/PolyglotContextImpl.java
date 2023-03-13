@@ -15,15 +15,39 @@ import java.util.concurrent.locks.ReentrantLock;
 public class PolyglotContextImpl implements PolyglotContext {
 
     private final Context context;
-    private final String languageId;
+    private final Language language;
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
     private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
+    private final Object interopLock = new Object();
+    private PolyglotInterop interop = null;
+
 
     PolyglotContextImpl(Context context, Language language, ContextLogger logger) {
         this.context = context;
-        this.languageId = language.id();
+        this.language = language;
         this.logger = logger;
+    }
+
+    /**
+     * Get a PolyglotInterop to use with this context.
+     *
+     * @return PolyglotInterop
+     */
+    public PolyglotInterop getInterop() {
+        if (interop == null) {
+            synchronized (interopLock) {
+                if (interop == null) {
+                    interop = PolyglotInterop.builder()
+                            .withLanguage(language)
+                            .withBindings(context.getBindings(language.id()))
+                            .withLogger(logger)
+                            .build();
+                }
+            }
+        }
+
+        return interop;
     }
 
     /**
@@ -76,15 +100,15 @@ public class PolyglotContextImpl implements PolyglotContext {
      * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source and
      * then call the function specifiedm passing in the given parameter.
      *
-     * @param source         - The source to evaluate
-     * @param functionName   - The function to execute
-     * @param functionParams - Function parameters
+     * @param source       - The source to evaluate
+     * @param functionName - The function to execute
+     * @param functionArgs - Function arguments
      * @return The execute result
      */
     @Override
-    public Try<Value> execute(PolyglotSource source, String functionName, Object... functionParams) {
+    public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
         logger.trace(() -> String.format("Executing source [%s] : %s %s",
-                source.getSimpleName(), functionName, Arrays.toString(functionParams)));
+                source.getSimpleName(), functionName, Arrays.toString(functionArgs)));
 
         return Try.of(() -> context.eval(source.getSource()))
                 .filter(val -> !val.isNull())
@@ -92,6 +116,6 @@ public class PolyglotContextImpl implements PolyglotContext {
                 .mapException(ex -> ex instanceof NoSuchElementException
                         ? new UnsupportedOperationException("Unable to find JavaScript function: " + functionName)
                         : ex)
-                .map(val -> val.getMember(functionName).execute(functionParams));
+                .map(val -> val.getMember(functionName).execute(functionArgs));
     }
 }

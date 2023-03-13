@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-public interface PolyglotEngine {
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+
+public interface PolyglotEngine extends AutoCloseable {
 
     /**
      * Initialize the engine.
@@ -20,7 +22,7 @@ public interface PolyglotEngine {
      *
      * @return New PolyglotContext
      */
-    PolyglotContext newContext();
+    PolyglotContext newContext(ContextLogger logger);
 
     /**
      * Create a new engine builder.

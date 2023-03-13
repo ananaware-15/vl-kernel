@@ -8,6 +8,13 @@ import org.graalvm.polyglot.Value;
 public interface PolyglotContext extends Cancelable {
 
     /**
+     * Get a PolyglotInterop to use with this context.
+     *
+     * @return PolyglotInterop
+     */
+    PolyglotInterop getInterop();
+
+    /**
      * Explicitly enters the context on the current thread.
      */
     void enter();
@@ -37,10 +44,10 @@ public interface PolyglotContext extends Cancelable {
      * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source and
      * then call the function specifiedm passing in the given parameter.
      *
-     * @param source         - The source to evaluate
-     * @param functionName   - The function to execute
-     * @param functionParams - Function parameters
+     * @param source       - The source to evaluate
+     * @param functionName - The function to execute
+     * @param functionArgs - Function arguments
      * @return The execute result
      */
-    Try<Value> execute(PolyglotSource source, String functionName, Object... functionParams);
+    Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs);
 }

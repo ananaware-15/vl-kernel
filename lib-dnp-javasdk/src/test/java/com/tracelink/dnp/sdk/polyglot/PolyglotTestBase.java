@@ -1,12 +1,19 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import org.junit.After;
 import org.junit.Before;
 import org.mockito.Mockito;
 
 import java.nio.file.Path;
+import java.util.Collections;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class PolyglotTestBase {
 
@@ -32,10 +39,31 @@ public class PolyglotTestBase {
         fileSystem.clearCache();
     }
 
+    protected PolyglotEngine createEngine() {
+        EventBus eventBus = Mockito.mock(EventBus.class);
+        Mockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
+        Mockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
+
+        Vertx vertx = Mockito.mock(Vertx.class);
+        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        return PolyglotEngine.builder()
+                .withLanguage(Language.JavaScript)
+                .withFileSystem(fileSystem)
+                .withLogger(logger)
+                .withVertx(vertx)
+                .withAllowAccess(Collections.singletonList(HostExport.class))
+                .build();
+    }
+
     protected PolyglotSource createSource(Path file) {
         return PolyglotSource.builder()
                 .withLanguage(Language.JavaScript)
                 .withPath(file)
                 .build();
+    }
+
+    protected PolyglotExecutor createExecutor() {
+        return PolyglotExecutor.builder().withLanguage(Language.JavaScript).build();
     }
 }

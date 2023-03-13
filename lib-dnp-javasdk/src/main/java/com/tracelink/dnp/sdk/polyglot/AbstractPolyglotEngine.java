@@ -109,7 +109,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
      * @return New PolyglotContext
      */
     @Override
-    public PolyglotContext newContext() {
+    public PolyglotContext newContext(ContextLogger logger) {
         throwIfUninitialized();
 
         Context context = createContextBuilder().build();

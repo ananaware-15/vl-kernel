@@ -23,7 +23,6 @@ public class PolyglotEngineBuilder {
     private Language language;
     private Vertx vertx;
     private ContextLogger logger;
-    private Path deployedAt;
     private CachedFileSystem cachedFileSystem;
     private EngineDebugOptions debugOptions;
     private List<Class<? extends Annotation>> allowAccess;
@@ -52,15 +51,6 @@ public class PolyglotEngineBuilder {
 
     public PolyglotEngineBuilder withLogger(ContextLogger logger) {
         this.logger = logger;
-        return this;
-    }
-
-    public Path getDeployedAt() {
-        return deployedAt;
-    }
-
-    public PolyglotEngineBuilder withDeployedAt(Path deployedAt) {
-        this.deployedAt = deployedAt;
         return this;
     }
 

@@ -45,7 +45,6 @@ public class PolyglotEngineBuilderTest extends PolyglotTestBase {
                 .withLanguage(Language.JavaScript)
                 .withVertx(vertx)
                 .withLogger(logger)
-                .withDeployedAt(rootDirectory)
                 .withFileSystem(fileSystem)
                 .withDebugOptions(debugOptions)
                 .withAllowAccess(allowAccess);
@@ -53,7 +52,6 @@ public class PolyglotEngineBuilderTest extends PolyglotTestBase {
         assertThat(builder.getLanguage(), is(Language.JavaScript));
         assertThat(builder.getVertx(), is(vertx));
         assertThat(builder.getLogger(), is(logger));
-        assertThat(builder.getDeployedAt(), is(rootDirectory));
         assertThat(builder.getFileSystem(), is(fileSystem));
         assertThat(builder.getDebugOptions(), is(debugOptions));
         assertThat(builder.getAllowAccess(), is(allowAccess));

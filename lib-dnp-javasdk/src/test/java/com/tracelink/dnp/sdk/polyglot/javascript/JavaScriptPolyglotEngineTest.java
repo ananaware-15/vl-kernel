@@ -1,18 +1,14 @@
 package com.tracelink.dnp.sdk.polyglot.javascript;
 
-import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.TypeLiterals;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
@@ -27,8 +23,6 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 
 public class JavaScriptPolyglotEngineTest extends PolyglotTestBase {
 
@@ -42,20 +36,7 @@ public class JavaScriptPolyglotEngineTest extends PolyglotTestBase {
     public void beforeEach() {
         super.beforeEach();
 
-        EventBus eventBus = Mockito.mock(EventBus.class);
-        Mockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        Mockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
-
-        Vertx vertx = Mockito.mock(Vertx.class);
-        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
-
-        engine = PolyglotEngine.builder()
-                .withLanguage(Language.JavaScript)
-                .withVertx(vertx)
-                .withLogger(logger)
-                .withDeployedAt(rootDirectory)
-                .withFileSystem(fileSystem)
-                .build();
+        engine = createEngine();
     }
 
     @After
@@ -66,7 +47,7 @@ public class JavaScriptPolyglotEngineTest extends PolyglotTestBase {
     @Test
     public void testNewContext() {
         // Create a new context
-        try (PolyglotContext context = engine.newContext()) {
+        try (PolyglotContext context = engine.newContext(logger)) {
             assertThat(context, is(notNullValue()));
 
             // Try to use the context

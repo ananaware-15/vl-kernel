@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.polyglot.js;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
@@ -47,6 +51,17 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                         onResolve.execute(value);
                     }
                 })
+                .recoverWith(ex -> {
+                    Throwable throwable = Try.of(() -> ex)
+                            .filter(th -> th instanceof PolyglotException)
+                            .map(PolyglotException.class::cast)
+                            .filter(PolyglotException::isGuestException)
+                            .map(PolyglotException::getGuestObject)
+                            .flatMap(JavaScriptExecutor::getException)
+                            .getOrElseGet(ign -> ex);
+
+                    return Try.failure(throwable);
+                })
                 .andFinally(context::leave);
     }
 
@@ -66,6 +81,23 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
     }
 
     private static Try<Throwable> getException(Value arg) {
-        return Try.of(() -> new Exception(arg.asString()));
+        return Try.of(() -> {
+            if (arg.isException()) {
+                return JavaScriptErrorUtils.jsErrorToException(arg);
+            } else {
+                return Try.of(arg::asString)
+                        .map(JavaScriptExecutor::createJSError)
+                        .getOrElseGet(ex -> createJSError("JavaScript unknown error"))
+                        .toThrowable();
+            }
+        });
+    }
+
+    private static JavaScriptError createJSError(String message) {
+        return JavaScriptError.fromException(createError(message));
+    }
+
+    private static DnpException createError(String message) {
+        return new BadRequestException(message);
     }
 }

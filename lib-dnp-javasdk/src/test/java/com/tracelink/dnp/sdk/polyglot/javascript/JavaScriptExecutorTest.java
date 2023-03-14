@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.polyglot.javascript;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
@@ -8,85 +10,257 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
 
 public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     private static final String FUNC = "handleEvent";
 
+    private PolyglotEngine engine;
+    private PolyglotContext context;
+
     public JavaScriptExecutorTest() {
         super(BASE_ROOT_DIRECTORY.resolve("polyglot/executor"));
     }
 
+    @Before
+    public void beforeEach() {
+        super.beforeEach();
+
+        engine = createEngine();
+        context = engine.newContext(logger);
+    }
+
+    @After
+    public void afterEach() {
+        close(context);
+        close(engine);
+
+        super.afterEach();
+    }
+
     @Test
     public void testSimple() {
-        Path file = fileSystem.cacheFile(rootDirectory.resolve("simple.js"), Collections.singletonList("handleEvent"));
+        Path file = getFile("simple.js");
+        PolyglotSource source = createSource(file);
+        PolyglotExecutor executor = createExecutor();
 
-        try (PolyglotEngine engine = createEngine()) {
-            try (PolyglotContext context = engine.newContext(logger)) {
-                PolyglotSource source = createSource(file);
-                PolyglotExecutor executor = createExecutor();
+        SimpleTestEvent testEvent = new SimpleTestEvent(1, "testSimple");
+        TestContext testContext = new TestContext(logger);
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+                .map(resp -> {
+                    assertThat(resp.get("id"), is(testEvent.getId()));
+                    assertThat(resp.get("idx"), is(testEvent.getIdx()));
+                    assertThat(resp.get("name"), is(testEvent.getName()));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
 
-                TestContext testContext = new TestContext(logger);
-                TestEvent testEvent = new TestEvent("testSimple");
-                executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
-                        .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
-                        .map(resp -> {
-                            assertThat(resp.get("id"), is(testEvent.getId()));
-                            assertThat(resp.get("name"), is(testEvent.getName()));
-                            return resp;
-                        })
-                        .test()
-                        .awaitCount(1)
-                        .assertNoErrors();
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(debugMsg.capture());
+        assertThat(debugMsg.getValue(), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
+    }
 
-                ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
-                Mockito.verify(logger).debug(debugMsg.capture());
-                assertThat(debugMsg.getValue(),
-                        is(String.format("*** Enter handleEvent: {\"id\":\"%s\",\"name\":\"%s\"}",
-                                testEvent.getId(), testEvent.getName())));
-            }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            fail(ex.getMessage());
+    @Test
+    public void testInterop() {
+        Path file = getFile("interop.js");
+        PolyglotSource source = createSource(file);
+        PolyglotExecutor executor = createExecutor();
+
+        int docCount = 5;
+        int valCount = 10;
+        InteropTestData testData = new InteropTestData(docCount, valCount, "testInterop-");
+        InteropTestEvent testEvent = new InteropTestEvent(testData);
+        TestContext testContext = new TestContext(logger);
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+                .map(resp -> {
+                    List<Integer> arrayMap = IntStream.range(0, valCount)
+                            .filter(i -> i % 2 == 0)
+                            .map(i -> i + 100)
+                            .boxed().collect(Collectors.toList());
+                    String arrayStr = arrayMap.stream().map(String::valueOf).collect(Collectors.joining("-"));
+
+                    assertThat(resp.get("arrayMap"), is(arrayMap));
+                    assertThat(resp.get("arrayStr"), is(arrayStr));
+                    assertThat(resp.get("objKeys"), is(List.of("id", "documents", "values")));
+                    assertThat(resp.get("hasOwnId"), is(testData.getId()));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(6)).debug(debugMsg.capture());
+        List<String> logs = debugMsg.getAllValues();
+        assertThat(logs.get(0), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
+        for (int i = 0; i < docCount; i++) {
+            SimpleTestEvent doc = testData.getDocuments().get(i);
+            assertThat(logs.get(i + 1),
+                    is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
         }
+    }
+
+    @Test
+    public void testAsyncPromise() {
+        testAsync("async-promise.js");
+    }
+
+    @Test
+    public void testAsyncAwait() {
+        testAsync("async-await.js");
+    }
+
+    @Test
+    public void testThrowsInline() {
+        testError("inline", "Inline error");
+    }
+
+    @Test
+    public void testThrowsError() {
+        testError("error", "Error object");
+    }
+
+    @Test
+    public void testThrowsTraceLinkBadRequestError() {
+        testError("bad-request", "BadRequestError object");
+    }
+
+    @Test
+    public void testThrowsTraceLinkNotFoundError() {
+        testError("not-found", "NotFoundError object", NotFoundException.class);
+    }
+
+    private void testAsync(String filename) {
+        Path file = getFile(filename);
+        PolyglotSource source = createSource(file);
+        PolyglotExecutor executor = createExecutor();
+
+        SimpleTestEvent testEvent = new SimpleTestEvent(1, filename);
+        TestContext testContext = new TestContext(logger, context, testEvent);
+        executor.execute(context, source, logger, 0, FUNC, testContext)
+                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+                .map(resp -> {
+                    assertThat(resp.get("id"), is(testEvent.getId()));
+                    assertThat(resp.get("idx"), is(testEvent.getIdx()));
+                    assertThat(resp.get("name"), is(testEvent.getName()));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(2)).debug(debugMsg.capture());
+        List<String> logs = debugMsg.getAllValues();
+        assertThat(logs.get(0), is("*** Enter handleEvent"));
+        assertThat(logs.get(1), is("*** doWork THEN"));
+    }
+
+    private void testError(String test, String expectedMessage) {
+        testError(test, expectedMessage, BadRequestException.class);
+    }
+
+    private void testError(String test, String expectedMessage, Class<? extends Throwable> expectedExceptionClass) {
+        String filename = "throws.js";
+        Path file = getFile(filename);
+        PolyglotSource source = createSource(file);
+        PolyglotExecutor executor = createExecutor();
+
+        ErrorTestEvent testEvent = new ErrorTestEvent(test);
+        TestContext testContext = new TestContext(logger);
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .doOnError(ex -> {
+                    System.err.println("===== ERROR ====\n");
+                    ex.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
+                .assertError(ex -> {
+                    assertThat(ex, is(instanceOf(expectedExceptionClass)));
+                    assertThat(ex.getMessage(), is(expectedMessage));
+
+                    StackTraceElement[] stackTrace = ex.getStackTrace();
+                    assertThat(stackTrace[0].getFileName(), is(filename));
+                    assertThat(stackTrace[0].getMethodName(), is(FUNC));
+                    return true;
+                });
+    }
+
+    private void close(AutoCloseable closeable) {
+        Try.ofNullable(closeable)
+                .flatMap(c -> Try.run(c::close).onFailure(Throwable::printStackTrace));
+    }
+
+    private Path getFile(String filename) {
+        return fileSystem.cacheFile(rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
     }
 
     @PolyglotHostObject
     public static class TestContext {
 
         private final ContextLogger logger;
+        private final PolyglotContext context;
+        private final SimpleTestEvent workResult;
 
         TestContext(ContextLogger logger) {
+            this(logger, null, null);
+        }
+
+        TestContext(ContextLogger logger, PolyglotContext context, SimpleTestEvent workResult) {
             this.logger = new ContextLoggerJs(logger);
+            this.context = context;
+            this.workResult = workResult;
         }
 
         @HostAccess.Export
         public ContextLogger log() {
             return logger;
         }
+
+        @SuppressWarnings("unused")
+        @HostAccess.Export
+        public Value doWork() {
+            Single<SimpleTestEvent> work =
+                    Single.fromCallable(() -> workResult).delay(500, TimeUnit.MILLISECONDS);
+            return context.getInterop().toAsyncObject(work);
+        }
     }
 
-    public static class TestEvent {
-
+    public static class SimpleTestEvent {
+        private final int idx;
         private final String id;
         private final String name;
 
-        TestEvent(String name) {
+        SimpleTestEvent(int idx, String name) {
             this.id = uuid();
+            this.idx = idx;
             this.name = name;
         }
 
@@ -94,8 +268,62 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
             return id;
         }
 
+        public int getIdx() {
+            return idx;
+        }
+
         public String getName() {
             return name;
+        }
+    }
+
+    public static class InteropTestData {
+        private final String id;
+        private final List<SimpleTestEvent> documents;
+        private final List<Integer> values;
+
+        InteropTestData(int docCount, int valCount, String prefix) {
+            this.id = uuid();
+            this.documents = IntStream.range(0, docCount)
+                    .mapToObj(i -> new SimpleTestEvent(i, prefix + i))
+                    .collect(Collectors.toList());
+            this.values = IntStream.range(0, valCount).boxed().collect(Collectors.toList());
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public List<SimpleTestEvent> getDocuments() {
+            return documents;
+        }
+
+        public List<Integer> getValues() {
+            return values;
+        }
+    }
+
+    public static class InteropTestEvent {
+        private final InteropTestData data;
+
+        InteropTestEvent(InteropTestData data) {
+            this.data = data;
+        }
+
+        public InteropTestData getData() {
+            return data;
+        }
+    }
+
+    public static class ErrorTestEvent {
+        private final String test;
+
+        public ErrorTestEvent(String test) {
+            this.test = test;
+        }
+
+        public String getTest() {
+            return test;
         }
     }
 }

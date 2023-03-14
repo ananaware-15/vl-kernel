@@ -4,9 +4,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
@@ -74,7 +74,9 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public <T> Value toAsyncObject(Single<T> result) {
-        return null;
+        Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
+        JsonPromise promise = new JsonPromise(promiseBinding, logger, encodedResult, this);
+        return promise.toPromise();
     }
 
     /**
@@ -119,7 +121,7 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @return Guest object
      */
     public <T> Value toGuestObject(T data) {
-        return toGuestObjectFromJson(Json.encode(data));
+        return toGuestObjectFromJson(Json.encode(data).orElseThrow(RuntimeException::new));
     }
 
     /**

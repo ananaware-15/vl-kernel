@@ -3,10 +3,11 @@ function handleEvent(ctx, event) {
 
     return {
         id: event.id,
+        idx: event.idx,
         name: event.name
     };
 }
 
 module.exports = {
     handleEvent
-}
+};

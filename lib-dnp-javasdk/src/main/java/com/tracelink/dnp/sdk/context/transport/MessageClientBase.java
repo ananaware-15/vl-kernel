@@ -854,13 +854,14 @@ public class MessageClientBase {
     /**
      * Create outbound message if the outgoing should be sent cross region.
      *
-     * @param message Outgoing message
-     * @param s3ClientRx  Worldview s3 client
+     * @param message    Outgoing message
+     * @param s3ClientRx Worldview s3 client
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx) {
-        return Single.fromCallable(() -> StringUtils.isNotBlank(message.getDestinationTLRegion())
-                && !message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
+        return MessageUtils.getCurrentTLRegion(logger)
+                .map(currentTLRegion -> StringUtils.isNotBlank(message.getDestinationTLRegion())
+                        && !message.getDestinationTLRegion().equals(currentTLRegion))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
                         ? saveMessageAndCreateOutboundPayload(message, s3ClientRx)
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT

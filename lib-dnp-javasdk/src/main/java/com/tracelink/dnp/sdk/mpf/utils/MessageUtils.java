@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -88,6 +89,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -925,6 +927,18 @@ public class MessageUtils {
     /**
      * Get current TL region based on the aws region saved in environment variables
      *
+     * @param contextLogger context logger
+     * @return Single of the TL region corresponding to the aws region found in the environment variables.
+     */
+    public static Single<String> getCurrentTLRegion(ContextLogger contextLogger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, contextLogger))
+                .flatMap(MessageUtils::getCurrentTLRegion);
+    }
+
+    /**
+     * Get current TL region based on the aws region saved in environment variables
+     *
      * @param regionUtils   Region utils to get tl region from aws region
      * @return Single of the TL region corresponding to the aws region found in the environment variables.
      */
@@ -1063,8 +1077,7 @@ public class MessageUtils {
         }
         Optional<String> destinationRegion = getDestinationTLRegion(messageOptions);
         if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
-            throw new IllegalArgumentException(String.format("destinationRegion %s is not a valid TL region",
-                    destinationRegion.get()));
+            throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
         }
     }
 

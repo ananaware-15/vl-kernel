@@ -88,6 +88,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -109,6 +111,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.decodeMessageSta
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -617,12 +620,22 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertFalse(capturedMessage.getS3Details().getChildList().isEmpty());
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertEquals(3, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(1, capturedMessage.getS3Details().getHistory().stream()
+                .map(MessageHistoryEntry::getDestinationTLRegion)
+                .filter(destinationRegion -> destinationRegion.equals(OTHER_REGION)).count());
+        assertEquals(2, capturedMessage.getS3Details().getHistory().stream()
+                .map(MessageHistoryEntry::getDestinationTLRegion)
+                .filter(destinationRegion -> destinationRegion.equals(CURRENT_TL_REGION)).count());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(),
                 DECIDER_MESSAGE_TYPE);
+        assertEquals(OTHER_REGION, capturedMessage.getS3Details().getChildList().get(0).getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, capturedMessage.getS3Details().getChildList().get(0).getOriginatingTLRegion());
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
                 .collect(Collectors.toSet()).containsAll(Set.of(FACT_MESSAGE_TYPE,
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));
+        assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getOriginatingTLRegion)
+                .allMatch(originatingRegion -> originatingRegion.equals(CURRENT_TL_REGION)));
     }
 
     @Test
@@ -723,7 +736,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(DECIDER_MESSAGE_TYPE)
                         .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
-                        .withPayload(new MessagePayload()))
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION)))
                 .withFact(new TLFactMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
                         .withPayload(new MessagePayload())
@@ -739,6 +753,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(MessageUtils.getLatestMessageStackEntry(
+                        ((Message) value.get(0))).getOriginatingTLRegion()))
                 .assertValue(value -> DECIDER_MESSAGE_SERVICE_ONE.equals(((Message) value.get(0)).getMessageService()))
                 .assertValue(value -> FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE
                         .equals(((Message) value.get(1)).getMessageType()))
@@ -750,6 +768,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         pnwId.equals(((Message) value.get(1)).getContext().getHeaders().getProcessNetworkId()))
                 .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getOriginatingTLRegion()))
                 .assertValue(value -> s3StaticMessageCaptor.getValue().getMessageProcessingId()
                         .equals(MPFBaseUtil.decodeOutboundAppS3Message(((Message) value.get(1)).getPayload())
                                 .getMessageProcessingId()))
@@ -805,16 +825,25 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getMessageType()))
                 .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(MPFBaseUtil.decodeOutboundAppS3Message(
+                        ((Message) value.get(1)).getPayload()).getOriginatingTLRegion()))
                 .assertValue(value -> s3StaticMessageCaptor.getValue().getMessageProcessingId().equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getMessageProcessingId()))
                 .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getPresignedS3MessageFile()))
                 // Test that some inner request values are propagated to outbound request for error handling
                 .assertValue(value -> 2 == (MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()).getStack().size()))
                 .assertValue(value -> 2 == ((Message) value.get(1)).getStack().size())
+                .assertValue(value -> CURRENT_TL_REGION.equals(MessageUtils.getLatestMessageStackEntry(
+                        MPFBaseUtil.decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()))
+                        .getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(MessageUtils
+                        .getLatestMessageStackEntry((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> DECIDER_MESSAGE_SERVICE.equals(MessageUtils.getMessageServiceFromStack(
                         MPFBaseUtil.decodeOutboundAppS3Message(((Message) value.get(1)).getPayload()))))
                 .assertValue(value -> DECIDER_MESSAGE_SERVICE
@@ -1043,6 +1072,31 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(updatedMessageCaptor.getValue().getS3Details().getChildList().size(), 2);
         assertEquals(latestParentVersionId,
                 MessageUtils.getLatestMessageStackEntry(s3TransferMessageCaptor.getValue()).getS3VersionId());
+    }
+
+    @Test
+    public void deciderResponseInvalidDestinationRegion() {
+        MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload()
+                                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                        .withMessageOptions(messageOptions))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertFailureAndMessage(IllegalArgumentException.class,
+                        String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
+                anyString(), any(MPFS3Client.class));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
+                any(MPFS3Client.class));
     }
 
     @Test

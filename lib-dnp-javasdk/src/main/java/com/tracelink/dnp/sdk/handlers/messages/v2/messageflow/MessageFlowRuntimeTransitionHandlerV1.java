@@ -85,7 +85,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                             }
                         })
                         .onErrorResumeNext(error -> StringUtils.contains(error.getMessage(), PAUSE_ERROR)
-                                ? Single.just(Pair.of(PAUSE_ERROR, PAUSE_ERROR.split(";")[1]))
+                                ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage().split(";")[1]))
                                 : Single.error(error))
                         .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
     }

@@ -124,8 +124,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn,
                                 mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        disableTranslate, err, mpfS3Helper))
-                .doOnSuccess(val -> System.out.println("Val size: " + val.size()));
+                        disableTranslate, err, mpfS3Helper));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -168,8 +167,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return validateDeciderReturn(deciderReturn)
                 .andThen(Single.defer(() -> updateMessageHeaderInternalFromContext(mpfIntermediateMessage))
                         .flatMap(intermediateMessage -> handleSuccessReturn(intermediateMessage, deciderReturn,
-                                mpfs3Helper)))
-                .doOnSuccess(val -> System.out.println("Val size: " + val.size()));
+                                mpfs3Helper)));
     }
 
     /**
@@ -699,7 +697,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         }
         mpfIntermediateMessage.getContextLogger()
                 .debug("Writing children to s3 message key: {}", s3MessageKey);
-        System.out.println("Writing children to s3 message key: " + s3MessageKey);
         return mpfS3Helper.getAndDecodeS3File(s3MessageKey, mpfIntermediateMessage.getContextLogger())
                 .flatMap(message -> timerOrOutboundRequestExists
                         ? Single.just(message)
@@ -707,11 +704,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
                                 deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
-                .flatMap(message -> {
-                    System.out.println("Writing key " + s3MessageKey);
-                    return mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
-                            .map(s3Id -> message);
-                })
+                .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey)
+                            .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
                         .flatMapCompletable(outgoingMessage -> updateParentVersionIdOnStack(outgoingMessage,
                                 message.getS3VersionId(), mpfIntermediateMessage.getContextLogger()))
@@ -757,9 +751,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 updateVersionIdOnTimerMessageStack(outgoingMessage, parentVersionId, logger);
                     }
                     return updateCompletable;
-                }).onErrorResumeNext(err -> {
-                    System.out.println("Error: " + err.getMessage());
-                    return Completable.error(err);
                 });
     }
 

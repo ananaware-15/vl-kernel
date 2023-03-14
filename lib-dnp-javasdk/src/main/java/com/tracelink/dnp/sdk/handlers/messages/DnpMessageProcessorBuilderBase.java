@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -26,7 +25,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 
 import static java.util.Objects.isNull;

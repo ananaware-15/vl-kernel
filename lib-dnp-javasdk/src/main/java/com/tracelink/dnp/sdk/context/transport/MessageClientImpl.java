@@ -130,10 +130,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Deprecated
     @Override
     public Try<Void> startProcessing(String messageType, TLObject payload, String messageService, String environment) {
-        return Try.of(() -> {
-            logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
-            throw new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
-        });
+        return ScheduledRxUtils.tryFromCompletable(startProcessingBase());
     }
 
     /**

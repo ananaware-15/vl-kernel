@@ -73,6 +73,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
@@ -227,6 +228,39 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
+    @Test
+    public void publishV1FactFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClient.publishFact(FACT_V1_MESSAGE_TYPE, tlObject)
+                .toSingle().test()
+                .assertError(IllegalArgumentException.class);
+
+        verify(adapter, times(0)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void startProcessingFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClient.startProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE).toSingle()
+                .test()
+                .assertError(NotImplementedException.class);
+
+        verify(adapter, times(0)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
+
+    @Test
+    public void startProcessingMRFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClient.startProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "tlRegion")
+                .toSingle()
+                .test()
+                .assertError(NotImplementedException.class);
+
+        verify(adapter, times(0)).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(mpfKafkaProducer, times(0)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+    }
 
     @Test
     public void publishV2FactPresignedUrlSuccessTest() {

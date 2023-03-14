@@ -48,7 +48,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.DistributionSummary;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -80,8 +79,6 @@ public class MessageClientBase {
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
     private TLContext context;
-    private final Timer kafkaMetricTimer;
-    private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
     private MPFContextReqsCarrier contextReqs;
 
@@ -108,8 +105,6 @@ public class MessageClientBase {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
-        kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
     }
 
@@ -280,15 +275,6 @@ public class MessageClientBase {
                                         header, Optional.empty(), messageOptions);
                     }
                 });
-    }
-
-    /**
-     * Indicate whether flag is set to MPF V2 or not.
-     *
-     * @return true if configured for v2, else false
-     */
-    private boolean isMpfV2() {
-        return getMpfVersion() == MPFVersion.V2;
     }
 
     /**
@@ -705,21 +691,6 @@ public class MessageClientBase {
                 .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
-    }
-
-    /**
-     * Validate the payload of the given message
-     *
-     * @param message Message with payload to validate
-     * @return Completable after validation
-     */
-    private Completable validateMessagePayload(Message message) {
-        return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx,
-                        moduleContext.getAppName(),
-                        message.getPayload(),
-                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
-                        logger);
     }
 
     /**

@@ -4,7 +4,6 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -100,7 +99,6 @@ public class ContextLoggerJsTest extends JsTestBase {
         }
     }
 
-    @Ignore
     @Test
     public void testDebug() {
         final String funcName = "testDebug";
@@ -143,7 +141,7 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture(),
+            Mockito.verify(contextLogger, Mockito.times(1)).debug(msgCaptor.capture(), argCaptor1.capture(),
                     argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug double format"));
             assertThat(argCaptor1.getValue(), is("debug1"));

@@ -118,8 +118,8 @@ public class TLMessagePipelineManager {
                         this.contextReqs = contextReqs;
                         return getMessagePipelineConfigs(appName)
                                 .switchIfEmpty(Maybe.defer(() -> {
-                                    contextLogger.warn("Unable to retrieve message pipeline info from Redis for " +
-                                            "app {}. The pipeline manager will continue polling for data", appName);
+                                    contextLogger.warn("Unable to retrieve message pipeline info from Redis for "
+                                            + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
                                 .flatMapObservable(Observable::fromIterable)

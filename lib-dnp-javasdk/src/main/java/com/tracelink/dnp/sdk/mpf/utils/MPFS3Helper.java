@@ -629,7 +629,7 @@ public class MPFS3Helper {
      * @param uri         URI to check
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Boolean isMPFS3Location(String uri) {
+    public Boolean isMPFS3Location(String uri) {
         return MPFS3PATHPATTERN.matcher(uri).find();
     }
 

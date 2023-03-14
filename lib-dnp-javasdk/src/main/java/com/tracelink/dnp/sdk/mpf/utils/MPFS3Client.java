@@ -23,8 +23,6 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -414,10 +412,6 @@ public class MPFS3Client {
                         (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(AWS_HOST)))
                                 ? Single.just(false)
                                 : doesObjectExist(fullS3Key, bucketNameExpectedForPath)));
-    }
-
-    public Single<Boolean> doesObjectExistInStaticBucket(String fullS3Key) {
-        return doesObjectExist(fullS3Key, staticBucketName);
     }
 
     private Single<Boolean> doesObjectExist(String fullS3Key, String bucketName) {

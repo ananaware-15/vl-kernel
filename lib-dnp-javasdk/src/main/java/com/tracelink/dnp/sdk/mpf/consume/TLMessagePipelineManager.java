@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -109,16 +110,18 @@ public class TLMessagePipelineManager {
         return Single.fromCallable(() -> started.compareAndSet(false, true))
                 .flatMapCompletable(pipelineNotStarted -> {
                     if (pipelineNotStarted) {
-                        contextLogger.debug(() -> "Starting message pipeline for app " +  appName);
+                        contextLogger.debug(() -> "Starting message pipeline for app " + appName);
                         if (!contextReqs.allNotNull()) {
                             contextLogger.warn(() -> "Starting pipeline manager with missing items: "
                                     + contextReqs.missing());
                         }
                         this.contextReqs = contextReqs;
                         return getMessagePipelineConfigs(appName)
-                                .doOnSuccess(messagePipelineList ->
-                                        contextLogger.debug(() -> "messagePipelineList size is "
-                                                + messagePipelineList.size()))
+                                .switchIfEmpty(Maybe.defer(() -> {
+                                    contextLogger.warn("Unable to retrieve message pipeline info from Redis for " +
+                                            "app {}. The pipeline manager will continue polling for data", appName);
+                                    return Maybe.empty();
+                                }))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
@@ -126,17 +129,17 @@ public class TLMessagePipelineManager {
                                         .doOnError(err -> {
                                             started.set(false);
                                             contextLogger.error("Fail to start message pipeline", err);
-                                        })
-                                        .doOnComplete(() -> {
-                                            vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
-                                                    checkAndConfigChange(appName)
-                                                            .doOnError(err ->
-                                                                    contextLogger.error("Fail to check and apply "
-                                                                            + "config"))
-                                                            .subscribe());
-                                            contextLogger.info("Successfully started message pipeline manager for "
-                                                    + "app {}", appName);
-                                        }));
+                                        }))
+                                .doOnComplete(() -> {
+                                    vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
+                                            checkAndConfigChange(appName)
+                                                    .doOnError(err ->
+                                                            contextLogger.error("Fail to check and apply "
+                                                                    + "config"))
+                                                    .subscribe());
+                                    contextLogger.info("Successfully started message pipeline manager for "
+                                            + "app {}", appName);
+                                });
                     } else {
                         return Completable.complete();
                     }
@@ -157,18 +160,21 @@ public class TLMessagePipelineManager {
 
     }
 
-    private Single<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {
+    private Maybe<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {
         return Try.ofNullable(appName)
                 .toSingle()
                 .doOnError(err -> contextLogger.error("App name is empty", err))
-                .flatMap(applicationName -> mpfConfigRetriever.getConfigForAppMesssageInfo(applicationName, true))
+                .flatMapMaybe(mpfConfigRetriever::getConfigForAppMesssageInfo)
                 .doOnSuccess(appMessageInfo -> contextLogger.debug("appMessageInfo is {}", appMessageInfo))
                 .doOnError(err -> contextLogger.error("Fail to get app message info", err))
                 .map(appMessageInfo -> {
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
                 })
-                .map(AppMessageInfo::getMessagePipelineList);
+                .map(AppMessageInfo::getMessagePipelineList)
+                .doOnSuccess(messagePipelineList ->
+                        contextLogger.debug(() -> "messagePipelineList size is "
+                                + messagePipelineList.size()));
     }
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {

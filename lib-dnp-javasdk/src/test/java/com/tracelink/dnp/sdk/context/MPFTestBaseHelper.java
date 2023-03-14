@@ -313,8 +313,8 @@ public class MPFTestBaseHelper {
 
     public static void initMocks(boolean useProducerMock) throws Exception {
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));

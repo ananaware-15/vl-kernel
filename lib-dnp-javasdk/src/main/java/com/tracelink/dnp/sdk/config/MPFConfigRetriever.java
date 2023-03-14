@@ -18,7 +18,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
-import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -26,8 +25,8 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
-
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
@@ -150,10 +149,9 @@ public class MPFConfigRetriever implements TLCache {
      * Fetches the app message info configuration based on the app name.
      *
      * @param appName             app name
-     * @param restartPodOnFailure True if the liveness status should be set to false on error to restart the pod.
      * @return app message info config
      */
-    public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName, boolean restartPodOnFailure) {
+    public Maybe<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -166,29 +164,13 @@ public class MPFConfigRetriever implements TLCache {
                                    + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
                 })
-                .retryWhen(backoff)
+                .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
-                    String errMsg;
-                    if (err instanceof KeyNotFoundException) {
-                        errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
-                        if (restartPodOnFailure) {
-                            // If app config is not found after retrying then restart the pod in kubernetes
-                            LivenessManager.getInstance()
-                                    .setAliveStatusFalse("Missing MPF config for App");
-                        }
-                        return Single.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        errMsg = String.format("Fail to get Message config for App: %s", appName);
-                        if (restartPodOnFailure) {
-                            // If app config is not found after retrying then restart the pod in kubernetes
-                            LivenessManager.getInstance()
-                                    .setAliveStatusFalse(errMsg);
-                        }
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
-                    }
+                    contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
+                    return Maybe.empty();
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
-                        .toSingle());
+                        .toMaybe());
     }
 
     /**

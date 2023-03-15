@@ -15,7 +15,6 @@
 
     <properties>
         <moduleType>library</moduleType>
-        <skipTests>true</skipTests>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -192,7 +191,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.25.0-integration-TL-5905-version-marker-incorrectly-returned-SNAPSHOT</version>
+            <version>1.25.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

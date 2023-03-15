@@ -215,63 +215,63 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var queryStringSB = new StringBuilder();
-            var logicalOperator = (queryObject.getLogicalOperator() != null)
-                    ? queryObject.getLogicalOperator() : ESLogicalOperatorEnum.AND;
             BoolQueryBuilder innerBoolQueryBuilder = QueryBuilders.boolQuery();
-            if (!isEmpty(queryObject.getQueryStringQuery())) {
-                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
-                var innerQueryStringBuilder =
-                        constructQueryStringParams(
-                        QueryBuilders.queryStringQuery(queryStringSB.toString()),
-                        queryObject);
-                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
-                    innerBoolQueryBuilder.should(innerQueryStringBuilder);
-                } else {
+            if (queryObject.getQuery() != null) {
+                //To handle new structure
+                var logicalOperator = (queryObject.getQuery().getLogicalOperator() != null)
+                        ? queryObject.getQuery().getLogicalOperator() : ESLogicalOperatorEnum.AND;
+                //Handle QueryStringQuery
+                if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                    queryStringSB.append(" (").append(queryObject.getQuery().getQueryStringQuery()).append(")");
+                    var innerQueryStringBuilder =
+                            constructQueryStringParams(
+                                    QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                                    queryObject);
+
+                    if (logicalOperator.equals(ESLogicalOperatorEnum.OR.name())) {
+                        innerBoolQueryBuilder.should(innerQueryStringBuilder);
+                    } else {
+                        innerBoolQueryBuilder.must(innerQueryStringBuilder);
+                    }
+                }
+
+
+                //To handle NestedQuery
+                var nestedQueryString = queryObject.getQuery().getNestedQuery();
+                if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
+                    var path = this.getNestedFieldPath(nestedQueryString);
+                    var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
+                            QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
+                    contextLogger.debug("logicalOperator: {}", logicalOperator);
+
+                    if (logicalOperator.equals(ESLogicalOperatorEnum.OR.name())) {
+                        innerBoolQueryBuilder.should(nestedQueryBuilder);
+                    } else {
+                        innerBoolQueryBuilder.must(nestedQueryBuilder);
+                    }
+                }
+            } else {
+                //Backward compatibility
+                if (!isEmpty(queryObject.getQueryStringQuery())) {
+                    queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
+                    var innerQueryStringBuilder =
+                            constructQueryStringParams(
+                                    QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                                    queryObject);
+
                     innerBoolQueryBuilder.must(innerQueryStringBuilder);
                 }
-            }
-            var nestedQueries = queryObject.getNestedQueries();
-            JsonObject nestedQueryObject = null;
-            var nestedQueryJsonString = queryObject.getNestedQuery();
-            if (null != nestedQueryJsonString && !nestedQueryJsonString.isEmpty()) {
-                nestedQueryObject = JsonObject.fromJson(nestedQueryJsonString).get();
-            }
-            var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
-            var nestedQueryPresent = (null != nestedQueryObject);
-            contextLogger.debug("nestedQueriesPresent: {}, nestedQueryPresent: {}",
-                                    nestedQueriesPresent,nestedQueryPresent);
+                var nestedQueries = queryObject.getNestedQueries();
+                var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
 
-            if (nestedQueriesPresent) {
-                for (var nestedQuery : nestedQueries.entrySet()) {
-                    var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
-                            QueryBuilders.queryStringQuery(nestedQuery.getValue()),
-                            ScoreMode.Avg);
-
-                    innerBoolQueryBuilder.must(nestedQueryBuilder);
-                }
-
-            } else if (nestedQueryPresent) {
-                var path = nestedQueryObject.getString("path");
-                var query = nestedQueryObject.getJsonObject("query");
-                var queryBuilder = QueryBuilders.wrapperQuery(query.toString());
-                String scoreModeStr;
-                if (nestedQueryObject.getString("score_mode") == null
-                        || nestedQueryObject.getString("score_mode").isEmpty()) {
-                    scoreModeStr = "avg";
-                } else {
-                    scoreModeStr = nestedQueryObject.getString("score_mode").toLowerCase();
-                }
-                scoreModeStr = scoreModeStr.substring(0,1).toUpperCase() + scoreModeStr.substring(1);
-                var scoreMode = ScoreMode.valueOf(scoreModeStr);
-
-                contextLogger.debug("Building nested query with path: {}, query: {}, scoreMode:{}",
-                                        path,queryBuilder.toString(),scoreMode);
-                var nestedQueryBuilder = QueryBuilders.nestedQuery(path, queryBuilder, scoreMode);
-                contextLogger.debug("logicalOperator: {}", logicalOperator);
-                if (logicalOperator.equals(ESLogicalOperatorEnum.OR)) {
-                    innerBoolQueryBuilder.should(nestedQueryBuilder);
-                } else {
-                    innerBoolQueryBuilder.must(nestedQueryBuilder);
+                contextLogger.debug("nestedQueriesPresent: {}", nestedQueriesPresent);
+                if (nestedQueriesPresent) {
+                    for (var nestedQuery : nestedQueries.entrySet()) {
+                        var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
+                                QueryBuilders.queryStringQuery(nestedQuery.getValue()),
+                                ScoreMode.Avg);
+                        innerBoolQueryBuilder.must(nestedQueryBuilder);
+                    }
                 }
             }
 

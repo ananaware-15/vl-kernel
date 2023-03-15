@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
@@ -22,6 +23,7 @@ import java.util.stream.Collectors;
 @JsClass(displayName = "ESQuery", description = "Elasticsearch query")
 public class JsQueryObject {
     public static final String EMPTY_QUERY_STRING_QUERY = "";
+    public static final String QUERY = "query";
     private String schemaId;
     private String queryStringQuery;
     private JsonObject nestedQuery;
@@ -47,8 +49,9 @@ public class JsQueryObject {
     public static QueryObject toQueryObject(JsonObject json) throws BadRequestException {
 
         QueryObject.Builder builder;
-        if (json.containsKey(NESTEDQUERIES) && json.containsKey(NESTEDQUERY)) {
-            throw new BadRequestException("Both nestedQueries and nestedQuery cannot be present at the same time");
+        if (json.containsKey(QUERY)
+                && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
+            throw new BadRequestException("Either Query OR QueryStringQuery / NestedQueries can be exist.");
         } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getString(QUERYSTRINGQUERY),
@@ -57,10 +60,8 @@ public class JsQueryObject {
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
-        } else if (json.containsKey(QUERYSTRINGQUERY) && !json.containsKey(NESTEDQUERIES)
-                    && !json.containsKey(NESTEDQUERY)) {
-            builder = QueryObject.builder(json.getString("schemaId"), json.getString(QUERYSTRINGQUERY),
-                                    false);
+        } else if (json.containsKey(QUERYSTRINGQUERY) && !json.containsKey(NESTEDQUERIES)) {
+            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"));
         } else if (!json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString("schemaId"),
                     json.getJsonObject(NESTEDQUERIES)
@@ -68,19 +69,20 @@ public class JsQueryObject {
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
-        } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERY)) {
-            builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getString(QUERYSTRINGQUERY),
-                    json.getString(NESTEDQUERY),
-                    (null == json.getString("logicalOperator")
-                     || json.getString("logicalOperator").isEmpty()) ? "AND"
-                     : json.getString("logicalOperator"));
-        } else if (!json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERY)) {
-            builder = QueryObject.builder(json.getString("schemaId"),
-                    json.getString(NESTEDQUERY),
-                    true);
         } else {
             builder = QueryObject.builder(json.getString("schemaId"), EMPTY_QUERY_STRING_QUERY);
+        }
+
+        // If Query section is present
+        if (json.containsKey(QUERY)) {
+            // Need to parse JSON Object to POJO
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                Query query = mapper.readValue(json.getJsonObject(QUERY).toString(), Query.class);
+                builder.withQuery(query);
+            } catch (JsonProcessingException e) {
+                throw new BadRequestException("query json is in incorrect form", e);
+            }
         }
 
         // If Type Ahead Query is exist in request

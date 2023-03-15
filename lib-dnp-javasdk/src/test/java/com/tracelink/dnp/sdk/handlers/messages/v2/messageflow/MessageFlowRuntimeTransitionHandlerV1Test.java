@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -35,6 +36,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -106,8 +108,10 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(WorldviewWorkflowHelper.getWorkflowTypeAndVersion(any(), anyString(), any(), anyBoolean()))
                 .thenReturn(Single.just(Pair.of("wfVersion", "BASE_WORKFLOW")));
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
-        when(WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(any(), any(), any(), any(), any(), any()))
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextState)));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false));
         when(WorldviewWorkflowHelper.startTransition(any(), any(), any())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
 
@@ -176,7 +180,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
         WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
         WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
-        when(WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(any(), any(), any(), any(), any(), any()))
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
                 Completable.error(new BadRequestException(INVALID_TRANSITION)), Completable.complete(),
@@ -205,9 +209,9 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
 
     @Test
     public void testEndWorkflow() {
-        when(WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(any(), any(), any(), any(), any(), any()))
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of()));
-        SingleMessageImpl<TLObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -226,11 +230,11 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
     }
 
-    //TODO TL-3068 un-ignore (add end message flow type mocks)
-    @Ignore
     @Test
     public void testBasicTransitionUseBstpa() {
-        SingleMessageImpl<TLObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(true));
+        SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
                 .assertNoErrors()
@@ -240,8 +244,9 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .assertValue(response -> StringUtils.equals(
                         "next", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
                 .assertValue(response -> StringUtils.equals(
-                        //TODO TL-3068 mock bstpa type
-                        "type", response.getRequestList().get(0).getMessageType()))
+                        "NotMYType", response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> StringUtils.equals(
+                        "IBetThisServiceDoesn'tEvenWork", response.getRequestList().get(0).getMessageService()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
@@ -254,7 +259,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
         WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
         WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
-        when(WorldviewWorkflowHelper.getNextStatesInWorkflowFromRedis(any(), any(), any(), any(), any(), any()))
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
                 Completable.complete(), Completable.complete(), Completable.error(new BadRequestException(INVALID_TRANSITION)));
@@ -273,6 +278,21 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         WorldviewWorkflowHelper.startTransition(any(), any(), any());
     }
 
-
+    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition) {
+        WorkflowData workflowData = new WorkflowData();
+        workflowData.setBaseStates(new ArrayList<>());
+        workflowData.setObjectTypeId("mockObjectTypeId");
+        workflowData.setApplicationId("mockApplicationId");
+        ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
+        transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy"));
+        transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help"));
+        if (addMpfToTransition) {
+            transitionList.get(0).messageService = "IBetThisServiceDoesn'tEvenWork";
+            transitionList.get(0).messageTypeFqn = "NotMYType";
+        }
+        workflowData.setTransitions(transitionList);
+        workflowData.setDescription("mockTransition");
+        return Single.just(workflowData);
+    }
 
 }

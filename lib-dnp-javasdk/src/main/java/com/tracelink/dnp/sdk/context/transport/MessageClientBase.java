@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -67,6 +68,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -216,6 +218,8 @@ public class MessageClientBase {
      */
     protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
         return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
+                .map(message -> message.withDestinationTLRegion(null))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -254,14 +258,17 @@ public class MessageClientBase {
     private Completable publishFactMultiRegion(String messageType, TLObject payload, AdminMessageOptions messageOptions,
                                                EventClientHolder eventClientHolder) {
         return validateAndCreateFactMessage(messageType, payload, messageOptions)
-                // TODO TL-2854: Pass to create fact message once have current region default
-                .map(message -> message.withDestinationTLRegion(messageOptions.getDestinationRegion()))
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(factMessage -> saveMultiRegionMessageToS3(factMessage)
-                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                NotificationMessageUtils.createOutboundMpfFactMessage(factMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(factMessage,
+                                        messageOptions.getDestinationRegion())
+                                .flatMap(outboundMessagePayload ->
+                                        NotificationMessageUtils.createOutboundMpfFactMessage(
+                                                outboundMessagePayload,
+                                                factMessage.getContext().getHeaders(),
+                                                logger,
+                                                Optional.empty()
+                                        )))))
                 .flatMapCompletable(outboundFactMessage -> sendKafkaMessage(outboundFactMessage, false,
                         false, false, eventClientHolder));
     }
@@ -286,6 +293,27 @@ public class MessageClientBase {
                                         header, Optional.empty(), messageOptions);
                     }
                 });
+    }
+
+
+    /**
+     * Create outboundMessage payload with encodedMessage or MessageFile depending on the size of the message
+     *
+     * @param message               message to send outbound
+     * @param destinationRegion     destination region of the message
+     * @return Outbound message payload with appS3Message or presignedS3MessageFile.
+     */
+    private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(
+            Message message, String destinationRegion) {
+        // TODO TL-1282: Move kafkaStoragePayloadSize from app config to deployment config
+        return Json.encode(message)
+                .toSingle()
+                .flatMap(msg -> msg.length() < MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT
+                        ? Single.just(MessageUtils.createOutboundPayloadWithEncodedMessage(msg, destinationRegion))
+                        : saveMultiRegionMessageToS3Transfer(message)
+                        .map(fullS3Key -> MessageUtils.createOutboundPayloadWithMessageFile(
+                                fullS3Key, destinationRegion
+                        )));
     }
 
     /**
@@ -565,7 +593,9 @@ public class MessageClientBase {
                                           EventClientHolder holder) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
-                        messageService, payload, header, Optional.empty(), messageOptions)))
+                        messageService, payload, header, Optional.empty(), messageOptions)
+                        // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
+                        .map(message -> message.withDestinationTLRegion(null))))
                 .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
                         holder));
     }
@@ -612,14 +642,16 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
-                // TODO TL-2854: Pass to create request message once have current region default
-                .map(requestMessage -> requestMessage.withDestinationTLRegion(messageOptions.getDestinationRegion()))
                 // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
                 .flatMap(requestMessage -> saveMultiRegionMessageToS3(requestMessage)
-                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() ->
-                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage, logger,
-                                        Optional.empty(), messageOptions.getDestinationRegion()))))
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(requestMessage,
+                                        messageOptions.getDestinationRegion())
+                                .flatMap(outboundMessagePayload -> RequestMessageUtils.createOutboundMpfRequestMessage(
+                                        requestMessage,
+                                        outboundMessagePayload,
+                                        logger,
+                                        Optional.empty()
+                                )))))
                 .flatMapCompletable(outboundRequestMessage -> sendKafkaMessage(outboundRequestMessage, false,
                         false, false, eventClientHolder));
     }
@@ -672,7 +704,6 @@ public class MessageClientBase {
 
     /**
      * Saves the given multi region message to S3 to the static bucket of the originating region.
-     * TODO TL-1602 Also save the message to the transfer bucket if larger than kafkaStoragePayloadSize
      *
      * @param message Multi-region message to save to S3.
      * @return Completable
@@ -684,6 +715,20 @@ public class MessageClientBase {
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
                         message.getContext().getHeaders().getDataspace(), false, s3Client))
                 .ignoreElement();
+    }
+
+    /**
+     * Saves the given multi region message to S3 to the transfer bucket of the originating region.
+     *
+     * @param message Multi-region message to save to S3.
+     * @return Full S3 message key that references the message in the transfer bucket.
+     */
+    private Single<String> saveMultiRegionMessageToS3Transfer(Message message) {
+        return mpfs3Helper.getS3Client(contextReqs, message)
+                .flatMap(s3Client -> mpfs3Helper.saveMPFMessageToS3Transfer(message,
+                        message.getContext().getHeaders().getContext().getOwnerId(),
+                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        message.getContext().getHeaders().getDataspace(), false, s3Client));
     }
 
     /**

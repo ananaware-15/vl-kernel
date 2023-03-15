@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -26,6 +27,8 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
@@ -92,6 +95,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
+    public static final String KAFKA_STORAGE_PAYLOAD_SIZE_KEY = "kafkaStoragePayloadSize";
     public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
@@ -99,6 +103,8 @@ public class MessageUtils {
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
     public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
+    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
+    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
@@ -734,6 +740,7 @@ public class MessageUtils {
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
      * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param destinationTLRegion - Destination region for message
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageFlow         - messageFlow information
@@ -742,6 +749,7 @@ public class MessageUtils {
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
+                                        String destinationTLRegion,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         MessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
@@ -759,7 +767,7 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO TL-2854 update for cross-region functionality
+                .withDestinationTLRegion(destinationTLRegion)
                 //.withOriginatingTLRegion(null) //TODO TL-2854 update for cross-region functionality
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
@@ -909,6 +917,46 @@ public class MessageUtils {
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
         }
+    }
+
+    /**
+     * If admin message options are used, get the destination region, otherwise return an empty optional.
+     *
+     * @param messageOptions Message options to get specified destination region.
+     * @return Optional destination region if specified on admin message options
+     */
+    public static Optional<String> getDestinationTLRegion(MessageOptions messageOptions) {
+        return messageOptions instanceof AdminMessageOptions
+                ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
+                : Optional.empty();
+    }
+
+    /**
+     * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
+     *
+     * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.
+     * @param destinationTLRegion    Destination region for cross-region message.
+     * @return Forwarding outbound mpf message payload with destinationTLRegion and presignedS3MessageFile populated.
+     */
+    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithMessageFile(String presignedS3MessageFile,
+                                                                                      String destinationTLRegion) {
+        return new ForwardingOutboundMpfMessageV1().withData(new Data()
+                .withPresignedS3MessageFile(presignedS3MessageFile)
+                .withDestinationTLRegion(destinationTLRegion));
+    }
+
+    /**
+     * Create a forwarding outbound payload that contains multi-region message using appS3Message
+     *
+     * @param encodedMessage      Encoded message file of message being sent cross-region using this payload.
+     * @param destinationTLRegion Destination region for cross-region message.
+     * @return Forwarding outbound mpf message payload with destinationTLRegion and appS3Message populated.
+     */
+    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithEncodedMessage(String encodedMessage,
+                                                                                         String destinationTLRegion) {
+        return new ForwardingOutboundMpfMessageV1().withData(new Data()
+                .withAppS3Message(encodedMessage)
+                .withDestinationTLRegion(destinationTLRegion));
     }
 
     /**

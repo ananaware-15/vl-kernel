@@ -34,6 +34,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
+import org.elasticsearch.common.collect.List;
 
 import java.util.ArrayList;
 import java.util.Optional;
@@ -213,13 +214,18 @@ public class NotificationMessageUtils {
                                                     MessageOptions messageOptions) {
         return TLRedisClientRegistry.getProvider().getClient()
                 .map(redisClient -> new RegionUtils(redisClient, logger))
-                .flatMap(regionUtils -> regionUtils.getTlRegions().flatMapCompletable(availableTLRegions ->
-                        Completable.fromAction(() -> {
-                            validateMessageOptions(messageOptions, availableTLRegions);
-                            updateProcessNetworkIdIfNeeded(header, messageOptions);
-                        })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils))))
-                .flatMap(currentRegion -> createFactMessage(logger, messageType, payload, header, translateClient,
-                MessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion), currentRegion));
+                .flatMap(regionUtils -> regionUtils.getTlRegions()
+                        .onErrorReturn(err -> List.of())
+                        .flatMapCompletable(availableTLRegions ->
+                                Completable.fromAction(() -> {
+                                    validateMessageOptions(messageOptions, availableTLRegions, logger);
+                                    updateProcessNetworkIdIfNeeded(header, messageOptions);
+                                })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                .flatMap(currentRegionOptional -> {
+                    String currentRegion = currentRegionOptional.orElse(null);
+                    return createFactMessage(logger, messageType, payload, header, translateClient,
+                            MessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion), currentRegion);
+                });
     }
 
     /**

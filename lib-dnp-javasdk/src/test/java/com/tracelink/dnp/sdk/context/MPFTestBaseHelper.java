@@ -100,6 +100,7 @@ import java.util.Objects;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -117,12 +118,14 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
-        TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class
+        TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
+        MessageUtils.class
 })
 public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
+    protected static RegionUtils regionUtils;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
@@ -495,13 +498,19 @@ public class MPFTestBaseHelper {
         PowerMockito.mockStatic(TLRedisClientRegistry.class);
         when(TLRedisClientRegistry.getProvider()).thenReturn(redisClientProvider);
 
-        RegionUtils regionUtils = mock(RegionUtils.class);
+        regionUtils = mock(RegionUtils.class);
         when(regionUtils.getTlRegions()).thenReturn(Single.just(List.of(OTHER_REGION, CURRENT_TL_REGION)));
         when(regionUtils.getTlRegion(CURRENT_AWS_REGION)).thenReturn(Single.just(CURRENT_TL_REGION));
         whenNew(RegionUtils.class).withAnyArguments().thenReturn(regionUtils);
 
         mockStatic(AwsUtils.class);
         when(AwsUtils.loadRegion()).thenReturn(Region.US_EAST_1);
+    }
+
+    public static void mockUnavailableRegionUtils() {
+        Mockito.when(regionUtils.getTlRegion(anyString()))
+                .thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
+        Mockito.when(regionUtils.getTlRegions()).thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
     }
 
     public static void initMetricsMocks() {

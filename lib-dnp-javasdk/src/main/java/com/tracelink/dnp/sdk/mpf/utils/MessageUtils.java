@@ -73,6 +73,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -930,20 +931,26 @@ public class MessageUtils {
      * @param contextLogger context logger
      * @return Single of the TL region corresponding to the aws region found in the environment variables.
      */
-    public static Single<String> getCurrentTLRegion(ContextLogger contextLogger) {
+    public static Single<Optional<String>> getCurrentTLRegion(ContextLogger contextLogger) {
         return TLRedisClientRegistry.getProvider().getClient()
                 .map(redisClient -> new RegionUtils(redisClient, contextLogger))
-                .flatMap(MessageUtils::getCurrentTLRegion);
+                .flatMap(regionUtils -> MessageUtils.getCurrentTLRegion(regionUtils, contextLogger))
+                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
+                .onErrorReturn(err -> Optional.empty());
     }
 
     /**
      * Get current TL region based on the aws region saved in environment variables
      *
      * @param regionUtils   Region utils to get tl region from aws region
+     * @param contextLogger Context logger
      * @return Single of the TL region corresponding to the aws region found in the environment variables.
      */
-    public static Single<String> getCurrentTLRegion(RegionUtils regionUtils) {
-        return regionUtils.getTlRegion(AwsUtils.loadRegion().id());
+    public static Single<Optional<String>> getCurrentTLRegion(RegionUtils regionUtils, ContextLogger contextLogger) {
+        return regionUtils.getTlRegion(AwsUtils.loadRegion().id())
+                .map(Optional::ofNullable)
+                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
+                .onErrorReturn(err -> Optional.empty());
     }
 
     /**
@@ -1070,14 +1077,20 @@ public class MessageUtils {
      *
      * @param messageOptions     MessageOptions to validate.
      * @param availableTlRegions Available TL regions to validate specified destination region
+     * @param logger             Context logger
      */
-    public static void validateMessageOptions(MessageOptions messageOptions, List<String> availableTlRegions) {
+    public static void validateMessageOptions(MessageOptions messageOptions, List<String> availableTlRegions,
+                                              ContextLogger logger) {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
         Optional<String> destinationRegion = getDestinationTLRegion(messageOptions);
         if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
-            throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
+            if (CollectionUtils.isEmpty(availableTlRegions)) {
+                logger.warn("No available TL regions were found, bypassing destination region validation.");
+            } else {
+                throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
+            }
         }
     }
 

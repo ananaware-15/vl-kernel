@@ -323,10 +323,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                             tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                    .andThen(Single.defer(() ->
+                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                    .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
+                            updatedStack))
+                    .flatMap(requestMessage ->
+                            RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
+                                    .toSingleDefault(requestMessage));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
                                     .getContextLogger(), tlRequestMessage,

@@ -74,6 +74,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
@@ -463,6 +465,27 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
+    public void testGetCurrentTLRegion() {
+        MessageUtils.getCurrentTLRegion(contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.of(CURRENT_TL_REGION));
+        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.of(CURRENT_TL_REGION));
+        when(regionUtils.getTlRegion(anyString())).thenReturn(Single.error(new RuntimeException("Expected error")));
+        MessageUtils.getCurrentTLRegion(contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.empty());
+        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.empty());
+    }
+
+    @Test
     public void testGetDestinationTLRegion() {
         assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(null));
         assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(new MessageOptions()));
@@ -637,6 +660,25 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testValidateMessageOptions() {
+        try {
+            MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(), contextLogger);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(OTHER_REGION, CURRENT_TL_REGION),
+                    contextLogger);
+        } catch (Exception exception) {
+            fail(exception.getMessage());
+        }
+        try {
+            MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(OTHER_REGION, CURRENT_TL_REGION),
+                    contextLogger);
+            fail();
+        } catch (Exception ignored) {
+        }
     }
 
     @Test

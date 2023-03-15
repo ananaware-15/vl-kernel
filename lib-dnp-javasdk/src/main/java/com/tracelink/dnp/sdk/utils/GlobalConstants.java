@@ -36,6 +36,8 @@ public class GlobalConstants {
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
     public static final String INVALID_DESTINATION_REGION = "destinationRegion [%s] is not a valid TL region";
+    public static final String INVALID_ORIGINATING_REGION_FOR_REQUEST = "current region must be known when sending a"
+            + " cross-region request from a decider";
     public static final String FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE = "forwarding:outbound-fact-messageType:v1";
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE = "forwarding:outbound-request-messageType:v1";
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =

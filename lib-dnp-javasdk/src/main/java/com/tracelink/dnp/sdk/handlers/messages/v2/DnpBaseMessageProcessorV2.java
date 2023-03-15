@@ -667,6 +667,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
+     * If message TL region fields are not already populated, default to the processed message's destination region
+     *
+     * @param outgoingMessage          Outgoing message to set originatingRegion on.
+     * @param processedMessageTLRegion Destination region of processed message.
+     * @return Updated message
+     */
+    private Message setMessageTLRegionsIfNeeded(Message outgoingMessage, String processedMessageTLRegion) {
+        if (StringUtils.isBlank(outgoingMessage.getOriginatingTLRegion())) {
+            outgoingMessage.setOriginatingTLRegion(processedMessageTLRegion);
+        }
+        if (StringUtils.isBlank(outgoingMessage.getDestinationTLRegion())) {
+            outgoingMessage.setDestinationTLRegion(processedMessageTLRegion);
+        }
+        return outgoingMessage;
+    }
+
+    /**
      * Create forwarding outbound mpf messages for multi-region messages and add them to the outgoing message list.
      *
      * @param outgoingMessages         Outgoing messages
@@ -677,6 +694,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                    MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
+                        .map(message -> setMessageTLRegionsIfNeeded(message,
+                                mpfIntermediateMessageV2.getMessage().getDestinationTLRegion()))
                         .filter(message -> StringUtils.isNotBlank(message.getDestinationTLRegion())
                                 && !message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
                         .flatMapSingle(message -> createOutboundMessage(message,
@@ -706,7 +725,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient));
+                        outboundMessagePayload, logger, translateClient))
+                .map(outboundMessage ->
+                        setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }
 
     /**

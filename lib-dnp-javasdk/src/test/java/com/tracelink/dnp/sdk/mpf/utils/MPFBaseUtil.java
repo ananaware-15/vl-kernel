@@ -172,6 +172,7 @@ public class MPFBaseUtil {
             + "}";
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
+    public static final String EXPECTED_ERROR_MESSAGE = "expected error";
 
     /**************
      * Helper methods
@@ -715,7 +716,7 @@ public class MPFBaseUtil {
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
-                .withS3VersionId(VERSION_ID));
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
@@ -724,6 +725,7 @@ public class MPFBaseUtil {
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
                                 messageProcessingStartedTime, DATASPACE), null)
+                .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
     }
 

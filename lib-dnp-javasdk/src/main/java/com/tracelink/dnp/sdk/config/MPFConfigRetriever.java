@@ -58,7 +58,7 @@ public class MPFConfigRetriever implements TLCache {
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
 
-    private MPFConfigRetriever() {
+    public MPFConfigRetriever() {
         getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
     }
 

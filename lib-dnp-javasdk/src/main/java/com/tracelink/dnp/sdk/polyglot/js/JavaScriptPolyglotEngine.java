@@ -71,16 +71,6 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                     .withLanguage(Language.JavaScript)
                     .withResource("/js/polyfill/uuid.js")
                     .build()
-                    .getSource(),
-            PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/error/BadRequestError.js")
-                    .build()
-                    .getSource(),
-            PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/error/NotFoundError.js")
-                    .build()
                     .getSource()
     );
 

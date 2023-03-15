@@ -65,6 +65,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -357,10 +358,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
 
         verifyMultiRegionMessage();
-        assertSuccessfulPublishMultiRegionFactBase();
+        assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
         assertEquals(FACT_MESSAGE_TYPE,
                 decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
-        assertSuccessfulPublishMultiRegionEncodedMessage();
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
     }
 
     @Test
@@ -373,12 +374,13 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
 
         verifyMultiRegionMessage();
-        assertSuccessfulPublishMultiRegionFactBase();
-        assertSuccessfulPublishMultiRegionMessageFile();
+        assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
     }
 
     /**
      * Verifying that multi-region message was called in saveMPFMessageToS3, uploadMessageToS3, and createKafkaMessage methods
+     * Verify that pre-signed urls are copied for the multi-region message
      * And capturing messages needed for assertions in other assertion methods
      */
     private void verifyMultiRegionMessage() {
@@ -393,14 +395,32 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         savedOutboundMessage = s3MessageCaptor.getValue();
+
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
+                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
+                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
+                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(savedInnerMessage.getMessageProcessingId()),
+                eq(savedInnerMessage.getContext().getPublishingOwnerId()),
+                eq(savedInnerMessage.getMessageProcessingStartedTime()),
+                eq(savedInnerMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                any(ContextLogger.class));
     }
 
     /**
      * For multi-region fact scenarios assert that the outbound message is correct, the inner message gets saved
      * to s3, and the outbound message is what is published to kafka and saved from the adapter.
+     *
+     * @param savedInnerMessage    Captured multi-region message that gets saved to the static bucket
+     * @param capturedKafkaMessage Captured outbound message that gets published to kafka
+     * @param savedOutboundMessage Captured outbound message that gets saved to s3 by the adapter
      */
-    private void assertSuccessfulPublishMultiRegionFactBase() {
-
+    public static void assertSuccessfulPublishMultiRegionFactBase(Message savedInnerMessage,
+                                                                  Message capturedKafkaMessage,
+                                                                  Message savedOutboundMessage) {
         assertEquals(FACT_MESSAGE_TYPE, savedInnerMessage.getMessageType());
         assertEquals(OTHER_REGION, savedInnerMessage.getDestinationTLRegion());
 
@@ -410,29 +430,32 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(OTHER_REGION,
                 decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getDestinationTLRegion());
         assertEquals(savedOutboundMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
-
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
-                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
-                any(ContextLogger.class));
     }
 
     /**
      * Asserting that published message is outbound message and has only AppS3Message field.
+     *
+     * @param savedInnerMessage    Captured multi-region message that gets saved to the static bucket
+     * @param savedOutboundMessage Captured outbound message that gets saved to s3 by the adapter
      */
-    private void assertSuccessfulPublishMultiRegionEncodedMessage() {
+    public static void assertSuccessfulPublishMultiRegionEncodedMessage(Message savedInnerMessage,
+                                                                        Message savedOutboundMessage) {
+        assertNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getPresignedS3MessageFile());
+        assertNotNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
         assertEquals(savedInnerMessage.getMessageProcessingId(),
                 decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageProcessingId());
-        assertNull(decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
-        assertNotNull(decodeOutboundAppS3Message(savedOutboundMessage.getPayload()));
     }
 
     /**
      * Asserting that published message has presignedS3MessageFile field.
+     *
+     * @param savedInnerMessage    Captured multi-region message that gets saved to the static bucket
+     * @param savedOutboundMessage Captured outbound message that gets saved to s3 by the adapter
      */
-    private void assertSuccessfulPublishMultiRegionMessageFile() {
+    public static void assertSuccessfulPublishMultiRegionMessageFile(Message savedInnerMessage,
+                                                               Message savedOutboundMessage) {
+        assertNotNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getPresignedS3MessageFile());
+        assertNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
         assertEquals(savedInnerMessage.getS3MessageKey(),
                 decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
@@ -535,7 +558,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verifyMultiRegionMessage();
-        assertSuccessfulSendMultiRegionRequest();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
     }
 
     @Test
@@ -546,10 +569,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verifyMultiRegionMessage();
-        assertSuccessfulSendMultiRegionRequest();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
         assertEquals(DECIDER_MESSAGE_TYPE,
                 decodeOutboundAppS3Message(savedOutboundMessage.getPayload()).getMessageType());
-        assertSuccessfulPublishMultiRegionEncodedMessage();
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
     }
 
     @Test
@@ -561,11 +584,21 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verifyMultiRegionMessage();
-        assertSuccessfulSendMultiRegionRequest();
-        assertSuccessfulPublishMultiRegionMessageFile();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
     }
 
-    private void assertSuccessfulSendMultiRegionRequest() {
+    /**
+     * For multi-region request scenarios assert that the outbound message is correct, the inner message gets saved
+     * to s3, and the outbound message is what is published to kafka and saved from the adapter.
+     *
+     * @param savedInnerMessage    Captured multi-region message that gets saved to the static bucket
+     * @param capturedKafkaMessage Captured outbound message that gets published to kafka
+     * @param savedOutboundMessage Captured outbound message that gets saved to s3 by the adapter
+     */
+    public static void assertSuccessfulSendMultiRegionRequest(Message savedInnerMessage,
+                                                              Message capturedKafkaMessage,
+                                                              Message savedOutboundMessage) {
         assertEquals(DECIDER_MESSAGE_TYPE, savedInnerMessage.getMessageType());
         assertEquals(DECIDER_MESSAGE_SERVICE, savedInnerMessage.getMessageService());
         assertEquals(OTHER_REGION, savedInnerMessage.getDestinationTLRegion());
@@ -579,13 +612,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getDestinationTLRegion());
 
         assertEquals(savedOutboundMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
-
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
-                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
-                any(ContextLogger.class));
     }
 
     @Test
@@ -653,6 +679,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger));
     }
     @Test
+    public void sendMultiRegionDeciderResponseMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION));
+    }
+    @Test
     public void sendActivityRequestMessageSuccessTest() {
         assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockActivityMessage(contextLogger));
     }
@@ -663,6 +695,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void sendNotificationMessageSuccessTest() {
         assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+    }
+    @Test
+    public void sendMultiRegionNotificationMessageSuccessTest() {
+        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger)
+                .withDestinationTLRegion(OTHER_REGION)
+                .withOriginatingTLRegion(CURRENT_TL_REGION));
     }
     @Test
     public void sendErrorResponseMessageSuccessTest() {

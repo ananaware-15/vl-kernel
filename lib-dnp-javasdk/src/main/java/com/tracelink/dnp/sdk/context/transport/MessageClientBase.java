@@ -746,7 +746,8 @@ public class MessageClientBase {
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, client, mpfs3Helper, holder)
                                 : Single.just(message))
-                                .flatMap(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage, client))
+                                .flatMap(updatedMessage ->
+                                        createOutboundMessageIfNeeded(updatedMessage, client, wasMessagePreCreated))
                                 .flatMap(updatedMessage -> adapter
                                         .uploadMessageToS3(updatedMessage, client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
@@ -836,16 +837,18 @@ public class MessageClientBase {
     }
 
     /**
-     * Create outbound message if the outgoing should be sent cross region.
+     * Create outbound message if the outgoing message should be sent cross region.
      *
-     * @param message    Outgoing message
-     * @param s3ClientRx Worldview s3 client
+     * @param message              Outgoing message
+     * @param s3ClientRx           Worldview s3 client
+     * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
-    private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx) {
-        return MessageUtils.getCurrentTLRegion(logger)
-                .map(currentTLRegion -> StringUtils.isNotBlank(message.getDestinationTLRegion())
-                        && !message.getDestinationTLRegion().equals(currentTLRegion.orElse(null)))
+    private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
+                                                          boolean wasMessagePreCreated) {
+        return Single.fromCallable(() -> !wasMessagePreCreated
+                && StringUtils.isNotBlank(message.getDestinationTLRegion())
+                && !message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
                         ? saveMultiRegionMessageToS3(message, s3ClientRx)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))

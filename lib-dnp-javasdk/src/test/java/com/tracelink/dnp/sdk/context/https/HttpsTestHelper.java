@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.https;
 
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -20,10 +21,7 @@ import org.apache.commons.lang3.tuple.Triple;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 
-import java.util.AbstractMap;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class HttpsTestHelper {
 
@@ -87,7 +85,16 @@ public class HttpsTestHelper {
         Vertx mockedVertx = Mockito.mock(Vertx.class);
         Mockito.when(mockedVertx.createHttpClient()).thenReturn(mockedVertxHttpClient);
 
+        List<String> whitelist = new ArrayList<>();
+        whitelist.add("hooks.slack.com");
+
+        KernelConfigurationSettingsTypeDefinition mockedKernelConfig =
+                Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
+        Mockito.when(mockedKernelConfig.getHttpWhitelist()).thenReturn(whitelist);
+
         ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
+        Mockito.when(mockedModuleContext.getKernelConfiguration()).thenReturn(mockedKernelConfig);
+
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
         HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger, mockedVertx);
 

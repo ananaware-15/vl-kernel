@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -108,14 +109,16 @@ public class TLDefaultMpfErrorHandler implements
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
-        //Needs to be updated with message flow state
+
         TLTimerMessageV2 timer = new TLTimerMessageV2()
                 .withMsUntilExecute(waitIntervalSecs * 1000)
                 .withMessageOptions(messageOptions)
                 .withRecurInterval(0)
                 .withTimerName(createTimerName(message.getMessageProcessingId()))
                 .withMessageService(message.getPayload().getData().getInitiatingMessageService())
-                .withMessageType(initiatingMessageType);
+                .withMessageType(initiatingMessageType)
+                .withTlMessageFlowState(((PayloadWrapperImpl<EnvironmentManagerMpfErrorPayloadV1>)
+                        message.getPayloadWrapper()).getMessageFlowState());
 
         return Json.IMPL.decodeValueRelaxed(payloadForRetry, GenericTLObject.class)
                 .mapException(err -> new RuntimeException("Default Message Error handler: error decoding"

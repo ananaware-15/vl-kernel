@@ -625,7 +625,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testSaveMessageToS3() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         String expectedVersionId = "testSaveMessageToS3-versionId";
-        when(mpfs3Client.putObjectAsBytes(anyString(), any()))
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
 
         spiedMpfs3Helper
@@ -635,7 +635,29 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(messageKey -> message.determineS3MessageKey().equals(messageKey));
-        verify(mpfs3Client, times(1)).putObjectAsBytes(eq(message.determineS3MessageKey()), any());
+        verify(mpfs3Client, times(1))
+                .putObjectAsBytes(eq(message.determineS3MessageKey()), any(), eq(S3TypeEnum.STATIC));
+        assertEquals(expectedVersionId, message.getS3VersionId());
+    }
+
+    @Test
+    public void testSaveMessageToS3Transfer() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        String expectedVersionId = "testSaveMessageToS3-versionId";
+        String expectedMessageKey = message.determineS3MessageKey()
+                .replace(S3TypeEnum.STATIC.toString().toLowerCase(), S3TypeEnum.TRANSFER.toString().toLowerCase());
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
+
+        spiedMpfs3Helper
+                .saveMPFMessageToTransferS3(message, mpfs3Client)
+                .doOnSuccess(s -> System.out.println("save succeeded: message id: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(expectedMessageKey::equals);
+        verify(mpfs3Client, times(1))
+                .putObjectAsBytes(eq(expectedMessageKey), any(), eq(S3TypeEnum.TRANSFER));
         assertEquals(expectedVersionId, message.getS3VersionId());
     }
 

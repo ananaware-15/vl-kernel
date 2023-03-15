@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -94,7 +94,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
-                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
+                .map(this::validateAndUpdatePresignedS3MessageFile);
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -102,7 +103,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()));
+                        mpfIntermediateMessage.getContext()))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,

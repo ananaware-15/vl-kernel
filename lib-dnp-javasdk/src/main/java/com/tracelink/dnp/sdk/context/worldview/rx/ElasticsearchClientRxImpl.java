@@ -18,9 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.DnpUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
@@ -40,7 +38,8 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilder;
+import org.elasticsearch.index.query.MultiMatchQueryBuilder;
+import org.elasticsearch.index.query.NestedQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
@@ -282,11 +281,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     constructQueryStringParams(QueryBuilders.queryStringQuery(aclQueryString),queryObject);
             var boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryStringBuilder);
             boolQueryBuilder.must(innerBoolQueryBuilder);
-            contextLogger.debug("boolQueryBuilder:{}, ", boolQueryBuilder.toString());
+
+            // To build the type ahead query builder
+            BoolQueryBuilder typeAheadQueryBuilder = buildTypeAheadQuery(queryObject);
+            boolQueryBuilder.must(typeAheadQueryBuilder);
+
             var searchSourceBuilder = new SearchSourceBuilder();
             searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())
                     .size(queryObject.getResultSize());
+            contextLogger.debug("searchSourceBuilder:{}, ", searchSourceBuilder.toString());
 
             var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
@@ -316,6 +320,75 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
+    }
+
+    /**
+     * To build the Type Ahead Query Builder
+     *
+     * @param queryObject : Request Payload
+     * @return BoolQueryBuilder : Type Ahead Query Builder
+     */
+    private BoolQueryBuilder buildTypeAheadQuery(QueryObject queryObject) {
+        BoolQueryBuilder boolQueryBuilderForTypeAhead = QueryBuilders.boolQuery();
+
+        // If request doesn't contain type ahead meta then return empty BoolQueryBuilder
+        if (queryObject.getTypeAheadQuery() == null) {
+            return boolQueryBuilderForTypeAhead;
+        }
+
+        // To segregate the fields based on regular field (E.g. dnpUser.college)
+        // & nested field (dnpUser.phones.phoneNumberType)
+        Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays.stream(queryObject.getTypeAheadQuery().getFields())
+                .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
+        for (var entry : isNestedVsFieldListMap.entrySet()) {
+            // To process the nested fields
+            if (entry.getKey()) {
+                // To segregate the nested fields based on nested path
+                Map<String, List<String>> pathVsFieldListMap = entry.getValue().stream().collect(Collectors
+                        .groupingBy(ElasticsearchClientRxImpl::getNestedFieldPath));
+                for (var pathEntry : pathVsFieldListMap.entrySet()) {
+                    MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
+                                    queryObject.getTypeAheadQuery().getQuery(),
+                                    pathEntry.getValue().toArray(new String[0]))
+                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                    NestedQueryBuilder nestedQuery = QueryBuilders.nestedQuery(pathEntry.getKey(),
+                            multiMatchQueryBuilder, ScoreMode.Max);
+                    boolQueryBuilderForTypeAhead.should(nestedQuery);
+                }
+                contextLogger.debug("buildTypeAheadQuery : nested query : {}",
+                        boolQueryBuilderForTypeAhead);
+            } else {
+                // To process the regular fields
+                MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
+                                queryObject.getTypeAheadQuery().getQuery(),
+                                entry.getValue().toArray(new String[0]))
+                        .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
+                contextLogger.debug("buildTypeAheadQuery : regular query : {}",
+                        boolQueryBuilderForTypeAhead);
+            }
+        }
+        contextLogger.debug("buildTypeAheadQuery : final query : {}", boolQueryBuilderForTypeAhead);
+        return boolQueryBuilderForTypeAhead;
+    }
+
+    /**
+     * To check whether supplied field is nested or not
+     * @param absoluteFieldPath : Path to be checked (E.g. dnpUser.phones.phoneNumberType, dnpUser.college)
+     * @return boolean : boolean result
+     */
+    private static boolean isNestedField(String absoluteFieldPath) {
+        return absoluteFieldPath.split("[.]", 0).length > 2;
+    }
+
+    /**
+     * To get the path from the supplied field
+     *
+     * @param absoluteFieldPath : Field along with path (E.g. dnpUser.phones.phoneNumberType)
+     * @return String : Path (E.g. dnpUser.phones)
+     */
+    private static String getNestedFieldPath(String absoluteFieldPath) {
+        return absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf("."));
     }
 
     /**

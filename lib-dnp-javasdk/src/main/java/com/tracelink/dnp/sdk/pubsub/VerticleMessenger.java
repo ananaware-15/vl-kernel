@@ -11,6 +11,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -53,6 +54,7 @@ public class VerticleMessenger {
     public boolean unsubscribe(String subscriptionId) {
         return Lists.newArrayList(subscriptionTable.values()).stream()
                 .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
                 .filter(info -> info.id.equals(subscriptionId))
                 .findFirst()
                 .map(sub -> subscriptionTable.get(sub.topic).remove(sub))

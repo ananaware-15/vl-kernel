@@ -96,6 +96,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -120,6 +121,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -572,8 +574,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                             // if a custom filename is set in the S3Options, add it to the request builder
                             if (!isNull(customFilenameForDownload) && !isEmpty(customFilenameForDownload)) {
-                                getObjectRequestBuilder.responseContentDisposition("attachment; filename="
-                                        + customFilenameForDownload);
+                                // 1. To encode the filename to handle character sets other than alphanumeric
+                                // 2. URL Encoder converts space by plus, so we need to replace it back with space
+                                // so decode happens properly
+                                String encodedCustomFilenameForDownload = URLEncoder.encode(customFilenameForDownload,
+                                        UTF_8).replaceAll("\\+", "%20");
+                                // To let browser know about filename is UTF 8 encoded, specifically for Safari and IE
+                                getObjectRequestBuilder.responseContentDisposition("attachment; filename*=utf-8''"
+                                        + encodedCustomFilenameForDownload);
                             }
 
                             // add url parameters if any

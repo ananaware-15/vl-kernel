@@ -82,6 +82,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
@@ -91,6 +92,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInter
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -246,13 +248,13 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     public void publishV1FactMessageOptionsFailure() {
         TLObject tlObject = new HelloRequest();
         try {
-            spiedMessageClient.publishFact(MPFBaseUtil.FACT_V1_MESSAGE_TYPE, tlObject,
+            spiedMessageClient.publishFact(FACT_V1_MESSAGE_TYPE, tlObject,
                     new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
                             .withProcessNetworkId("test"))).get();
             fail();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof IllegalArgumentException);
-            assertEquals(e.getCause().getMessage(), "Message options is only compatible with V2 messages");
+            assertEquals(e.getCause().getMessage(), String.format(MESSAGE_CLASS_MISSING, FACT_V1_MESSAGE_TYPE));
         }
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(MessageInternal.class),

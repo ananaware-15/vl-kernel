@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -43,6 +44,8 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 
 /**
  * Util class for decider message
@@ -97,7 +100,8 @@ public class RequestMessageUtils {
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE)
+                                && (existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE
+                        && existingMessageType.getMessageClass() != MessageType.MessageClass.MESSAGEFLOW_RESPONSE))
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))
@@ -406,10 +410,34 @@ public class RequestMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                            redisMessageType, messageProcessingId, translateClient, stack, messageFlow)
+                                            redisMessageType, messageProcessingId,
+                                            // TODO TL-2854: Use current region as default instead of null
+                                            MessageUtils.getDestinationTLRegion(messageOptions).orElse(null),
+                                            translateClient, stack, messageFlow)
                                     .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 )));
+    }
+
+    /**
+     * The method to create a Multi-Region Message instance for send request message
+     *
+     * @param requestMessage         - Message to send cross-region
+     * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
+     * @param logger                 - contextLogger to log errors
+     * @param translateClient        - translateClient
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage,
+                                                                  ForwardingOutboundMpfMessageV1 outboundMessagePayload,
+                                                                  ContextLogger logger,
+                                                                  Optional<TranslateClient> translateClient) {
+        return createRequestMessage(logger,
+                FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
+                outboundMessagePayload, requestMessage.getContext().getHeaders(), translateClient,
+                requestMessage.getStack(),
+                new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
+                requestMessage.getMessageFlow());
     }
 
     /**

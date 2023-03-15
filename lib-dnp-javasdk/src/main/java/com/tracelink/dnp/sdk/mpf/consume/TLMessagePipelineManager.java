@@ -45,7 +45,7 @@ public class TLMessagePipelineManager {
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
-    private static final long CONFIG_CHECK_INTERVAL = 5000;
+    protected static final long CONFIG_CHECK_INTERVAL = 5000;
     private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);

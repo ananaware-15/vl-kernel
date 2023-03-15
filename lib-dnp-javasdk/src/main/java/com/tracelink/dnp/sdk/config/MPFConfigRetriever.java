@@ -19,12 +19,14 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -51,9 +53,14 @@ public class MPFConfigRetriever implements TLCache {
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
+    private final Counter getAppMsgInfoFailuresCounter;
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
+
+    private MPFConfigRetriever() {
+        getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
+    }
 
     /**
      * Get config retriever instance.
@@ -167,6 +174,7 @@ public class MPFConfigRetriever implements TLCache {
                 .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
+                    getAppMsgInfoFailuresCounter.increment();
                     return Maybe.empty();
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -13,7 +14,7 @@ import java.nio.ByteBuffer;
 
 public class JavaScriptInterop implements PolyglotInterop {
 
-    private final Value promiseBinding;
+    private final PolyglotContext context;
     private final Value jsonBinding;
     private final ContextLogger logger;
 
@@ -23,9 +24,8 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @param builder - Builder
      */
     public JavaScriptInterop(PolyglotInteropBuilder builder) {
-        Value bindings = builder.getBindings();
-        this.promiseBinding = bindings.getMember("Promise");
-        this.jsonBinding = bindings.getMember("JSON");
+        this.context = builder.getContext();
+        this.jsonBinding = context.getBindings().getMember("JSON");
         this.logger = builder.getLogger();
     }
 
@@ -75,7 +75,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     @Override
     public <T> Value toAsyncObject(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
-        JsonPromise promise = new JsonPromise(promiseBinding, logger, encodedResult, this);
+        JsonPromise promise = new JsonPromise(context, logger, encodedResult, this);
         return promise.toPromise();
     }
 
@@ -98,7 +98,7 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public Value toAsyncString(Single<String> result) {
-        StringPromise promise = new StringPromise(promiseBinding, logger, result);
+        StringPromise promise = new StringPromise(context, logger, result);
         return promise.toPromise();
     }
 

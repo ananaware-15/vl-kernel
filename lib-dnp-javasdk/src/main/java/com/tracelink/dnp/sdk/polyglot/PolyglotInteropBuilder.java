@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptInterop;
-import org.graalvm.polyglot.Value;
 
 import java.util.Map;
 import java.util.function.Function;
@@ -18,7 +17,7 @@ public class PolyglotInteropBuilder {
     }
 
     private Language language;
-    private Value bindings;
+    private PolyglotContext context;
     private ContextLogger logger;
 
     public Language getLanguage() {
@@ -30,12 +29,12 @@ public class PolyglotInteropBuilder {
         return this;
     }
 
-    public Value getBindings() {
-        return bindings;
+    public PolyglotContext getContext() {
+        return context;
     }
 
-    public PolyglotInteropBuilder withBindings(Value bindings) {
-        this.bindings = bindings;
+    public PolyglotInteropBuilder withContext(PolyglotContext context) {
+        this.context = context;
         return this;
     }
 

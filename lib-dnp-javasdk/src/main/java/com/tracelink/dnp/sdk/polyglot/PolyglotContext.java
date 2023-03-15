@@ -8,6 +8,13 @@ import org.graalvm.polyglot.Value;
 public interface PolyglotContext extends Cancelable {
 
     /**
+     * Returns a value that represents the top-most bindings of a language.
+     *
+     * @return Language bindings
+     */
+    Value getBindings();
+
+    /**
      * Get a PolyglotInterop to use with this context.
      *
      * @return PolyglotInterop

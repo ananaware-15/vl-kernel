@@ -349,7 +349,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     private Path cacheFileInternal(Path path, List<String> defaultExports) {
-        Path cachePath = cacheDirectory.resolve(rootDirectory.relativize(path));
+        Path cachePath = cacheDirectory.resolve(rootDirectory.relativize(path)).normalize();
         try {
             // Get file extension
             String fileName = path.getFileName().toString();
@@ -372,6 +372,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
         } catch (IOException ex) {
             logger.error("Failed to cache file [" + path + "]", ex);
+            throw new RuntimeException("Failed to cache file [" + path + "]", ex);
         }
 
         return cachePath;

@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import org.graalvm.polyglot.PolyglotException;

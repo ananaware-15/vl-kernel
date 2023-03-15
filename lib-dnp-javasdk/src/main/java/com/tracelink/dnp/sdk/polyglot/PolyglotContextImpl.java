@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.utils.CachedSupplier;
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -19,14 +20,28 @@ public class PolyglotContextImpl implements PolyglotContext {
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
     private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
-    private final Object interopLock = new Object();
-    private PolyglotInterop interop = null;
-
+    private final CachedSupplier<Value> bindingsSupplier;
+    private final CachedSupplier<PolyglotInterop> interopSupplier;
 
     PolyglotContextImpl(Context context, Language language, ContextLogger logger) {
         this.context = context;
         this.language = language;
         this.logger = logger;
+        this.bindingsSupplier = new CachedSupplier<>(() -> context.getBindings(language.id()));
+        this.interopSupplier = new CachedSupplier<>(() -> PolyglotInterop.builder()
+                .withLanguage(language)
+                .withContext(this)
+                .withLogger(logger)
+                .build());
+    }
+
+    /**
+     * Returns a value that represents the top-most bindings of a language.
+     *
+     * @return Language bindings
+     */
+    public Value getBindings() {
+        return bindingsSupplier.get();
     }
 
     /**
@@ -35,19 +50,7 @@ public class PolyglotContextImpl implements PolyglotContext {
      * @return PolyglotInterop
      */
     public PolyglotInterop getInterop() {
-        if (interop == null) {
-            synchronized (interopLock) {
-                if (interop == null) {
-                    interop = PolyglotInterop.builder()
-                            .withLanguage(language)
-                            .withBindings(context.getBindings(language.id()))
-                            .withLogger(logger)
-                            .build();
-                }
-            }
-        }
-
-        return interop;
+        return interopSupplier.get();
     }
 
     /**

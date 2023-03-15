@@ -32,6 +32,7 @@ import java.util.stream.IntStream;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 
 public class JavaScriptExecutorTest extends PolyglotTestBase {
@@ -128,13 +129,23 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
     }
 
     @Test
-    public void testAsyncPromise() {
-        testAsync("async-promise.js");
+    public void testAsyncPromiseSuccess() {
+        testAsyncSuccess("async-promise.js");
     }
 
     @Test
-    public void testAsyncAwait() {
-        testAsync("async-await.js");
+    public void testAsyncAwaitSuccess() {
+        testAsyncSuccess("async-await.js");
+    }
+
+    @Test
+    public void testAsyncPromiseFailure() {
+        testAsyncFailure("async-promise.js");
+    }
+
+    @Test
+    public void testAsyncAwaitFailure() {
+        testAsyncFailure("async-await.js");
     }
 
     @Test
@@ -157,7 +168,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         testError("not-found", "NotFoundError object", NotFoundException.class);
     }
 
-    private void testAsync(String filename) {
+    private void testAsyncSuccess(String filename) {
         Path file = getFile(filename);
         PolyglotSource source = createSource(file);
         PolyglotExecutor executor = createExecutor();
@@ -181,6 +192,42 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         List<String> logs = debugMsg.getAllValues();
         assertThat(logs.get(0), is("*** Enter handleEvent"));
         assertThat(logs.get(1), is("*** doWork THEN"));
+    }
+
+    @SuppressWarnings("ConstantConditions")
+    private void testAsyncFailure(String filename) {
+        Path file = getFile(filename);
+        PolyglotSource source = createSource(file);
+        PolyglotExecutor executor = createExecutor();
+
+        Class<? extends Throwable> exClass = BadRequestException.class;
+        String message = "Expected from " + filename;
+        TestContext testContext = new TestContext(logger, context, exClass, message);
+        executor.execute(context, source, logger, 0, FUNC, testContext)
+                .doOnError(ex -> {
+                    System.err.println("\n===== ERROR ====");
+                    ex.printStackTrace();
+                })
+                .test()
+                .awaitCount(1)
+                .assertError(ex -> {
+                    assertThat(ex, is(instanceOf(exClass)));
+                    assertThat(ex.getMessage(), is(message));
+                    return true;
+                });
+
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(5)).debug(debugMsg.capture());
+        List<String> logs = debugMsg.getAllValues();
+        assertThat(logs.get(0), is("*** Enter handleEvent"));
+        assertThat(logs.get(2), is("*** err instanceof Error? true"));
+        assertThat(logs.get(3), is("*** err instanceof BadRequestError? " + exClass.equals(BadRequestException.class)));
+        assertThat(logs.get(4), is("*** err instanceof NotFoundError? " + exClass.equals(NotFoundException.class)));
+
+        String name = exClass.getSimpleName();
+        String expected = String.format("*** doWork CATCH name='%s' message='%s' stack='%s",
+                name, message, name + ": " + message);
+        assertThat(logs.get(1), startsWith(expected));
     }
 
     private void testError(String test, String expectedMessage) {
@@ -228,15 +275,34 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         private final ContextLogger logger;
         private final PolyglotContext context;
         private final SimpleTestEvent workResult;
+        private final Class<? extends Throwable> exceptionClass;
+        private final String exceptionText;
 
         TestContext(ContextLogger logger) {
-            this(logger, null, null);
+            this(logger, null, null, null, null);
         }
 
         TestContext(ContextLogger logger, PolyglotContext context, SimpleTestEvent workResult) {
+            this(logger, context, workResult, null, null);
+        }
+
+        TestContext(ContextLogger logger,
+                    PolyglotContext context,
+                    Class<? extends Throwable> exceptionClass,
+                    String exceptionText) {
+            this(logger, context, null, exceptionClass, exceptionText);
+        }
+
+        TestContext(ContextLogger logger,
+                    PolyglotContext context,
+                    SimpleTestEvent workResult,
+                    Class<? extends Throwable> exceptionClass,
+                    String exceptionText) {
             this.logger = new ContextLoggerJs(logger);
             this.context = context;
             this.workResult = workResult;
+            this.exceptionClass = exceptionClass;
+            this.exceptionText = exceptionText;
         }
 
         @HostAccess.Export
@@ -247,9 +313,17 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         @SuppressWarnings("unused")
         @HostAccess.Export
         public Value doWork() {
-            Single<SimpleTestEvent> work =
-                    Single.fromCallable(() -> workResult).delay(500, TimeUnit.MILLISECONDS);
-            return context.getInterop().toAsyncObject(work);
+            Single<SimpleTestEvent> work = Try.ofNullable(workResult)
+                    .recoverWith(ex -> Try.success(exceptionClass)
+                            .mapTry(clazz -> {
+                                if (clazz != null) {
+                                    throw clazz.getDeclaredConstructor(String.class).newInstance(exceptionText);
+                                }
+                                return workResult;
+                            }))
+                    .toSingle();
+
+            return context.getInterop().toAsyncObject(work.delay(500, TimeUnit.MILLISECONDS));
         }
     }
 

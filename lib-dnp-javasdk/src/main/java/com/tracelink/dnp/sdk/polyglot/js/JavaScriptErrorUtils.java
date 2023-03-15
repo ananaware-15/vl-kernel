@@ -1,13 +1,20 @@
 package com.tracelink.dnp.sdk.polyglot.js;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +22,89 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings("RegExpRedundantEscape")
 public class JavaScriptErrorUtils {
+
+    // Source code template for creating an Error using the TraceLink common library errors
+    private static final String SOURCE_TEMPLATE = ""
+            + "const #REQ# = require('@tracelink/lib-commons/errors').#NAME#;\n"
+            + "\n"
+            + "function createError(message, stack) {\n"
+            + "    let err = new #REQ#(message);\n"
+            + "    err.stack = stack;\n"
+            + "    return err;\n"
+            + "}\n"
+            + "module.exports = { createError }";
+
+    /**
+     * Convert a Java Exception into a JavaScript Error.
+     *
+     * @param context - Polyglot context
+     * @param logger  - Logger
+     * @param ex      - Exception to map
+     * @return Polyglot {@code Value} that is the Error
+     */
+    public static Value javaExceptionToError(PolyglotContext context,
+                                             ContextLogger logger,
+                                             Throwable ex) {
+        logger.error("JsJava: Java call failed", ex);
+        JavaScriptError jsError = JavaScriptError.fromException(ex);
+
+        String name = jsError.getName().replace("Exception", "Error");
+        String className = ex.getClass().getName();
+        String message = StringUtils.defaultString(jsError.getMessage());
+        String stack = StringUtils.defaultString(jsError.getStack());
+        Value bindings = context.getBindings();
+
+        return javaExceptionToTLJavaScriptError(context, name, message, stack)
+                .recoverWith(err -> {
+                    logger.warn("Failed to create detailed JavaScript Error", err);
+                    return javaExceptionToJavaScriptError(bindings, className, message, stack);
+                })
+                .getOrElseGet(err -> {
+                    logger.warn("Failed to create JavaScript Error", err);
+                    return javaExceptionToErrorProxyMap(className, message, stack);
+                });
+    }
+
+    private static Try<Value> javaExceptionToTLJavaScriptError(PolyglotContext context,
+                                                               String name,
+                                                               String message,
+                                                               String stack) {
+        return Try.of(() -> {
+            String sourceCode = SOURCE_TEMPLATE
+                    .replace("#REQ#", RandomStringUtils.randomAlphabetic(10, 15))
+                    .replace("#NAME#", name);
+
+            return PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withCharacters(sourceCode)
+                    .withCached(false)
+                    .withInternal(true)
+                    .build();
+        }).flatMap(source -> context.execute(source, "createError", message, stack));
+    }
+
+    private static Try<Value> javaExceptionToJavaScriptError(Value bindings,
+                                                             String name,
+                                                             String message,
+                                                             String stack) {
+        return Try.of(() -> {
+            Value value = bindings.getMember("Error").newInstance(message);
+            value.putMember("name", name);
+            value.putMember("stack", stack);
+            return value;
+        });
+    }
+
+    private static Value javaExceptionToErrorProxyMap(String name,
+                                                      String message,
+                                                      String stack) {
+        Map<String, Object> map = Map.of(
+                "name", name,
+                "message", message,
+                "stack", stack);
+
+        return Value.asValue(ProxyObject.fromMap(map));
+    }
 
     /**
      * Convert a JavaScript Error into a Java Throwable.

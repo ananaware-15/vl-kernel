@@ -62,4 +62,14 @@ public class PolyglotEngineBuilderTest extends PolyglotTestBase {
         AbstractPolyglotEngine abstractPolyglotEngine = (AbstractPolyglotEngine) engine;
         abstractPolyglotEngine.throwIfUninitialized();
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testBuildNoLanguage() {
+        Vertx vertx = Mockito.mock(Vertx.class);
+        PolyglotEngine.builder()
+                .withVertx(vertx)
+                .withLogger(logger)
+                .withFileSystem(fileSystem)
+                .build();
+    }
 }

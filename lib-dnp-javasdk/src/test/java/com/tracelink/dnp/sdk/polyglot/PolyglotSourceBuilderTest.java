@@ -57,4 +57,11 @@ public class PolyglotSourceBuilderTest {
         assertThat(source.getCharacters(), is(notNullValue()));
         assertThat(source.getCharacters().toString(), is(not(emptyOrNullString())));
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testBuildNoLanguage() {
+        PolyglotSource.builder()
+                .withResource("/js/polyfill/console.js")
+                .build();
+    }
 }

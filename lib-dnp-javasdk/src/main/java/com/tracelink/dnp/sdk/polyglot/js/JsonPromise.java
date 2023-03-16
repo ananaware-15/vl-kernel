@@ -18,9 +18,9 @@ public class JsonPromise extends Promise<String> {
      * @param source  - Source single
      * @param interop - Polyglot interoperability helper
      */
-    public JsonPromise(PolyglotContext context, ContextLogger logger, Single<String> source, PolyglotInterop interop) {
+    public JsonPromise(PolyglotContext context, ContextLogger logger, Single<String> source) {
         super(context, logger, source);
-        this.interop = interop;
+        this.interop = context.getInterop();
     }
 
     @Override

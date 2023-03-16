@@ -73,7 +73,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     @Override
     public <T> Value toAsyncObject(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
-        JsonPromise promise = new JsonPromise(context, logger, encodedResult, this);
+        JsonPromise promise = new JsonPromise(context, logger, encodedResult);
         return promise.toPromise();
     }
 

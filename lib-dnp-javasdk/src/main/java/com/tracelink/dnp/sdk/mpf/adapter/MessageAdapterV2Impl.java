@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -290,8 +291,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         .map(AppMessageInfo::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
-                            return Single.error(new KeyNotFoundException("Key not found [ APP_MESSAGE_INFO_TABLE:{} ]",
-                                    ENV_MANAGER_APP_NAME));
+                            return Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME));
                         }))
                         .onErrorReturn(err -> {
                             messageLogger.warn("No dead letter has been configured for the environment");

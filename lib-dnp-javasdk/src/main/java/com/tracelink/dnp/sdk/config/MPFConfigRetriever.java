@@ -44,7 +44,7 @@ public class MPFConfigRetriever implements TLCache {
 
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
-    private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    public static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
     private static final String KAFKA_INFO = "KAFKA_INFO";
     private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;

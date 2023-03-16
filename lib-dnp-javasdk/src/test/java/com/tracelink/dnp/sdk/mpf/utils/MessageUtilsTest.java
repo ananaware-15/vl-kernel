@@ -81,9 +81,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
@@ -491,6 +493,16 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(new MessageOptions()));
         MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
         assertEquals(Optional.of(OTHER_REGION), MessageUtils.getDestinationTLRegion(messageOptions));
+    }
+
+    @Test
+    public void testIsOutgoingMessageMultiRegion() {
+        Message message = createMockNotificationMessage(contextLogger);
+        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message));
+        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message.withOriginatingTLRegion(null)));
+        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message.withDestinationTLRegion(null)));
+        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message
+                .withOriginatingTLRegion(CURRENT_TL_REGION).withDestinationTLRegion(OTHER_REGION)));
     }
 
     @Test

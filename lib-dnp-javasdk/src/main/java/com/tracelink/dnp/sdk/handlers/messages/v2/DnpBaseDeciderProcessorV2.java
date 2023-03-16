@@ -60,7 +60,6 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -224,13 +223,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
-        boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
-                .anyMatch(tlRequestMessageV2 -> {
-                    String currentRegion = mpfIntermediateMessage.getMessage().getDestinationTLRegion();
-                    String destinationRegion =
-                            getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(currentRegion);
-                    return StringUtils.isNotBlank(destinationRegion) && !destinationRegion.equals(currentRegion);
-                });
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
@@ -244,12 +236,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
-        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
-                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
-                numTimerRequests > 0 || multiRegionRequestExists)
-                .toSingleDefault(messages) : Single.just(messages))
-                .flatMap(this::filterOutMultiRegionMessages);
+        .flatMap(messages -> {
+            boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
+                    StringUtils.isNotBlank(message.getMessageService())
+                            && MessageUtils.isOutgoingMessageMultiRegion(message));
+            return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
+                    ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
+                    deciderReturn, numTimerRequests > 0 || multiRegionRequestExists)
+                    .toSingleDefault(messages) : Single.just(messages);
+        }).flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,

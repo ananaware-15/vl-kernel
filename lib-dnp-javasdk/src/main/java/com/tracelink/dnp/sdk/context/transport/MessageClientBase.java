@@ -846,9 +846,7 @@ public class MessageClientBase {
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
                                                           boolean wasMessagePreCreated) {
-        return Single.fromCallable(() -> !wasMessagePreCreated
-                && StringUtils.isNotBlank(message.getDestinationTLRegion())
-                && !message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
+        return Single.fromCallable(() -> !wasMessagePreCreated && MessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
                         ? saveMultiRegionMessageToS3(message, s3ClientRx)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))

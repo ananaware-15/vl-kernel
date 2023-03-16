@@ -966,6 +966,17 @@ public class MessageUtils {
     }
 
     /**
+     * Determine if the given outgoing message will be sent cross-region.
+     *
+     * @param outgoingMessage Outgoing message
+     * @return True if message will be sent as a multi-region message. False if message will be sent to current region
+     */
+    public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage) {
+        return StringUtils.isNotBlank(outgoingMessage.getDestinationTLRegion())
+                && !outgoingMessage.getDestinationTLRegion().equals(outgoingMessage.getOriginatingTLRegion());
+    }
+
+    /**
      * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
      *
      * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.

@@ -696,8 +696,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .map(message -> setMessageTLRegionsIfNeeded(message,
                                 mpfIntermediateMessageV2.getMessage().getDestinationTLRegion()))
-                        .filter(message -> StringUtils.isNotBlank(message.getDestinationTLRegion())
-                                && !message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
+                        .filter(MessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> createOutboundMessage(message,
                                 mpfIntermediateMessageV2.getContextLogger(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient)))
@@ -760,8 +759,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<MPFPayloadBase>> filterOutMultiRegionMessages(List<Message> outgoingMessages) {
         return Observable.fromIterable(outgoingMessages)
-                .filter(message -> StringUtils.isBlank(message.getDestinationTLRegion())
-                        || message.getDestinationTLRegion().equals(message.getOriginatingTLRegion()))
+                .filter(message -> !MessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
     }

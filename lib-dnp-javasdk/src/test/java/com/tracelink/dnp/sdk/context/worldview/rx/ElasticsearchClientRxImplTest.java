@@ -2273,18 +2273,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                 "/elasticsearch/data/dnpUser2.data.json"));
 
-        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
-                "\"query\": {\n" +
-                "\"bool\": {\n" +
-                "\"must\": [\n" +
-                "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
-                "]\n" +
-                " }\n" +
-                "},\n" +
-                "\"score_mode\": \"avg\"\n" +
-                "  }";
-
-
         //To create an object of type ahead query
         TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
         typeAheadQuery.setQuery("sc");

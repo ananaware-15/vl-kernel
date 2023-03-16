@@ -59,11 +59,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
         if (kernelConfig == null) {
             logger.warn("Kernel Config is null. Setting HTTPS whitelist to an empty set.");
-            this.whitelist = new HashSet<>();
+            this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
         } else {
             List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
             if (whitelist == null) {
-                this.whitelist = new HashSet<>();
+                this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
             } else {
                 this.whitelist = new HashSet<>(whitelist);
             }

@@ -21,6 +21,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientResponse;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
 import java.util.Collections;
@@ -58,11 +59,12 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
         if (kernelConfig == null) {
-            logger.warn("Kernel Config is null.");
+            logger.warn("Kernel Config is null. Setting default whitelist.");
             this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
         } else {
             List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
-            if (whitelist == null) {
+            if (CollectionUtils.isEmpty(whitelist)) {
+                logger.warn("Whitelist is empty. Setting default whitelist.");
                 this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
             } else {
                 this.whitelist = new HashSet<>(whitelist);

@@ -23,8 +23,6 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
-import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -259,15 +257,6 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
                     assertThat(stackTrace[0].getMethodName(), is(FUNC));
                     return true;
                 });
-    }
-
-    private void close(AutoCloseable closeable) {
-        Try.ofNullable(closeable)
-                .flatMap(c -> Try.run(c::close).onFailure(Throwable::printStackTrace));
-    }
-
-    private Path getFile(String filename) {
-        return fileSystem.cacheFile(rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
     }
 
     @PolyglotHostObject

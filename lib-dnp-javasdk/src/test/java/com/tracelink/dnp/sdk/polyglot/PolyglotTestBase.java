@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.junit.After;
@@ -74,5 +75,10 @@ public class PolyglotTestBase {
 
     protected PolyglotExecutor createExecutor() {
         return PolyglotExecutor.builder().withLanguage(Language.JavaScript).build();
+    }
+
+    protected void close(AutoCloseable closeable) {
+        Try.run(closeable::close)
+                .onFailure(Throwable::printStackTrace);
     }
 }

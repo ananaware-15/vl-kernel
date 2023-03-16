@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vavr.control.Try;
 import org.graalvm.polyglot.HostAccess;
 import org.junit.After;
 import org.junit.Before;
@@ -47,7 +46,7 @@ public class PromiseTestBase<T> extends PolyglotTestBase {
         engine = createEngine();
         context = engine.newContext(logger);
 
-        source = createSource();
+        source = createCachedSource(TEST_FILE_NAME);
         executor = createExecutor();
     }
 
@@ -69,21 +68,12 @@ public class PromiseTestBase<T> extends PolyglotTestBase {
         assertThat(logs.get(1), containsString(function + " (" + TEST_FILE_NAME + ":"));
     }
 
-    protected PolyglotSource createSource() {
-        return super.createCachedSource(TEST_FILE_NAME);
-    }
-
     protected List<String> captureLogs(int times, String testName) {
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.times(times)).warn(logMsg.capture());
         List<String> logs = logMsg.getAllValues();
         assertThat(logs.get(0), is(testName));
         return logs.subList(1, logs.size());
-    }
-
-    private void close(AutoCloseable closeable) {
-        Try.run(closeable::close)
-                .onFailure(Throwable::printStackTrace);
     }
 
     @PolyglotHostObject

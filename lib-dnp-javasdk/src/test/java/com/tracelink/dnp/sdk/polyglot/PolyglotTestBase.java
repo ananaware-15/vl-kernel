@@ -63,6 +63,15 @@ public class PolyglotTestBase {
                 .build();
     }
 
+    protected PolyglotSource createCachedSource(String file) {
+        return createCachedSource(rootDirectory.resolve(file));
+    }
+
+    protected PolyglotSource createCachedSource(Path file) {
+        Path cacheFile = fileSystem.cacheFile(file, Collections.emptyList());
+        return createSource(cacheFile);
+    }
+
     protected PolyglotExecutor createExecutor() {
         return PolyglotExecutor.builder().withLanguage(Language.JavaScript).build();
     }

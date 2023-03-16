@@ -51,8 +51,7 @@ public class JavaScriptPolyglotEngineTest extends PolyglotTestBase {
             assertThat(context, is(notNullValue()));
 
             // Try to use the context
-            Path cacheFile = fileSystem.cacheFile(rootDirectory.resolve("main.js"), Collections.emptyList());
-            PolyglotSource source = createSource(cacheFile);
+            PolyglotSource source = createCachedSource("main.js");
 
             String id = uuid();
             Value result = context.execute(source, "main", id).orElseThrow(ex -> ex);

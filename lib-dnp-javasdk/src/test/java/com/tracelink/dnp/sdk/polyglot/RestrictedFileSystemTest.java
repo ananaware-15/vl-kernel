@@ -52,9 +52,7 @@ public class RestrictedFileSystemTest extends PolyglotTestBase {
     public void testJavaScriptImport() {
         try (Context context = PolyglotTestUtils.createContext(fileSystem)) {
             context.eval("js", "globalThis.module = {}");
-            Path file = rootDirectory.resolve("main.js");
-            Path cacheFile = fileSystem.cacheFile(file, List.of());
-            PolyglotSource source = createSource(cacheFile);
+            PolyglotSource source = createCachedSource("main.js");
             Value eval = context.eval(source.getSource());
 
             String id = uuid();

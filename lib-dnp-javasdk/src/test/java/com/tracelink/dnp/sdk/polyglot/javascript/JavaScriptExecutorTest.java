@@ -66,8 +66,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     @Test
     public void testSimple() {
-        Path file = getFile("simple.js");
-        PolyglotSource source = createSource(file);
+        PolyglotSource source = createCachedSource("simple.js");
         PolyglotExecutor executor = createExecutor();
 
         SimpleTestEvent testEvent = new SimpleTestEvent(1, "testSimple");
@@ -91,8 +90,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     @Test
     public void testInterop() {
-        Path file = getFile("interop.js");
-        PolyglotSource source = createSource(file);
+        PolyglotSource source = createCachedSource("interop.js");
         PolyglotExecutor executor = createExecutor();
 
         int docCount = 5;
@@ -171,8 +169,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
     }
 
     private void testAsyncSuccess(String filename) {
-        Path file = getFile(filename);
-        PolyglotSource source = createSource(file);
+        PolyglotSource source = createCachedSource(filename);
         PolyglotExecutor executor = createExecutor();
 
         SimpleTestEvent testEvent = new SimpleTestEvent(1, filename);
@@ -198,8 +195,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     @SuppressWarnings("ConstantConditions")
     private void testAsyncFailure(String filename) {
-        Path file = getFile(filename);
-        PolyglotSource source = createSource(file);
+        PolyglotSource source = createCachedSource(filename);
         PolyglotExecutor executor = createExecutor();
 
         Class<? extends Throwable> exClass = BadRequestException.class;
@@ -242,8 +238,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
     private void testError(String test, String expectedMessage, Class<? extends Throwable> expectedExceptionClass) {
         String filename = "throws.js";
-        Path file = getFile(filename);
-        PolyglotSource source = createSource(file);
+        PolyglotSource source = createCachedSource(filename);
         PolyglotExecutor executor = createExecutor();
 
         ErrorTestEvent testEvent = new ErrorTestEvent(test);

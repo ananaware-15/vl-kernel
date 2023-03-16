@@ -80,7 +80,7 @@ public class JsonPromiseTest extends PromiseTestBase<String> {
         }
 
         private Single<String> doWork() {
-            return successValue != null
+            return isSuccess()
                     ? Json.encode(successValue).toSingle()
                     : getError();
         }

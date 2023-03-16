@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vavr.control.Try;
 import org.graalvm.polyglot.HostAccess;
@@ -111,8 +112,16 @@ public class PromiseTestBase<T> extends PolyglotTestBase {
             logger.warn(message);
         }
 
+        protected boolean isSuccess() {
+            return exceptionClass == null;
+        }
+
         protected Single<T> getError() {
             return Single.error(getException());
+        }
+
+        protected Completable getCompletableError() {
+            return Completable.error(getException());
         }
 
         private Throwable getException() {

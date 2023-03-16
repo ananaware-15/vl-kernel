@@ -87,6 +87,14 @@ public interface PolyglotInterop {
     Value toGuestObjectFromJson(String data);
 
     /**
+     * Converts a ByteBuffer to an object in the guest language.
+     *
+     * @param byteBuffer - Byte buffer to convert
+     * @return Guest object
+     */
+    Value toGuestObjectFromByteBuffer(ByteBuffer byteBuffer);
+
+    /**
      * Create a new PolyglotInterop builder.
      *
      * @return PolyglotInterop builder

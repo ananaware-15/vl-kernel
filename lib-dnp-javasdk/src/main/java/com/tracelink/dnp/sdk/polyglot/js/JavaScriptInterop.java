@@ -35,7 +35,8 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public Value toAsyncArrayBuffer(Single<ByteBuffer> result) {
-        return null;
+        ArrayBufferPromise promise = new ArrayBufferPromise(context, logger, result);
+        return promise.toPromise();
     }
 
     /**
@@ -46,7 +47,8 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public Value toAsyncBoolean(Single<Boolean> result) {
-        return null;
+        BooleanPromise promise = new BooleanPromise(context, logger, result);
+        return promise.toPromise();
     }
 
     /**
@@ -60,7 +62,9 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public <T> Value toAsyncElasticsearchSearchResult(Single<T> result) {
-        return null;
+        Single<String> encodedResult = result.flatMap(r -> ElasticsearchJsonMapper.encode(r).toSingle());
+        JsonPromise promise = new JsonPromise(context, logger, encodedResult);
+        return promise.toPromise();
     }
 
     /**
@@ -85,7 +89,8 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public Value toAsyncObjectFromJson(Single<String> result) {
-        return null;
+        JsonPromise promise = new JsonPromise(context, logger, result);
+        return promise.toPromise();
     }
 
     /**
@@ -108,7 +113,8 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     @Override
     public Value toAsyncEmpty(Completable result) {
-        return null;
+        EmptyPromise promise = new EmptyPromise(context, logger, result);
+        return promise.toPromise();
     }
 
     /**
@@ -130,5 +136,15 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     public Value toGuestObjectFromJson(String data) {
         return context.getBindings().getMember("JSON").getMember("parse").execute(data);
+    }
+
+    /**
+     * Converts a ByteBuffer to an object in the guest language.
+     *
+     * @param byteBuffer - Byte buffer to convert
+     * @return Guest object
+     */
+    public Value toGuestObjectFromByteBuffer(ByteBuffer byteBuffer) {
+        return context.getBindings().getMember("ArrayBuffer").newInstance(byteBuffer);
     }
 }

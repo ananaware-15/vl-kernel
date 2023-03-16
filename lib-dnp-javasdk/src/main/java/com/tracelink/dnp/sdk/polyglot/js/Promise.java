@@ -13,7 +13,7 @@ import java.util.concurrent.CompletionStage;
 
 public abstract class Promise<T> implements PromiseExecutor {
 
-    private final PolyglotContext context;
+    protected final PolyglotContext context;
     private final ContextLogger logger;
     private final Single<T> source;
 

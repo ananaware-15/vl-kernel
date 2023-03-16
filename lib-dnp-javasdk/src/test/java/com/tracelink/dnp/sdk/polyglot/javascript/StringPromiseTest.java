@@ -76,7 +76,7 @@ public class StringPromiseTest extends PromiseTestBase<String> {
         }
 
         private Single<String> doWork() {
-            return successValue != null
+            return isSuccess()
                     ? Single.fromCallable(() -> successValue)
                     : getError();
         }

@@ -58,7 +58,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
 
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
         if (kernelConfig == null) {
-            logger.warn("Kernel Config is null. Setting HTTPS whitelist to an empty set.");
+            logger.warn("Kernel Config is null.");
             this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
         } else {
             List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
@@ -139,7 +139,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             String errorText = "Failed to validate host " + host;
             String expandedErrorText = errorText + " against whitelist " + whitelist.toString();
             logger.debug(expandedErrorText);
-            return Try.failure(new BadRequestException(errorText));
+            return Try.failure(new BadRequestException(expandedErrorText));
         }
     }
 

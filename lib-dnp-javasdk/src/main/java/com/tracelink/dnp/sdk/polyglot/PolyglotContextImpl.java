@@ -20,14 +20,12 @@ public class PolyglotContextImpl implements PolyglotContext {
     private final ContextLogger logger;
     private final ReentrantLock contextLock = new ReentrantLock();
     private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
-    private final CachedSupplier<Value> bindingsSupplier;
     private final CachedSupplier<PolyglotInterop> interopSupplier;
 
     PolyglotContextImpl(Context context, Language language, ContextLogger logger) {
         this.context = context;
         this.language = language;
         this.logger = logger;
-        this.bindingsSupplier = new CachedSupplier<>(() -> context.getBindings(language.id()));
         this.interopSupplier = new CachedSupplier<>(() -> PolyglotInterop.builder()
                 .withLanguage(language)
                 .withContext(this)
@@ -41,7 +39,7 @@ public class PolyglotContextImpl implements PolyglotContext {
      * @return Language bindings
      */
     public Value getBindings() {
-        return bindingsSupplier.get();
+        return context.getBindings(language.id());
     }
 
     /**
@@ -113,12 +111,14 @@ public class PolyglotContextImpl implements PolyglotContext {
         logger.trace(() -> String.format("Executing source [%s] : %s %s",
                 source.getSimpleName(), functionName, Arrays.toString(functionArgs)));
 
-        return Try.of(() -> context.eval(source.getSource()))
+        return Try.run(context::enter)
+                .map(ign -> context.eval(source.getSource()))
                 .filter(val -> !val.isNull())
                 .filter(val -> val.getMemberKeys().contains(functionName))
                 .mapException(ex -> ex instanceof NoSuchElementException
                         ? new UnsupportedOperationException("Unable to find JavaScript function: " + functionName)
                         : ex)
-                .map(val -> val.getMember(functionName).execute(functionArgs));
+                .map(val -> val.getMember(functionName).execute(functionArgs))
+                .andFinally(context::leave);
     }
 }

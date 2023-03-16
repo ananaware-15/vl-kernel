@@ -202,7 +202,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         Single<SearchResponse> action = initialize().toSingle(() -> {
             var searchSourceBuilder = buildSearchSourceBuilder(queryObject);
-            contextLogger.debug("Search : Final ES Query : "+ searchSourceBuilder);
+            contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
             return buildSearchRequest(indexType, searchSourceBuilder);
         }).flatMap(searchRequest -> executeSearchRequest(searchRequest));
 
@@ -457,7 +457,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private static String getNestedFieldPath(String absoluteFieldPath) {
         var nestedFieldPath = absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf("."));
-        if(nestedFieldPath.contains("\\")) {
+        if (nestedFieldPath.contains("\\")) {
             return nestedFieldPath.replace("\\","");
         }
         return nestedFieldPath;

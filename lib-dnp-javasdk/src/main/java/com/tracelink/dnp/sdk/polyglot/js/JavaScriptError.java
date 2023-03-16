@@ -118,6 +118,7 @@ public class JavaScriptError {
         return name + ": " + msg + "\n" + Arrays.stream(ex.getStackTrace())
                 .filter(element -> !"java.base".equals(element.getModuleName()))
                 .filter(element -> !element.getClassName().startsWith("io.reactivex"))
+                .takeWhile(element -> !element.getClassName().startsWith("com.oracle.truffle.host"))
                 .limit(10)
                 .map(element -> {
                     String className = element.getClassName().equals("<js>")

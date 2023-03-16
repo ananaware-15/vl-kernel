@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
+import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -36,14 +37,16 @@ public abstract class Promise<T> implements PromiseExecutor {
      */
     @HostAccess.Export
     public void onPromiseCreation(Value onResolve, Value onReject) {
-        logger.info("onPromiseCreation ");
+        String jsStack = Context.getCurrent().eval("js", "new Error().stack").asString();
+
+        logger.info(() -> "onPromiseCreation " + trimStack(jsStack).replaceAll("\n\\h*", ", ").substring(1));
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
             logger.info("onPromiseCreation - stage complete {} : {}", result, ex);
             if (result != null) {
-                tryResolve(result, onResolve, onReject);
+                tryResolve(result, onResolve, onReject, jsStack);
             } else {
-                onReject.execute(exToValue(ex));
+                onReject.execute(exToValue(ex, jsStack));
             }
         });
     }
@@ -54,17 +57,27 @@ public abstract class Promise<T> implements PromiseExecutor {
 
     abstract Value convertResponseToValue(T resp);
 
-    private void tryResolve(T resp, Value onResolve, Value onReject) {
+    private void tryResolve(T resp, Value onResolve, Value onReject, String jsStack) {
         logger.info("Promise: tryResolve resp={}", resp);
         try {
             Value data = convertResponseToValue(resp);
             onResolve.execute(data);
         } catch (Exception ex) {
-            onReject.execute(exToValue(ex));
+            onReject.execute(exToValue(ex, jsStack));
         }
     }
 
-    private Value exToValue(Throwable ex) {
-        return JavaScriptErrorUtils.javaExceptionToError(context, logger, ex);
+    private Value exToValue(Throwable ex, String jsStack) {
+        return JavaScriptErrorUtils.javaExceptionToError(context, logger, ex, trimStack(jsStack));
+    }
+
+    private static String trimStack(String jsStack) {
+        // Remove the bogus entries
+        // First line is just the word "Error"
+        int idx = jsStack.indexOf("\n");
+        jsStack = jsStack.substring(idx);
+
+        // If the next entry is "Unnamed:1:1" remove it, otherwise just leave it as-is
+        return jsStack.replace("\n    at Unnamed:1:1", "");
     }
 }

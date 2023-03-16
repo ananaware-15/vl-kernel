@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
@@ -34,6 +35,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 public class JavaScriptExecutorTest extends PolyglotTestBase {
 
@@ -213,6 +215,10 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
                 .assertError(ex -> {
                     assertThat(ex, is(instanceOf(exClass)));
                     assertThat(ex.getMessage(), is(message));
+
+                    String stack = ExceptionUtils.getStackTrace(ex);
+                    assertTrue(stack.contains(FUNC));
+                    assertTrue(stack.contains(filename));
                     return true;
                 });
 

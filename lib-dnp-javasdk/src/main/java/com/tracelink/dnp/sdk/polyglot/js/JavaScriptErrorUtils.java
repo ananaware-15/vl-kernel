@@ -40,18 +40,20 @@ public class JavaScriptErrorUtils {
      * @param context - Polyglot context
      * @param logger  - Logger
      * @param ex      - Exception to map
+     * @param jsStack - Stack trace from JavaScript
      * @return Polyglot {@code Value} that is the Error
      */
     public static Value javaExceptionToError(PolyglotContext context,
                                              ContextLogger logger,
-                                             Throwable ex) {
+                                             Throwable ex,
+                                             String jsStack) {
         logger.error("JsJava: Java call failed", ex);
         JavaScriptError jsError = JavaScriptError.fromException(ex);
 
         String name = jsError.getName().replace("Exception", "Error");
         String className = ex.getClass().getName();
         String message = StringUtils.defaultString(jsError.getMessage());
-        String stack = StringUtils.defaultString(jsError.getStack());
+        String stack = StringUtils.defaultString(jsError.getStack()) + jsStack;
         Value bindings = context.getBindings();
 
         return javaExceptionToTLJavaScriptError(context, name, message, stack)

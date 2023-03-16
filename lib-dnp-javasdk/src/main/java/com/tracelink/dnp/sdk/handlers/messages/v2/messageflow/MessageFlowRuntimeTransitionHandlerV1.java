@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -84,7 +85,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                 return continueWorkflow(context, message, transitionAndUpdatedStatus.getLeft());
                             }
                         })
-                        .onErrorResumeNext(error -> StringUtils.contains(error.getMessage(), PAUSE_ERROR)
+                        .onErrorResumeNext(error -> error instanceof MessageFlowProcessingException
                                 ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage().split(";")[1]))
                                 : Single.error(error))
                         .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
@@ -166,7 +167,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
-        return Single.error(new BadRequestException(String.join(";", PAUSE_ERROR, pauseType)));
+        return Single.error(new MessageFlowProcessingException(String.join(";", PAUSE_ERROR, pauseType)));
     }
 
     /**

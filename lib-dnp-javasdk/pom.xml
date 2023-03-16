@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.16.0</version>
+            <version>4.19.0-integration-TL-3066-system-must-pause-a-workflow-if-SNAPSHOT</version>
         </dependency>
 
         <dependency>

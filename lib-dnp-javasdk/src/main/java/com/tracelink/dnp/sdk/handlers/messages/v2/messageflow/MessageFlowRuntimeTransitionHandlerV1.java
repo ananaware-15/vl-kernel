@@ -86,7 +86,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                             }
                         })
                         .onErrorResumeNext(error -> error instanceof MessageFlowProcessingException
-                                ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage().split(";")[1]))
+                                ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage()))
                                 : Single.error(error))
                         .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
     }
@@ -167,7 +167,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
-        return Single.error(new MessageFlowProcessingException(String.join(";", PAUSE_ERROR, pauseType)));
+        return Single.error(new MessageFlowProcessingException(pauseType));
     }
 
     /**

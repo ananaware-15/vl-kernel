@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.https.HttpResponse;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.https.HttpResponseEntityImpl;
 import com.tracelink.dnp.sdk.context.https.HttpResponseImpl;
@@ -52,11 +53,17 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         this.logger = logger;
         this.vertx = vertx;
 
-        List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
-        if (whitelist == null) {
+        KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
+        if (kernelConfig == null) {
+            logger.warn("Kernel Config is null. Setting HTTPS whitelist to an empty set.");
             this.whitelist = new HashSet<>();
         } else {
-            this.whitelist = new HashSet<>(whitelist);
+            List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
+            if (whitelist == null) {
+                this.whitelist = new HashSet<>();
+            } else {
+                this.whitelist = new HashSet<>(whitelist);
+            }
         }
     }
 

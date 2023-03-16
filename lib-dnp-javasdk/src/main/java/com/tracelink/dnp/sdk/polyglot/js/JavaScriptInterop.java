@@ -15,7 +15,6 @@ import java.nio.ByteBuffer;
 public class JavaScriptInterop implements PolyglotInterop {
 
     private final PolyglotContext context;
-    private final Value jsonBinding;
     private final ContextLogger logger;
 
     /**
@@ -25,7 +24,6 @@ public class JavaScriptInterop implements PolyglotInterop {
      */
     public JavaScriptInterop(PolyglotInteropBuilder builder) {
         this.context = builder.getContext();
-        this.jsonBinding = context.getBindings().getMember("JSON");
         this.logger = builder.getLogger();
     }
 
@@ -131,6 +129,6 @@ public class JavaScriptInterop implements PolyglotInterop {
      * @return Guest object
      */
     public Value toGuestObjectFromJson(String data) {
-        return jsonBinding.getMember("parse").execute(data);
+        return context.getBindings().getMember("JSON").getMember("parse").execute(data);
     }
 }

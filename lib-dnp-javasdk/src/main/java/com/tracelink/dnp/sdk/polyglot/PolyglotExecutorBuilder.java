@@ -26,6 +26,11 @@ public class PolyglotExecutorBuilder {
         return this;
     }
 
+    /**
+     * Build PolyglotExecutor.
+     *
+     * @return PolyglotExecutor
+     */
     public PolyglotExecutor build() {
         var builder = EXECUTOR_FACTORIES.get(language);
         if (builder == null) {

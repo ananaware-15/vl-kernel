@@ -47,6 +47,11 @@ public class PolyglotInteropBuilder {
         return this;
     }
 
+    /**
+     * Build PolyglotInterop.
+     *
+     * @return PolyglotInterop
+     */
     public PolyglotInterop build() {
         var builder = INTEROP_FACTORIES.get(language);
         if (builder == null) {

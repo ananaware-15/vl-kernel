@@ -54,23 +54,34 @@ public class JavaScriptErrorUtils {
         String className = ex.getClass().getName();
         String message = StringUtils.defaultString(jsError.getMessage());
         String stack = StringUtils.defaultString(jsError.getStack()) + jsStack;
-        Value bindings = context.getBindings();
 
-        return javaExceptionToTLJavaScriptError(context, name, message, stack)
+        return getTLJavaScriptErrorDirect(context, name, message, stack)
+                .recoverWith(err -> getTLJavaScriptError(context, name, message, stack))
                 .recoverWith(err -> {
-                    logger.warn("Failed to create detailed JavaScript Error", err);
-                    return javaExceptionToJavaScriptError(bindings, className, message, stack);
+                    logger.debug("Failed to create detailed JavaScript Error", err);
+                    return getJavaScriptError(context, className, message, stack);
                 })
                 .getOrElseGet(err -> {
                     logger.warn("Failed to create JavaScript Error", err);
-                    return javaExceptionToErrorProxyMap(className, message, stack);
+                    return getErrorProxyMap(className, message, stack);
                 });
     }
 
-    private static Try<Value> javaExceptionToTLJavaScriptError(PolyglotContext context,
-                                                               String name,
-                                                               String message,
-                                                               String stack) {
+    private static Try<Value> getTLJavaScriptErrorDirect(PolyglotContext context,
+                                                         String name,
+                                                         String message,
+                                                         String stack) {
+        return Try.of(() -> {
+            Value value = context.getBindings().getMember(name).newInstance(message);
+            value.putMember("stack", stack);
+            return value;
+        });
+    }
+
+    private static Try<Value> getTLJavaScriptError(PolyglotContext context,
+                                                   String name,
+                                                   String message,
+                                                   String stack) {
         return Try.of(() -> {
             String sourceCode = SOURCE_TEMPLATE
                     .replace("#REQ#", RandomStringUtils.randomAlphabetic(10, 15))
@@ -85,21 +96,19 @@ public class JavaScriptErrorUtils {
         }).flatMap(source -> context.execute(source, "createError", message, stack));
     }
 
-    private static Try<Value> javaExceptionToJavaScriptError(Value bindings,
-                                                             String name,
-                                                             String message,
-                                                             String stack) {
+    private static Try<Value> getJavaScriptError(PolyglotContext context,
+                                                 String name,
+                                                 String message,
+                                                 String stack) {
         return Try.of(() -> {
-            Value value = bindings.getMember("Error").newInstance(message);
+            Value value = context.getBindings().getMember("Error").newInstance(message);
             value.putMember("name", name);
             value.putMember("stack", stack);
             return value;
         });
     }
 
-    private static Value javaExceptionToErrorProxyMap(String name,
-                                                      String message,
-                                                      String stack) {
+    private static Value getErrorProxyMap(String name, String message, String stack) {
         Map<String, Object> map = Map.of(
                 "name", name,
                 "message", message,

@@ -202,6 +202,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         Single<SearchResponse> action = initialize().toSingle(() -> {
             var searchSourceBuilder = buildSearchSourceBuilder(queryObject);
+            contextLogger.debug("Search : Final ES Query : "+ searchSourceBuilder);
             return buildSearchRequest(indexType, searchSourceBuilder);
         }).flatMap(searchRequest -> executeSearchRequest(searchRequest));
 
@@ -260,32 +261,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
 
         return searchSourceBuilder;
-    }
-
-    /**
-     * Builds a {@link SearchRequest} based on the specified  {@link ESIndexTypeEnum} and {@link SearchSourceBuilder}.
-     *
-     * @param indexType           The ESIndexTypeEnum used to determine which index alias to search.
-     * @param searchSourceBuilder The SearchSourceBuilder used to specify the search criteria.
-     * @return A SearchRequest object with the specified index alias and search criteria.
-     */
-    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder) {
-        return new SearchRequest()
-                .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
-                .source(searchSourceBuilder);
-    }
-
-    /**
-     * Executes a {@link SearchRequest} asynchronously using the RestHighLevelClientRx and returns a Single
-     * of {@link SearchResponse}.
-     *
-     * @param searchRequest The SearchRequest object containing the search criteria.
-     * @return A Single of SearchResponse representing the results of the search.
-     */
-    private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
-        return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
-                .doOnError(error -> contextLogger.error("Error executing search request: {}",
-                        error.getMessage(), error));
     }
 
     /**
@@ -348,7 +323,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                var path = this.getNestedFieldPath(nestedQueryString);
+                var path = getNestedFieldPath(nestedQueryString);
                 var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
                         QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
 
@@ -434,8 +409,35 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         boolQueryBuilderForTypeAhead);
             }
         }
-        contextLogger.debug("buildTypeAheadQuery : final query : {}", boolQueryBuilderForTypeAhead);
+
+        contextLogger.debug("Elasticsearch Type ahead query : {}", boolQueryBuilderForTypeAhead);
         return boolQueryBuilderForTypeAhead;
+    }
+
+    /**
+     * Builds a {@link SearchRequest} based on the specified  {@link ESIndexTypeEnum} and {@link SearchSourceBuilder}.
+     *
+     * @param indexType           The ESIndexTypeEnum used to determine which index alias to search.
+     * @param searchSourceBuilder The SearchSourceBuilder used to specify the search criteria.
+     * @return A SearchRequest object with the specified index alias and search criteria.
+     */
+    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder) {
+        return new SearchRequest()
+                .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
+                .source(searchSourceBuilder);
+    }
+
+    /**
+     * Executes a {@link SearchRequest} asynchronously using the RestHighLevelClientRx and returns a Single
+     * of {@link SearchResponse}.
+     *
+     * @param searchRequest The SearchRequest object containing the search criteria.
+     * @return A Single of SearchResponse representing the results of the search.
+     */
+    private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
+        return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
+                .doOnError(error -> contextLogger.error("Error executing search request: {}",
+                        error.getMessage(), error));
     }
 
     /**
@@ -454,7 +456,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return String : Path (E.g. dnpUser.phones)
      */
     private static String getNestedFieldPath(String absoluteFieldPath) {
-        return absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf("."));
+        var nestedFieldPath = absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf("."));
+        if(nestedFieldPath.contains("\\")) {
+            return nestedFieldPath.replace("\\","");
+        }
+        return nestedFieldPath;
     }
 
     /**

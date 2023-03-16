@@ -37,14 +37,11 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                   String functionName,
                                   Object... functionArgs) {
 
-        logger.info("Begin execute");
         final CompletableFuture<String> future = new CompletableFuture<>();
         Object[] args = convertArgs(context, functionArgs);
 
         Disposable exec = Single.just(logger)
                 .flatMap(log -> execute(future, context, source, functionName, args).toSingle())
-                .doOnSuccess(res -> logger.info("TRY execute complete"))
-                .doOnError(ex -> logger.warn("TRY execute failed", ex))
                 .subscribeOn(Schedulers.io())
                 .subscribe(Functions.emptyConsumer(), future::completeExceptionally);
 
@@ -53,10 +50,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
             result = result.timeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
 
-        logger.info("Wait for result");
         return result
-                .doOnSuccess(res -> logger.info("WAIT complete {}", res))
-                .doOnError(ex -> logger.warn("WAIT failed", ex))
                 .doOnDispose(exec::dispose)
                 .doOnEvent((ign, ex) -> exec.dispose());
     }

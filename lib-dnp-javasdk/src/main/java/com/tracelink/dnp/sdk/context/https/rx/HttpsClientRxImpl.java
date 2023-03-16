@@ -141,7 +141,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             String errorText = "Failed to validate host " + host;
             String expandedErrorText = errorText + " against whitelist " + whitelist.toString();
             logger.debug(expandedErrorText);
-            return Try.failure(new BadRequestException(expandedErrorText));
+            return Try.failure(new BadRequestException(errorText));
         }
     }
 

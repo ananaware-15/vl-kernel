@@ -21,7 +21,11 @@ import org.apache.commons.lang3.tuple.Triple;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 
-import java.util.*;
+import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 public class HttpsTestHelper {
 

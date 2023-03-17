@@ -96,8 +96,7 @@ public class HttpsClientRxImplTest extends TestCase {
                     return true;
                 })
                 .assertNoErrors()
-                .await();
-                //.await(5000, TimeUnit.MILLISECONDS);
+                .await(5000, TimeUnit.MILLISECONDS);
     }
 
     @Test

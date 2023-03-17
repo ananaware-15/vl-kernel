@@ -47,6 +47,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -531,7 +532,7 @@ public class RequestMessageUtils {
      * @param messageProcessingStartedTime - UTC Time that message processing started for the message to create
      * @param header                       - Headers for the message being created
      * @param translateClient              - translateClient
-     * @param stack                        - message stack to persist
+     * @param stack                        - message stack to persist. must be non-empty for a response message
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @param messageFlow                  - Workflow states for message
@@ -545,10 +546,14 @@ public class RequestMessageUtils {
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
                                                         String requestS3MessageKey, MessageFlowState messageFlow) {
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
+        return MessageUtils.getCurrentTLRegion(logger)
+                .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
+                        .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                requestS3MessageKey, translateClient, stack, messageRequestDetail, messageFlow));
+                                requestS3MessageKey,
+                                getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
+                                currentTLRegion.orElse(null), translateClient, stack, messageRequestDetail,
+                                messageFlow)));
     }
 
 }

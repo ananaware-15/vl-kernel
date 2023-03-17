@@ -58,6 +58,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 
 public class MPFErrorHandlingUtil {
@@ -638,24 +639,30 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV1 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
-        return MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
-                .map(redisMessageType -> {
-                    Message message = MessageUtils.createResponseMessage(logger,
-                                    MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                    errorPayload, messageInError.getContext().getHeaders(),
-                                    redisMessageType, originalRequestMessage.getMessageProcessingId(),
-                                    originalRequestMessage.getMessageProcessingStartedTime(),
-                                    originalRequestMessage.determineS3MessageKey(), translateClient,
-                                    originalRequestMessage.getStack(),
-                                    originalRequestMessage.createMessageRequestDetailForSelf(),
-                                    originalRequestMessage.getMessageFlow())
-                            .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
-                            .withCurrentRetryCount(currentRetryCount)
-                            .withMessageError(messageError);
-                    return message.withS3Details(latestRequestMessage.getS3Details()
-                                    .withRequestDetails(message.getS3Details().getRequestDetails()))
-                            .withStepName(originalRequestMessage.getStepName());
-                });
+        return MessageUtils.getCurrentTLRegion(logger)
+                .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
+                        .map(redisMessageType -> {
+                            Message message = MessageUtils.createResponseMessage(logger,
+                                            MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
+                                            errorPayload, messageInError.getContext().getHeaders(),
+                                            redisMessageType, originalRequestMessage.getMessageProcessingId(),
+                                            originalRequestMessage.getMessageProcessingStartedTime(),
+                                            originalRequestMessage.determineS3MessageKey(),
+                                            // TODO Think more about message client DLQ and or else cases
+                                            getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
+                                                    .orElse(currentTLRegion.orElse(null)),
+                                            currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
+                                            translateClient,
+                                            originalRequestMessage.getStack(),
+                                            originalRequestMessage.createMessageRequestDetailForSelf(),
+                                            originalRequestMessage.getMessageFlow())
+                                    .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
+                                    .withCurrentRetryCount(currentRetryCount)
+                                    .withMessageError(messageError);
+                            return message.withS3Details(latestRequestMessage.getS3Details()
+                                            .withRequestDetails(message.getS3Details().getRequestDetails()))
+                                    .withStepName(originalRequestMessage.getStepName());
+                }));
     }
 
     /**

@@ -60,6 +60,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
@@ -121,6 +122,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         ? messageV2.getContextLogger() : defaultLogger))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))
+                // TODO: create outbound message if needed for error response and add to history of the message that failed? its caller?
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
                         disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
@@ -451,7 +453,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                 s3MessageKey,
-                mpfIntermediateMessage.getMessage().getMessageFlow());
+                mpfIntermediateMessage.getMessage().getMessageFlow())
+                .doOnSuccess(responseMessage -> {
+                    String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
+                            .orElse(null);
+                    if (StringUtils.isNotBlank(givenDestinationRegion)
+                            && !givenDestinationRegion.equals(responseMessage.getDestinationTLRegion())) {
+                        mpfIntermediateMessage.getContextLogger().warn("Destination region {} was specified on the"
+                                + " response payload. This value will be ignored and the originating region of the"
+                                + " caller, {}, will be used",
+                                givenDestinationRegion, responseMessage.getDestinationTLRegion());
+                    }
+                });
     }
 
     /**

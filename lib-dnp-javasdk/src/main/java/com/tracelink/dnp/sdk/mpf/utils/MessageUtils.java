@@ -851,6 +851,8 @@ public class MessageUtils {
      * @param messageProcessingId          - Message ID of the corresponding request message
      * @param messageProcessingStartedTime - Message processing started time from the corresponding request message
      * @param s3MessageKey                 - Full S3 key where response message will be stored
+     * @param destinationTLRegion          - Destination region for response message
+     * @param originatingTLRegion          - Region where response message was created
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
@@ -861,6 +863,7 @@ public class MessageUtils {
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                 MessageType redisMessageType, String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
+                                                String destinationTLRegion, String originatingTLRegion,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
@@ -882,12 +885,24 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO TL-2040 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-2040 update for cross-region functionality
+                .withDestinationTLRegion(destinationTLRegion)
+                .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+    }
+
+    /**
+     * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
+     *
+     * @param stack Message stack to get originating TL region from.
+     * @return Optional of the originatingTLRegion of the last message stack entry.
+     */
+    public static Optional<String> getOriginatingTLRegionFromStack(List<MessageStackEntry> stack) {
+        return stack.isEmpty()
+                ? Optional.empty()
+                : Optional.ofNullable(stack.get(stack.size() - 1).getOriginatingTLRegion());
     }
 
     /**

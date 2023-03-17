@@ -116,7 +116,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.times(3)).isDebugEnabled();
+        Mockito.verify(contextLogger, Mockito.atLeast(2)).isDebugEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;

@@ -76,7 +76,6 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.transport.MessageClientBase.APP_CONFIGURED_FOR_V2;
 import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionEncodedMessage;
 import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionFactBase;
 import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionMessageFile;
@@ -216,9 +215,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         adapter = mock(MessageAdapterV2Impl.class);
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
-                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
-        when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), isNull()));
         when(adapter.uploadMessageToS3(any(Message.class)))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
@@ -229,8 +225,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
-        when(adapter.uploadMessageToS3(any(Message.class)))
-                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
 
@@ -476,8 +470,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("start message processing error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(IllegalArgumentException.class)
-                .assertError(err -> APP_CONFIGURED_FOR_V2.equals(err.getMessage()));
+                .assertError(NotImplementedException.class)
+                .assertError(err -> "Start Processing is no longer implemented".equals(err.getMessage()));
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
     }
 
@@ -1164,7 +1158,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnComplete(() -> System.out.println("multi region start message processing succeeded."))
                 .doOnError(e -> System.out.println("multi region start message processing error encountered: " + e))
                 .test()
-                .assertFailure(error -> CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED.equals(error.getMessage()));
+                .assertFailure(error -> "Start Processing is no longer implemented".equals(error.getMessage()));
     }
 
     @Test
@@ -1230,8 +1224,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture());
         savedOutboundMessage = s3MessageCaptor.getValue();
 
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class),
                 any(ContextLogger.class));

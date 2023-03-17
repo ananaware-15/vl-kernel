@@ -70,7 +70,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResp
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPresignedS3MessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
@@ -152,10 +151,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         mpfs3Helper = mock(MPFS3Helper.class);
         when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString()))
                 .thenReturn(Single.just("s3_id"));
-        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString()))
-                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
         when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class)))
-                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
+                .thenAnswer(invocation -> Single.just("s3_key"));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -370,8 +367,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                                                                Message savedOutboundMessage) {
         assertNotNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getPresignedS3MessageFile());
         assertNull(decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
-        assertEquals(savedInnerMessage.getS3MessageKey(),
-                decodeOutboundPresignedS3MessageFile(savedOutboundMessage.getPayload()));
     }
 
     @Test

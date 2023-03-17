@@ -108,6 +108,14 @@ public class PayloadWrapperImplJs {
         return message.getMessagePublishedTime();
     }
 
+    @JsFunction(description = "Get the time when the message started processing",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Processing Start Time"))
+    @HostAccess.Export
+    public long getMessageProcessingStartedTime() {
+        return message.getMessageProcessingStartedTime();
+    }
+
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",
             parameters = {},
             returnType = @JsReturnType(type = ResponseTypeJs.class, description = "Response type enum"))
@@ -138,6 +146,30 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getMessageService() {
         return message.getMessageService();
+    }
+
+    @JsFunction(description = "Get the originating region of the message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Originating region"))
+    @HostAccess.Export
+    public String getOriginatingTLRegion() {
+        return message.getOriginatingTLRegion();
+    }
+
+    @JsFunction(description = "Get the destination region of the message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Destination region"))
+    @HostAccess.Export
+    public String getDestinationTLRegion() {
+        return message.getDestinationTLRegion();
+    }
+
+    @JsFunction(description = "Get the if the message is paused",
+            parameters = {},
+            returnType = @JsReturnType(type = boolean.class, description = "Paused boolean"))
+    @HostAccess.Export
+    public boolean isPaused() {
+        return message.isPaused();
     }
 
     /**

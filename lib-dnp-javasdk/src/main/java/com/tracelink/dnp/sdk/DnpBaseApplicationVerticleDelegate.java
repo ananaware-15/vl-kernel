@@ -590,8 +590,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 || PropertiesUtils.disableLocalMessageHandlers()
                 ? Completable.complete()
                 : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getAppName())
-                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err));
     }
 
     @Override

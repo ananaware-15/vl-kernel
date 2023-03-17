@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -52,6 +54,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
@@ -60,9 +63,14 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithEncodedMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -80,7 +88,7 @@ public class MessageClientBase {
     protected final Vertx vertx;
     private TLContext context;
     private final DistributionSummary kafkaMetricThrottle;
-    private MPFContextReqsCarrier contextReqs;
+    private final MPFContextReqsCarrier contextReqs;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -203,8 +211,6 @@ public class MessageClientBase {
      */
     protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
         return validateAndCreateFactMessage(messageType, payload, messageOptions)
-                // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
-                .map(message -> message.withDestinationTLRegion(null))
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
@@ -220,39 +226,14 @@ public class MessageClientBase {
      */
     public Completable publishFactAdminBase(String messageType, TLObject payload, AdminMessageOptions messageOptions,
                                             EventClientRx eventClientRx) {
-        // TODO TL-2854: Compare destination region with current region
-        return Completable.fromAction(() -> MessageUtils.validateMessageOptions(messageOptions))
-                .andThen(Single.defer(() -> Single.just(StringUtils.isNotBlank(messageOptions.getDestinationRegion()))))
-                .flatMapCompletable(isCrossRegionMessage -> isCrossRegionMessage
-                        ? publishFactMultiRegion(messageType, payload, messageOptions,
-                        new EventClientHolder(eventClientRx))
-                        : Json.encode(payload).toSingle().flatMapCompletable(encodedPayload ->
-                        publishFactBaseUnsafe(messageType, encodedPayload, new EventClientHolder(eventClientRx),
-                                messageOptions)));
-    }
-
-    /**
-     * Publish an outbound multi-region fact message. Will not validate the message payload.
-     *
-     * @param messageType       - message type
-     * @param payload           - payload
-     * @param messageOptions    - admin message options with destination region for message
-     * @param eventClientHolder - Object holding event client for large payload support
-     * @return Completable
-     */
-    private Completable publishFactMultiRegion(String messageType, TLObject payload, AdminMessageOptions messageOptions,
-                                               EventClientHolder eventClientHolder) {
-        return validateAndCreateFactMessage(messageType, payload, messageOptions)
-                // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
-                .flatMap(factMessage -> saveMultiRegionMessageToS3(factMessage)
-                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() -> Json.encode(factMessage).toSingle().flatMap(encodedMessage ->
-                                NotificationMessageUtils.createOutboundMpfFactMessage(
-                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
-                                                factMessage.getDestinationTLRegion()),
-                                        factMessage.getContext().getHeaders(), logger, Optional.empty())))))
-                .flatMapCompletable(outboundFactMessage -> sendKafkaMessage(outboundFactMessage, false,
-                        false, false, eventClientHolder));
+        return Completable.defer(() -> NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> Objects.isNull(redisMessageType.getMessageClass())
+                        ? Completable.error(new IllegalArgumentException(
+                                String.format(MESSAGE_CLASS_MISSING, messageType)))
+                        : Completable.complete()))
+                .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
+                        .flatMapCompletable(encodedPayload -> publishFactBaseUnsafe(messageType, encodedPayload,
+                                new EventClientHolder(eventClientRx), messageOptions))));
     }
 
     /**
@@ -275,6 +256,27 @@ public class MessageClientBase {
                                         header, Optional.empty(), messageOptions);
                     }
                 });
+    }
+
+
+    /**
+     * Create outboundMessage payload with encodedMessage or MessageFile depending on the size of the message
+     *
+     * @param message    message to send outbound
+     * @param s3ClientRx Worldview s3 client
+     * @return Outbound message payload with appS3Message or presignedS3MessageFile.
+     */
+    private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(Message message,
+                                                                                                S3ClientRx s3ClientRx) {
+        // TODO TL-1282: Move kafkaStoragePayloadSize from app config to deployment config
+        return Json.encode(message)
+                .toSingle()
+                .flatMap(msg -> msg.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
+                        KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
+                        ? Single.just(createOutboundPayloadWithEncodedMessage(msg, message.getDestinationTLRegion()))
+                        : saveMultiRegionMessageToS3Transfer(message)
+                        .map(fullS3Key ->
+                                createOutboundPayloadWithMessageFile(fullS3Key, message.getDestinationTLRegion())));
     }
 
     /**
@@ -460,6 +462,7 @@ public class MessageClientBase {
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder)))
+                // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
                 .flatMap(message -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                 message, mpfs3Helper)
                         .onErrorReturn(err -> {
@@ -542,9 +545,7 @@ public class MessageClientBase {
                                           EventClientHolder holder) {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
-                        messageService, payload, header, Optional.empty(), messageOptions)
-                        // TODO TL-2854 Use current region and/or allow multi-region from this endpoint
-                        .map(message -> message.withDestinationTLRegion(null))))
+                        messageService, payload, header, Optional.empty(), messageOptions)))
                 .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
                         holder));
     }
@@ -565,41 +566,8 @@ public class MessageClientBase {
                                             TLObject payload,
                                             AdminMessageOptions messageOptions,
                                             EventClientRx eventClientRx) {
-        // TODO TL-2854: Compare destination region with current region
-        return Completable.fromAction(() -> MessageUtils.validateMessageOptions(messageOptions))
-                .andThen(Single.defer(() -> Single.just(StringUtils.isNotBlank(messageOptions.getDestinationRegion()))))
-                .flatMapCompletable(isCrossRegionMessage -> isCrossRegionMessage
-                        ? sendRequestMultiRegion(messageType, messageService, payload, messageOptions,
-                        new EventClientHolder(eventClientRx))
-                        : sendRequestBase(messageType, messageService, payload, messageOptions, false,
-                        new EventClientHolder(eventClientRx)));
-    }
-
-    /**
-     * Publish an outbound multi-region request message
-     *
-     * @param messageType       - message type
-     * @param messageService    - message service
-     * @param payload           - payload
-     * @param messageOptions    - admin message options with destination region for message
-     * @param eventClientHolder - Object holding event client for large payload support
-     * @return Completable
-     */
-    private Completable sendRequestMultiRegion(String messageType, String messageService, TLObject payload,
-                                               AdminMessageOptions messageOptions,
-                                               EventClientHolder eventClientHolder) {
-        return RequestMessageUtils.validateRequest(messageType, messageService, payload)
-                .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
-                        messageService, payload, header, Optional.empty(), messageOptions)))
-                // TODO TL-1853: Copy any pre-signed urls to the static and transfer buckets if have event client.
-                .flatMap(requestMessage -> saveMultiRegionMessageToS3(requestMessage)
-                        // TODO TL-1602: Use presignedS3MessageFile if message size > kafkaStoragePayloadSize
-                        .andThen(Single.defer(() -> Json.encode(requestMessage).toSingle().flatMap(encodedMessage ->
-                                RequestMessageUtils.createOutboundMpfRequestMessage(requestMessage,
-                                        MessageUtils.createOutboundPayloadWithEncodedMessage(encodedMessage,
-                                                requestMessage.getDestinationTLRegion()), logger, Optional.empty())))))
-                .flatMapCompletable(outboundRequestMessage -> sendKafkaMessage(outboundRequestMessage, false,
-                        false, false, eventClientHolder));
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false,
+                new EventClientHolder(eventClientRx));
     }
 
     /**
@@ -630,7 +598,6 @@ public class MessageClientBase {
 
     /**
      * Saves the given multi region message to S3 to the static bucket of the originating region.
-     * TODO TL-1602 Also save the message to the transfer bucket if larger than kafkaStoragePayloadSize
      *
      * @param message Multi-region message to save to S3.
      * @return Completable
@@ -680,6 +647,8 @@ public class MessageClientBase {
                 .flatMap(adapter -> (updatePayloadForPresignedUrls
                         ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
                         : Single.just(message))
+                        .flatMap(updatedMessage ->
+                                createOutboundMessageIfNeeded(updatedMessage, client, wasMessagePreCreated))
                         .flatMap(updatedMessage -> adapter.uploadMessageToS3(updatedMessage)
                                 .map(uploadPair -> Pair.of(adapter, uploadPair))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
@@ -745,6 +714,28 @@ public class MessageClientBase {
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .map(message::withPayload)
                                 .toSingle());
+    }
+
+    /**
+     * Create outbound message if the outgoing message should be sent cross region.
+     *
+     * @param message              Outgoing message
+     * @param s3ClientRx           Worldview s3 client
+     * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
+     * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
+     */
+    private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
+                                                          boolean wasMessagePreCreated) {
+        return Single.fromCallable(() -> !wasMessagePreCreated && MessageUtils.isOutgoingMessageMultiRegion(message))
+                .flatMap(isMultiRegionMessage -> isMultiRegionMessage
+                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
+                        .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
+                                ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
+                                message.getContext().getHeaders(), logger, Optional.empty())
+                                : RequestMessageUtils.createOutboundMpfRequestMessage(message,
+                                outboundMessagePayload, logger, Optional.empty()))
+                        : Single.just(message));
     }
 
     /**

@@ -230,9 +230,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests, mpfs3Helper);
-        boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
-                .anyMatch(tlRequestMessageV2 -> StringUtils.isNotBlank(
-                        MessageUtils.getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(null)));
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
@@ -245,13 +242,17 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageList.addAll(timers);
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext(), mpfs3Helper))
-        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
-                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
-                numTimerRequests > 0 || multiRegionRequestExists, mpfs3Helper)
-                .toSingleDefault(messages) : Single.just(messages))
-                .flatMap(this::filterOutMultiRegionMessages);
+                        mpfIntermediateMessage.getContext()))
+        .flatMap(messages -> {
+            boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
+                    StringUtils.isNotBlank(message.getMessageService())
+                            && MessageUtils.isOutgoingMessageMultiRegion(message));
+            return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
+                    ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
+                    deciderReturn, numTimerRequests > 0 || multiRegionRequestExists)
+                    .toSingleDefault(messages) : Single.just(messages);
+        }).flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -329,10 +330,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                             tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                    .andThen(Single.defer(() ->
+                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                    .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
+                            updatedStack))
+                    .flatMap(requestMessage ->
+                            RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
+                                    .toSingleDefault(requestMessage));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
                                     .getContextLogger(), tlRequestMessage,

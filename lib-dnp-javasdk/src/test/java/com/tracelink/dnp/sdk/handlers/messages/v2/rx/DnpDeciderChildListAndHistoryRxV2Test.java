@@ -971,7 +971,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockUnavailableRegionUtils();
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test());
     }
 
@@ -980,7 +980,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         message.setDestinationTLRegion(null);
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test());
     }
 
@@ -990,7 +990,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         MessageUtils.getLatestMessageStackEntry(responseMessage).setOriginatingTLRegion(null);
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test());
     }
 
@@ -1000,7 +1000,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         MessageUtils.getLatestMessageStackEntry(responseMessage).setOriginatingTLRegion(null);
         mockMultiRegionRequestHandlerResponse(OTHER_REGION);
         assertSuccessfulMultiRegionRequest(dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test());
     }
 
@@ -1116,14 +1116,12 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     public void deciderRequestInvalidDestinationRegion() {
         mockMultiRegionRequestHandlerResponse(CURRENT_AWS_REGION);
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertFailureAndMessage(IllegalArgumentException.class,
                         String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1133,13 +1131,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(CURRENT_TL_REGION);
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertFailureAndMessage(MPFRetryableException.class, INVALID_ORIGINATING_REGION_FOR_REQUEST);
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1150,13 +1146,11 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         mockMultiRegionRequestHandlerResponse(CURRENT_TL_REGION);
 
         dnpDeciderProcessorRx
-                .processMessage(responseMpfIntermediateMessage)
+                .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertFailureAndMessage(MPFRetryableException.class, INVALID_ORIGINATING_REGION_FOR_REQUEST);
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -1742,9 +1736,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> CURRENT_TL_REGION.equals(MessageUtils
                         .getLatestMessageStackEntry((Message) value.get(1)).getOriginatingTLRegion()));
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         Message updatedMessage = updatedMessageCaptor.getValue();
         assertEquals(2, updatedMessage.getS3Details().getHistory().size());
         assertTrue(updatedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
@@ -1780,9 +1773,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getPresignedS3MessageFile()));
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()), any(MPFS3Client.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()));
+        verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         Message updateMessageValue = updatedMessageCaptor.getValue();
         assertEquals(2, updateMessageValue.getS3Details().getHistory().size());
         assertTrue(updateMessageValue.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)

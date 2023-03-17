@@ -65,7 +65,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      */
     @Override
     public Try<Void> publishFact(String messageType, TLObject payload) {
-        return ScheduledRxUtils.tryFromCompletable(publishFactBase(messageType, payload))
+        return ScheduledRxUtils.tryFromCompletable(publishFactBase(messageType, payload, new MessageOptions()))
                 .onFailure(ex -> logger.error("Fail to publish fact", ex));
     }
 

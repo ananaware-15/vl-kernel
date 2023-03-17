@@ -8,20 +8,17 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -32,6 +29,7 @@ import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -45,7 +43,6 @@ import java.util.TimeZone;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -666,6 +663,17 @@ public class MPFS3Helper {
     }
 
     /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
+        return mpfS3Client.generatePresignedUrlTransfer(sourceS3Key);
+    }
+
+    /**
      * Generate a presignedUrl for a MPF S3 location and update the payload's presigned url field with the new url
      *
      * @param sourcePresignedUrlFieldPath Field name containing presigned url to copy
@@ -741,49 +749,5 @@ public class MPFS3Helper {
                 ownerId,
                 messageProcessingId
         );
-    }
-
-    /**
-     * Creates a copy of the DNPMessageHeaderInternal with the MPF_SYSTEM_NAME,
-     * to be used for storing/retrieving messages from S3.
-     * Does not affect the original object, to maintain the correct app name on the message itself.
-     *
-     * @param messageHeaderInternal Header to copy and update.
-     * @return Copy of header with "mpf-system" app name.
-     */
-    private DNPMessageHeaderInternal getMessageHeaderInternalForS3Client(
-            DNPMessageHeaderInternal messageHeaderInternal) {
-        return messageHeaderInternal.clone().withPublishingAppName(MPF_SYSTEM_NAME);
-    }
-
-    /**
-     * Create policy client for MPF, this method is temporary before AnthZ support will be enabled for MPF in SDK 2.7
-     * // TODO (TLNK-22453): create policy client by using token once MPF Authz support is available
-     *
-     * @return policy client
-     */
-    private PolicyClientRx getPolicyClient() {
-        return new PolicyClientRx() {
-
-            @Override
-            public Single<Boolean> verify(String policyName) {
-                return Single.just(false);
-            }
-
-            @Override
-            public Single<Boolean> verify(String policyName, com.tracelink.dnp.utils.parser.JsonObject jsonObject) {
-                return Single.just(false);
-            }
-
-            @Override
-            public Single<JsonObject> evaluate(String policyName) {
-                return Single.just(new JsonObject());
-            }
-
-            @Override
-            public Single<JsonObject> evaluate(String policyName, JsonObject data) {
-                return Single.just(new JsonObject());
-            }
-        };
     }
 }

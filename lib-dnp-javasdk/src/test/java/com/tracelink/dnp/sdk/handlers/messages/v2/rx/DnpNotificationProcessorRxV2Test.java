@@ -86,7 +86,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE_ONE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
@@ -133,7 +132,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
-    private static MPFS3Client mpfS3Client;
     private TransportClientRx transportClient;
     private EventClientRx eventClient;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
@@ -192,10 +190,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
 
         mpfS3Helper = mock(MPFS3Helper.class);
-        mpfS3Client = mock(MPFS3Client.class);
         try {
             whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfS3Helper);
-            whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfS3Client);
         } catch (Exception e) {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
@@ -301,14 +297,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessageOutbound)
+                .processMessage(mpfIntermediateMessageOutbound, mpfS3Helper)
                 .test()
                 .assertNoErrors();
 
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
-        verify(mpfS3Client, never()).generatePresignedUrl(anyString());
-        verify(mpfS3Client, never()).generatePresignedUrlTransfer(anyString());
+        verify(mpfS3Helper, never()).generatePresignedUrlTransfer(anyString());
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
         assertEquals("S3msg", ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
@@ -337,20 +332,20 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         String presignedS3MessageFile = "presignedS3MessageFile";
-        when(mpfS3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
 
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessageOutbound)
+                .processMessage(mpfIntermediateMessageOutbound, mpfS3Helper)
                 .test()
                 .assertNoErrors();
 
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
-        verify(mpfS3Client, times(1)).generatePresignedUrlTransfer(
+        verify(mpfS3Helper, times(1)).generatePresignedUrlTransfer(
                 ArgumentMatchers.eq("S3MessageFile"));
         assertEquals(presignedS3MessageFile, ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
@@ -648,7 +643,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> 2 == value.size())
@@ -674,9 +669,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(1)).getPayload()).getData().getPresignedS3MessageFile()));
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
-                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                eq(s3StaticMessageCaptor.getValue().getS3MessageKey()));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test
@@ -755,14 +749,13 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertFailureAndMessage(IllegalArgumentException.class, String.format(INVALID_DESTINATION_REGION,
                         CURRENT_AWS_REGION));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
-                any(MPFS3Client.class));
+                anyString(), any(S3TypeEnum.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 
     @Test

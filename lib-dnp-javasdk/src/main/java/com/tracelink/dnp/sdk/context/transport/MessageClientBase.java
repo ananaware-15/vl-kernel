@@ -176,31 +176,6 @@ public class MessageClientBase {
     }
 
     /**
-     * The general method to publish Fact, which can be used by both rx and nonRx message client
-     * For message types with no MessageClass (V1) it will throw an error
-     * For message types with a FACT MessageClass (V2) it generates a V2 message
-     *
-     * @param messageType - message type
-     * @param payload     - payload
-     * @return - Completable
-     */
-    protected Completable publishFactBase(String messageType, TLObject payload) {
-        return NotificationMessageUtils.validateFact(messageType, payload)
-                .flatMapCompletable(redisMessageType -> {
-                            Completable response;
-                            if (redisMessageType.getMessageClass() == null) {
-                                response = Completable.error(new IllegalArgumentException(APP_CONFIGURED_FOR_V2));
-                            } else {
-                                response = NotificationMessageUtils.createFactMessage(logger, messageType,
-                                                payload, header, Optional.empty())
-                                        .flatMapCompletable(this::sendKafkaMessage);
-                            }
-                            return response;
-                        }
-                );
-    }
-
-    /**
      * Only for use with MPF V2.
      * The general method to publish Fact, which can be used by both rx and nonRx message client
      *
@@ -263,11 +238,9 @@ public class MessageClientBase {
      * Create outboundMessage payload with encodedMessage or MessageFile depending on the size of the message
      *
      * @param message    message to send outbound
-     * @param s3ClientRx Worldview s3 client
      * @return Outbound message payload with appS3Message or presignedS3MessageFile.
      */
-    private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(Message message,
-                                                                                                S3ClientRx s3ClientRx) {
+    private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(Message message) {
         // TODO TL-1282: Move kafkaStoragePayloadSize from app config to deployment config
         return Json.encode(message)
                 .toSingle()
@@ -611,6 +584,16 @@ public class MessageClientBase {
     }
 
     /**
+     * Saves the given multi region message to S3 to the transfer bucket of the originating region.
+     *
+     * @param message    Multi-region message to save to S3.
+     * @return Full S3 message key that references the message in the transfer bucket.
+     */
+    private Single<String> saveMultiRegionMessageToS3Transfer(Message message) {
+        return mpfs3Helper.saveMPFMessageToTransferS3(message);
+    }
+
+    /**
      * Submits the message to Kafka and S3
      * Will always validate and update the message payload
      *
@@ -648,7 +631,7 @@ public class MessageClientBase {
                         ? updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper, holder)
                         : Single.just(message))
                         .flatMap(updatedMessage ->
-                                createOutboundMessageIfNeeded(updatedMessage, client, wasMessagePreCreated))
+                                createOutboundMessageIfNeeded(updatedMessage, wasMessagePreCreated))
                         .flatMap(updatedMessage -> adapter.uploadMessageToS3(updatedMessage)
                                 .map(uploadPair -> Pair.of(adapter, uploadPair))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
@@ -720,16 +703,15 @@ public class MessageClientBase {
      * Create outbound message if the outgoing message should be sent cross region.
      *
      * @param message              Outgoing message
-     * @param s3ClientRx           Worldview s3 client
      * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
-    private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
+    private Single<Message> createOutboundMessageIfNeeded(Message message,
                                                           boolean wasMessagePreCreated) {
         return Single.fromCallable(() -> !wasMessagePreCreated && MessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
-                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
+                        ? saveMultiRegionMessageToS3(message)
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                                 message.getContext().getHeaders(), logger, Optional.empty())

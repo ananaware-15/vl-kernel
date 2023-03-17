@@ -242,15 +242,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageList.addAll(timers);
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()))
+                mpfIntermediateMessage.getContext(), mpfs3Helper))
         .flatMap(messages -> {
             boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
                     StringUtils.isNotBlank(message.getMessageService())
                             && MessageUtils.isOutgoingMessageMultiRegion(message));
             return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                     || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
-                    ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
-                    deciderReturn, numTimerRequests > 0 || multiRegionRequestExists)
+                    ? updateS3FileForOutgoingRequests(finalS3MessageKey,
+                    mpfIntermediateMessage,
+                    messages,
+                    deciderReturn,
+                    numTimerRequests > 0 || multiRegionRequestExists,
+                    mpfs3Helper)
                     .toSingleDefault(messages) : Single.just(messages);
         }).flatMap(this::filterOutMultiRegionMessages);
     }

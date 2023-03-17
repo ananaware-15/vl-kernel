@@ -63,13 +63,14 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -537,36 +538,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testDecodePayloadPojo() {
-        PowerMockito.mockStatic(PojoSchemaUtils.class);
-        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
-
-        String name = "testDecodePayloadPojo";
-        String payload = String.format("{\"name\":\"%s\"}", name);
-
-        MPFHeaderInternal mpfHeaderInternal = mock(MPFHeaderInternal.class);
-        when(mpfHeaderInternal.getPayloadSchemaName()).thenReturn(TestMpfMessageV2.class.getName());
-
-        MessageInternal messageInternal = mock(MessageInternal.class);
-        when(messageInternal.getMpfHeaderInternal()).thenReturn(mpfHeaderInternal);
-        when(messageInternal.getPayload()).thenReturn(payload);
-
-        MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
-        when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
-        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
-
-        MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
-                .doOnSuccess(obj -> {
-                    assertThat(obj, is(instanceOf(TestMpfMessageV2.class)));
-                    TestMpfMessageV2 mpfMessageV2 = (TestMpfMessageV2) obj;
-                    assertThat(mpfMessageV2.getName(), is(name));
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    @Test
     public void testValidateMessageOptions() {
         try {
             MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION);
@@ -583,71 +554,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
             fail();
         } catch (Exception ignored) {
         }
-    }
-
-    @Test
-    public void testDecodePayloadJson() {
-        PowerMockito.mockStatic(PojoSchemaUtils.class);
-        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn("not.a.real.classname");
-
-        String name = "testDecodePayloadJson";
-        String payload = String.format("{\"name\":\"%s\"}", name);
-
-        MPFHeaderInternal mpfHeaderInternal = mock(MPFHeaderInternal.class);
-        when(mpfHeaderInternal.getPayloadSchemaName()).thenReturn(TestMpfMessageV2.class.getName());
-
-        MessageInternal messageInternal = mock(MessageInternal.class);
-        when(messageInternal.getMpfHeaderInternal()).thenReturn(mpfHeaderInternal);
-        when(messageInternal.getPayload()).thenReturn(payload);
-
-        MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
-        when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
-        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
-
-        MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
-                .doOnSuccess(obj -> {
-                    assertThat(obj, is(instanceOf(TLJsonObject.class)));
-                    TLJsonObject jsonObject = (TLJsonObject) obj;
-                    assertThat(jsonObject.getString("name"), is(name));
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    private List<MPFStackEntryInternal> getStackEntries() {
-        var list = new ArrayList<MPFStackEntryInternal>();
-        var stackEntry = new MPFStackEntryInternal();
-        stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
-        stackEntry.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
-        stackEntry.setReturnMessageService(MESSAGE_SERVICE);
-        stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
-        list.add(stackEntry);
-        return list;
-    }
-
-    private MPFStackInternal getStack() {
-        var stack = new MPFStackInternal();
-        stack.setStack(getStackEntries());
-        return stack;
-    }
-
-    private List<MPFHistoryEntryInternal> getHistoryEntries() {
-        var list = new ArrayList<MPFHistoryEntryInternal>();
-        var entry = new MPFHistoryEntryInternal();
-        entry.setConsumedTime(CONSUMED_TIME);
-        entry.setProcessTime(PROCESS_TIME);
-        entry.setPublishTime(PUBLISH_TIME);
-        entry.setSequenceNumber(SEQUENCE_NUMBER);
-        entry.setMpfHeader(getHeader());
-        list.add(entry);
-        return list;
-    }
-
-    private MPFHistoryInternal getHistory() {
-        var history = new MPFHistoryInternal();
-        history.setHistory(getHistoryEntries());
-        return history;
     }
 
     private MPFHeaderInternal getHeader() {

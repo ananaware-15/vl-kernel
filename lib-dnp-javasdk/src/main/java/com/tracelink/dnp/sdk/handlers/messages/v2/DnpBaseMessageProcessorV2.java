@@ -289,12 +289,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * If the decoded payload of the message has format of the forwarding outbound message and has the presigned
      * S3 message file in it, update it from its URI to presigned url.
      *
-     * @param imMessage message that is being validated
+     * @param imMessage   message that is being validated
+     * @param mpfs3Helper Helper for s3 ops
      * @return message with updated presignedS3MessageFile if present.
      * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
      */
     protected MPFIntermediateMessageV2 validateAndUpdatePresignedS3MessageFile(
-            MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
+            MPFIntermediateMessageV2 imMessage, MPFS3Helper mpfs3Helper) throws URISyntaxException {
         boolean isOutboundMessageWithPresignedS3 =
                 imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
                         && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
@@ -305,7 +306,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             return imMessage.withDecodedPayload(
                     outboundMessagePayload.withData(
                             outboundMessagePayload.getData().withPresignedS3MessageFile(
-                                    mpfS3Client.generatePresignedUrlTransfer(
+                                    mpfs3Helper.generatePresignedUrlTransfer(
                                             outboundMessagePayload.getData().getPresignedS3MessageFile()
                                     )
                             )

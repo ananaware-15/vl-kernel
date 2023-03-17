@@ -24,18 +24,25 @@ import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {
 
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
+    private final DefaultMetricRegistry metricRegistry;
     private final Vertx vertx;
     private final HashSet<String> whitelist;
 
     protected static final int HTTPS_STANDARD_PORT = 443;
-    private static final String HTTPS_TIMER_NAME = "https";
+    private static final String HTTPS_TIMER = "https";
+    private static final String HTTPS_SUCCESS_COUNTER = "httpsSuccessCount";
+    private static final String HTTPS_FAILURE_COUNTER = "httpsFailureCount";
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
     private static final String SLACK_HOST = "hooks.slack.com";
@@ -52,6 +59,8 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         this.moduleContext = moduleContext;
         this.logger = logger;
         this.vertx = vertx;
+
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
 
         KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
         if (kernelConfig == null) {
@@ -98,7 +107,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                     RequestOptions requestOptions = new RequestOptions()
                             .setSsl(true)
                             .setHost(host)
-                            .setPort(80) // TODO revert to 443
+                            .setPort(HTTPS_STANDARD_PORT)
                             .setURI(path)
                             .setMethod(HttpMethod.POST);
 
@@ -109,15 +118,19 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                 })
                 .flatMap(requestOptions -> {
                     Timer.Sample sample = Timer.start();
-                    DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-                    Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER_NAME);
+                    Timer timer = metricRegistry.timer(this.getClass(), HTTPS_TIMER);
 
                     HttpClient vertxHttpClient = vertx.createHttpClient();
                     return vertxHttpClient.rxRequest(requestOptions)
                             .flatMap(req -> req.rxSend(data.toString()))
                             .doOnSuccess(this::logResponse)
                             .flatMap(this::convertVertxResponseToTlResponse)
-                            .doOnError(ex -> logError(host, path, ex))
+                            .doOnSuccess(resp ->
+                                    metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_SUCCESS_COUNTER).increment())
+                            .doOnError(ex -> {
+                                logError(host, path, ex);
+                                metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_FAILURE_COUNTER).increment();
+                            })
                             .doFinally(() -> {
                                 vertxHttpClient.close();
                                 sample.stop(timer);

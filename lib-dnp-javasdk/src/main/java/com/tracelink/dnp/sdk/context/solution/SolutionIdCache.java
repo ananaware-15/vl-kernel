@@ -576,10 +576,8 @@ public class SolutionIdCache {
         if (StringUtils.isEmpty(solutionId)) {
             // ONLY use NOS to get the solution id if we didnt go to redis before,
             // AND this isnt a base app (ignoreSolutionIdLookupException is true)
-            logger.info("Empty solution id. use redis value: "
-                    + useRedisForSolutionIdLookup + " ignoreValue: " + ignoreSolutionIdLookupException);
             if (!(useRedisForSolutionIdLookup || ignoreSolutionIdLookupException)) {
-                logger.info("Using NOS to get solution id");
+                logger.debug("Using NOS to get solution id");
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id
@@ -588,11 +586,9 @@ public class SolutionIdCache {
                         .toMaybe();
             } else {
                 // If we did go to redis, or this is a base app return an empty solution id
-                logger.info("returning empty string for solution id");
                 return Maybe.just(EMPTY);
             }
         } else { // We got something back from Redis
-            logger.info("Solution Id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             // If the solution id is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {
@@ -651,7 +647,6 @@ public class SolutionIdCache {
                 return Maybe.just(EMPTY);
             }
         } else { // We got something back from Redis
-            logger.info("Received solution id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             // If the solution id is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {

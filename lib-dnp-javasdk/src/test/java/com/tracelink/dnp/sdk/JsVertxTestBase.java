@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.Vertx;
@@ -105,8 +106,8 @@ public class JsVertxTestBase extends JsTestBase {
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));

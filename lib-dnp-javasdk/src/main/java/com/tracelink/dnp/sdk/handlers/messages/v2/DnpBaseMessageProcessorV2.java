@@ -667,6 +667,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
+     * If message TL region fields are not already populated, default to the processed message's destination region
+     *
+     * @param outgoingMessage          Outgoing message to set originatingRegion on.
+     * @param processedMessageTLRegion Destination region of processed message.
+     * @return Updated message
+     */
+    private Message setMessageTLRegionsIfNeeded(Message outgoingMessage, String processedMessageTLRegion) {
+        if (StringUtils.isBlank(outgoingMessage.getOriginatingTLRegion())) {
+            outgoingMessage.setOriginatingTLRegion(processedMessageTLRegion);
+        }
+        if (StringUtils.isBlank(outgoingMessage.getDestinationTLRegion())) {
+            outgoingMessage.setDestinationTLRegion(processedMessageTLRegion);
+        }
+        return outgoingMessage;
+    }
+
+    /**
      * Create forwarding outbound mpf messages for multi-region messages and add them to the outgoing message list.
      *
      * @param outgoingMessages         Outgoing messages
@@ -677,8 +694,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                    MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
-                        // TODO TL-2854: Also check region against current region to determine if multi-region
-                        .filter(message -> StringUtils.isNotBlank(message.getDestinationTLRegion()))
+                        .map(message -> setMessageTLRegionsIfNeeded(message,
+                                mpfIntermediateMessageV2.getMessage().getDestinationTLRegion()))
+                        .filter(MessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> createOutboundMessage(message,
                                 mpfIntermediateMessageV2.getContextLogger(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient)))
@@ -706,7 +724,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient));
+                        outboundMessagePayload, logger, translateClient))
+                .map(outboundMessage ->
+                        setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }
 
     /**
@@ -721,7 +741,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
                         mpfS3Client)
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
-                // TODO TLNK-65519 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
+                // TODO TL-1282 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
                 .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
@@ -739,8 +759,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<MPFPayloadBase>> filterOutMultiRegionMessages(List<Message> outgoingMessages) {
         return Observable.fromIterable(outgoingMessages)
-                // TODO TL-2854: Also check region against current region to determine if multi-region
-                .filter(message -> StringUtils.isBlank(message.getDestinationTLRegion()))
+                .filter(message -> !MessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
     }

@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -23,14 +25,17 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -164,6 +169,72 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
     @Test
     public void testThrowsTraceLinkNotFoundError() {
         testError("not-found", "NotFoundError object", NotFoundException.class);
+    }
+
+    @Test
+    public void testAwaitAll() {
+        PolyglotSource source = createCachedSource("await-all.js");
+        PolyglotExecutor executor = createExecutor();
+
+        SimpleTestEvent testEvent1 = new SimpleTestEvent(50, "Event-50");
+        SimpleTestEvent testEvent2 = new SimpleTestEvent(20, "Event-20");
+        SimpleTestEvent testEvent3 = new SimpleTestEvent(30, "Event-30");
+
+        TestContextMultiResults testContext = new TestContextMultiResults(logger, context, testEvent1, testEvent2, testEvent3);
+        executor.execute(context, source, logger, 0, FUNC, testContext)
+                .flatMap(resp -> JsonObject.fromJson(resp).toSingle())
+                .map(resp -> {
+                    assertThat(resp.containsKey("resp"), is(true));
+                    JsonArray array = resp.getJsonArray("resp");
+                    assertThat(array.size(), is(3));
+
+                    JsonObject result1 = array.getJsonObject(0);
+                    assertThat(result1.getInteger("idx"), is(testEvent1.getIdx()));
+                    assertThat(result1.getString("id"), is(testEvent1.getId()));
+                    assertThat(result1.getString("name"), is(testEvent1.getName()));
+
+                    JsonObject result2 = array.getJsonObject(1);
+                    assertThat(result2.getInteger("idx"), is(testEvent2.getIdx()));
+                    assertThat(result2.getString("id"), is(testEvent2.getId()));
+                    assertThat(result2.getString("name"), is(testEvent2.getName()));
+
+                    JsonObject result3 = array.getJsonObject(2);
+                    assertThat(result3.getInteger("idx"), is(testEvent3.getIdx()));
+                    assertThat(result3.getString("id"), is(testEvent3.getId()));
+                    assertThat(result3.getString("name"), is(testEvent3.getName()));
+
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger, Mockito.times(6)).debug(debugMsg.capture());
+        List<String> logs = debugMsg.getAllValues();
+
+        // The events should have completed in time-order, not the order they were submitted
+        assertThat(logs.get(0), is("*** Enter handleEvent"));
+        assertThat(logs.get(1), is("*** Event-20 complete"));
+        assertThat(logs.get(2), is("*** Event-30 complete"));
+        assertThat(logs.get(3), is("*** Event-50 complete"));
+        assertThat(logs.get(4), startsWith("*** doWork THEN took:"));
+
+        assertThat(logs.get(5), startsWith("*** resp="));
+        String json = logs.get(5).split("=")[1];
+        Arrays.asList(testEvent1, testEvent2, testEvent3).forEach(event -> {
+            String id = "\"id\":\"" + event.getId() + "\"";
+            String idx = "\"idx\":" + event.getIdx();
+            String name = "\"name\":\"" + event.getName() + "\"";
+            assertThat(json, containsString(id));
+            assertThat(json, containsString(idx));
+            assertThat(json, containsString(name));
+        });
+
+        // Verify that the whole process took less time than waiting for each one synchronously
+        String[] parts = logs.get(4).split(":");
+        int took = Integer.parseInt(parts[1]);
+        assertThat(took, is(lessThan(1000)));
     }
 
     private void testAsyncSuccess(String filename) {
@@ -314,6 +385,59 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
                     .toSingle();
 
             return context.getInterop().toAsyncObject(work.delay(500, TimeUnit.MILLISECONDS));
+        }
+    }
+
+    @PolyglotHostObject
+    public static class TestContextMultiResults {
+
+        private final ContextLogger logger;
+        private final PolyglotContext context;
+        private final SimpleTestEvent result1;
+        private final SimpleTestEvent result2;
+        private final SimpleTestEvent result3;
+
+        TestContextMultiResults(ContextLogger logger,
+                                PolyglotContext context,
+                                SimpleTestEvent result1,
+                                SimpleTestEvent result2,
+                                SimpleTestEvent result3) {
+            this.logger = logger;
+            this.context = context;
+            this.result1 = result1;
+            this.result2 = result2;
+            this.result3 = result3;
+        }
+
+        @HostAccess.Export
+        public ContextLogger log() {
+            return logger;
+        }
+
+        @SuppressWarnings("unused")
+        @HostAccess.Export
+        public Value doWork1() {
+            return doWork(result1);
+        }
+
+        @SuppressWarnings("unused")
+        @HostAccess.Export
+        public Value doWork2() {
+            return doWork(result2);
+        }
+
+        @SuppressWarnings("unused")
+        @HostAccess.Export
+        public Value doWork3() {
+            return doWork(result3);
+        }
+
+        private Value doWork(SimpleTestEvent result) {
+            Single<SimpleTestEvent> work = Single.just(result)
+                    .delay(result.idx * 10L, TimeUnit.MILLISECONDS)
+                    .doOnSuccess(res -> logger.warn("DONE " + res.getName()));
+
+            return context.getInterop().toAsyncObject(work);
         }
     }
 

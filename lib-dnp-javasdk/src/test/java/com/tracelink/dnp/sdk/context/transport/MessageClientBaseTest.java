@@ -149,7 +149,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         eventClientRx = mock(EventClientRx.class);
 
         mpfs3Helper = mock(MPFS3Helper.class);
-        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString()))
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString()))
                 .thenReturn(Single.just("s3_id"));
         when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class)))
                 .thenAnswer(invocation -> Single.just("s3_key"));
@@ -266,8 +266,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertError(IllegalArgumentException.class)
                 .assertError(err -> "messageType or payload is empty".equals(err.getMessage()));
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -305,8 +304,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
      * And capturing messages needed for assertions in other assertion methods
      */
     private void verifyMultiRegionMessage() {
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(), anyString());
         savedInnerMessage = savedMessageCaptor.getValue();
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -377,8 +375,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageType or payload is empty");
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -390,8 +387,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertFailureAndMessage(IllegalArgumentException.class,
                         String.format(MESSAGE_CLASS_MISSING, FACT_V1_MESSAGE_TYPE));
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -445,8 +441,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -521,8 +516,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "payload on outgoing request is empty");
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -560,8 +554,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 

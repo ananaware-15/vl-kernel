@@ -576,10 +576,7 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable saveMultiRegionMessageToS3(Message message) {
-        return mpfs3Helper.saveMPFMessageToS3(message,
-                        message.getContext().getHeaders().getContext().getOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace())
+        return mpfs3Helper.saveMPFMessageToS3(message, message.determineS3MessageKey())
                 .ignoreElement();
     }
 

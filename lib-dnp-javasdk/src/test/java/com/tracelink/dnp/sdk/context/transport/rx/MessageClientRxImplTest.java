@@ -186,7 +186,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3Helper = mock(MPFS3Helper.class);
-        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString()))
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString()))
                 .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
         when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class)))
                 .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
@@ -886,7 +886,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(), anyLong(), anyString()))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -924,7 +924,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), parentMessage)));
         when(adapter.createKafkaMessage(eq(parentMessage.getMessageProcessingId()), any(Message.class), isNull()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(), anyLong(), anyString()))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -971,8 +971,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -1006,8 +1005,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), isNull(),
                 any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-                anyLong(), anyString()))
+        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
@@ -1212,8 +1210,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
      * And capturing messages needed for assertions in other assertion methods
      */
     private void verifyMultiRegionMessage() {
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
-                anyString(), anyString(), anyLong(), anyString());
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(), anyString());
         savedInnerMessage = savedMessageCaptor.getValue();
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),

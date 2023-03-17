@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -39,7 +38,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -294,12 +292,7 @@ public class RequestMessageUtils {
                                 .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
                         logger.debug("Writing children to messageProcessingId: {}",
                                 parentMessage.getMessageProcessingId());
-                        return mpfs3Helper.saveMPFMessageToS3(parentMessage,
-                                parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                        .getContextualOwner()), parentMessage.getMessageProcessingId(),
-                                parentMessage.getMessageProcessingStartedTime(),
-                                parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                        .getDataspace()));
+                        return mpfs3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey());
                     }).flatMap(ign -> Single.just(requestMessage));
                 }
             });

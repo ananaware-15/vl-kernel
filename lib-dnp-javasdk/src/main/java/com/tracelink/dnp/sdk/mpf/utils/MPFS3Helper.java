@@ -371,39 +371,6 @@ public class MPFS3Helper {
     }
 
     /**
-     * Saves the given MPF V2 Message to s3 and updates the message with new version id.
-     *
-     * @param message                      message to store in s3
-     * @param ownerId                      owner id of the message
-     * @param messageProcessingId          message processing ID
-     * @param messageProcessingStartedTime UTC time that message processing was started
-     * @param dataspace                    dataspace of the message
-     * @return full s3 key and version id of the object that was stored
-     */
-    public Single<String> saveMPFMessageToS3(Message message,
-                                             String ownerId,
-                                             String messageProcessingId,
-                                             long messageProcessingStartedTime,
-                                             String dataspace) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> {
-                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-                    return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
-                            .flatMap(messagePayloadJson -> {
-                                String fullKey = generateKeyV2(messageProcessingId, ownerId, publishedDate,
-                                        dataspace, S3TypeEnum.STATIC);
-                                return mpfS3Client.putObjectAsBytes(fullKey, messagePayloadJson.getBytes(),
-                                                S3TypeEnum.STATIC)
-                                        .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                                        .map(resp -> {
-                                            message.setS3VersionId(resp.versionId());
-                                            return fullKey;
-                                        });
-                            });
-                });
-    }
-
-    /**
      * Saves the given MPF V2 Message to s3 transfer bucket using mpf s3 client and updates message with new version id.
      *
      * @param message     message to store in s3 transfer bucket

@@ -44,7 +44,7 @@ public abstract class Promise<T> implements PromiseExecutor {
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
             Try.run(() -> Thread.sleep(50));   // Make sure the existing thread has exited
-            logger.info("onPromiseCreation - stage complete {} : {}", result, ex);
+            logger.info(() -> String.format("Promise complete %s : %s", result, ex));
             if (result != null) {
                 tryResolve(result, onResolve, onReject, jsStack);
             } else {
@@ -60,7 +60,6 @@ public abstract class Promise<T> implements PromiseExecutor {
     abstract Value convertResponseToValue(T resp);
 
     private void tryResolve(T resp, Value onResolve, Value onReject, String jsStack) {
-        logger.info("Promise: tryResolve resp={}", resp);
         try {
             Value data = convertResponseToValue(resp);
             onResolve.execute(data);

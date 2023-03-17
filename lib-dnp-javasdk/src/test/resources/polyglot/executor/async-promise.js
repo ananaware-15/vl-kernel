@@ -1,11 +1,11 @@
 import { BadRequestError, NotFoundError } from '@tracelink/lib-commons/errors';
 
 function handleEvent(ctx) {
-    ctx.log().debug(`*** Enter handleEvent`);
+    ctx.log(`*** Enter handleEvent`);
 
     return ctx.doWork()
         .then((resp) => {
-            ctx.log().debug(`*** doWork THEN`);
+            ctx.log(`*** doWork THEN`);
             return {
                 id: resp.id,
                 idx: resp.idx,
@@ -13,10 +13,10 @@ function handleEvent(ctx) {
             };
         })
         .catch((err) => {
-            ctx.log().debug(`*** doWork CATCH name='${err.name}' message='${err.message}' stack='${err.stack}'`);
-            ctx.log().debug('*** err instanceof Error? ' + (err instanceof Error));
-            ctx.log().debug('*** err instanceof BadRequestError? ' + (err instanceof BadRequestError));
-            ctx.log().debug('*** err instanceof NotFoundError? ' + (err instanceof NotFoundError));
+            ctx.log(`*** doWork CATCH name='${err.name}' message='${err.message}' stack='${err.stack}'`);
+            ctx.log('*** err instanceof Error? ' + (err instanceof Error));
+            ctx.log('*** err instanceof BadRequestError? ' + (err instanceof BadRequestError));
+            ctx.log('*** err instanceof NotFoundError? ' + (err instanceof NotFoundError));
             throw err;
         });
 }

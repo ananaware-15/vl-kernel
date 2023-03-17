@@ -176,9 +176,9 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         PolyglotSource source = createCachedSource("await-all.js");
         PolyglotExecutor executor = createExecutor();
 
-        SimpleTestEvent testEvent1 = new SimpleTestEvent(50, "Event-50");
-        SimpleTestEvent testEvent2 = new SimpleTestEvent(20, "Event-20");
-        SimpleTestEvent testEvent3 = new SimpleTestEvent(30, "Event-30");
+        SimpleTestEvent testEvent1 = new SimpleTestEvent(90, "Event-90");
+        SimpleTestEvent testEvent2 = new SimpleTestEvent(30, "Event-30");
+        SimpleTestEvent testEvent3 = new SimpleTestEvent(60, "Event-60");
 
         TestContextMultiResults testContext = new TestContextMultiResults(logger, context, testEvent1, testEvent2, testEvent3);
         executor.execute(context, source, logger, 0, FUNC, testContext)
@@ -215,9 +215,9 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         // The events should have completed in time-order, not the order they were submitted
         assertThat(logs.get(0), is("*** Enter handleEvent"));
-        assertThat(logs.get(1), is("*** Event-20 complete"));
-        assertThat(logs.get(2), is("*** Event-30 complete"));
-        assertThat(logs.get(3), is("*** Event-50 complete"));
+        assertThat(logs.get(1), is("*** Event-30 complete"));
+        assertThat(logs.get(2), is("*** Event-60 complete"));
+        assertThat(logs.get(3), is("*** Event-90 complete"));
         assertThat(logs.get(4), startsWith("*** doWork THEN took:"));
 
         assertThat(logs.get(5), startsWith("*** resp="));
@@ -367,8 +367,8 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         }
 
         @HostAccess.Export
-        public ContextLogger log() {
-            return logger;
+        public void log(String message) {
+            logger.debug(message);
         }
 
         @SuppressWarnings("unused")
@@ -410,8 +410,8 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         }
 
         @HostAccess.Export
-        public ContextLogger log() {
-            return logger;
+        public void log(String message) {
+            logger.debug(message);
         }
 
         @SuppressWarnings("unused")
@@ -435,7 +435,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         private Value doWork(SimpleTestEvent result) {
             Single<SimpleTestEvent> work = Single.just(result)
                     .delay(result.idx * 10L, TimeUnit.MILLISECONDS)
-                    .doOnSuccess(res -> logger.warn("DONE " + res.getName()));
+                    .doOnSuccess(res -> logger.info("DONE " + res.getName()));
 
             return context.getInterop().toAsyncObject(work);
         }

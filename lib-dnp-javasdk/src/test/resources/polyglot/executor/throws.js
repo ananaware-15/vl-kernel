@@ -1,7 +1,7 @@
 import { BadRequestError, NotFoundError } from '@tracelink/lib-commons/errors';
 
 function handleEvent(ctx, event) {
-    ctx.log().debug(`*** Enter handleEvent: ${JSON.stringify(event)}`);
+    ctx.log(`*** Enter handleEvent: ${JSON.stringify(event)}`);
 
     switch (event.test) {
         case 'inline':

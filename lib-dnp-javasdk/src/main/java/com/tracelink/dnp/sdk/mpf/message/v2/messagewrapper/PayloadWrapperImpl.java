@@ -82,6 +82,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     }
 
     @Override
+    public long getMessageProcessingStartedTime() {
+        return message.getMessageProcessingStartedTime();
+    }
+
+    @Override
     public ResponseType getResponseType() {
         return responseType;
     }
@@ -114,6 +119,21 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public String getMessageService() {
         return message.getMessageService();
+    }
+
+    @Override
+    public String getOriginatingTLRegion() {
+        return message.getOriginatingTLRegion();
+    }
+
+    @Override
+    public String getDestinationTLRegion() {
+        return message.getDestinationTLRegion();
+    }
+
+    @Override
+    public boolean isPaused() {
+        return message.isPaused();
     }
 
     @Override

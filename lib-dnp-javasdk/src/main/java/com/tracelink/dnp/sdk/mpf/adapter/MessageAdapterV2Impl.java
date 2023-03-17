@@ -338,13 +338,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private Single<MessageAdapter> retrievePayloadS3() {
         messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(),
+        return mpfS3Helper.getAndDecodeS3File(incomingMessage.determineS3MessageKey(),
                         incomingMessage.getS3VersionId(), messageLogger)
-                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
-                        .map(decodedValue -> incomingMessage =
-                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
-                                        .withS3VersionId(incomingMessage.getS3VersionId())))
-                .map(ign -> this);
+                        .flatMap(decodedValue -> {
+                            incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
+                                            .withS3VersionId(incomingMessage.getS3VersionId());
+                            return Single.just(this);
+                        });
     }
 
     /**

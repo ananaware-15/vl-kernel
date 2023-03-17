@@ -42,7 +42,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -379,18 +378,7 @@ public class MPFS3Client {
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullS3Key);
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return readV2MessageFromS3(fullS3Key, null);
     }
 
     /**
@@ -416,42 +404,6 @@ public class MPFS3Client {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
-     * Checks if the given key exists in the s3 bucket expected for the given host and key
-     *
-     * @param s3Host    S3 host where object should exist
-     * @param fullS3Key S3 Key to check if it exists
-     * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
-     */
-    public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
-        getLogger().debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
-        return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
-                ? Single.just(false)
-                : Single.fromCallable(() ->
-                        fullS3Key.startsWith(TRANSFER_BUCKET_PREFIX) ? transferBucketName : staticBucketName)
-                .flatMap(bucketNameExpectedForPath ->
-                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(AWS_HOST)))
-                                ? Single.just(false)
-                                : doesObjectExist(fullS3Key, bucketNameExpectedForPath)));
-    }
-
-    private Single<Boolean> doesObjectExist(String fullS3Key, String bucketName) {
-        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(GetObjectRequest.builder()
-                                .range(RANGE_HEADER_FOR_EXIST_CHECK)
-                                .bucket(bucketName).key(fullS3Key).build(),
-                        AsyncResponseTransformer.toBytes()))
-                .flatMap(response -> Single.just(true))
-                .onErrorResumeNext(ex -> {
-                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                            && (ex.getMessage().contains(NoSuchKeyException.class.getSimpleName())))
-                    ) {
-                        return Single.just(false);
-                    } else {
-                        return Single.error(ex);
-                    }
-                });
     }
 
 

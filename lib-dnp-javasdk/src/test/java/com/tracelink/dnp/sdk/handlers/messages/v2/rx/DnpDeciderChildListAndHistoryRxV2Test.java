@@ -502,8 +502,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(legacyMessage.determineS3MessageKey()));
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(legacyMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()), isNull(), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(legacyMessage)));
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()), isNull(), any(ContextLogger.class)))
+                .thenReturn(Single.just(legacyMessage));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));

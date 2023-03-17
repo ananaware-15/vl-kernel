@@ -171,7 +171,7 @@ public class MPFS3Helper {
      * @param messageLogger logger from the message being processed
      * @return json string of object retrieved from s3
      */
-    public Single<String> getMPFMessageFromS3(String s3MessageKey,
+    private Single<String> getMPFMessageFromS3(String s3MessageKey,
                                               String s3VersionId,
                                               ContextLogger messageLogger) {
         return Single.fromCallable(Timer::start)

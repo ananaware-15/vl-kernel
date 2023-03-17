@@ -25,8 +25,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -371,59 +369,6 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return headersInternalRequestHeaderV2;
-    }
-
-    private static String createLargePayload() {
-        int size = 1024 * 1024 + 1;
-        return "f".repeat(size);
-    }
-
-    public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
-        mpfHeaderInternal.setInputMessageType(DECIDER_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(DECIDER_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
-
-    public static MPFHeaderInternal createMockActivityRequestMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
-        mpfHeaderInternal.setInputMessageType(ACTIVITY_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
-
-    public static MPFHeaderInternal createMockFactMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
-        mpfHeaderInternal.setInputMessageType(FACT_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(FACT_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
-
-    public static DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
-        dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
-        dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
-        dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
-        dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
-        dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
-        dnpMessageHeaderInternal.setContextualOwner(CONTEXTUAL_OWNER_ID);
-        return dnpMessageHeaderInternal;
     }
 
     public static Message createMockV2Message(ContextLogger contextLogger) {

@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.https.rx;
 import com.tracelink.dnp.api.context.https.HttpResponse;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.https.HttpResponseEntityImpl;
@@ -150,7 +150,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
             String errorText = "Failed to validate host " + host;
             String expandedErrorText = errorText + " against whitelist " + whitelist.toString();
             logger.debug(expandedErrorText);
-            return Try.failure(new BadRequestException(errorText));
+            return Try.failure(new ForbiddenException(errorText));
         }
     }
 

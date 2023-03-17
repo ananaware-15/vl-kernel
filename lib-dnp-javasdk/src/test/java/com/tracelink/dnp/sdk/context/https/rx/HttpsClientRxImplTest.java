@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.https.rx;
 
 import com.tracelink.dnp.api.context.https.HttpResponseEntity;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -201,7 +201,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 .doOnError(ex -> {
                     // Ensure correct exception is thrown
                     System.out.println("Failed to POST request: " + ex.getMessage());
-                    Assert.assertThat(ex, Matchers.instanceOf(BadRequestException.class));
+                    Assert.assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
                     Assert.assertThat(ex.getMessage(), Matchers.containsString("Failed to validate host"));
                 })
                 .test() // no need to assert client is closed; request is rejected before client is created

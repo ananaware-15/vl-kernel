@@ -118,14 +118,12 @@ public class HttpsClientJsTest extends JsTestBase {
         String path = "/services/abc/xyz";
         String testName = "testPostSuccess";
 
-        JsTestEntity jsTestEntity = createEntity("testPostCustomHeaders");
+        JsTestEntity jsTestEntity = createEntity("testPost");
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> {
                     io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
-                    io.vertx.core.json.JsonObject customHeaders =
-                            new io.vertx.core.json.JsonObject().put("server", "apache");
-                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data, customHeaders));
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
                 })
                 .doOnError(ex -> {
                     Assert.assertThat(ex, Matchers.instanceOf(BadRequestException.class));

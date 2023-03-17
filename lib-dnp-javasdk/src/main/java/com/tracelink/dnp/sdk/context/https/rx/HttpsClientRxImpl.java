@@ -103,7 +103,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                     RequestOptions requestOptions = new RequestOptions()
                             .setSsl(true)
                             .setHost(host)
-                            .setPort(HTTPS_STANDARD_PORT)
+                            .setPort(80) // TODO revert to 443
                             .setURI(path)
                             .setMethod(HttpMethod.POST);
 

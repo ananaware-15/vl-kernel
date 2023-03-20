@@ -267,6 +267,24 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         PolyglotSource source = createCachedSource("simple.js");
         PolyglotExecutor executor = createExecutor();
+
+        SimpleTestEvent testEvent = new SimpleTestEvent(1, "testExecuteWithPool");
+        TestContext testContext = new TestContext(logger);
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+                .map(resp -> {
+                    assertThat(resp.get("id"), is(testEvent.getId()));
+                    assertThat(resp.get("idx"), is(testEvent.getIdx()));
+                    assertThat(resp.get("name"), is(testEvent.getName()));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(logger).debug(debugMsg.capture());
+        assertThat(debugMsg.getValue(), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
     }
 
     private void testAsyncSuccess(String filename) {

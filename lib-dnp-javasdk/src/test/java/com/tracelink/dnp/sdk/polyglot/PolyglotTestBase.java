@@ -24,6 +24,7 @@ public class PolyglotTestBase {
     protected final Path rootDirectory;
     protected ContextLogger logger;
     protected CachedFileSystem fileSystem;
+    protected Vertx vertx;
 
     protected PolyglotTestBase(Path rootDirectory) {
         this.rootDirectory = rootDirectory;
@@ -33,6 +34,13 @@ public class PolyglotTestBase {
     public void beforeEach() {
         this.logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         this.fileSystem = Mockito.spy(new RestrictedFileSystem(logger, rootDirectory, NPM_DIRECTORY));
+
+        EventBus eventBus = Mockito.mock(EventBus.class);
+        Mockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
+        Mockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
+
+        this.vertx = Mockito.mock(Vertx.class);
+        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
     }
 
     @After
@@ -41,13 +49,6 @@ public class PolyglotTestBase {
     }
 
     protected PolyglotEngine createEngine() {
-        EventBus eventBus = Mockito.mock(EventBus.class);
-        Mockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        Mockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
-
-        Vertx vertx = Mockito.mock(Vertx.class);
-        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
-
         return PolyglotEngine.builder()
                 .withLanguage(Language.JavaScript)
                 .withFileSystem(fileSystem)

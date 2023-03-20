@@ -1,0 +1,181 @@
+package com.tracelink.dnp.sdk.polyglot;
+
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.powermock.reflect.Whitebox;
+
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Map;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+
+public class ApplicationCoordinatorTest extends PolyglotTestBase {
+
+    private final String moduleName = getClass().getSimpleName();
+    private final String buildName = "unit-test";
+    private final String filename = "main.js";
+    private VerticleMessenger verticleMessenger;
+    private ApplicationCoordinator applicationCoordinator;
+
+    public ApplicationCoordinatorTest() {
+        super(BASE_ROOT_DIRECTORY.resolve("polyglot/simple"));
+    }
+
+    @BeforeClass
+    public static void beforeAll() {
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
+
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions()
+                .setPrometheusOptions(vertxPrometheusOptions)
+                .setJvmMetricsEnabled(true)
+                .setEnabled(true)
+                .setFactory(new VertxMetricsFactoryImpl());
+
+        BackendRegistries.setupBackend(options);
+    }
+
+    @Before
+    public void beforeEach() {
+        super.beforeEach();
+
+        verticleMessenger = new VerticleMessenger();
+
+        Map<String, Object> config = Map.of("jsPoolOptions", Map.of("maxTotal", 5));
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withAppName(getClass().getName())
+                .withModuleName(moduleName)
+                .withBuildName(buildName)
+                .withConfigMap(config)
+                .build();
+
+        applicationCoordinator = new ApplicationCoordinator(Language.JavaScript, vertx, moduleContext,
+                verticleMessenger, fileSystem, logger);
+
+        // Verify the coordinator created the standard pool
+        GenericReferencedObjectPool<PolyglotContext> standardPool =
+                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        assertThat(standardPool, is(notNullValue()));
+    }
+
+    @Test
+    public void testExecuteEntity() {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(eq("polyExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
+
+        DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
+        Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
+        Mockito.when(dnpContext.configuration()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.log()).thenReturn(logger);
+
+        ApplicationEntity entity = new ApplicationEntity(Language.JavaScript, "main",
+                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
+
+        String data = uuid();
+        applicationCoordinator.executeEntity(entity, dnpContext, 0, "main", data)
+                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+                .map(resp -> {
+                    assertThat(resp.get("input"), is(data));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testAppConfigChange() {
+        GenericReferencedObjectPool<PolyglotContext> poolBefore =
+                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        assertThat(poolBefore, is(notNullValue()));
+
+        JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 10)));
+        publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
+
+        // Verify the coordinator received the message and recreated the standard pool
+        GenericReferencedObjectPool<PolyglotContext> poolAfter =
+                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        assertThat(poolAfter, is(notNullValue()));
+        assertThat(poolAfter, is(not(poolBefore)));
+    }
+
+    @Test
+    public void testAppConfigChangeNoPoolChange() {
+        GenericReferencedObjectPool<PolyglotContext> poolBefore =
+                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        assertThat(poolBefore, is(notNullValue()));
+
+        JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 5)));
+        publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
+
+        // Verify the coordinator did not recreate the standard pool
+        GenericReferencedObjectPool<PolyglotContext> poolAfter =
+                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        assertThat(poolAfter, is(notNullValue()));
+        assertThat(poolAfter, is(poolBefore));
+    }
+
+    @Test
+    public void testDebugConfigChange() {
+        // Enable debugging
+        EngineDebugOptions debugOptions = new EngineDebugOptions().withDebugHandlers(Collections.singletonList("main"));
+        publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
+
+        // Verify the coordinator received the message and created the debug pool
+        GenericReferencedObjectPool<PolyglotContext> poolBefore =
+                Whitebox.getInternalState(applicationCoordinator, "debugPool");
+        assertThat(poolBefore, is(notNullValue()));
+
+        // Disable debugging
+        debugOptions.setDebugHandlers(Collections.emptyList());
+        publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
+
+        // Verify the coordinator received the message and deleted the debug pool
+        GenericReferencedObjectPool<PolyglotContext> poolAfter =
+                Whitebox.getInternalState(applicationCoordinator, "debugPool");
+        assertThat(poolAfter, is(nullValue()));
+    }
+
+    @Test
+    public void testFileContentsChange() {
+        Path file = rootDirectory.resolve(filename);
+        FileContentsChangeMessage message = new FileContentsChangeMessage(file.toString());
+        publishMessage(VerticleTopic.FILE_CONTENTS_CHANGE, message);
+
+        ArgumentCaptor<Path> pathCaptor = ArgumentCaptor.forClass(Path.class);
+        Mockito.verify(fileSystem).invalidateCacheFile(pathCaptor.capture());
+        assertThat(pathCaptor.getValue(), is(file));
+    }
+
+    private void publishMessage(VerticleTopic topic, JsonObject data) {
+        verticleMessenger.publish(topic, data);
+
+        // Publish happens on a background thread so wait a bit for it
+        TestUtils.sleep(500);
+    }
+}

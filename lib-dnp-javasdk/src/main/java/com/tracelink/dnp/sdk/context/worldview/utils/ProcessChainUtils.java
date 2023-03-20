@@ -43,6 +43,21 @@ public class ProcessChainUtils {
     }
 
     /**
+     * extract subType from TLDB request payload
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static String extractSubType(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get("subType");
+            if (node != null) {
+                return jsonNode.get("subType").asText();
+            }
+            return null;
+        }).getOrElseGet(ex -> null);
+    }
+
+    /**
      * extract schema version from TLDB request payload, if nothing found, then return -1
      * @param jsonNode jsonNode of TLDB request payload
      * @return schemaId

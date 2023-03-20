@@ -82,7 +82,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
@@ -197,7 +197,7 @@ public class TLDBProcessChainRxTest {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(customizationMap))
-                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
+                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anyList(), any(TLRedisClient.class),
                 any(ContextLogger.class));
     }
 

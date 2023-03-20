@@ -30,6 +30,7 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,8 +70,9 @@ public abstract class TLDBClientBase {
 
     protected abstract Set<String> getLinkingOff();
 
-    protected abstract Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
-                                getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger);
+    protected abstract Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
+                                getCustomization(String solutionId, List<Pair<String, String>> schemaIdsAndSubTypes,
+                                                 ContextLogger contextLogger);
 
     protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
                                                                 PipelineRequestContextPack pipelineRequestContextPack);
@@ -398,8 +400,11 @@ public abstract class TLDBClientBase {
             BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
         if (exception instanceof LuceneInternalIndexNameMissingException) {
             var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
+            var subTypes = ((LuceneInternalIndexNameMissingException) exception).getSubTypes();
+            var schemaIdsAndSubTypes = subTypes.stream()
+                    .map(subType -> Pair.of(schemaId, subType)).collect(Collectors.toList());
             return getCustomization(getSolutionId(),
-                    Set.of(schemaId),
+                    schemaIdsAndSubTypes,
                     getContextLogger())
                     .flatMap(customizationMap -> {
                         var schemaRegistryInfo = customizationMap.values().stream()
@@ -428,14 +433,17 @@ public abstract class TLDBClientBase {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
-                        getCustomization(effectiveSolutionId, contextMap.keySet(), contextLogger)
+                        getCustomization(effectiveSolutionId,
+                                contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
+                                        .map(context -> Pair.of(entry.getKey(), context.getSubType())))
+                                        .collect(Collectors.toList()), contextLogger))
                                 .flatMap(customizationMap -> processCustomization(customizationMap,
                                         effectiveSolutionId, contextMap, packContext,
-                                        pipelineRequestContextPack, dbRx)));
+                                        pipelineRequestContextPack, dbRx));
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
-            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap,
+            Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,

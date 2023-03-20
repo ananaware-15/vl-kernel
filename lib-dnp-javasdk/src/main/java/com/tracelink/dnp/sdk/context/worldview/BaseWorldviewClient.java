@@ -18,6 +18,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,7 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
+    public static final String SUB_TYPE = "subType";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -201,19 +203,20 @@ public abstract class BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId)
+            String solutionId, String schemaId, String subType)
             throws WvClientException {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
         return redisClient.init().flatMap(tlRedisClient ->
-                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
+                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIdsAndSubTypes, tlRedisClient,
+                        contextLogger)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(
                                         String.format("Redis did not return any customization for solutionId: %s "
-                                                + "and schemaIds: %s", solutionId, schemaIds));
+                                                + "and schemaIds and subTypes: %s", solutionId, schemaIdsAndSubTypes));
                             } else {
                                 schemaValidator.loadSchema(customizationMap.values().stream()
                                         .filter(customization -> !customization.isBaseSchema())
@@ -221,11 +224,11 @@ public abstract class BaseWorldviewClient {
                                         .collect(Collectors.toList()),
                                         contextLogger);
                             }
-                            return Optional.ofNullable(customizationMap.get(Pair.of(solutionId, schemaId)));
+                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, subType)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId
-                                        + " and schemaIds: " + schemaIds, ex)));
+                                        + " and schemaIds and subTypes: " + schemaIdsAndSubTypes, ex)));
     }
 
     /**

@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
@@ -50,6 +51,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -223,9 +225,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
-        boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
-                .anyMatch(tlRequestMessageV2 -> StringUtils.isNotBlank(
-                        MessageUtils.getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(null)));
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
@@ -239,12 +238,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
-        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
-                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
-                numTimerRequests > 0 || multiRegionRequestExists)
-                .toSingleDefault(messages) : Single.just(messages))
-                .flatMap(this::filterOutMultiRegionMessages);
+        .flatMap(messages -> {
+            boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
+                    StringUtils.isNotBlank(message.getMessageService())
+                            && MessageUtils.isOutgoingMessageMultiRegion(message));
+            return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
+                    ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
+                    deciderReturn, numTimerRequests > 0 || multiRegionRequestExists)
+                    .toSingleDefault(messages) : Single.just(messages);
+        }).flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -277,10 +280,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
                         .getStack()))
                 .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
-                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty)
+                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty,
+                        mpfIntermediateMessage.getMessage().getMessageFlow())
                         .andThen(Single.defer(() ->
                                 shouldDeciderResponseBeSent(mpfIntermediateMessage.getContextLogger(), deciderReturn,
-                                        isStackEmpty)
+                                        isStackEmpty, mpfIntermediateMessage.getMessage().getMessageFlow())
                                         ? translatedClient
                                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                                 //TODO TL-1504 Update for Scatter/Gather
@@ -318,10 +322,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                             tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                    .andThen(Single.defer(() ->
+                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                    .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
+                            updatedStack))
+                    .flatMap(requestMessage ->
+                            RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
+                                    .toSingleDefault(requestMessage));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
                                     .getContextLogger(), tlRequestMessage,
@@ -340,19 +349,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param numTimerRequests Number of timer requests being sent.
      * @param logger           Context logger.
      * @param isStackEmpty     Is the message stack empty?
+     * @param messageFlow      Used to check if a message flow is being paused
      * @return Completable
      */
-    protected static Completable validateRequestList(List<TLRequestMessageV2> requestList,
-                                                     long numTimerRequests,
-                                                     TLDeciderReturnV2.ActionType actionType,
-                                                     ContextLogger logger, boolean isStackEmpty) {
+    protected static Completable validateRequestList(
+            List<TLRequestMessageV2> requestList, long numTimerRequests, TLDeciderReturnV2.ActionType actionType,
+            ContextLogger logger, boolean isStackEmpty, MessageFlowState messageFlow) {
         int requestListSize = requestList == null ? 0 : requestList.size();
         if (requestListSize + numTimerRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
             return Completable.error(new MPFBadRequestException("Cannot send a timer response message."));
-        } else if (requestListSize == 0 && !isStackEmpty) {
+        } else if (requestListSize == 1 || isStackEmpty || isPausedMessageFlow(messageFlow)) {
+            //Short circuit on some of the more other validations if they don't need to be performed.
+            return Completable.complete();
+        } else if (requestListSize == 0) {
             if (numTimerRequests == 1) {
                 logger.warn("requestList on decider response is empty, but a timer request exists");
                 return Completable.complete();
@@ -365,21 +377,33 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
+     * Check if a message flow is being paused. This needs to allow the request list to be empty.
+
+     * @param messageFlow     Current state (can be null)
+     * @return true if the parameters line up to a message flow being paused
+     */
+    private static boolean isPausedMessageFlow(MessageFlowState messageFlow) {
+        return Objects.nonNull(messageFlow) && messageFlow.isPaused();
+    }
+
+    /**
      * Determines whether or not a decider response must be sent.
      *
      * @param contextLogger -ContextLogger
      * @param deciderReturn -Decider return object
      * @param isStackEmpty  -Indicates whether or not message stack is empty
+     * @param mfStatus      -If there's a message flow
      * @return boolean, with true indicating a response should be sent
      */
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
-                                                  boolean isStackEmpty) {
+                                                  boolean isStackEmpty, MessageFlowState mfStatus) {
         boolean sendResponse = false;
         if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && CollectionUtils.isNotEmpty(deciderReturn.getRequestList())) {
             contextLogger.debug(() -> "Not decider response. Will send request messages");
             sendResponse = true;
-        } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty) {
+        } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty
+                && !isPausedMessageFlow(mfStatus)) {
             contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
             sendResponse = true;
         }

@@ -41,6 +41,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -114,7 +115,10 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
-        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10);
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
@@ -125,6 +129,11 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
                 .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
                 .assertValue(val -> spyPayload.getPayloadWrapper().getPublishedTime() == 10)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageProcessingStartedTime() == 11)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageService().equals("test_expose_field"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getOriginatingTLRegion().equals("origin"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getDestinationTLRegion().equals(OTHER_REGION))
+                .assertValue(val -> !spyPayload.getPayloadWrapper().isPaused())
                 .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()

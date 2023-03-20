@@ -479,7 +479,7 @@ public class MPFS3Helper {
      * @return full s3 key of the object that was stored
      */
     private Single<String> saveMPFMessageToS3(Message message, String s3MessageKey, MPFS3Client mpfs3Client,
-                                             S3TypeEnum s3TypeEnum) {
+                                              S3TypeEnum s3TypeEnum) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                         .flatMap(messagePayloadJson ->

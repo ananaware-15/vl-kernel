@@ -18,16 +18,17 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
-import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
-
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
@@ -43,7 +44,7 @@ public class MPFConfigRetriever implements TLCache {
 
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
-    private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    public static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
     private static final String KAFKA_INFO = "KAFKA_INFO";
     private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
@@ -52,9 +53,14 @@ public class MPFConfigRetriever implements TLCache {
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
+    private final Counter getAppMsgInfoFailuresCounter;
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
+
+    public MPFConfigRetriever() {
+        getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
+    }
 
     /**
      * Get config retriever instance.
@@ -150,10 +156,9 @@ public class MPFConfigRetriever implements TLCache {
      * Fetches the app message info configuration based on the app name.
      *
      * @param appName             app name
-     * @param restartPodOnFailure True if the liveness status should be set to false on error to restart the pod.
      * @return app message info config
      */
-    public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName, boolean restartPodOnFailure) {
+    public Maybe<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -166,29 +171,14 @@ public class MPFConfigRetriever implements TLCache {
                                    + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
                 })
-                .retryWhen(backoff)
+                .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
-                    String errMsg;
-                    if (err instanceof KeyNotFoundException) {
-                        errMsg = String.format("The Message config for App: %s doesn't exist.", appName);
-                        if (restartPodOnFailure) {
-                            // If app config is not found after retrying then restart the pod in kubernetes
-                            LivenessManager.getInstance()
-                                    .setAliveStatusFalse("Missing MPF config for App");
-                        }
-                        return Single.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        errMsg = String.format("Fail to get Message config for App: %s", appName);
-                        if (restartPodOnFailure) {
-                            // If app config is not found after retrying then restart the pod in kubernetes
-                            LivenessManager.getInstance()
-                                    .setAliveStatusFalse(errMsg);
-                        }
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
-                    }
+                    contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
+                    getAppMsgInfoFailuresCounter.increment();
+                    return Maybe.empty();
                 })
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
-                        .toSingle());
+                        .toMaybe());
     }
 
     /**

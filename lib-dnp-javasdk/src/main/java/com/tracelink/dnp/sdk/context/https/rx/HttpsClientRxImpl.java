@@ -143,7 +143,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      */
     private Try<Boolean> validateRequestHostAgainstWhitelist(String host) {
         if (whitelist.contains(host)) {
-            logger.debug(String.format(
+            logger.debug(() -> String.format(
                     "Successfully validated host %s against whitelist %s", host, whitelist.toString()));
             return Try.success(true);
         } else {

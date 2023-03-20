@@ -56,6 +56,18 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     }
 
     /**
+     * Copy constructor.
+     *
+     * @param client - Client to copy
+     * @param logger - Context logger
+     */
+    public MessageClientImpl(MessageClient client, ContextLogger logger) {
+        super((MessageClientImpl) client, logger);
+        this.contextReqs = ((MessageClientImpl) client).contextReqs;
+        this.eventClient = ((MessageClientImpl) client).eventClient;
+    }
+
+    /**
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment.
      *

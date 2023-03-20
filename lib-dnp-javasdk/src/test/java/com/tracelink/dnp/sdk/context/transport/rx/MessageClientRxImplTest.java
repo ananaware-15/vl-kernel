@@ -904,7 +904,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(outgoingMessageCaptor.capture());
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
-                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                MPFS3Helper.generateKey(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace(), S3TypeEnum.STATIC));
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),

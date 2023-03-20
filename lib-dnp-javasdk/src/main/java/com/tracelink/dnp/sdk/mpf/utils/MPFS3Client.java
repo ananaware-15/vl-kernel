@@ -375,16 +375,6 @@ public class MPFS3Client {
      * Reads a v2 message file from S3
      *
      * @param fullS3Key full s3 key of object to read from s3
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
-        return readV2MessageFromS3(fullS3Key, null);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param fullS3Key full s3 key of object to read from s3
      * @param versionId version of object to read from s3
      * @return Single of GetObjectResponse
      */

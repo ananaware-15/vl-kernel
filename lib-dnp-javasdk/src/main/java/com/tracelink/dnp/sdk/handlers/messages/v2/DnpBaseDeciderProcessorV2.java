@@ -207,7 +207,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
-            s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
+            s3MessageKey = MPFS3Helper.generateKey(messageProcessingId,
                     requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
                     messageProcessingStartedTime,
                     requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()),

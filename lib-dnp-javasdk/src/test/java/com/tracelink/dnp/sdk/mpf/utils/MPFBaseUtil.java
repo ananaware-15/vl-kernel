@@ -599,7 +599,7 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
+                        MPFS3Helper.generateKey(messageProcessingId, OWNER_ID,
                                 messageProcessingStartedTime, DATASPACE, S3TypeEnum.STATIC), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -613,8 +613,7 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateKeyV2(messageProcessingId, OWNER_ID,
-                                MPFS3Helper.getDateFromEpochTime(messageProcessingStartedTime), DATASPACE,
+                        MPFS3Helper.generateKey(messageProcessingId, OWNER_ID, messageProcessingStartedTime, DATASPACE,
                                 S3TypeEnum.STATIC), null)
                 .blockingGet();
     }

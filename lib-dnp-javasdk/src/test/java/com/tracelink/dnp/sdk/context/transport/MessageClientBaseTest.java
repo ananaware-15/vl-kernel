@@ -159,7 +159,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)))
+        when(MPFS3Helper.generateKey(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)))
                 .thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);

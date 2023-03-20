@@ -102,13 +102,30 @@ public class MPFS3Helper {
      * @param messageProcessingStartedTime UTC time that message processing was started
      * @return Single of get object response containing json string of object retrieved from s3
      */
-    public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3ObjectId,
+    private Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3ObjectId,
                                                                         String ownerId,
                                                                         String dataspace,
                                                                         long messageProcessingStartedTime) {
+        return getMPFMessageFromS3(s3ObjectId, ownerId, dataspace, messageProcessingStartedTime, null);
+    }
+
+    /**
+     * Retrieves the MPF V2 Message from s3.
+     *
+     * @param s3ObjectId                   s3 id of object to get
+     * @param ownerId                      owner id of the message
+     * @param dataspace                    dataspace of the message
+     * @param messageProcessingStartedTime UTC time that message processing was started
+     * @return Single of get object response containing json string of object retrieved from s3
+     */
+    private Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3ObjectId,
+                                                                        String ownerId,
+                                                                        String dataspace,
+                                                                        long messageProcessingStartedTime,
+                                                                         String s3VersionId) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample -> readV2MessageFromS3(s3ObjectId, ownerId,
-                                getDateFromEpochTime(messageProcessingStartedTime), dataspace)
+                .flatMap(sample -> readV2MessageFromS3(s3ObjectId, ownerId, messageProcessingStartedTime,
+                        dataspace, s3VersionId)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)));
     }
 
@@ -123,38 +140,13 @@ public class MPFS3Helper {
      * @param messageLogger                logger from the message being processed
      * @return json string of object retrieved from s3
      */
-    public Single<String> getMPFMessageFromS3(String s3ObjectId,
+    private Single<String> getMPFMessageFromS3(String s3ObjectId,
                                               String ownerId,
                                               String dataspace,
                                               long messageProcessingStartedTime,
                                               String s3VersionId,
                                               ContextLogger messageLogger) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> {
-                    String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-                    return readV2MessageFromS3(s3ObjectId, ownerId, publishedDate, dataspace, s3VersionId)
-                            .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
-                            .map(responseBytes -> {
-                                String responseString = new String(responseBytes.asByteArray());
-                                messageLogger.debug(() -> "Response string from s3: " + MessageUtils
-                                        .censorAuthZToken(responseString));
-                                return responseString;
-                            });
-                });
-    }
-
-    /**
-     * Retrieves the latest version of an MPF V2 Message from s3.
-     *
-     * @param s3MessageKey  full s3 key of object to get
-     * @param messageLogger logger from the message being processed
-     * @return json string of object retrieved from s3
-     */
-    public Single<String> getMPFMessageFromS3(String s3MessageKey,
-                                              ContextLogger messageLogger) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> mpfS3Client.readV2MessageFromS3(s3MessageKey)
-                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
+        return getMPFMessageFromS3(s3ObjectId, ownerId, dataspace, messageProcessingStartedTime, s3VersionId)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
@@ -190,51 +182,25 @@ public class MPFS3Helper {
      *
      * @param keyRelative           the key
      * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate,
-                                                                        String dataspace) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return mpfS3Client.readV2MessageFromS3(fullKey);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
+     * @param processingStartedTime the UTC date when message processing started for this message.
      * @param dataspace             the dataspace
      * @param versionId             the version id of the message object in s3 to read
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate, String dataspace,
+    private Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
+                                                                        long processingStartedTime, String dataspace,
                                                                         String versionId) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
+        // handle empty relativeKey, ownerId, or processingStartedTime
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
         if (isEmpty(ownerId)) {
             return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
         }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
+        if (processingStartedTime < 1) {
+            return Single.error(new IllegalArgumentException("processingStartedTime cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
+        String fullKey = generateKey(keyRelative, ownerId, processingStartedTime, dataspace, S3TypeEnum.STATIC);
         return mpfS3Client.readV2MessageFromS3(fullKey, versionId);
     }
 
@@ -314,11 +280,7 @@ public class MPFS3Helper {
      */
     public Single<Message> getAndDecodeS3File(String s3MessageKey,
                                               ContextLogger messageLogger) {
-        return getMPFMessageFromS3(s3MessageKey, messageLogger)
-                .map(responseString ->
-                        com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
-                                .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + s3MessageKey)));
+        return getAndDecodeS3File(s3MessageKey, null, messageLogger);
     }
 
     /**
@@ -377,7 +339,7 @@ public class MPFS3Helper {
      * @return full s3 key of the object that was stored
      */
     public Single<String> saveMPFMessageToTransferS3(Message message) {
-        return saveMPFMessageToS3(message, generateS3KeyForV2Message(message.getMessageProcessingId(),
+        return saveMPFMessageToS3(message, generateKey(message.getMessageProcessingId(),
                 message.getContext().getHeaders().getContext().getOwnerId(),
                 message.getMessageProcessingStartedTime(),
                 message.getContext().getHeaders().getDataspace(), S3TypeEnum.TRANSFER),
@@ -673,7 +635,7 @@ public class MPFS3Helper {
      * @param epochTime milliseconds from epoch to get date for.
      * @return UTC date for given epoch time.
      */
-    protected static String getDateFromEpochTime(long epochTime) {
+    private static String getDateFromEpochTime(long epochTime) {
         Date publishedDate = Date.from(Instant.ofEpochMilli(epochTime));
         DateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
         dateFormat.setTimeZone(TimeZone.getTimeZone(UTC_TIMEZONE_ID));
@@ -681,7 +643,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Generates an s3 key for a v2 message.
+     * Generates an s3 key for a message.
      *
      * @param messageProcessingId   Message processing ID
      * @param ownerId               the ownerId of the message
@@ -690,29 +652,14 @@ public class MPFS3Helper {
      * @param s3TypeEnum            S3 bucket type to generate key for
      * @return String key
      */
-    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId, long publishedTime,
-                                                   String dataspace, S3TypeEnum s3TypeEnum) {
-        return generateKeyV2(messageProcessingId, ownerId, getDateFromEpochTime(publishedTime), dataspace, s3TypeEnum);
-    }
-
-    /**
-     * Generates an s3 key for a v2 message.
-     *
-     * @param messageProcessingId   Message processing ID
-     * @param ownerId               the ownerId of the message
-     * @param publishedDate         date message was published
-     * @param dataspace             data space
-     * @param s3TypeEnum            S3 bucket type to generate key for
-     * @return String key
-     */
-    protected static String generateKeyV2(String messageProcessingId, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum) {
+    public static String generateKey(String messageProcessingId, String ownerId, long publishedTime,
+                                     String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
-                publishedDate,
+                getDateFromEpochTime(publishedTime),
                 ownerId,
                 messageProcessingId
         );

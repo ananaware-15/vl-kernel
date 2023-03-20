@@ -469,7 +469,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      * @return The s3 key where this message will be stored based on current message values.
      */
     private String createS3MessageKeyForSelf() {
-        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
+        return MPFS3Helper.generateKey(messageProcessingId,
                 context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
                 context.getHeaders().getDataspace(), S3TypeEnum.STATIC);
     }

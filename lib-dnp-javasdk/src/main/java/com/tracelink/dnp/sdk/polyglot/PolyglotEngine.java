@@ -20,6 +20,13 @@ public interface PolyglotEngine extends AutoCloseable {
     /**
      * Create a new PolyglotContext.
      *
+     * @return New PolyglotContext
+     */
+    PolyglotContext newContext();
+
+    /**
+     * Create a new PolyglotContext.
+     *
      * @param logger - Context logger
      * @return New PolyglotContext
      */

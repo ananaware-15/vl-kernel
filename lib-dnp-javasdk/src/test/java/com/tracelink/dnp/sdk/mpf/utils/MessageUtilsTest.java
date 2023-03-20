@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
@@ -16,7 +17,9 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
@@ -69,15 +72,22 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -457,6 +467,61 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
+    public void testGetCurrentTLRegion() {
+        MessageUtils.getCurrentTLRegion(contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.of(CURRENT_TL_REGION));
+        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.of(CURRENT_TL_REGION));
+        when(regionUtils.getTlRegion(anyString())).thenReturn(Single.error(new RuntimeException("Expected error")));
+        MessageUtils.getCurrentTLRegion(contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.empty());
+        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(Optional.empty());
+    }
+
+    @Test
+    public void testGetDestinationTLRegion() {
+        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(null));
+        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(new MessageOptions()));
+        MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
+        assertEquals(Optional.of(OTHER_REGION), MessageUtils.getDestinationTLRegion(messageOptions));
+    }
+
+    @Test
+    public void testIsOutgoingMessageMultiRegion() {
+        Message message = createMockNotificationMessage(contextLogger);
+        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message));
+        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message.withOriginatingTLRegion(null)));
+        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message.withDestinationTLRegion(null)));
+        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message
+                .withOriginatingTLRegion(CURRENT_TL_REGION).withDestinationTLRegion(OTHER_REGION)));
+    }
+
+    @Test
+    public void testCreateForwardingOutboundPayloads() {
+        String mockMessageFile = "transfer/default/mpf-system/owner/20230303/messageFile";
+        String mockEncodedMessage = "{messageProcessingId: messageFile}";
+        ForwardingOutboundMpfMessageV1 messageFileOutboundPayload =
+                MessageUtils.createOutboundPayloadWithMessageFile(mockMessageFile, OTHER_REGION);
+        ForwardingOutboundMpfMessageV1 encodedMessageOutboundPayload =
+                MessageUtils.createOutboundPayloadWithEncodedMessage(mockEncodedMessage, OTHER_REGION);
+        assertEquals(OTHER_REGION, messageFileOutboundPayload.getData().getDestinationTLRegion());
+        assertEquals(OTHER_REGION, encodedMessageOutboundPayload.getData().getDestinationTLRegion());
+        assertEquals(mockMessageFile, messageFileOutboundPayload.getData().getPresignedS3MessageFile());
+        assertEquals(mockEncodedMessage, encodedMessageOutboundPayload.getData().getAppS3Message());
+        assertNull(messageFileOutboundPayload.getData().getAppS3Message());
+        assertNull(encodedMessageOutboundPayload.getData().getPresignedS3MessageFile());
+    }
+
+    @Test
     public void testGetPayloadToUpdateForOutgoingMessage() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
@@ -607,6 +672,25 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testValidateMessageOptions() {
+        try {
+            MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(), contextLogger);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(OTHER_REGION, CURRENT_TL_REGION),
+                    contextLogger);
+        } catch (Exception exception) {
+            fail(exception.getMessage());
+        }
+        try {
+            MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION);
+            MessageUtils.validateMessageOptions(messageOptions, List.of(OTHER_REGION, CURRENT_TL_REGION),
+                    contextLogger);
+            fail();
+        } catch (Exception ignored) {
+        }
     }
 
     @Test

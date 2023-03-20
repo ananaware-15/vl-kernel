@@ -1,15 +1,19 @@
 package com.tracelink.dnp.sdk.polyglot.javascript;
 
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
@@ -28,6 +32,7 @@ import org.mockito.Mockito;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -39,6 +44,9 @@ import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 
 public class JavaScriptExecutorTest extends PolyglotTestBase {
 
@@ -235,6 +243,30 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         String[] parts = logs.get(4).split(":");
         int took = Integer.parseInt(parts[1]);
         assertThat(took, is(lessThan(1000)));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testExecuteWithPool() {
+        AtomicInteger refCount = new AtomicInteger(1);
+
+        ReferencedObject<PolyglotContext> contextReference = Mockito.mock(ReferencedObject.class);
+        Mockito.when(contextReference.data()).thenReturn(context);
+        Mockito.when(contextReference.release()).thenAnswer(inv -> refCount.decrementAndGet() == 0);
+
+        GenericReferencedObjectPool<PolyglotContext> contextPool = Mockito.mock(GenericReferencedObjectPool.class);
+        Mockito.when(contextPool.borrowObject()).thenReturn(Try.success(contextReference));
+
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(eq("polyExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
+
+        DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
+        Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
+        Mockito.when(dnpContext.configuration()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.log()).thenReturn(logger);
+
+        PolyglotSource source = createCachedSource("simple.js");
+        PolyglotExecutor executor = createExecutor();
     }
 
     private void testAsyncSuccess(String filename) {

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
@@ -16,8 +17,52 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
+
+    /**
+     * Get a context from the pool and use it to execute the given source.
+     *
+     * @param contextPool         - Pool of polyglot contexts to use for execution
+     * @param dnpContext          - DNP context
+     * @param source              - Source to execute
+     * @param timeoutMs           - Execution timeout
+     * @param forceReleaseContext - Forcibly release the polyglot context once execution completes
+     * @param functionName        - Name of function to execute
+     * @param functionArgs        - Function arguments
+     * @return Execution result as a String
+     */
+    @Override
+    public Single<String> execute(GenericReferencedObjectPool<PolyglotContext> contextPool,
+                                  DnpGuestContext dnpContext,
+                                  PolyglotSource source,
+                                  long timeoutMs,
+                                  boolean forceReleaseContext,
+                                  String functionName,
+                                  Object... functionArgs) {
+        long timeout = (timeoutMs <= 0)
+                ? dnpContext.configuration().getValue("polyExecuteTimeoutMs", timeoutMs, Long.class)
+                : timeoutMs;
+
+        ContextLogger logger = dnpContext.log();
+        logger.trace("PolyglotExecutor [{}:{}] (timeout {} ms)", source.getName(), functionName, timeout);
+        return contextPool.borrowObject(logger).toSingle()
+                .doOnSuccess(dnpContext::initialize)
+                .flatMap(ctxRef -> execute(ctxRef.data(), source, logger, timeout, functionName, functionArgs)
+                        .doOnDispose(() -> ctxRef.forceRelease(true))
+                        .doOnEvent((val, ex) -> {
+                            if (forceReleaseContext || (ex instanceof TimeoutException)) {
+                                ctxRef.forceRelease(ex instanceof TimeoutException);
+                            } else {
+                                ctxRef.release();
+                            }
+                        }))
+                .onErrorResumeNext(ex -> ex instanceof TimeoutException
+                        ? Single.error(
+                        new TimeoutException("Timeout executing " + source.getSimpleName() + ":" + functionName))
+                        : Single.error(ex));
+    }
 
     /**
      * Execute source via the context.
@@ -30,6 +75,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
      * @param functionArgs - Function arguments
      * @return Execution result as a String
      */
+    @Override
     public Single<String> execute(PolyglotContext context,
                                   PolyglotSource source,
                                   ContextLogger logger,

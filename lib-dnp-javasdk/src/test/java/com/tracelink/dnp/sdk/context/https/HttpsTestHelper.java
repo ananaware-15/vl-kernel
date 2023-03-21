@@ -2,9 +2,11 @@ package com.tracelink.dnp.sdk.context.https;
 
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.vertx.core.VertxException;
@@ -21,6 +23,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,11 +43,19 @@ public class HttpsTestHelper {
         PowerMockito.mockStatic(Timer.class);
         Timer.Sample mockedSample = Mockito.mock(Timer.Sample.class);
         PowerMockito.when(Timer.start()).thenReturn(mockedSample);
+
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        DefaultMetricRegistry mockedDefaultMetricRegistry = Mockito.mock(DefaultMetricRegistry.class);
+        DefaultMetricRegistry mockedDefaultMetricRegistry = Mockito.mock(DefaultMetricRegistry.class,
+                Mockito.withSettings().verboseLogging());
+
         Timer mockedTimer = Mockito.mock(Timer.class);
         Mockito.when(mockedDefaultMetricRegistry.timer(Mockito.any(Class.class), Mockito.isA(String.class),
                 Mockito.any(Pair.class))).thenReturn(mockedTimer);
+
+        Counter mockedCounter = Mockito.mock(Counter.class, Mockito.withSettings().verboseLogging());
+        Mockito.when(mockedDefaultMetricRegistry.counter(Mockito.any(Class.class), Mockito.isA(String.class),
+                Mockito.any(List.class))).thenReturn(mockedCounter);
+
         PowerMockito.when(DefaultMetricRegistry.instance(Mockito.any(ModuleContext.class)))
                 .thenReturn(mockedDefaultMetricRegistry);
     }
@@ -87,7 +98,16 @@ public class HttpsTestHelper {
         Vertx mockedVertx = Mockito.mock(Vertx.class);
         Mockito.when(mockedVertx.createHttpClient()).thenReturn(mockedVertxHttpClient);
 
+        List<String> whitelist = new ArrayList<>();
+        whitelist.add("hooks.slack.com");
+
+        KernelConfigurationSettingsTypeDefinition mockedKernelConfig =
+                Mockito.mock(KernelConfigurationSettingsTypeDefinition.class);
+        Mockito.when(mockedKernelConfig.getHttpWhitelist()).thenReturn(whitelist);
+
         ModuleContext mockedModuleContext = Mockito.mock(ModuleContext.class);
+        Mockito.when(mockedModuleContext.getKernelConfiguration()).thenReturn(mockedKernelConfig);
+
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
         HttpsClientRxImpl httpsClientRx = new HttpsClientRxImpl(mockedModuleContext, mockedContextLogger, mockedVertx);
 

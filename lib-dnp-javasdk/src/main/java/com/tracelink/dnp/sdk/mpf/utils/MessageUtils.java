@@ -9,7 +9,10 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -27,6 +30,8 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
@@ -63,10 +68,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import com.tracelink.wv.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -83,6 +90,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -92,6 +100,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
  */
 public class MessageUtils {
 
+    public static final String KAFKA_STORAGE_PAYLOAD_SIZE_KEY = "kafkaStoragePayloadSize";
     public static int MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT = 10240;
 
     public static final String DECIDER_MESSAGE_SERVICE_TYPE = "decider";
@@ -99,6 +108,8 @@ public class MessageUtils {
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
     public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
+    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
+    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
@@ -734,6 +745,8 @@ public class MessageUtils {
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
      * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param destinationTLRegion - Destination region for message
+     * @param originatingTLRegion - Region where message was created
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageFlow         - messageFlow information
@@ -742,6 +755,7 @@ public class MessageUtils {
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
+                                        String destinationTLRegion, String originatingTLRegion,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
@@ -759,8 +773,8 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO TL-2854 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-2854 update for cross-region functionality
+                .withDestinationTLRegion(destinationTLRegion)
+                .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -914,6 +928,85 @@ public class MessageUtils {
     }
 
     /**
+     * Get current TL region based on the aws region saved in environment variables
+     *
+     * @param contextLogger context logger
+     * @return Single of the TL region corresponding to the aws region found in the environment variables.
+     */
+    public static Single<Optional<String>> getCurrentTLRegion(ContextLogger contextLogger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, contextLogger))
+                .flatMap(regionUtils -> MessageUtils.getCurrentTLRegion(regionUtils, contextLogger))
+                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
+                .onErrorReturn(err -> Optional.empty());
+    }
+
+    /**
+     * Get current TL region based on the aws region saved in environment variables
+     *
+     * @param regionUtils   Region utils to get tl region from aws region
+     * @param contextLogger Context logger
+     * @return Single of the TL region corresponding to the aws region found in the environment variables.
+     */
+    public static Single<Optional<String>> getCurrentTLRegion(RegionUtils regionUtils, ContextLogger contextLogger) {
+        return regionUtils.getTlRegion(AwsUtils.loadRegion().id())
+                .map(Optional::ofNullable)
+                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
+                .onErrorReturn(err -> Optional.empty());
+    }
+
+    /**
+     * If admin message options are used, get the destination region, otherwise return an empty optional.
+     *
+     * @param messageOptions Message options to get specified destination region.
+     * @return Optional destination region if specified on admin message options
+     */
+    public static Optional<String> getDestinationTLRegion(MessageOptions messageOptions) {
+        return messageOptions instanceof AdminMessageOptions
+                ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
+                : Optional.empty();
+    }
+
+    /**
+     * Determine if the given outgoing message will be sent cross-region.
+     *
+     * @param outgoingMessage Outgoing message
+     * @return True if message will be sent as a multi-region message. False if message will be sent to current region
+     */
+    public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage) {
+        return StringUtils.isNotBlank(outgoingMessage.getDestinationTLRegion())
+                && !outgoingMessage.getDestinationTLRegion().equals(outgoingMessage.getOriginatingTLRegion());
+    }
+
+    /**
+     * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
+     *
+     * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.
+     * @param destinationTLRegion    Destination region for cross-region message.
+     * @return Forwarding outbound mpf message payload with destinationTLRegion and presignedS3MessageFile populated.
+     */
+    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithMessageFile(String presignedS3MessageFile,
+                                                                                      String destinationTLRegion) {
+        return new ForwardingOutboundMpfMessageV1().withData(new Data()
+                .withPresignedS3MessageFile(presignedS3MessageFile)
+                .withDestinationTLRegion(destinationTLRegion));
+    }
+
+    /**
+     * Create a forwarding outbound payload that contains multi-region message using appS3Message
+     *
+     * @param encodedMessage      Encoded message file of message being sent cross-region using this payload.
+     * @param destinationTLRegion Destination region for cross-region message.
+     * @return Forwarding outbound mpf message payload with destinationTLRegion and appS3Message populated.
+     */
+    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithEncodedMessage(String encodedMessage,
+                                                                                         String destinationTLRegion) {
+        return new ForwardingOutboundMpfMessageV1().withData(new Data()
+                .withAppS3Message(encodedMessage)
+                .withDestinationTLRegion(destinationTLRegion));
+    }
+
+    /**
      * Validate Message object that required fields are present.
      *
      * @param message Message object to validate
@@ -993,13 +1086,24 @@ public class MessageUtils {
     }
 
     /**
-     * Validate the messageOptions object is not null.
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
      *
-     * @param messageOptions MessageOptions to validate.
+     * @param messageOptions     MessageOptions to validate.
+     * @param availableTlRegions Available TL regions to validate specified destination region
+     * @param logger             Context logger
      */
-    public static void validateMessageOptions(MessageOptions messageOptions) {
+    public static void validateMessageOptions(MessageOptions messageOptions, List<String> availableTlRegions,
+                                              ContextLogger logger) {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
+        }
+        Optional<String> destinationRegion = getDestinationTLRegion(messageOptions);
+        if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
+            if (CollectionUtils.isEmpty(availableTlRegions)) {
+                logger.warn("No available TL regions were found, bypassing destination region validation.");
+            } else {
+                throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
+            }
         }
     }
 

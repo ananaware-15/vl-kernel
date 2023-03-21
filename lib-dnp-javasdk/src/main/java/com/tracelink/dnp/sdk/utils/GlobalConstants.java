@@ -22,7 +22,6 @@ public class GlobalConstants {
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION = "ignoreSolutionIdLookupException";
     public static final String SOLUTION_ID_KEY = "solutionId";
-    public static long MAX_PAYLOAD_SIZE_KAFKA_STORAGE = 1048576;
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
     public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
@@ -33,9 +32,13 @@ public class GlobalConstants {
     public static final String DEFAULT_MESSAGE_FLOW_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
+    public static final String MESSAGE_FLOW_DEFAULT_PAUSE_TYPE = "workflow-manager:messageFlowPayload:v1";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
+    public static final String INVALID_DESTINATION_REGION = "destinationRegion [%s] is not a valid TL region";
+    public static final String INVALID_ORIGINATING_REGION_FOR_REQUEST = "current region must be known when sending a"
+            + " cross-region request from a decider";
     public static final String FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE = "forwarding:outbound-fact-messageType:v1";
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE = "forwarding:outbound-request-messageType:v1";
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =

@@ -39,6 +39,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -117,6 +118,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
 
 
         Message message = new Message()
+                .withS3MessageKey("S3PathToFile")
                 .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
                 .withMessageFlow(new TLMessageFlowState().withWorkflowObjectType(DEFAULT_OBJECT_TYPE)
                         .withCurrentBaseState("whatever"));
@@ -252,10 +254,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
     }
 
-    //TODO TL-3066 Unignore for pause flow implementation
-    @Ignore
     @Test
-    public void testMoreThanOneTransitionPause() {
+    public void testMoreThanOneConditionSucceedsPause() {
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
         WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
         WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
@@ -269,8 +269,34 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .test()
                 .assertNoErrors()
                 .assertValue(response -> 0 == response.getRequestList().size())
-                .assertValue(response -> 1 == response.getFactList().size());
-        //TODO TL-3066 Add fact validation
+                .assertValue(response -> 1 == response.getFactList().size())
+                .assertValue(response -> StringUtils.equals(
+                        response.getFactList().get(0).getMessageType(), "PauseMessageFlowType"));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any());
+    }
+
+    @Test
+    public void testNoConditionsSucceedPause() {
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
+        WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
+                Completable.error(new BadRequestException(INVALID_TRANSITION)));
+
+        SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 0 == response.getRequestList().size())
+                .assertValue(response -> 1 == response.getFactList().size())
+                .assertValue(response -> StringUtils.equals(
+                        response.getFactList().get(0).getMessageType(), "PauseMessageFlowType"));
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
@@ -283,6 +309,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         workflowData.setBaseStates(new ArrayList<>());
         workflowData.setObjectTypeId("mockObjectTypeId");
         workflowData.setApplicationId("mockApplicationId");
+        workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
         ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
         transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy"));
         transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help"));

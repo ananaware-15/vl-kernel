@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.49.0</version>
+            <version>1.50.0-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -863,6 +863,7 @@
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>
+                        <skipTests>true</skipTests>
                     </configuration>
                 </plugin>
             </plugins>

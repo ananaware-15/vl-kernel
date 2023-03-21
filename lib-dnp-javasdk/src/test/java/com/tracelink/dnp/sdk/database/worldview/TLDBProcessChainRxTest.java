@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -348,8 +349,13 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getObjectFromStore());
     }
 
+    /**
+     * Tests saveOne without subType where requested and stored document don't have any subType.
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
     @Test
-    public void saveOneProcessorChainTest() throws Exception {
+    public void saveOneProcessorChain_withoutSubType_positiveTest() throws Exception {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
@@ -395,6 +401,150 @@ public class TLDBProcessChainRxTest {
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
         assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+    }
+
+    /**
+     * Tests saveOne with subType where requested and stored document are having same subType value, non-empty.
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void saveOneProcessorChain_withSubType_positiveTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        mockTLCustomizationCache(map);
+
+        String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withSubType.json");
+        mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(1, pipelineRequestContextList.size());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
+                pipelineRequestContext.getPayloadFromRequest());
+        assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
+        assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
+        assertEquals(pipelineRequestContext.getObjectId(), id);
+        assertEquals(pipelineRequestContext.getReasonForChange(), "");
+        assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+    }
+
+    /**
+     * Tests saveOne with subType where requested and stored document are having same subType value, empty.
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void saveOneProcessorChain_withBlankSubType_positiveTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        mockTLCustomizationCache(map);
+
+        String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withBlankSubType.json");
+        mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-blank-sub-type.json");
+        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(1, pipelineRequestContextList.size());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
+                pipelineRequestContext.getPayloadFromRequest());
+        assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
+        assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
+        assertEquals(pipelineRequestContext.getObjectId(), id);
+        assertEquals(pipelineRequestContext.getReasonForChange(), "");
+        assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+    }
+
+    /**
+     * Tests saveOne with subType where requested and stored document are not having same subType value.
+     * It expects to throw a BadRequestException.
+     *
+     * @throws Throwable : Throws {@link BadRequestException}
+     */
+    @Test(expected = BadRequestException.class)
+    public void saveOneProcessorChain_withSubType_negativeTest() throws Throwable {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        mockTLCustomizationCache(map);
+
+        String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
+        mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        try {
+            clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        } catch (Exception e) {
+            throw e.getCause();
+        }
     }
 
     @Test

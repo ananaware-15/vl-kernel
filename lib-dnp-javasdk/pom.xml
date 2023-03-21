@@ -863,7 +863,6 @@
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>
-                        <skipTests>true</skipTests>
                     </configuration>
                 </plugin>
             </plugins>

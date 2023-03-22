@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
@@ -17,6 +18,10 @@ import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
 
 public class JavaScriptExecutor extends AbstractPolyglotExecutor implements PolyglotExecutor {
+
+    public JavaScriptExecutor() {
+        super(Language.JavaScript);
+    }
 
     @Override
     protected Try<Value> execute(CompletableFuture<String> future,

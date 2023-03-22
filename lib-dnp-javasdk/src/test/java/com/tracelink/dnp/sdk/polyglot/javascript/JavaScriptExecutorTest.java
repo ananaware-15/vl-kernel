@@ -258,7 +258,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         Mockito.when(contextPool.borrowObject()).thenReturn(Try.success(contextReference));
 
         ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
-        Mockito.when(configurationClient.getValue(eq("polyExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
+        Mockito.when(configurationClient.getValue(eq("jsExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
 
         DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
         Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);

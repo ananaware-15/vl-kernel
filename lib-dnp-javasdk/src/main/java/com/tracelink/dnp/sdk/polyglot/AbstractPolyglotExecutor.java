@@ -21,6 +21,12 @@ import java.util.concurrent.TimeoutException;
 
 public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
+    private final PolyglotConfig polyglotConfig;
+
+    protected AbstractPolyglotExecutor(Language language) {
+        this.polyglotConfig = PolyglotConfig.builder().withLanguage(language).build();
+    }
+
     /**
      * Get a context from the pool and use it to execute the given source.
      *
@@ -42,7 +48,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                   String functionName,
                                   Object... functionArgs) {
         long timeout = (timeoutMs <= 0)
-                ? dnpContext.configuration().getValue("polyExecuteTimeoutMs", timeoutMs, Long.class)
+                ? polyglotConfig.getExecuteTimeout(dnpContext.configuration())
                 : timeoutMs;
 
         ContextLogger logger = dnpContext.log();

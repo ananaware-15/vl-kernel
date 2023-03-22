@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
@@ -1033,7 +1034,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Query query = new Query();
         query.setQueryStringQuery("john");
         query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
-        query.setLogicalOperator("OR");
+        query.setLogicalOperator(ESLogicalOperatorEnum.OR);
 
         QueryObject queryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)
@@ -1060,7 +1061,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Query query = new Query();
         query.setQueryStringQuery("john");
         query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
-        query.setLogicalOperator("AND");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
 
         QueryObject queryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)
@@ -1087,7 +1088,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Query query = new Query();
         query.setQueryStringQuery("john");
         query.setNestedQuery("dnpUser.hobbies.tag:\"basketball\"");
-        query.setLogicalOperator("AND");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
 
         QueryObject queryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)
@@ -2281,7 +2282,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Query query =  new Query();
         query.setNestedQuery("dnpUser.hobbies.location: \"court\"");
         query.setQueryStringQuery("john");
-        query.setLogicalOperator("AND");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
 
         QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)

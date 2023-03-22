@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
@@ -75,13 +76,19 @@ public class JsQueryObject {
 
         // If Query section is present
         if (json.containsKey(QUERY)) {
-            // Need to parse JSON Object to POJO
-            try {
-                ObjectMapper mapper = new ObjectMapper();
-                Query query = mapper.readValue(json.getJsonObject(QUERY).toString(), Query.class);
-                builder.withQuery(query);
-            } catch (JsonProcessingException e) {
-                throw new BadRequestException("query json is in incorrect form", e);
+            // Validate the logicalOperator
+            if (isValidLogicalOperator((json.getJsonObject(QUERY)).getString("logicalOperator"))) {
+                // Need to parse JSON Object to POJO
+                try {
+                    ObjectMapper mapper = new ObjectMapper();
+                    Query query = mapper.readValue(json.getJsonObject(QUERY).toString(), Query.class);
+                    builder.withQuery(query);
+                } catch (JsonProcessingException e) {
+                    throw new BadRequestException("query json is in incorrect form", e);
+                }
+            } else {
+                throw new BadRequestException("logicalOperator value can be "
+                        + Arrays.toString(ESLogicalOperatorEnum.values()) + " only.");
             }
         }
 
@@ -174,6 +181,21 @@ public class JsQueryObject {
         }
 
         return builder.build();
+    }
+
+    /**
+     * Checks if a given string represents a valid {@link ESLogicalOperatorEnum} enum value.
+     *
+     * @param logicalOperator the string to check
+     * @return true if the string is a valid ESLogicalOperatorEnum enum value, false otherwise
+     */
+    public static boolean isValidLogicalOperator(String logicalOperator) {
+        try {
+            ESLogicalOperatorEnum.valueOf(logicalOperator);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     @JsProperty(type = String.class,

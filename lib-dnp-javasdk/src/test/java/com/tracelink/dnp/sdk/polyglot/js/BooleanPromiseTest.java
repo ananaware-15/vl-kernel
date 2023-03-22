@@ -1,12 +1,12 @@
-package com.tracelink.dnp.sdk.polyglot.javascript;
+package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.polyglot.js.StringPromise;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
@@ -14,17 +14,16 @@ import org.junit.Test;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
-public class StringPromiseTest extends PromiseTestBase<String> {
+public class BooleanPromiseTest extends PromiseTestBase<Boolean> {
 
-    private static final String FUNC = "testString";
+    private static final String FUNC = "testBoolean";
 
     @Test
     public void testSuccess() {
-        String value = uuid();
+        Boolean value = RandomUtils.nextBoolean();
 
         TestContext testContext = new TestContext(context, logger, value);
         executor.execute(context, source, logger, 0, FUNC, testContext)
@@ -48,11 +47,11 @@ public class StringPromiseTest extends PromiseTestBase<String> {
     }
 
     @PolyglotHostObject
-    public static class TestContext extends BaseTestContext<String> {
+    public static class TestContext extends BaseTestContext<Boolean> {
 
-        private final String successValue;
+        private final Boolean successValue;
 
-        TestContext(PolyglotContext context, ContextLogger logger, String successValue) {
+        TestContext(PolyglotContext context, ContextLogger logger, Boolean successValue) {
             super(context, logger);
             this.successValue = successValue;
         }
@@ -67,15 +66,15 @@ public class StringPromiseTest extends PromiseTestBase<String> {
 
         @HostAccess.Export
         public Value getValue() {
-            Single<String> result = doWork()
+            Single<Boolean> result = doWork()
                     .delay(500, TimeUnit.MILLISECONDS)
                     .doOnEvent((ign, ex) -> logger.debug("DoWork complete ({})", ex == null ? "success" : "error"));
 
-            var promise = new StringPromise(context, logger, result);
+            var promise = new BooleanPromise(context, logger, result);
             return promise.toPromise();
         }
 
-        private Single<String> doWork() {
+        private Single<Boolean> doWork() {
             return isSuccess()
                     ? Single.fromCallable(() -> successValue)
                     : getError();

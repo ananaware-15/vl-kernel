@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.polyglot.javascript;
+package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;

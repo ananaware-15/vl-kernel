@@ -1,40 +1,35 @@
-package com.tracelink.dnp.sdk.polyglot.javascript;
+package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
-import com.tracelink.dnp.sdk.polyglot.js.ArrayBufferPromise;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
 
-import java.nio.ByteBuffer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
-public class ArrayBufferPromiseTest extends PromiseTestBase<ByteBuffer> {
+public class StringPromiseTest extends PromiseTestBase<String> {
 
-    private static final String FUNC = "testArrayBuffer";
+    private static final String FUNC = "testString";
 
     @Test
     public void testSuccess() {
-        byte[] array = RandomUtils.nextBytes(10);
-        ByteBuffer value = ByteBuffer.wrap(array);
+        String value = uuid();
 
         TestContext testContext = new TestContext(context, logger, value);
         executor.execute(context, source, logger, 0, FUNC, testContext)
                 .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
                 .map(resp -> {
-                    assertThat(resp.get("e0"), is((int) array[0]));
-                    assertThat(resp.get("e5"), is((int) array[5]));
+                    assertThat(resp.get("value"), is(value));
                     return resp;
                 })
                 .test()
@@ -42,8 +37,7 @@ public class ArrayBufferPromiseTest extends PromiseTestBase<ByteBuffer> {
                 .assertNoErrors();
 
         List<String> logs = captureLogs(2, FUNC);
-        assertThat(logs.get(0),
-                is(String.format("Success: %d %s", array.length, Arrays.toString(array).replaceAll("\\s+", ""))));
+        assertThat(logs.get(0), is("Success: " + value));
     }
 
     @Test
@@ -53,11 +47,11 @@ public class ArrayBufferPromiseTest extends PromiseTestBase<ByteBuffer> {
     }
 
     @PolyglotHostObject
-    public static class TestContext extends BaseTestContext<ByteBuffer> {
+    public static class TestContext extends BaseTestContext<String> {
 
-        private final ByteBuffer successValue;
+        private final String successValue;
 
-        TestContext(PolyglotContext context, ContextLogger logger, ByteBuffer successValue) {
+        TestContext(PolyglotContext context, ContextLogger logger, String successValue) {
             super(context, logger);
             this.successValue = successValue;
         }
@@ -72,15 +66,15 @@ public class ArrayBufferPromiseTest extends PromiseTestBase<ByteBuffer> {
 
         @HostAccess.Export
         public Value getValue() {
-            Single<ByteBuffer> result = doWork()
+            Single<String> result = doWork()
                     .delay(500, TimeUnit.MILLISECONDS)
                     .doOnEvent((ign, ex) -> logger.debug("DoWork complete ({})", ex == null ? "success" : "error"));
 
-            var promise = new ArrayBufferPromise(context, logger, result);
+            var promise = new StringPromise(context, logger, result);
             return promise.toPromise();
         }
 
-        private Single<ByteBuffer> doWork() {
+        private Single<String> doWork() {
             return isSuccess()
                     ? Single.fromCallable(() -> successValue)
                     : getError();

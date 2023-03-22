@@ -137,23 +137,20 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         String finalProcessNetworkId = processNetworkId;
         return MessageTimerUtils
                 .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
-                .andThen(Objects.isNull(messageFlowState)
-                        ? MessageTimerUtils.generateMPFHeaderForFact(
-                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE)
-                        : MessageTimerUtils.generateMPFHeaderForFact(
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
-                .flatMap(mpfHeaderInternal ->
+                .andThen(Single.defer(() ->
+                        RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                .flatMap(updatedMessageStack ->
                         //Check for message flow data, if it exists, send the timer message payload to
                         //the v3 submit timer handler.
                         Objects.isNull(messageFlowState)
                                 ? createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
                                 payload, messageType, messageService, timerName, msUntilExecute, translateClient,
                                 disableTranslate, defaultLogger, recurInterval, recurIntervalType,
-                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds)
+                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack)
                                 : createTimerMessagePayloadV2(header, mpfIntermediateMessage, message,
                                 payload, messageType, messageService, timerName, msUntilExecute, translateClient,
                                 disableTranslate, defaultLogger, recurInterval, recurIntervalType,
-                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, messageFlowState));
+                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack, messageFlowState));
     }
 
     /**
@@ -176,6 +173,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param finalProcessNetworkId     -final process network id
      * @param maxRetryCount             -max retry count
      * @param parkBackOffInSeconds      -pack back off in seconds
+     * @param updatedMessageStack
      * @param messageFlowState          -the message flow state
      * @return  New Fact Timer with a request payload.
      */
@@ -184,7 +182,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String payload, String messageType, String messageService, String timerName, long msUntilExecute,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger defaultLogger, int recurInterval,
             TimeUnit recurIntervalType, String finalProcessNetworkId, Integer maxRetryCount,
-            Long parkBackOffInSeconds, TLMessageFlowState messageFlowState) {
+            Long parkBackOffInSeconds,
+            List<MessageStackEntry> updatedMessageStack,
+            TLMessageFlowState messageFlowState) {
         return NotificationMessageUtils.createFactMessage(
                 defaultLogger,
                 MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
@@ -205,8 +205,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withProcessNetworkIdentifier(finalProcessNetworkId)
                                 .withContextualOwner(header.getContextualOwner())
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
-                                .withStack(Json.encode(RequestMessageUtils
-                                        .getUpdatedStackForRequestMessage(mpfIntermediateMessage)).orElse(""))
+                                .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)
@@ -239,6 +238,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param finalProcessNetworkId     -final process network id
      * @param maxRetryCount             -max retry count
      * @param parkBackOffInSeconds      -pack back off in seconds
+     * @param updatedMessageStack
      * @return  New Fact Timer with a request payload.
      */
     private static Single<Message> createTimerMessagePayloadV1(
@@ -246,7 +246,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String payload, String messageType, String messageService, String timerName, long msUntilExecute,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger defaultLogger, int recurInterval,
             TimeUnit recurIntervalType, String finalProcessNetworkId, Integer maxRetryCount,
-            Long parkBackOffInSeconds) {
+            Long parkBackOffInSeconds,
+            List<MessageStackEntry> updatedMessageStack) {
 
         return NotificationMessageUtils.createFactMessage(
                 defaultLogger,
@@ -268,8 +269,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withProcessNetworkIdentifier(finalProcessNetworkId)
                                 .withContextualOwner(header.getContextualOwner())
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
-                                .withStack(Json.encode(RequestMessageUtils
-                                        .getUpdatedStackForRequestMessage(mpfIntermediateMessage)).orElse(""))
+                                .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)

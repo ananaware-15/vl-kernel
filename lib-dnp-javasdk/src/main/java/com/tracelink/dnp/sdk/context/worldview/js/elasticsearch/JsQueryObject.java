@@ -76,19 +76,20 @@ public class JsQueryObject {
 
         // If Query section is present
         if (json.containsKey(QUERY)) {
+            String logicalOperator = json.getJsonObject(QUERY).getString("logicalOperator");
             // Validate the logicalOperator
-            if (isValidLogicalOperator((json.getJsonObject(QUERY)).getString("logicalOperator"))) {
+            if (logicalOperator == null || isValidLogicalOperator(logicalOperator)) {
                 // Need to parse JSON Object to POJO
                 try {
                     ObjectMapper mapper = new ObjectMapper();
                     Query query = mapper.readValue(json.getJsonObject(QUERY).toString(), Query.class);
                     builder.withQuery(query);
                 } catch (JsonProcessingException e) {
-                    throw new BadRequestException("query json is in incorrect form", e);
+                    throw new BadRequestException("Invalid JSON format in query parameter", e);
                 }
             } else {
-                throw new BadRequestException("logicalOperator value can be "
-                        + Arrays.toString(ESLogicalOperatorEnum.values()) + " (in capital letters) only.");
+                throw new BadRequestException("Invalid logicalOperator specified in query parameter. Allowed values "
+                        + "are " + Arrays.toString(ESLogicalOperatorEnum.values()) + " (in capital letters) only.");
             }
         }
 
@@ -101,7 +102,7 @@ public class JsQueryObject {
                         TypeAheadQuery.class);
                 builder.withTypeAheadQuery(typeAheadQuery);
             } catch (JsonProcessingException e) {
-                throw new BadRequestException("typeAheadQuery json is in incorrect form", e);
+                throw new BadRequestException("Invalid JSON format in typeAheadQuery parameter", e);
             }
         }
 

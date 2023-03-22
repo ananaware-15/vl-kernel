@@ -11,11 +11,11 @@ import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class PolyglotSourceBuilder {
 
-    private static final Map<Language, Function<PolyglotSourceBuilder, PolyglotSource>> SOURCE_FACTORIES;
+    private static final Map<Language, Function<PolyglotSourceBuilder, PolyglotSource>> FACTORIES;
 
     static {
-        SOURCE_FACTORIES = Maps.newHashMap();
-        SOURCE_FACTORIES.put(Language.JavaScript, JavaScriptPolyglotSource::new);
+        FACTORIES = Maps.newHashMap();
+        FACTORIES.put(Language.JavaScript, JavaScriptPolyglotSource::new);
     }
 
     private Language language;
@@ -89,7 +89,7 @@ public class PolyglotSourceBuilder {
      * @return PolyglotSource
      */
     public PolyglotSource build() {
-        var builder = SOURCE_FACTORIES.get(language);
+        var builder = FACTORIES.get(language);
         if (builder == null) {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }

@@ -8,11 +8,11 @@ import java.util.function.Supplier;
 
 public class PolyglotExecutorBuilder {
 
-    private static final Map<Language, Supplier<PolyglotExecutor>> EXECUTOR_FACTORIES;
+    private static final Map<Language, Supplier<PolyglotExecutor>> FACTORIES;
 
     static {
-        EXECUTOR_FACTORIES = Maps.newHashMap();
-        EXECUTOR_FACTORIES.put(Language.JavaScript, JavaScriptExecutor::new);
+        FACTORIES = Maps.newHashMap();
+        FACTORIES.put(Language.JavaScript, JavaScriptExecutor::new);
     }
 
     private Language language;
@@ -32,7 +32,7 @@ public class PolyglotExecutorBuilder {
      * @return PolyglotExecutor
      */
     public PolyglotExecutor build() {
-        var builder = EXECUTOR_FACTORIES.get(language);
+        var builder = FACTORIES.get(language);
         if (builder == null) {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }

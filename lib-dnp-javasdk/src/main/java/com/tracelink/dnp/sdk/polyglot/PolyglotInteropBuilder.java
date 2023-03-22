@@ -9,11 +9,11 @@ import java.util.function.Function;
 
 public class PolyglotInteropBuilder {
 
-    private static final Map<Language, Function<PolyglotInteropBuilder, PolyglotInterop>> INTEROP_FACTORIES;
+    private static final Map<Language, Function<PolyglotInteropBuilder, PolyglotInterop>> FACTORIES;
 
     static {
-        INTEROP_FACTORIES = Maps.newHashMap();
-        INTEROP_FACTORIES.put(Language.JavaScript, JavaScriptInterop::new);
+        FACTORIES = Maps.newHashMap();
+        FACTORIES.put(Language.JavaScript, JavaScriptInterop::new);
     }
 
     private Language language;
@@ -53,7 +53,7 @@ public class PolyglotInteropBuilder {
      * @return PolyglotInterop
      */
     public PolyglotInterop build() {
-        var builder = INTEROP_FACTORIES.get(language);
+        var builder = FACTORIES.get(language);
         if (builder == null) {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }

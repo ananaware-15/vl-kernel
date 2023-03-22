@@ -6,18 +6,17 @@ import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotEngine;
 import io.vertx.reactivex.core.Vertx;
 
 import java.lang.annotation.Annotation;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 public class PolyglotEngineBuilder {
 
-    private static final Map<Language, Function<PolyglotEngineBuilder, PolyglotEngine>> ENGINE_FACTORIES;
+    private static final Map<Language, Function<PolyglotEngineBuilder, PolyglotEngine>> FACTORIES;
 
     static {
-        ENGINE_FACTORIES = Maps.newHashMap();
-        ENGINE_FACTORIES.put(Language.JavaScript, JavaScriptPolyglotEngine::new);
+        FACTORIES = Maps.newHashMap();
+        FACTORIES.put(Language.JavaScript, JavaScriptPolyglotEngine::new);
     }
 
     private Language language;
@@ -87,7 +86,7 @@ public class PolyglotEngineBuilder {
      * @return PolyglotEngine
      */
     public PolyglotEngine build() {
-        var builder = ENGINE_FACTORIES.get(language);
+        var builder = FACTORIES.get(language);
         if (builder == null) {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }

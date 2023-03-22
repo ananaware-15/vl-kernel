@@ -17,6 +17,7 @@ public class MessageFlowState {
     private String currentSubState;
     private String messageSentForBstpa;
     private String executionCompleteForSstpa;
+    private boolean isPaused;
 
     /**
      * Gets workflow object type.
@@ -163,6 +164,35 @@ public class MessageFlowState {
         return this;
     }
 
+    /**
+     * Is paused boolean.
+     *
+     * @return the boolean
+     */
+    public boolean isPaused() {
+        return isPaused;
+    }
+
+    /**
+     * Sets paused.
+     *
+     * @param paused the paused
+     */
+    public void setPaused(boolean paused) {
+        isPaused = paused;
+    }
+
+    /**
+     * With paused message flow state.
+     *
+     * @param isPaused the is paused
+     * @return the message flow state
+     */
+    public MessageFlowState withPaused(boolean isPaused) {
+        this.isPaused = isPaused;
+        return this;
+    }
+
     @Override
     public String toString() {
         return "MessageFlowState{"
@@ -171,6 +201,7 @@ public class MessageFlowState {
                 + ", currentSubState='" + currentSubState + '\''
                 + ", messageSentForBstpa='" + messageSentForBstpa + '\''
                 + ", executionCompleteForSstpa='" + executionCompleteForSstpa + '\''
+                + ", isPaused='" + isPaused + '\''
                 + '}';
     }
 }

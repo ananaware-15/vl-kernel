@@ -288,6 +288,8 @@ public class TLEventBusClientTest {
      */
     @Test
     public void testExceptionInSend() {
+        System.out.println(">>> testExceptionInSend");
+
         HelloSchema req = new HelloSchema().withMessage("I am sent using RX");
 
         String topic = "demo:npe-request:v1";
@@ -297,6 +299,8 @@ public class TLEventBusClientTest {
 
     @Test
     public void testCircuitBreakerSlowHandler() {
+        System.out.println(">>> testCircuitBreakerSlowHandler");
+
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
         HelloSchema req;
@@ -332,6 +336,8 @@ public class TLEventBusClientTest {
 
     @Test
     public void testCircuitBreakerHandlerErrors() {
+        System.out.println(">>> testCircuitBreakerHandlerErrors");
+
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
         HelloSchema req;
@@ -374,7 +380,7 @@ public class TLEventBusClientTest {
                 .doOnSuccess(doOnSuccess::accept)
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -392,7 +398,7 @@ public class TLEventBusClientTest {
                     }
                 })
                 .test()
-                .awaitDone(30, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(ex -> {
                     assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
                     return exceptionClass.isInstance(ex);

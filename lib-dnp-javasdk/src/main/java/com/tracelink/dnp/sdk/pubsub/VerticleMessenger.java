@@ -28,6 +28,9 @@ public class VerticleMessenger {
 
     private final ListMultimap<VerticleTopic, SubscriptionInfo> subscriptionTable;
 
+    /**
+     * Construct VerticleMessenger.
+     */
     public VerticleMessenger() {
         ListMultimap<VerticleTopic, SubscriptionInfo> table =
                 Multimaps.newListMultimap(Maps.newHashMap(), Lists::newArrayList);

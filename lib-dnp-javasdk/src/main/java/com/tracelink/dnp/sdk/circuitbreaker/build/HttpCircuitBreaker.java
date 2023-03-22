@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.build;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -38,11 +39,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
         // Periodic check to see if TLDB container is up and healthy
         Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
         HttpClient httpClient = vertx.createHttpClient();
-
-        ExponentialRetryRx retry = ExponentialRetryRx.builder()
-                .withExponentialDelay(500, 1.5)
-                .withMaximumDelayInMilliseconds(15000)
-                .build();
+        ExponentialRetryRx retry = ResourceCircuitBreakerMonitor.retryBuilder().build();
 
         //noinspection ResultOfMethodCallIgnored
         httpClient.rxRequest(healthCheckRequestOptions)

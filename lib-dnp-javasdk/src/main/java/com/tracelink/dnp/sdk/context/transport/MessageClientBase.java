@@ -125,6 +125,24 @@ public class MessageClientBase {
     }
 
     /**
+     * Copy constructor.
+     *
+     * @param client - Client to copy
+     * @param logger - Context logger
+     */
+    public MessageClientBase(MessageClientBase client, ContextLogger logger) {
+        this.logger = logger;
+        this.header = client.header;
+        this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext, client.vertx);
+        this.moduleContext = client.moduleContext;
+        this.vertx = client.vertx;
+        this.contextReqs = client.contextReqs;
+        this.kafkaMetricTimer = client.kafkaMetricTimer;
+        this.kafkaMetricRecordSize = client.kafkaMetricRecordSize;
+        this.kafkaMetricThrottle = client.kafkaMetricThrottle;
+    }
+
+    /**
      * Initialize message client with reference to context.
      *
      * @param context TLContext

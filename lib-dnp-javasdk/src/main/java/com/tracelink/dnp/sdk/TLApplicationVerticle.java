@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -11,10 +11,10 @@ import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.NoOpPublicKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -38,6 +39,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.BackpressureStrategy;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -54,6 +56,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
@@ -138,7 +141,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
+        ResourceCircuitBreakerMonitor resourceCircuitBreakerMonitor = ResourceCircuitBreakerMonitor.getInstance();
+
+        AtomicLong lastLogTime = new AtomicLong(System.currentTimeMillis());
+        ExponentialRetryRx retryRx = ResourceCircuitBreakerMonitor.retryBuilder()
+                .withDoOnError((ex, count) -> {
+                    List<String> unhealthy = resourceCircuitBreakerMonitor.getUnhealthy();
+                    baseLogger.trace("Resources not ready, count={} {}", count, unhealthy);
+                    long now = System.currentTimeMillis();
+                    long diff = now - lastLogTime.get();
+                    if (diff > 10000) {
+                        baseLogger.warn("Still waiting for resource circuit breakers to close: {}", unhealthy);
+                        lastLogTime.set(now);
+                    }
+                })
+                .build();
+
+        return Maybe.just(resourceCircuitBreakerMonitor)
+                .filter(ResourceCircuitBreakerMonitor::isHealthy)
+                .switchIfEmpty(Maybe.error(new InternalServerErrorException("Resources not ready")))
+                .retryWhen(retryRx)
+                .ignoreElement()
+                .andThen(Completable.defer(() -> {
+                    baseLogger.info("Resources ready, starting application modules");
+                    return Observable.fromIterable(internalDelegates)
+                            .flatMapCompletable(InternalDelegate::onStartup);
+                }))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 

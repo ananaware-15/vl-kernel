@@ -134,7 +134,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return setupEventProcessorBuilder(config, handler)
                 .buildGeneric(parent.moduleContext.getPrefix())
                 .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(proc -> proc.register(startupContext))
+                .flatMapCompletable(proc -> proc.localRegister(startupContext))
                 .doOnComplete(() -> defaultLogger.info("Registered {} generic event handler [{}]",
                         getType(), handler.getInput()))
                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()

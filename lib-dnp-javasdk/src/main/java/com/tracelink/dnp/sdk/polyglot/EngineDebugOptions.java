@@ -148,4 +148,14 @@ public class EngineDebugOptions {
 
         return map;
     }
+
+    @Override
+    public String toString() {
+        return "EngineDebugOptions{" +
+                "inspect='" + inspect + '\'' +
+                ", path='" + path + '\'' +
+                ", debuggingSource='" + debuggingSource + '\'' +
+                ", debugHandlers=" + debugHandlers +
+                '}';
+    }
 }

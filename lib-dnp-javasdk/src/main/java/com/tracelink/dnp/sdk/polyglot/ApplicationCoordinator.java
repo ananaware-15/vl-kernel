@@ -244,6 +244,7 @@ public class ApplicationCoordinator {
                     .withLanguage(language)
                     .withLogger(logger)
                     .withFileSystem(fileSystem)
+                    .withModuleContext(moduleContext)
                     .withVertx(vertx)
                     .build();
         });

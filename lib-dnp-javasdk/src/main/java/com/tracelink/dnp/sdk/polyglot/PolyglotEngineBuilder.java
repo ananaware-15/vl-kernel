@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotEngine;
 import io.vertx.reactivex.core.Vertx;
 
@@ -23,6 +24,7 @@ public class PolyglotEngineBuilder {
     private Vertx vertx;
     private ContextLogger logger;
     private CachedFileSystem cachedFileSystem;
+    private ModuleContext moduleContext;
     private EngineDebugOptions debugOptions;
     private List<Class<? extends Annotation>> allowAccess;
 
@@ -59,6 +61,15 @@ public class PolyglotEngineBuilder {
 
     public PolyglotEngineBuilder withFileSystem(CachedFileSystem cachedFileSystem) {
         this.cachedFileSystem = cachedFileSystem;
+        return this;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public PolyglotEngineBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 

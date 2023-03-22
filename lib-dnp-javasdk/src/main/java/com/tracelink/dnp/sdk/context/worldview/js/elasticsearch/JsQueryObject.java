@@ -88,7 +88,7 @@ public class JsQueryObject {
                 }
             } else {
                 throw new BadRequestException("logicalOperator value can be "
-                        + Arrays.toString(ESLogicalOperatorEnum.values()) + " only.");
+                        + Arrays.toString(ESLogicalOperatorEnum.values()) + " (in capital letters) only.");
             }
         }
 

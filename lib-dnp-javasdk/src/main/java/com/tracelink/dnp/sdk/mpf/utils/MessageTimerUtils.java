@@ -129,9 +129,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         String finalProcessNetworkId = processNetworkId;
         return MessageTimerUtils
                 .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
-                .andThen(MessageTimerUtils.generateMPFHeaderForFact(
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .flatMap(mpfHeaderInternal -> NotificationMessageUtils.createFactMessage(
+                .andThen(Single.defer(() ->
+                        RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                .flatMap(updatedMessageStack -> NotificationMessageUtils.createFactMessage(
                         defaultLogger,
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV1()
@@ -151,8 +151,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(RequestMessageUtils
-                                                .getUpdatedStackForRequestMessage(mpfIntermediateMessage)).orElse(""))
+                                        .withStack(Json.encode(updatedMessageStack).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))
                                         .withCurrentRetryCount(message.getCurrentRetryCount())
                                         .withMaxRetryCount(maxRetryCount)

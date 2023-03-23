@@ -512,6 +512,61 @@ public class TLDBProcessChainRxTest {
     }
 
     /**
+     * Tests saveOne where requested document is not having subType field and
+     * TLDB stored document is having subType as null
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void saveOneProcessorChain_withNullSubTypeInTLdbAndWithoutSubTypeInReq_positiveTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        mockTLCustomizationCache(map);
+
+        String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withNullSubType.json");
+        mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_without-sub-type.json");
+        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(1, pipelineRequestContextList.size());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
+                pipelineRequestContext.getPayloadFromRequest());
+        assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
+        assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
+        assertEquals(pipelineRequestContext.getObjectId(), id);
+        assertEquals(pipelineRequestContext.getReasonForChange(), "");
+        assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+    }
+
+    /**
      * Tests saveOne with subType where requested and stored document are not having same subType value.
      * It expects to throw a BadRequestException.
      *

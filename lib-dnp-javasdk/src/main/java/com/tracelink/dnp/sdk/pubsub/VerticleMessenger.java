@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.pubsub;
 
+import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Multimaps;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -26,10 +26,15 @@ public class VerticleMessenger {
     public interface SubscriptionCallback extends Function<JsonObject, Completable> {
     }
 
-    private final Map<VerticleTopic, List<SubscriptionInfo>> subscriptionTable;
+    private final ListMultimap<VerticleTopic, SubscriptionInfo> subscriptionTable;
 
+    /**
+     * Construct VerticleMessenger.
+     */
     public VerticleMessenger() {
-        subscriptionTable = Maps.newConcurrentMap();
+        ListMultimap<VerticleTopic, SubscriptionInfo> table =
+                Multimaps.newListMultimap(Maps.newHashMap(), Lists::newArrayList);
+        subscriptionTable = Multimaps.synchronizedListMultimap(table);
     }
 
     /**
@@ -41,7 +46,7 @@ public class VerticleMessenger {
      */
     public String subscribe(VerticleTopic topic, SubscriptionCallback callback) {
         SubscriptionInfo subscriptionInfo = new SubscriptionInfo(topic, callback);
-        subscriptionTable.computeIfAbsent(topic, ign -> Lists.newArrayList()).add(subscriptionInfo);
+        subscriptionTable.put(topic, subscriptionInfo);
         return subscriptionInfo.id;
     }
 
@@ -53,11 +58,10 @@ public class VerticleMessenger {
      */
     public boolean unsubscribe(String subscriptionId) {
         return Lists.newArrayList(subscriptionTable.values()).stream()
-                .flatMap(Collection::stream)
                 .filter(Objects::nonNull)
                 .filter(info -> info.id.equals(subscriptionId))
                 .findFirst()
-                .map(sub -> subscriptionTable.get(sub.topic).remove(sub))
+                .map(sub -> subscriptionTable.remove(sub.topic, sub))
                 .orElse(false);
     }
 

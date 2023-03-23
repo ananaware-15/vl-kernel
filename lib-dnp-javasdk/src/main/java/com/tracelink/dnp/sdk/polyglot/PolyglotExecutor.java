@@ -18,7 +18,7 @@ public interface PolyglotExecutor {
      * @param functionArgs        - Function arguments
      * @return Execution result as a String
      */
-    Single<String> execute(GenericReferencedObjectPool<PolyglotContext> contextPool,
+    Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
                            DnpGuestContext dnpContext,
                            PolyglotSource source,
                            long timeoutMs,

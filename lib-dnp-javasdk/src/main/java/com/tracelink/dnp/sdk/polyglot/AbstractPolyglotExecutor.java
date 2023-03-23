@@ -40,7 +40,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
      * @return Execution result as a String
      */
     @Override
-    public Single<String> execute(GenericReferencedObjectPool<PolyglotContext> contextPool,
+    public Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
                                   DnpGuestContext dnpContext,
                                   PolyglotSource source,
                                   long timeoutMs,

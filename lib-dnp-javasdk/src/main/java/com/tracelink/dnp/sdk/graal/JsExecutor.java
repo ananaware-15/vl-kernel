@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
@@ -38,12 +37,6 @@ import java.util.concurrent.TimeoutException;
 
 public class JsExecutor implements PolyglotExecutor {
 
-    private final PolyglotExecutor executor;
-
-    public JsExecutor() {
-        executor = PolyglotExecutor.builder().withLanguage(Language.JavaScript).build();
-    }
-
     /**
      * Get a context from the pool and use it to execute the given source.
      *
@@ -56,37 +49,21 @@ public class JsExecutor implements PolyglotExecutor {
      * @param functionArgs        - Function arguments
      * @return Execution result as a String
      */
+    @SuppressWarnings("unchecked")
     @Override
-    public Single<String> execute(GenericReferencedObjectPool<PolyglotContext> contextPool,
+    public Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
                                   DnpGuestContext dnpContext,
                                   PolyglotSource source,
                                   long timeoutMs,
                                   boolean forceReleaseContext,
                                   String functionName,
                                   Object... functionArgs) {
-        return executor.execute(contextPool, dnpContext, source, timeoutMs,
-                forceReleaseContext, functionName, functionArgs);
-    }
-
-    /**
-     * Execute source via the context.
-     *
-     * @param context      - Polyglot context to use for execution
-     * @param source       - Source to execute
-     * @param logger       - Logger
-     * @param timeoutMs    - Execution timeout
-     * @param functionName - Name of function to execute
-     * @param functionArgs - Function arguments
-     * @return Execution result as a String
-     */
-    @Override
-    public Single<String> execute(PolyglotContext context,
-                                  PolyglotSource source,
-                                  ContextLogger logger,
-                                  long timeoutMs,
-                                  String functionName,
-                                  Object... functionArgs) {
-        return executor.execute(context, source, logger, timeoutMs, functionName, functionArgs);
+        return asyncExecute((GraalSource) source,
+                (GenericReferencedObjectPool<GraalContext>) contextPool,
+                (DnpContextJs) dnpContext,
+                timeoutMs,
+                functionName,
+                functionArgs);
     }
 
     /**
@@ -196,6 +173,28 @@ public class JsExecutor implements PolyglotExecutor {
         return result
                 .doOnDispose(exec::dispose)
                 .doOnEvent((ign, ex) -> exec.dispose());
+    }
+
+    /**
+     * Execute source via the context.
+     *
+     * @param context      - Polyglot context to use for execution
+     * @param source       - Source to execute
+     * @param logger       - Logger
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @return Execution result as a String
+     */
+    @Override
+    public Single<String> execute(PolyglotContext context,
+                                  PolyglotSource source,
+                                  ContextLogger logger,
+                                  long timeoutMs,
+                                  String functionName,
+                                  Object... functionArgs) {
+        return asyncExecute(logger, (GraalSource) source, (GraalContext) context,
+                timeoutMs, functionName, functionArgs);
     }
 
     /**

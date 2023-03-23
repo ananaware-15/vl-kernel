@@ -126,7 +126,7 @@ public class DnpContextJs implements TLContext {
                     .build();
             context.uncachedEval(timerSource);
 
-            this.jsJava.init(context, moduleContext, logger);
+            this.jsJava.init(context, logger);
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             this.context = context;

@@ -1,44 +1,49 @@
 package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
-import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * class for transforming java objects to Javascript objects.
  */
-public class JsJava {
+public class JsJava implements PolyglotInterop {
     private Value createPromiseFunction;
     private GraalContext context;
-    private ModuleContext moduleContext;
     private ContextLogger logger;
+
+    public JsJava() {
+    }
+
+    /**
+     * Construct JsJava.
+     *
+     * @param builder - Interop builder
+     */
+    public JsJava(PolyglotInteropBuilder builder) {
+        init((GraalContext) builder.getContext(), builder.getLogger());
+    }
 
     /**
      * Initialize the JsJava.
      *
-     * @param context       - GraalVM context
-     * @param moduleContext - Context of the module
-     * @param logger        - Logger
+     * @param context - GraalVM context
+     * @param logger  - Logger
      */
-    public void init(GraalContext context, ModuleContext moduleContext, ContextLogger logger) {
+    public void init(GraalContext context, ContextLogger logger) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
         this.context = context;
-        this.moduleContext = moduleContext;
         this.logger = logger;
-    }
-
-    public ModuleContext getModuleContext() {
-        return this.moduleContext;
     }
 
     private void verifyContextInitialization() {
@@ -139,5 +144,57 @@ public class JsJava {
     public Value toCompletable(Completable result) {
         JsPromise executor = new JsCompletable(result, context, logger);
         return this.createPromise((executor));
+    }
+
+    @Override
+    public Value toAsyncArrayBuffer(Single<ByteBuffer> result) {
+        return toPromiseArrayBuffer(result);
+    }
+
+    @Override
+    public Value toAsyncBoolean(Single<Boolean> result) {
+        return toPromiseBoolean(result);
+    }
+
+    @Override
+    public <T> Value toAsyncElasticsearchSearchResult(Single<T> result) {
+        return toPromiseElasticsearchSearchResultJson(result);
+    }
+
+    @Override
+    public <T> Value toAsyncObject(Single<T> result) {
+        return toPromiseJson(result);
+    }
+
+    @Override
+    public Value toAsyncObjectFromJson(Single<String> result) {
+        return toPromiseJsonFromString(result);
+    }
+
+    @Override
+    public Value toAsyncString(Single<String> result) {
+        return toPromiseString(result);
+    }
+
+    @Override
+    public Value toAsyncEmpty(Completable result) {
+        return toCompletable(result);
+    }
+
+    @Override
+    public <T> Value toGuestObject(T data) {
+        JsWrapper wrapper = new JsWrapper();
+        return wrapper.wrapForJavaScript(data);
+    }
+
+    @Override
+    public Value toGuestObjectFromJson(String data) {
+        JsWrapper wrapper = new JsWrapper();
+        return wrapper.wrapJsonForJavaScript(data);
+    }
+
+    @Override
+    public Value toGuestObjectFromByteBuffer(ByteBuffer byteBuffer) {
+        return context.getBindings(JsUtils.LANG).getMember("ArrayBuffer").newInstance(byteBuffer);
     }
 }

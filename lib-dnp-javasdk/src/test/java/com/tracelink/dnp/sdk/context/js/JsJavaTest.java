@@ -79,7 +79,7 @@ public class JsJavaTest extends JsTestBase {
 
         GraalContext context = contextRef.data();
         JsJava jsJava = new JsJava();
-        jsJava.init(context, moduleContext, logger);
+        jsJava.init(context, logger);
 
         String expectedValue = "Hello this is only a test";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());

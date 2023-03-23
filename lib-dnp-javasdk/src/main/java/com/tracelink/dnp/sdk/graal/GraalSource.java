@@ -1,16 +1,21 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSourceBuilder;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Source;
 
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Set;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
-public class GraalSource {
+public class GraalSource implements PolyglotSource {
+
+    private static final String MIME_TYPE = "application/javascript";
 
     private final Set<String> files = Sets.newHashSet();
     private Source source;
@@ -20,6 +25,30 @@ public class GraalSource {
         this.source = source;
         this.id = uuid();
         this.files.add(source.getName());
+    }
+
+    /**
+     * Construct GraalSource.
+     *
+     * @param builder - Source builder
+     */
+    public GraalSource(PolyglotSourceBuilder builder) {
+        Source.Builder sourceBuilder;
+
+        Path path = builder.getPath();
+        if (path != null) {
+            sourceBuilder = Source.newBuilder(JsUtils.LANG, path.toFile()).name(builder.getName());
+        } else {
+            sourceBuilder = Source.newBuilder(JsUtils.LANG, builder.getCharacters(), builder.getName());
+        }
+
+        this.id = uuid();
+        this.files.add(builder.getName());
+        this.source = sourceBuilder
+                .cached(builder.isCached())
+                .internal(builder.isInternal())
+                .mimeType(MIME_TYPE)
+                .buildLiteral();
     }
 
     public Source getSource() {

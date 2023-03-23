@@ -4,6 +4,8 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.context.transport.EventClientBase;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -46,6 +48,14 @@ public class DnpContextImplTest extends ContextTestHelper {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         DnpContextImpl copy = new DnpContextImpl(source, logger);
         assertThat(copy.log(), is(logger));
+
+        ContextLogger eventLogger =
+                Whitebox.getInternalState(copy.transport().events(), ContextLogger.class, EventClientBase.class);
+        assertThat(eventLogger, is(logger));
+
+        ContextLogger messageLogger =
+                Whitebox.getInternalState(copy.transport().messages(), ContextLogger.class, MessageClientBase.class);
+        assertThat(messageLogger, is(logger));
     }
 
     @Test(expected = IllegalArgumentException.class)

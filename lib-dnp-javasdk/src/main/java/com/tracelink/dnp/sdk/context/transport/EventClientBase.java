@@ -87,6 +87,15 @@ public class EventClientBase {
         this.moduleContext = builder.getModuleContext();
     }
 
+    protected EventClientBase(EventClientBase client, ContextLogger logger) {
+        this.vertx = client.vertx;
+        this.header = client.header;
+        this.logger = logger;
+        this.utils = new EventUtils(client.utils, logger);
+        this.prefixLookupManager = client.prefixLookupManager;
+        this.moduleContext = client.moduleContext;
+    }
+
     protected Single<String> getAppName(String topic) {
         return Try.ofNullable(header)
                 .map(HeadersInternalRequestHeaderV2::getContext)

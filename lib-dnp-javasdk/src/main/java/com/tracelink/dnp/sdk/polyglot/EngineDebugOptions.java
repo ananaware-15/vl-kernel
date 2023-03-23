@@ -151,11 +151,11 @@ public class EngineDebugOptions {
 
     @Override
     public String toString() {
-        return "EngineDebugOptions{" +
-                "inspect='" + inspect + '\'' +
-                ", path='" + path + '\'' +
-                ", debuggingSource='" + debuggingSource + '\'' +
-                ", debugHandlers=" + debugHandlers +
-                '}';
+        return "EngineDebugOptions{"
+                + "inspect='" + inspect + '\''
+                + ", path='" + path + '\''
+                + ", debuggingSource='" + debuggingSource + '\''
+                + ", debugHandlers=" + debugHandlers
+                + '}';
     }
 }

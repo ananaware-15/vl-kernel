@@ -342,9 +342,8 @@ public class TranslateClientImpl implements TranslateClient {
         var internalLocale = StringUtils.isNotEmpty(locale) ? locale : this.locale;
         internalLocale = validIETFOrDefaultLocale(internalLocale);
 
-        logger.debug("Translate Client: Language-" + internalLanguage + " locale-" + internalLocale + " appName- "
-                + appNames + " solutionId-" + solutionId + " rootSolutionIds-" + rootSolutionId + " keys"
-                + Arrays.toString(keys));
+        logger.debug("Translate Client: Language:{} locale:{} appNames:{} solutionId:{} rootSolutionIds:{} keys:{}",
+                internalLanguage, internalLocale, appNames, solutionId, rootSolutionId, Arrays.toString(keys));
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys),
                 solutionId);
         Map<String, String> rootSolnResourceKeyValueMap = new HashMap<>();
@@ -444,7 +443,7 @@ public class TranslateClientImpl implements TranslateClient {
                 .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
                 .findFirst()
                 .map(LocalizedValueTypeDefinition::getValue)
-                .orElse(handleDefaultLangV2(language, resource.getDefaultLanguage(), key, valueList));
+                .orElseGet(() -> handleDefaultLangV2(language, resource.getDefaultLanguage(), key, valueList));
     }
 
     private String handleDefaultLangV1(String language, String key,
@@ -456,7 +455,7 @@ public class TranslateClientImpl implements TranslateClient {
                         && (Boolean) valueTypeDef.getAdditionalProperties().get("isDefault"))
                 .findFirst()
                 .map(LocalizedValueTypeDefinition::getValue)
-                .orElse(handleError(key, language));
+                .orElseGet(() -> handleError(key, language));
     }
 
     private String handleDefaultLangV2(String language, String defaultLanguage,
@@ -467,7 +466,7 @@ public class TranslateClientImpl implements TranslateClient {
                 .filter(def -> def.getLanguage().equals(defaultLanguage))
                 .findFirst()
                 .map(LocalizedValueTypeDefinition::getValue)
-                .orElse(handleDefaultLangV1(language, key, valueList));
+                .orElseGet(() -> handleDefaultLangV1(language, key, valueList));
     }
 
     private Data getLocalizedValuesV2(String encodedResourceValue) {

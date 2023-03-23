@@ -144,6 +144,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
      * @return HostAccess builder
      */
     protected HostAccess.Builder createHostAccessBuilder() {
+        //noinspection unchecked
         return HostAccess.newBuilder(HostAccess.EXPLICIT)
                 .allowArrayAccess(true)
                 .allowBufferAccess(true)
@@ -191,6 +192,22 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                             final Value it = Value.asValue(v);
                             return it.hasArrayElements();
                         }, ArrayList::new)
+
+                // Map List<String> to String[]
+                .targetTypeMapping(
+                        List.class,
+                        String[].class, v -> {
+                            boolean result = false;
+                            final Value it = Value.asValue(v);
+                            if (it.hasArrayElements()) {
+                                if (it.getArraySize() > 0 && it.getArrayElement(0).isString()) {
+                                    result = true;
+                                } else if (it.getArraySize() == 0) {
+                                    result = true;
+                                }
+                            }
+                            return result;
+                        }, x -> (String[]) x.toArray(String[]::new))
 
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(

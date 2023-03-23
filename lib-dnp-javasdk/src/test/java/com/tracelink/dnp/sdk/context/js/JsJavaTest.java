@@ -83,7 +83,7 @@ public class JsJavaTest extends JsTestBase {
 
         String expectedValue = "Hello this is only a test";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());
-        Value val = jsJava.toPromiseArrayBuffer(Single.just(byteBuffer));
+        Value val = jsJava.toAsyncArrayBuffer(Single.just(byteBuffer));
 
         ProxyExecutable onResolve = onResoleArguments -> {
             Value arg = onResoleArguments[0];

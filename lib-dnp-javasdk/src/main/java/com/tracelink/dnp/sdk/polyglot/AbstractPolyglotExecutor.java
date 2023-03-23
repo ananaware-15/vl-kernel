@@ -48,7 +48,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                   String functionName,
                                   Object... functionArgs) {
         long timeout = (timeoutMs <= 0)
-                ? polyglotConfig.getExecuteTimeout(dnpContext.configuration())
+                ? polyglotConfig.getExecuteTimeout(dnpContext.config())
                 : timeoutMs;
 
         ContextLogger logger = dnpContext.log();

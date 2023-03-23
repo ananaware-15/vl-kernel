@@ -90,7 +90,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
 
         DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
         Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
-        Mockito.when(dnpContext.configuration()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.config()).thenReturn(configurationClient);
         Mockito.when(dnpContext.log()).thenReturn(logger);
 
         ApplicationEntity entity = new ApplicationEntity(Language.JavaScript, "main",

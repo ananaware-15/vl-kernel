@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -23,15 +24,19 @@ import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
+import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
-public class DnpContextJs implements TLContext {
+public class DnpContextJs implements DnpGuestContext, TLContext {
 
-    private final JsJava jsJava;
+    private final JsInteropDelegate jsInteropDelegate;
     private final JsWrapper jsWrapper;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
@@ -57,21 +62,21 @@ public class DnpContextJs implements TLContext {
      * @param moduleContext - Module context
      */
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
-        this.jsJava = new JsJava();
+        this.jsInteropDelegate = new JsInteropDelegate();
         this.jsWrapper = new JsWrapper();
         this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
         this.headers = delegate.headers();
         this.instanceCacheClient = new InstanceCacheClientJS(moduleContext);
         this.logger = new ContextLoggerJs(delegate.log());
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
-        this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
-        this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
+        this.policyClient = new PolicyClientJs(delegate.policy(), jsInteropDelegate);
+        this.secretClient = new SecretClientJs(delegate.secret(), jsInteropDelegate);
         this.timerClient = new TimerClientJs(delegate.timer());
-        this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
+        this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
-        this.httpsClient = new HttpsClientJs(delegate.https(), jsJava, jsWrapper);
+        this.httpsClient = new HttpsClientJs(delegate.https(), jsInteropDelegate, jsWrapper);
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -83,7 +88,7 @@ public class DnpContextJs implements TLContext {
      * @param logger    - Logger
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
-        this.jsJava = contextJs.jsJava;
+        this.jsInteropDelegate = contextJs.jsInteropDelegate;
         this.jsWrapper = contextJs.jsWrapper;
         this.configuration = contextJs.configuration;
         this.headers = contextJs.headers;
@@ -126,7 +131,12 @@ public class DnpContextJs implements TLContext {
                     .build();
             context.uncachedEval(timerSource);
 
-            this.jsJava.init(context, logger);
+            PolyglotInterop interop = PolyglotInterop.builder()
+                    .withLanguage(Language.JavaScriptLegacy)    // TODO Pick correct language
+                    .withContext(context)
+                    .withLogger(logger)
+                    .build();
+            this.jsInteropDelegate.initialize(interop);
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             this.context = context;
@@ -134,6 +144,17 @@ public class DnpContextJs implements TLContext {
         } finally {
             context.leave();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
+        return init((ReferencedObject<GraalContext>) contextRef);
+    }
+
+    @Override
+    public ConfigurationClient config() {
+        return dnpContextRx.configuration();
     }
 
     public GraalContext getContext() {

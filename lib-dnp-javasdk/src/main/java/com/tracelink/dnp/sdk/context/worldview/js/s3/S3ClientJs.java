@@ -8,9 +8,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.buffer.Buffer;
@@ -31,9 +31,9 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 public class S3ClientJs {
 
     private final S3ClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    public S3ClientJs(S3ClientRx delegate, JsJava jsJava) {
+    public S3ClientJs(S3ClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -65,7 +65,7 @@ public class S3ClientJs {
     public Value doesObjectExist(String s3Type, String keyRelative, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.doesObjectExist(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options));
-        return jsJava.toPromiseBoolean(result);
+        return jsJava.toAsyncBoolean(result);
     }
 
     /**
@@ -121,7 +121,7 @@ public class S3ClientJs {
                 .map(JsHeadObjectResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsHeadObjectResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -173,7 +173,7 @@ public class S3ClientJs {
         var result = delegate.getTags(s3TypeEnum, keyRelative, null)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -205,7 +205,7 @@ public class S3ClientJs {
         var result = delegate.getTags(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -237,7 +237,7 @@ public class S3ClientJs {
         var result = delegate.getMetadata(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -265,7 +265,7 @@ public class S3ClientJs {
         var result = delegate.getMetadata(s3TypeEnum, keyRelative, null)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -295,7 +295,7 @@ public class S3ClientJs {
                 .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -328,7 +328,7 @@ public class S3ClientJs {
                 .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -358,7 +358,7 @@ public class S3ClientJs {
                 .map(ByteBuffer::wrap)
                 .defaultIfEmpty(ByteBuffer.allocate(0))
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseArrayBuffer(result);
+        return jsJava.toAsyncArrayBuffer(result);
     }
 
     /**
@@ -391,7 +391,7 @@ public class S3ClientJs {
                 .map(ByteBuffer::wrap)
                 .defaultIfEmpty(ByteBuffer.allocate(0))
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseArrayBuffer(result);
+        return jsJava.toAsyncArrayBuffer(result);
     }
 
     /**
@@ -421,7 +421,7 @@ public class S3ClientJs {
                 .map(String::new)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -454,7 +454,7 @@ public class S3ClientJs {
                 .map(String::new)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -520,7 +520,7 @@ public class S3ClientJs {
                 com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -586,7 +586,7 @@ public class S3ClientJs {
                 data.getBytes(),
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -678,7 +678,7 @@ public class S3ClientJs {
                 com.tracelink.dnp.utils.parser.JsonObject.of(data.getMap()),
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -745,7 +745,7 @@ public class S3ClientJs {
                 data.getBytes(),
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -840,7 +840,7 @@ public class S3ClientJs {
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -916,7 +916,7 @@ public class S3ClientJs {
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -979,7 +979,7 @@ public class S3ClientJs {
                 .map(JsListObjectVersionsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectVersionsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1005,7 +1005,7 @@ public class S3ClientJs {
     public Value deleteObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.deleteObject(s3TypeEnum, keyRelative);
-        return jsJava.toPromiseBoolean(result);
+        return jsJava.toAsyncBoolean(result);
     }
 
     /**
@@ -1033,7 +1033,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.deleteObjects(s3TypeEnum, keyRelatives)
                 .map(JsDeleteObjectsResponseV1::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1066,7 +1066,7 @@ public class S3ClientJs {
                 keyRelative,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsDeleteObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1123,7 +1123,7 @@ public class S3ClientJs {
                 keyRelatives,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsDeleteObjectsResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1186,7 +1186,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         S3Options s3OptionsJava = JsS3Options.toS3Options(s3Options);
         var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes, s3OptionsJava);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1208,7 +1208,7 @@ public class S3ClientJs {
     public Value getPresignedObjectString(String presignedUrl) {
         var result = delegate.getPresignedObjectBytes(presignedUrl)
                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1230,7 +1230,7 @@ public class S3ClientJs {
     public Value getPresignedObjectBytes(String presignedUrl) {
         var result = delegate.getPresignedObjectBytes(presignedUrl)
                 .map(ByteBuffer::wrap);
-        return jsJava.toPromiseArrayBuffer(result);
+        return jsJava.toAsyncArrayBuffer(result);
     }
 
     /**
@@ -1287,7 +1287,7 @@ public class S3ClientJs {
                 data.getBytes(),
                 JsS3PresignedUrlParams.toS3PresignedUrlParams(urlParams))
                 .map(JsPutPresignedObjectBytesResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1314,7 +1314,7 @@ public class S3ClientJs {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.createMultipartUpload(s3TypeEnum, keyRelative)
                 .map(JsCreateMultipartUploadResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1364,7 +1364,7 @@ public class S3ClientJs {
                 partNumber,
                 uploadId)
                 .map(JsCompletedPart::fromAws);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1418,7 +1418,7 @@ public class S3ClientJs {
                 singleWithParts.flatMap(awsParts ->
                         delegate.completeMultipartUpload(s3TypeEnum, keyRelative, awsParts, uploadId))
                         .map(JsCompleteMultipartUploadResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1457,7 +1457,7 @@ public class S3ClientJs {
 
         var result = delegate.abortMultipartUpload(s3TypeEnum, keyRelative, uploadId)
                 .map(JsAbortMultipartUploadResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1492,7 +1492,7 @@ public class S3ClientJs {
         }
 
         var result = delegate.generatePresignedUrl(presignedRequest);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1527,7 +1527,7 @@ public class S3ClientJs {
         }
 
         var result = delegate.generatePresignedUrlV2(presignedRequest);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1573,7 +1573,7 @@ public class S3ClientJs {
                 destinationS3TypeEnum, destinationKeyRelative, JsS3Options.toS3Options(s3Options))
                 .map(JsPutObjectResponse::fromAwsResponse);
 
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1644,7 +1644,7 @@ public class S3ClientJs {
                 destinationS3TypeEnum, destinationKeyRelative)
                 .map(JsPutObjectResponse::fromAwsResponse);
 
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1685,7 +1685,7 @@ public class S3ClientJs {
                 base64Encoded,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1722,7 +1722,7 @@ public class S3ClientJs {
                 base64Encoded,
                 null
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1762,7 +1762,7 @@ public class S3ClientJs {
                 base64Encoded,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1797,7 +1797,7 @@ public class S3ClientJs {
                 base64Encoded,
                 null
         ).map(JsPutObjectResponse::fromAwsResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -1831,7 +1831,7 @@ public class S3ClientJs {
                 .map(res -> res.toString())
                 .defaultIfEmpty("")
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1861,7 +1861,7 @@ public class S3ClientJs {
                 .map(res -> res.toString())
                 .defaultIfEmpty("")
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -1883,6 +1883,6 @@ public class S3ClientJs {
     public Value getPresignedObjectAsBase64Encoded(String presignedUrl) {
         var result = delegate.getPresignedObjectAsBase64Encoded(presignedUrl)
                 .map(res -> res.toString());
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 }

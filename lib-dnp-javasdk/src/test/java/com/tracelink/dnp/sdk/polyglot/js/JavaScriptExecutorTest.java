@@ -262,7 +262,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
         Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
-        Mockito.when(dnpContext.configuration()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.config()).thenReturn(configurationClient);
         Mockito.when(dnpContext.log()).thenReturn(logger);
 
         PolyglotSource source = createCachedSource("simple.js");

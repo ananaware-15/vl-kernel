@@ -6,9 +6,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
@@ -21,7 +21,7 @@ import java.util.Map;
 public class HttpsClientJs {
 
     private final HttpsClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
     private final JsWrapper jsWrapper;
 
     /**
@@ -31,7 +31,7 @@ public class HttpsClientJs {
      * @param jsJava    - JS to Java Translator (for standard objects)
      * @param jsWrapper - JS to Java Translator (mainly for async objects such as Promise/Single)
      */
-    public HttpsClientJs(HttpsClientRx delegate, JsJava jsJava, JsWrapper jsWrapper) {
+    public HttpsClientJs(HttpsClientRx delegate, PolyglotInterop jsJava, JsWrapper jsWrapper) {
         this.delegate = delegate;
         this.jsJava = jsJava;
         this.jsWrapper = jsWrapper;
@@ -104,6 +104,6 @@ public class HttpsClientJs {
         } else { // call POST API with custom headers
             javaResult = delegate.post(host, path, javaData, javaHeaders);
         }
-        return jsJava.toPromiseJson(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
+        return jsJava.toAsyncObject(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
     }
 }

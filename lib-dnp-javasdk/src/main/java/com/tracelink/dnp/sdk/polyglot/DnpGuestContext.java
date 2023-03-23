@@ -9,17 +9,17 @@ public interface DnpGuestContext {
     /**
      * Initialize the DNP context with the given polyglot context.
      *
-     * @param context - Polyglot context
+     * @param contextRef - Polyglot context reference
      * @return The current DNP context, for chaining
      */
-    DnpGuestContext initialize(ReferencedObject<PolyglotContext> context);
+    DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef);
 
     /**
      * Get the context configuration.
      *
      * @return Configuration
      */
-    ConfigurationClient configuration();
+    ConfigurationClient config();
 
     /**
      * Get the context logger.

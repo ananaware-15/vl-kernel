@@ -5,9 +5,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -17,9 +17,9 @@ import org.graalvm.polyglot.Value;
 public class PolicyClientJs {
 
     private final PolicyClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    public PolicyClientJs(PolicyClientRx delegate, JsJava jsJava) {
+    public PolicyClientJs(PolicyClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -42,7 +42,7 @@ public class PolicyClientJs {
     @HostAccess.Export
     public Value verify(String policyName) {
         Single<Boolean> result = delegate.verify(policyName);
-        return jsJava.toPromiseBoolean(result);
+        return jsJava.toAsyncBoolean(result);
     }
 
     /**
@@ -70,7 +70,7 @@ public class PolicyClientJs {
                 com.tracelink.dnp.utils.parser.JsonObject.of(jsonObject.getMap());
 
         Single<Boolean> result = delegate.verify(policyName, tlJsonObject);
-        return jsJava.toPromiseBoolean(result);
+        return jsJava.toAsyncBoolean(result);
     }
 
     /**
@@ -91,7 +91,7 @@ public class PolicyClientJs {
     @HostAccess.Export
     public Value evaluate(String policyName) {
         Single<com.tracelink.dnp.utils.parser.JsonObject> result = delegate.evaluate(policyName);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -119,7 +119,7 @@ public class PolicyClientJs {
                 com.tracelink.dnp.utils.parser.JsonObject.of(jsonObject.getMap());
 
         Single<com.tracelink.dnp.utils.parser.JsonObject> result = delegate.evaluate(policyName, tlJsonObject);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**

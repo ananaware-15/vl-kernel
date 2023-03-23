@@ -6,8 +6,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -17,9 +17,9 @@ import java.util.List;
 public class ElasticsearchClientJs {
 
     private final ElasticsearchClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    public ElasticsearchClientJs(ElasticsearchClientRx delegate, JsJava jsJava) {
+    public ElasticsearchClientJs(ElasticsearchClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -48,7 +48,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.index(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -75,7 +75,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.update(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -102,7 +102,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.create(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -129,7 +129,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.delete(indexType, keys)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
 
     }
 
@@ -157,7 +157,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.get(indexType, keys)
                 .map(JsMultiGetResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
 
     }
 
@@ -187,7 +187,7 @@ public class ElasticsearchClientJs {
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
                 .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseElasticsearchSearchResultJson(result);
+        return jsJava.toAsyncElasticsearchSearchResult(result);
 
     }
 }

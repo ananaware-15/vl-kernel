@@ -38,35 +38,6 @@ import java.util.concurrent.TimeoutException;
 public class JsExecutor implements PolyglotExecutor {
 
     /**
-     * Get a context from the pool and use it to execute the given source.
-     *
-     * @param contextPool         - Pool of polyglot contexts to use for execution
-     * @param dnpContext          - DNP context
-     * @param source              - Source to execute
-     * @param timeoutMs           - Execution timeout
-     * @param forceReleaseContext - Forcibly release the polyglot context once execution completes
-     * @param functionName        - Name of function to execute
-     * @param functionArgs        - Function arguments
-     * @return Execution result as a String
-     */
-    @SuppressWarnings("unchecked")
-    @Override
-    public Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
-                                  DnpGuestContext dnpContext,
-                                  PolyglotSource source,
-                                  long timeoutMs,
-                                  boolean forceReleaseContext,
-                                  String functionName,
-                                  Object... functionArgs) {
-        return asyncExecute((GraalSource) source,
-                (GenericReferencedObjectPool<GraalContext>) contextPool,
-                (DnpContextJs) dnpContext,
-                timeoutMs,
-                functionName,
-                functionArgs);
-    }
-
-    /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
      * function of the source code of this entity asynchronously.
      * When the execution is done the graal context is returned to the pool.
@@ -173,6 +144,35 @@ public class JsExecutor implements PolyglotExecutor {
         return result
                 .doOnDispose(exec::dispose)
                 .doOnEvent((ign, ex) -> exec.dispose());
+    }
+
+    /**
+     * Get a context from the pool and use it to execute the given source.
+     *
+     * @param contextPool         - Pool of polyglot contexts to use for execution
+     * @param dnpContext          - DNP context
+     * @param source              - Source to execute
+     * @param timeoutMs           - Execution timeout
+     * @param forceReleaseContext - Forcibly release the polyglot context once execution completes
+     * @param functionName        - Name of function to execute
+     * @param functionArgs        - Function arguments
+     * @return Execution result as a String
+     */
+    @SuppressWarnings("unchecked")
+    @Override
+    public Single<String> execute(GenericReferencedObjectPool<? extends PolyglotContext> contextPool,
+                                  DnpGuestContext dnpContext,
+                                  PolyglotSource source,
+                                  long timeoutMs,
+                                  boolean forceReleaseContext,
+                                  String functionName,
+                                  Object... functionArgs) {
+        return asyncExecute((GraalSource) source,
+                (GenericReferencedObjectPool<GraalContext>) contextPool,
+                (DnpContextJs) dnpContext,
+                timeoutMs,
+                functionName,
+                functionArgs);
     }
 
     /**

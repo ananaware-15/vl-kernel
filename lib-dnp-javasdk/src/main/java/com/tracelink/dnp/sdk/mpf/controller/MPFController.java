@@ -19,8 +19,8 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
@@ -34,8 +34,12 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
-
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -45,12 +49,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-import io.micrometer.core.instrument.Counter;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
@@ -68,6 +66,7 @@ public class MPFController {
     private final MPFKafkaConfig config;
     private final MPFS3Client mpfs3Client;
     private final TLMessagePipelineManager pipelineManager;
+    private final String appName;
 
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
@@ -84,6 +83,7 @@ public class MPFController {
     public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
         this.pipelineManager = pipelineManager;
+        this.appName = pipelineManager.getModuleContext().getAppName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
         this.mpfs3Client = mpfs3Client;
@@ -226,7 +226,7 @@ public class MPFController {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
             String messageType = messageAdapter.getMessageType();
-            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, pipelineManager.getModuleContext().getAppName())
+            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, appName)
                     && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
                 messageAdapter.getMessageLogger()
                         .warn("No dead letter has been configured, the message will be just committed");
@@ -471,7 +471,6 @@ public class MPFController {
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
                                                              String messageServiceName) {
         String messageType = messageAdapter.getMessageType();
-        String appName = pipelineManager.getModuleContext().getAppName();
         String owner = messageAdapter.getContextualOwner();
 
         return PropertiesUtils.disableRouting()
@@ -510,7 +509,7 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(pipelineManager.getModuleContext().getAppName(), owner,
+                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner,
                         messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
                         messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()

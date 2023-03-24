@@ -74,8 +74,15 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .withConfigMap(config)
                 .build();
 
-        applicationCoordinator = new ApplicationCoordinator(Language.JavaScript, vertx, moduleContext,
-                verticleMessenger, fileSystem, logger);
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withLanguage(Language.JavaScript)
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withMessenger(verticleMessenger)
+                .withFileSystem(fileSystem)
+                .withLogger(logger)
+                .build()
+                .get();
 
         // Verify the coordinator created the standard pool
         GenericReferencedObjectPool<PolyglotContext> standardPool =

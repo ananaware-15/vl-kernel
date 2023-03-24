@@ -38,6 +38,15 @@ public class JsLanguageProviderTest {
         assertThat(JsLanguageProvider.getLanguage(context), is(Language.JavaScript));
     }
 
+    @Test
+    public void testContextJs() {
+        configureFeatureToggleClient(true);
+        DnpContextRx context = PowerMockito.mock(DnpContextRx.class);
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.contextRx()).thenReturn(context);
+        assertThat(JsLanguageProvider.getLanguage(contextJs), is(Language.JavaScript));
+    }
+
     private void configureFeatureToggleClient(boolean useNew) {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(useNew);

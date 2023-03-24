@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -45,6 +47,7 @@ import java.util.Optional;
 class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private final JsEntitySet jsEntities = new JsEntitySet();
+    private ApplicationCoordinator applicationCoordinator = null;
     private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
     private DebugControllerImpl debugController = null;
@@ -56,61 +59,64 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     @Override
     protected Completable onInitialize() {
         return super.onInitialize()
-                .andThen(Completable.defer(this::initHotReload))
-                .andThen(Completable.defer(this::initDebugging))
+                .andThen(Single.defer(this::createStartupContext)
+                        .flatMapCompletable(contextJs -> initCoordinator(contextJs)
+                                .andThen(Completable.defer(() -> initHotReload(contextJs)))
+                                .andThen(Completable.defer(() -> initDebugging(contextJs)))))
                 .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
     }
 
-    private Completable initHotReload() {
+    private Completable initCoordinator(DnpContextJs contextJs) {
+        return ApplicationCoordinator.builder()
+                .withLanguage(JsLanguageProvider.getLanguage(contextJs))
+                .withVertx(parent.getRxVertx())
+                .withModuleContext(parent.moduleContext)
+                .withFileSystem(parent.getFileSystem())
+                .withLogger(defaultLogger)
+                .build()
+                .onSuccess(coordinator -> this.applicationCoordinator = coordinator)
+                .onFailure(ex -> defaultLogger.error("Failed to create ApplicationCoordinator", ex))
+                .toCompletable();
+    }
+
+    private Completable initHotReload(DnpContextJs contextJs) {
         ModuleContext moduleContext = parent.moduleContext;
         ContextLogger logger = defaultLogger;
 
-        return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
-                .map(DnpContextJs.class::cast)
-                .flatMap(contextJs ->
-                        HotReloadControllerImpl.builder()
-                                .withContext(contextJs)
-                                .withJsEntities(jsEntities)
-                                .withMessenger(parent.getMessenger())
-                                .withRootDirectory(moduleContext.getDeployedAt())
-                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                                .build()
-                                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
-                                .toMaybe())
-                .doOnSuccess(hrc -> hotReloadController = hrc)
-                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc, defaultLogger))
-                .flatMap(hrc ->
-                        FileMonitor.builder()
-                                .withVertx(parent.getVertx())
-                                .withRootDirectory(moduleContext.getDeployedAt())
-                                .withLogger(logger)
-                                .withMessenger(parent.getMessenger())
-                                .build()
-                                .onSuccess(fm -> fileMonitor = fm)
-                                .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
-                                .onFailure(ex -> logger.error("Failed to create FileMonitor for "
-                                        + moduleContext.getDeployedAt(), ex))
-                                .toMaybe())
-                .ignoreElement();
+        return HotReloadControllerImpl.builder()
+                .withContext(contextJs)
+                .withJsEntities(jsEntities)
+                .withMessenger(parent.getMessenger())
+                .withRootDirectory(moduleContext.getDeployedAt())
+                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .build()
+                .onSuccess(hrc -> this.hotReloadController = hrc)
+                .onSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc, defaultLogger))
+                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
+                .flatMap(hrc -> FileMonitor.builder()
+                        .withVertx(parent.getVertx())
+                        .withRootDirectory(moduleContext.getDeployedAt())
+                        .withLogger(logger)
+                        .withMessenger(parent.getMessenger())
+                        .build()
+                        .onSuccess(fm -> fileMonitor = fm)
+                        .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
+                        .onFailure(ex -> logger.error("Failed to create FileMonitor for "
+                                + moduleContext.getDeployedAt(), ex)))
+                .toCompletable();
     }
 
-    private Completable initDebugging() {
-        JsonObject config = new JsonObject(parent.moduleContext.getConfigMap());
-
-        return createStartupContext(parent.moduleContext, config)
-                .map(DnpContextJs.class::cast)
-                .flatMap(contextJs ->
-                        DebugControllerImpl.builder()
-                                .withContext(contextJs)
-                                .withConfig(config)
-                                .withJsEntities(jsEntities)
-                                .withMessenger(parent.getMessenger())
-                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                                .build()
-                                .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
-                                .toMaybe())
-                .doOnSuccess(dbg -> debugController = dbg)
-                .ignoreElement();
+    private Completable initDebugging(DnpContextJs contextJs) {
+        return DebugControllerImpl.builder()
+                .withContext(contextJs)
+                .withConfig(JsonObject.of(parent.moduleContext.getConfigMap()))
+                .withJsEntities(jsEntities)
+                .withMessenger(parent.getMessenger())
+                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .build()
+                .onSuccess(dbg -> debugController = dbg)
+                .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
+                .toCompletable();
     }
 
     @Override
@@ -155,6 +161,13 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
                 .map(TLApplicationModuleHolder.class::cast);
+    }
+
+    private Single<DnpContextJs> createStartupContext() {
+        ModuleContext moduleContext = parent.moduleContext;
+        return createStartupContext(moduleContext, JsonObject.of(moduleContext.getConfigMap()))
+                .map(DnpContextJs.class::cast)
+                .toSingle();
     }
 
     @Override

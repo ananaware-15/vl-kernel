@@ -25,6 +25,8 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -70,6 +72,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private DnpApplicationVerticleDelegateRx rxDelegate;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+    private CachedFileSystem fileSystem;
     private ContextPoolConductor contextPoolConductor;
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
@@ -93,6 +96,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected PolicyVerifier getPolicyVerifier() {
         return policyVerifier;
+    }
+
+    protected CachedFileSystem getFileSystem() {
+        return fileSystem;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {
@@ -132,6 +139,21 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     public TLMessageHandlerRegistry getMessageHandlerRegistry() {
         return messageHandlerRegistry;
+    }
+
+    @Override
+    public Completable initialize() {
+        return Completable.fromAction(() -> {
+            policyVerifier = new PolicyVerifier(vertx);
+
+            baseLogger.info("Creating ContextPoolConductor");
+            contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
+
+            MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
+                    this::createContextReqsCarrier);
+
+            this.fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
+        });
     }
 
     /**
@@ -205,14 +227,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        policyVerifier = new PolicyVerifier(vertx);
-
-        baseLogger.info("Creating ContextPoolConductor");
-        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
-
-        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                this::createContextReqsCarrier);
-
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()

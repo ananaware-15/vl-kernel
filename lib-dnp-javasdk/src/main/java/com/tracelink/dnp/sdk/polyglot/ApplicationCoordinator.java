@@ -47,47 +47,16 @@ public class ApplicationCoordinator {
     /**
      * Construct ApplicationCoordinator.
      *
-     * @param language      - Language
-     * @param vertx         - Vertx instance
-     * @param moduleContext - Module context
-     * @param messenger     - Verticle messenger
-     * @param fileSystem    - File system
-     * @param logger        - Context logger
+     * @param builder - Application coordinator builder
      */
-    public ApplicationCoordinator(Language language,
-                                  Vertx vertx,
-                                  ModuleContext moduleContext,
-                                  VerticleMessenger messenger,
-                                  CachedFileSystem fileSystem,
-                                  ContextLogger logger) {
-        this(language, vertx, moduleContext, messenger, fileSystem, logger, Collections.emptyList());
-    }
-
-    /**
-     * Construct ApplicationCoordinator.
-     *
-     * @param language      - Language
-     * @param vertx         - Vertx instance
-     * @param moduleContext - Module context
-     * @param messenger     - Verticle messenger
-     * @param fileSystem    - File system
-     * @param logger        - Context logger
-     * @param allowAccess   - Additional annotations to allow Java method access from guest languages
-     */
-    public ApplicationCoordinator(Language language,
-                                  Vertx vertx,
-                                  ModuleContext moduleContext,
-                                  VerticleMessenger messenger,
-                                  CachedFileSystem fileSystem,
-                                  ContextLogger logger,
-                                  List<Class<? extends Annotation>> allowAccess) {
-        this.language = language;
-        this.vertx = vertx;
-        this.moduleContext = moduleContext;
-        this.messenger = messenger;
-        this.fileSystem = fileSystem;
-        this.logger = logger;
-        this.allowAccess = allowAccess;
+    ApplicationCoordinator(ApplicationCoordinatorBuilder builder) {
+        this.language = builder.getLanguage();
+        this.vertx = builder.getVertx();
+        this.moduleContext = builder.getModuleContext();
+        this.messenger = builder.getMessenger();
+        this.fileSystem = builder.getFileSystem();
+        this.logger = builder.getLogger();
+        this.allowAccess = builder.getAllowAccess();
         this.executor = PolyglotExecutor.builder().withLanguage(language).build();
         this.name = String.join("_", moduleContext.getModuleName(), moduleContext.getBuildName());
 
@@ -126,6 +95,10 @@ public class ApplicationCoordinator {
         GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(entity.getName());
         PolyglotSource source = entity.buildSource(fileSystem);
         return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
+    }
+
+    public static ApplicationCoordinatorBuilder builder() {
+        return new ApplicationCoordinatorBuilder();
     }
 
     private GenericReferencedObjectPool<PolyglotContext> getPoolForHandler(String handlerName) {

@@ -13,7 +13,7 @@ public class JsLanguageProvider {
     private static final boolean USE_NEW_JAVASCRIPT_DEFAULT = false;
 
     /**
-     * Get the Langauge enum value for JavaScript apps.
+     * Get the Language enum value for JavaScript apps.
      *
      * @param context - DNP context
      * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
@@ -22,5 +22,15 @@ public class JsLanguageProvider {
         return FeatureToggleClient.check(USE_NEW_JAVASCRIPT, USE_NEW_JAVASCRIPT_DEFAULT, context)
                 ? Language.JavaScript
                 : Language.JavaScriptLegacy;
+    }
+
+    /**
+     * Get the Language enum value for JavaScript apps.
+     *
+     * @param context - DNP context
+     * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
+     */
+    public static Language getLanguage(DnpContextJs context) {
+        return getLanguage(context.contextRx());
     }
 }

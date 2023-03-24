@@ -67,7 +67,7 @@ public class ModuleHealthCheckMonitorTest {
         monitor.addHealthCheckToMonitor(name);
 
         // Send a message saying this breaker is closed
-        CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.CUSTOM,
+        CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
@@ -75,7 +75,7 @@ public class ModuleHealthCheckMonitorTest {
         assertThat(monitor.isHealthy(), is(true));
 
         // Now open the breaker
-        message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.CUSTOM,
+        message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
@@ -90,7 +90,7 @@ public class ModuleHealthCheckMonitorTest {
         monitor.addHealthCheckToMonitor(name);
 
         // Send a message saying this breaker is open
-        CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.CUSTOM,
+        CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
@@ -114,7 +114,7 @@ public class ModuleHealthCheckMonitorTest {
 
         // Init each to closed
         names.stream()
-                .map(name -> new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.CUSTOM,
+                .map(name -> new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                         CircuitBreaker.State.OPEN, CircuitBreaker.State.CLOSED))
                 .forEach(msg -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, msg));
 
@@ -123,7 +123,7 @@ public class ModuleHealthCheckMonitorTest {
 
         // Open one of the breakers
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(names.get(0),
-                TLCircuitBreakerType.CUSTOM, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
+                TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
         // Should be unhealthy
@@ -131,7 +131,7 @@ public class ModuleHealthCheckMonitorTest {
 
         // Open another breaker
         message = new CircuitBreakerTransitionMessage(names.get(1),
-                TLCircuitBreakerType.CUSTOM, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
+                TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
         // Should still be unhealthy
@@ -139,7 +139,7 @@ public class ModuleHealthCheckMonitorTest {
 
         // Close the first breaker
         message = new CircuitBreakerTransitionMessage(names.get(0),
-                TLCircuitBreakerType.CUSTOM, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
+                TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
         // Should still be unhealthy
@@ -147,7 +147,7 @@ public class ModuleHealthCheckMonitorTest {
 
         // Close the second breaker
         message = new CircuitBreakerTransitionMessage(names.get(1),
-                TLCircuitBreakerType.CUSTOM, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
+                TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
 
         // Should be back to healthy

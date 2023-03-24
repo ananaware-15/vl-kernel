@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.circuitbreaker.metrics.impl;
 
 import com.google.common.util.concurrent.AtomicDouble;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLSnapshot;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -12,6 +13,7 @@ import io.github.resilience4j.core.metrics.Metrics;
 import io.github.resilience4j.core.metrics.SlidingTimeWindowMetrics;
 import io.github.resilience4j.core.metrics.Snapshot;
 import io.micrometer.core.instrument.Timer;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Clock;
 import java.util.concurrent.TimeUnit;
@@ -59,12 +61,14 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     /**
      * Construct TLCircuitBreakerMetrics.
      *
-     * @param circuitBreaker - Circuit breaker
-     * @param metricRegistry - Metric registry
-     * @param displayName    - Circuit breaker display name
+     * @param circuitBreaker     - Circuit breaker
+     * @param metricRegistry     - Metric registry
+     * @param circuitBreakerType - Circuit breaker type
+     * @param displayName        - Circuit breaker display name
      */
     public TLCircuitBreakerMetricsImpl(CircuitBreaker circuitBreaker,
                                        MetricRegistry metricRegistry,
+                                       TLCircuitBreakerType circuitBreakerType,
                                        String displayName) {
 
         CircuitBreakerConfig config = circuitBreaker.getCircuitBreakerConfig();
@@ -74,39 +78,40 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
             this.windowMetrics = new SlidingTimeWindowMetrics(config.getSlidingWindowSize(), Clock.systemUTC());
         }
 
+        Pair<String, String> tag = Pair.of("probeType", circuitBreakerType.getName());
         this.slowCallDurationThresholdInNanos = config.getSlowCallDurationThreshold().toNanos();
-        this.totalNumberOfCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_CALLS);
-        this.totalSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SUCCESS);
-        this.totalSlowSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_SUCCESS);
-        this.totalFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILED);
-        this.totalSlowFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_FAILED);
-        this.totalNotPermittedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_NOT_PERMITTED);
-        this.totalDurationInMillis = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_DURATION);
-        this.totalFailureRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILURE_RATE);
-        this.totalSlowCallRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_RATE);
+        this.totalNumberOfCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_CALLS, tag);
+        this.totalSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SUCCESS, tag);
+        this.totalSlowSuccessfulCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_SUCCESS, tag);
+        this.totalFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILED, tag);
+        this.totalSlowFailedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_FAILED, tag);
+        this.totalNotPermittedCalls = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_NOT_PERMITTED, tag);
+        this.totalDurationInMillis = createGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_DURATION, tag);
+        this.totalFailureRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_FAILURE_RATE, tag);
+        this.totalSlowCallRate = createDoubleGauge(metricRegistry, displayName, METRIC_NAME_TOTAL_SLOW_RATE, tag);
         this.totalAverageDurationInMillis = createDoubleGauge(metricRegistry, displayName,
-                METRIC_NAME_TOTAL_AVG_DURATION);
+                METRIC_NAME_TOTAL_AVG_DURATION, tag);
 
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_CALLS, displayName),
-                windowMetrics, m -> m.getSnapshot().getTotalNumberOfCalls());
+                windowMetrics, m -> m.getSnapshot().getTotalNumberOfCalls(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SUCCESS, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSuccessfulCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSuccessfulCalls(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_SUCCESS, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSlowSuccessfulCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowSuccessfulCalls(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILED, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfFailedCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfFailedCalls(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_FAILED, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSlowFailedCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowFailedCalls(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILURE_RATE, displayName),
-                windowMetrics, m -> m.getSnapshot().getFailureRate());
+                windowMetrics, m -> m.getSnapshot().getFailureRate(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_RATE, displayName),
-                windowMetrics, m -> m.getSnapshot().getSlowCallRate());
+                windowMetrics, m -> m.getSnapshot().getSlowCallRate(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_DURATION, displayName),
-                windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis());
+                windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis(), tag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_AVG_DURATION, displayName),
-                windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis());
+                windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis(), tag);
 
-        this.startupTimer = metricRegistry.timer(String.format(METRIC_NAME_STARTUP, displayName));
+        this.startupTimer = metricRegistry.timer(String.format(METRIC_NAME_STARTUP, displayName), tag);
     }
 
     /**
@@ -209,15 +214,21 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
     private static AtomicLong createGauge(MetricRegistry metricRegistry,
                                           String displayName,
-                                          String nameFormat) {
-        return metricRegistry.gauge(String.format(nameFormat, displayName), new AtomicLong(), AtomicLong::doubleValue);
+                                          String nameFormat,
+                                          Pair<String, String> tag) {
+        return metricRegistry.gauge(String.format(nameFormat, displayName),
+                new AtomicLong(),
+                AtomicLong::doubleValue,
+                tag);
     }
 
     private static AtomicDouble createDoubleGauge(MetricRegistry metricRegistry,
                                                   String displayName,
-                                                  String nameFormat) {
+                                                  String nameFormat,
+                                                  Pair<String, String> tag) {
         return metricRegistry.gauge(String.format(nameFormat, displayName),
                 new AtomicDouble(),
-                AtomicDouble::doubleValue);
+                AtomicDouble::doubleValue,
+                tag);
     }
 }

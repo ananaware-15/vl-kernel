@@ -52,6 +52,8 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+
+import org.joda.time.DateTime;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -118,6 +120,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
     private static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
     private static final String MOCK_PRESIGNED_URL = "generated pre-signed url";
+    private static final String MOCK_TRANSFER_PRESIGNED_URL = "transfer/dataspace/mpf-system/"
+            + MPFS3Helper.getDateFromEpochTime(DateTime.now()
+            .getMillis()) + "/ownerId/dfdfsasd";
 
     public static final String MESSAGE_SERVICE = "application-manager:messageService1";
     public static final String MESSAGE_TYPE = "application-manager:messageType1:v1";
@@ -402,9 +407,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), s3ClientRx, contextLogger)
+                        message, s3ClientRx, contextLogger)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
@@ -417,6 +420,36 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     return expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
                             && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
                             message.getS3MessageKey(), false);
+                });
+    }
+
+    @Test
+    public void testCopyPresignedUrlsToMPFS3TransferLocation_wvS3Client() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        message.setDestinationTLRegion("other-region");
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+        String MOCK_TRANSFER_PRESIGNED_URL = "transfer/dataspace/mpf-system/"
+                + MPFS3Helper.getDateFromEpochTime(DateTime.now()
+                .getMillis()) + "/ownerId/" + message.getMessageProcessingId();
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString -> {
+                    List<String> expectedPresignedUrlValues = MPFBaseUtil.getPresignedUrlTestClassFieldNames("")
+                            .stream().map(presignedUrl ->
+                                    getExpectedMPFS3Location(presignedUrl, MOCK_TRANSFER_PRESIGNED_URL, false))
+                            .collect(Collectors.toList());
+                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
+                            PresignedUrlTestClass.class).get();
+                    return expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
+                            && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            MOCK_TRANSFER_PRESIGNED_URL, false);
                 });
     }
 
@@ -453,9 +486,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message.getMessageProcessingId(), message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
-                        s3ClientRx, contextLogger)
+                        message, s3ClientRx, contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));
@@ -1065,6 +1096,15 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
     private static final String MOCK_NON_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
             + "static/default/mpf-test/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
+            + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
+            + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
+            + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
+            + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
+            + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
+            + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
+            + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
+    private static final String MOCK_NON_MPF_TRANSFER_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com/"
+            + "transfer/default/mpf-test/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
             + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
             + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
             + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"

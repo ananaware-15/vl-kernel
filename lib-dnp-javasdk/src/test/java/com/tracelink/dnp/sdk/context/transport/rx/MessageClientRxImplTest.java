@@ -214,7 +214,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
                 .thenReturn(Single.just(s3ClientRx));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -332,7 +332,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
         ArgumentCaptor<java.util.List<String>> presignedUrlsCaptor = ArgumentCaptor.forClass(java.util.List.class);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedPayload));
         spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE_PRESIGNED_URL, tlObject)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
@@ -347,10 +347,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage),
+                any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
         assertEquals(outgoingMessage.getPayload(), updatedPayload);
@@ -399,10 +397,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), eq(outgoingMessage), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -535,7 +530,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<java.util.List<String>> presignedUrlsCaptor = ArgumentCaptor.forClass(java.util.List.class);
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedPayload));
         spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE_PRESIGNED_URL, DECIDER_MESSAGE_SERVICE, tlObject)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
@@ -549,10 +544,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = messageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage),
+                any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
         assertEquals(outgoingMessage.getPayload(), updatedPayload);
@@ -616,10 +609,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), eq(outgoingMessage), any(S3ClientRx.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -778,7 +769,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
         ArgumentCaptor<java.util.List<String>> presignedUrlsCaptor = ArgumentCaptor.forClass(java.util.List.class);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedPayload));
         spiedMessageClientRx.submitMessageTimer("TimerName", FACT_MESSAGE_TYPE_PRESIGNED_URL, tlObject, 5000)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
@@ -794,9 +785,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
-                eq(outgoingMessage.getMessageProcessingId()), eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                eq(outgoingMessage), any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
@@ -856,7 +845,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location"));
         ArgumentCaptor<java.util.List<String>> presignedUrlsCaptor = ArgumentCaptor.forClass(java.util.List.class);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedPayload));
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE_PRESIGNED_URL, tlObject, 5000,
                         3, TimeUnit.MINUTES)
@@ -870,10 +859,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), eq(outgoingMessage),
+                any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
@@ -909,7 +896,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -988,7 +975,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -1280,7 +1267,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     private void presignedUrlFailureTest(Completable methodUnderTest) {
         ArgumentCaptor<java.util.List<String>> presignedUrlsCaptor = ArgumentCaptor.forClass(java.util.List.class);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new MPFBadRequestException(INVALID_PRESIGNED_URL_ERROR_MESSAGE)));
         methodUnderTest
                 .test()
@@ -1291,8 +1278,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), anyString(),
-                anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
+                any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
     }
@@ -1316,16 +1303,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         savedOutboundMessage = s3MessageCaptor.getValue();
 
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
-                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), eq(savedOutboundMessage), any(S3ClientRx.class),
                 any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedInnerMessage.getMessageProcessingId()),
-                eq(savedInnerMessage.getContext().getPublishingOwnerId()),
-                eq(savedInnerMessage.getMessageProcessingStartedTime()),
-                eq(savedInnerMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), eq(savedInnerMessage), any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 }

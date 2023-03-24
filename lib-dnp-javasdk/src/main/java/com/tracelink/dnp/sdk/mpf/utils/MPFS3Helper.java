@@ -591,10 +591,7 @@ public class MPFS3Helper {
      * @param sourcePresignedUrlFieldpaths Field names containing presigned urls to copy
      * @param payload                      Message payload to update with destination MPF S3 locations
      * @param payloadSchemaName            Payload schema name of payload to update
-     * @param messageProcessingId          Message processing id of message containing presignedUrls to copy.
-     * @param ownerId                      Owner id of message containing presignedUrls to copy.
-     * @param messageProcessingStartedTime Message processing started time of message containing presignedUrls to copy.
-     * @param dataspace                    Dataspace of message containing presignedUrls to copy.
+     * @param message                      Message to send
      * @param clientRx                     Worldview S3 client
      * @param logger                       ContextLogger
      * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
@@ -602,20 +599,20 @@ public class MPFS3Helper {
     public Single<String> copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldpaths,
                                                            Map<String, Object> payload,
                                                            String payloadSchemaName,
-                                                           String messageProcessingId,
-                                                           String ownerId, long messageProcessingStartedTime,
-                                                           String dataspace, S3ClientRx clientRx,
+                                                           Message message, S3ClientRx clientRx,
                                                            ContextLogger logger) {
         return Observable.fromIterable(sourcePresignedUrlFieldpaths).flatMapCompletable(sourcePresignedUrlFieldName -> {
             Timer.Sample sample = Timer.start();
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
-                    messageProcessingId, false);
-            String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName, ownerId,
-                    getDateFromEpochTime(messageProcessingStartedTime));
-            String destinationS3Key = generateS3KeyForV2Message(destinationS3FileName, ownerId,
-                    messageProcessingStartedTime, dataspace);
+                    message.getMessageProcessingId(), false);
+            String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName,
+                    message.getContext().getHeaders().getContext().getOwnerId(),
+                    getDateFromEpochTime(message.getMessageProcessingStartedTime()));
+            String destinationS3Key = generateS3KeyForV2Message(destinationS3FileName,
+                    message.getContext().getHeaders().getContext().getOwnerId(),
+                    message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace());
             return copyPresignedUrlToMPFS3Location(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                    destinationS3ClientKeyRelative, destinationS3Key, clientRx, logger)
+                    destinationS3ClientKeyRelative, destinationS3Key, clientRx, logger, message)
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         }).andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
@@ -666,15 +663,27 @@ public class MPFS3Helper {
                                                         Map<String, Object> payload,
                                                         String payloadSchemaName,
                                                         String destinationS3ClientKeyRelative, String destinationS3Key,
-                                                        S3ClientRx clientRx, ContextLogger logger) {
+                                                        S3ClientRx clientRx, ContextLogger logger,
+                                                        Message message) {
         return Single.fromCallable(Timer::start)
                 .flatMapCompletable(sample -> {
                     List<String> fields = Arrays.stream(sourcePresignedUrlFieldPath
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
-                    return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key, logger)
+                    return getUrlValueAndReplaceWithUri(fields, payload,
+                            MessageUtils.isOutgoingMessageMultiRegion(message) ? generateS3KeyForV2Message(
+                                    generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldPath,
+                                    message.getMessageProcessingId(), false),
+                                    message.getContext().getHeaders().getContext().getOwnerId(),
+                                    message.getMessageProcessingStartedTime(),
+                                    message.getContext().getHeaders().getDataspace(),
+                                    S3TypeEnum.TRANSFER) : destinationS3Key, logger)
                             .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
                                             S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
+                                    .flatMap(putObjectResponse -> MessageUtils.isOutgoingMessageMultiRegion(message)
+                                            ? clientRx.copyPresignedURLObject(presignedUrl,
+                                            S3TypeEnum.TRANSFER, destinationS3ClientKeyRelative)
+                                            : Single.just(putObjectResponse))
                                     .ignoreElement())
                             .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
                 }).onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(

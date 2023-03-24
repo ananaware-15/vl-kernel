@@ -77,6 +77,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayload
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
+import static com.tracelink.dnp.sdk.utils.InternalHeadersUtils.copyHeaders;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -132,7 +133,7 @@ public class MessageClientBase {
      */
     public MessageClientBase(MessageClientBase client, ContextLogger logger) {
         this.logger = logger;
-        this.header = client.header;
+        this.header = copyHeaders(client.header).withLicensePlate(logger.getLicensePlate());
         this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext, client.vertx);
         this.moduleContext = client.moduleContext;
         this.vertx = client.vertx;

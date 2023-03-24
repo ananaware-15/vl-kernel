@@ -21,9 +21,9 @@ import java.util.Map;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class ConfigParseTest {
@@ -403,9 +403,11 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
 
-        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig,
+                deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
+        assertEquals(moduleContext.getDeploymentName(), "dep1");
         assertEquals(moduleContext.getAppName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
@@ -424,9 +426,11 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
 
-        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig,
+                deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
+        assertEquals(moduleContext.getDeploymentName(), "dep1");
         assertEquals(moduleContext.getAppName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
@@ -447,9 +451,11 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
 
-        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig,
+                deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
+        assertEquals(moduleContext.getDeploymentName(), "dep1");
         assertEquals(moduleContext.getAppName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
@@ -473,9 +479,11 @@ public class ConfigParseTest {
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
 
-        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig);
+        List<ModuleContext> moduleContexts = DeployConfigUtil.createModuleContexts(applicationConfig,
+                deploymentConfig.getDeploymentName());
         ModuleContext moduleContext = moduleContexts.get(0);
 
+        assertEquals(moduleContext.getDeploymentName(), "andydep");
         assertThat(moduleContext.getAppName(), is("app1"));
         assertThat(moduleContext.getBuildName(), is("build1"));
         assertThat(moduleContext.getModuleName(), is("module1"));

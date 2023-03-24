@@ -2,10 +2,11 @@ package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.transport.EventClientBase;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import io.micrometer.core.instrument.Timer;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,17 +19,9 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.List;
 
-import io.micrometer.core.instrument.Timer;
-
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -36,9 +29,9 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class DnpContextRxImplTest extends ContextTestHelper {
 
     @Before
-    public void before() {
-        mockStatic(FeatureToggleClient.class);
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
+    public void before() throws Exception {
+        super.beforeEach();
+        mockFeatureToggleClient();
     }
 
     @Test
@@ -51,6 +44,14 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         Timer.Sample sample = Timer.start();
         DnpContextRxImpl copy = new DnpContextRxImpl(source, logger, sample);
         assertThat(copy.log(), is(logger));
+
+        ContextLogger eventLogger =
+                Whitebox.getInternalState(copy.transport().events(), ContextLogger.class, EventClientBase.class);
+        assertThat(eventLogger, is(logger));
+
+        ContextLogger messageLogger =
+                Whitebox.getInternalState(copy.transport().messages(), ContextLogger.class, MessageClientBase.class);
+        assertThat(messageLogger, is(logger));
     }
 
     @Test(expected = IllegalArgumentException.class)

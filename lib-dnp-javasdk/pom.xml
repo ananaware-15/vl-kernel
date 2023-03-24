@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.33.0-SNAPSHOT</version>
+        <version>4.35.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -14,8 +14,8 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
-        <moduleType>library</moduleType>
         <skipTests>true</skipTests>
+        <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.16.0-integration-TL-203-MPF-batch-processing-SNAPSHOT</version>
+            <version>4.20.0-integration-TL-203-MPF-batch-processing-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -148,7 +148,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.79.0</version>
+            <version>1.83.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -186,13 +186,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.49.0</version>
+            <version>1.50.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.23.0</version>
+            <version>1.25.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -728,7 +728,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.13.0</version>
+                <version>3.18.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
@@ -736,7 +736,7 @@
                         <param>schemas/types/resource-manager:resource:v1</param>
                         <param>schemas/types/resource-manager:resource:v2</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
-                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v3</param>
+                        <param>schemas/types/application-manager:deploymentConfigurationTypeDefinition:v5</param>
                         <param>schemas/events/common:condition:v1</param>
                         <param>schemas/events/common:condition-response:v1</param>
                         <param>schemas/events/common:transition:v1</param>
@@ -750,6 +750,7 @@
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>
                         <param>schemas/types/workflow-manager:messageFlowWrapper:v1</param>
+                        <param>schemas/types/workflow-manager:pausedMessageFlow:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v2</param>

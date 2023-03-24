@@ -3,9 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
-import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import org.apache.commons.collections4.ListUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
@@ -14,8 +13,8 @@ import java.util.Objects;
 @JsClass(displayName = "WorldviewDeleteResult")
 public class WorldviewDeleteResultImpl implements DeleteResult {
 
-    private List<String> keys;
-    private long dbTxId;
+    private final List<String> keys;
+    private final long dbTxId;
 
     /**
      * Constructor.
@@ -25,7 +24,7 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
      */
     public WorldviewDeleteResultImpl(com.tracelink.wv.client.result.DeleteResult deleteResult) {
         // TODO lib-wv-client uses getIds.
-        this.keys = deleteResult.getKeys();
+        this.keys = ListUtils.emptyIfNull(deleteResult.getKeys());
         this.dbTxId = deleteResult.getDbTxId();
     }
 
@@ -37,7 +36,7 @@ public class WorldviewDeleteResultImpl implements DeleteResult {
      * @param batchWriteResult a batchWriteResult to be translated into DeleteResultImpl
      */
     public WorldviewDeleteResultImpl(com.tracelink.wv.client.result.WorldviewBatchWriteResult batchWriteResult) {
-        this.keys = batchWriteResult.getDeletedKeys();
+        this.keys = ListUtils.emptyIfNull(batchWriteResult.getDeletedKeys());
         this.dbTxId = batchWriteResult.getDbTxId();
     }
 

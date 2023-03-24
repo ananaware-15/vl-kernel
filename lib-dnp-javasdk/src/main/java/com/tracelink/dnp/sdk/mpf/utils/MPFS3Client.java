@@ -8,10 +8,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -23,13 +21,13 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -40,7 +38,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -74,8 +71,6 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-
-    private final Vertx vertx;
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
@@ -87,8 +82,7 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
-    private final String transferBucketName;
-    private final ContextLogger contextLogger;
+    private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -98,20 +92,15 @@ public class MPFS3Client {
             TransferS3.class,
             QuarantineS3.class);
 
-    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
-    private static final String AWS_HOST = ".amazonaws.com";
-    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
-
     /**
      * Constructor for MPFS3Client
      *
-     * @param contextLogger the contextLogger
-     * @param moduleContext the moduleContext
-     * @param vertx         vertx
+     * @param pipelineManager   Pipeline Manager for app
      */
-    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
-        this.vertx = vertx;
-        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+    public MPFS3Client(TLMessagePipelineManager pipelineManager) {
+        this.pipelineManager = pipelineManager;
+        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
+                .getConfig(pipelineManager.getContextLogger(), pipelineManager.getModuleContext());
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
@@ -120,8 +109,6 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
-        this.transferBucketName = getBucketName(TransferS3.class);
-        this.contextLogger = contextLogger;
     }
 
     /**
@@ -171,6 +158,30 @@ public class MPFS3Client {
                 .build();
     }
 
+    /**
+     * Overloaded method that wraps its "sibling", by converting the Enum to the BucketType classes.
+     *
+     * @param s3TypeEnum s3 type enum
+     * @return bucket name
+     */
+    private String getBucketName(S3TypeEnum s3TypeEnum) {
+        switch (s3TypeEnum) {
+            case TRANSFER:
+                return getBucketName(TransferS3.class);
+            case DYNAMIC:
+                return getBucketName(DynamicS3.class);
+            default:
+                // For now we'll return the Static type for default.
+                return getBucketName(StaticS3.class);
+        }
+    }
+
+    /**
+     * Get s3 bucket name based on the given bucket class.
+     *
+     * @param s3BucketClass S3 bucket class
+     * @return S3 bucket name corresponding to given bucket class
+     */
     private String getBucketName(Class<? extends IS3Category> s3BucketClass) {
         return getBucketNamesForS3TypeMap()
                 .getOrDefault(s3BucketClass, Lists.newArrayList())
@@ -211,7 +222,7 @@ public class MPFS3Client {
      * @param keyRelative Key relative
      * @param dataspace   Data space
      * @return String key
-     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String)}
+     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String, S3TypeEnum)}
      */
     @Deprecated
     protected String generateKeyV1(String keyRelative, String dataspace) {
@@ -225,19 +236,20 @@ public class MPFS3Client {
     }
 
     /**
-     * Generates an s3 key for a v2 message.
+     * Generates a s3 key for a v2 message.
      *
      * @param keyRelative   Message processing ID
      * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace     data space
+     * @param s3TypeEnum    s3 bucket type where message is saved.
      * @return String key
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace) {
+                                          String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
-                S3TypeEnum.STATIC.toString().toLowerCase(),
+                s3TypeEnum.toString().toLowerCase(),
                 dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
                 publishedDate,
@@ -273,14 +285,15 @@ public class MPFS3Client {
     /**
      * Writes a v2 message object to S3
      *
-     * @param fullKey Full key of object
-     * @param bytes   the object in bytes
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
      * @return the result of the PutObject operation
      */
-    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes) {
+    public Single<PutObjectResponse> putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(staticBucketName)
+                .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
                 .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
@@ -319,7 +332,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        return vertx.rxExecuteBlocking(promise ->
+        return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
                                 .onSuccess(putObjectResponse -> Try.run(inputStream::close)
@@ -375,8 +388,31 @@ public class MPFS3Client {
      * @throws URISyntaxException If generated a bad presigned url
      */
     public String generatePresignedUrl(String sourceS3Key) throws URISyntaxException {
+        return generatePresignedUrlBucket(sourceS3Key, staticBucketName);
+    }
+
+    /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
+        return generatePresignedUrlBucket(sourceS3Key, getBucketName(TransferS3.class));
+    }
+
+    /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key   S3 location to generate pre-signedurl for.
+     * @param bucket        S3 bucket to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
-                .bucket(staticBucketName)
+                .bucket(bucket)
                 .key(sourceS3Key)
                 .build();
         GetObjectPresignRequest getObjectPresignRequest = GetObjectPresignRequest.builder()
@@ -432,7 +468,7 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return readV2MessageFromS3(fullKey);
     }
 
@@ -459,7 +495,7 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace);
+        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return readV2MessageFromS3(fullKey, versionId);
     }
 
@@ -507,37 +543,5 @@ public class MPFS3Client {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
-     * Checks if the given key exists in the s3 bucket expected for the given host and key
-     *
-     * @param s3Host    S3 host where object should exist
-     * @param fullS3Key S3 Key to check if it exists
-     * @return Single of true if an object exists in the expected MPF S3 bucket type with the given key, false otherwise
-     */
-    public Single<Boolean> doesObjectExistInMpfS3(String s3Host, String fullS3Key) {
-        contextLogger.debug(() -> "doesObjectExist invoked for key " + fullS3Key + " with host " + s3Host);
-        return Single.fromCallable(() -> isEmpty(fullS3Key)).flatMap(isEmpty -> isEmpty
-                ? Single.just(false)
-                : Single.fromCallable(() ->
-                        fullS3Key.startsWith(TRANSFER_BUCKET_PREFIX) ? transferBucketName : staticBucketName)
-                .flatMap(bucketNameExpectedForPath ->
-                        (!(s3Host.startsWith(bucketNameExpectedForPath) && s3Host.endsWith(AWS_HOST)))
-                                ? Single.just(false)
-                                : ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(GetObjectRequest.builder()
-                                                .range(RANGE_HEADER_FOR_EXIST_CHECK)
-                                                .bucket(bucketNameExpectedForPath).key(fullS3Key).build(),
-                                        AsyncResponseTransformer.toBytes()))
-                                .flatMap(response -> Single.just(true))
-                                .onErrorResumeNext(ex -> {
-                                    if (ex instanceof NoSuchKeyException || (ex.getMessage() != null
-                                            && (ex.getMessage().contains(NoSuchKeyException.class.getSimpleName())))
-                                    ) {
-                                        return Single.just(false);
-                                    } else {
-                                        return Single.error(ex);
-                                    }
-                                })));
     }
 }

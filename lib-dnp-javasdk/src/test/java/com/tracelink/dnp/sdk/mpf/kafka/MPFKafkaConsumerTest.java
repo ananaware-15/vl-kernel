@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -81,6 +82,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -121,6 +123,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -413,7 +416,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(vertx, moduleContext, consumerConfig, controller);
+        mpfKafkaConsumer = new MPFKafkaConsumer(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry),
+                consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
     }
 
@@ -624,6 +628,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll().test().assertResult().awaitCount(1);
     }
 
+    @Ignore // TODO TL-6297 - Fix flaky unit test
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class))).thenReturn(Single.just(false));

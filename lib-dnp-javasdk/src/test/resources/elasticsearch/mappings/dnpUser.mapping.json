@@ -99,7 +99,7 @@
           "store": true
         },
         "college": {
-          "type": "text",
+          "type": "search_as_you_type",
           "index": true,
           "store": true
         },
@@ -175,9 +175,9 @@
           "type": "nested",
           "properties": {
             "phoneNumberType": {
-              "type": "text",
-              "index": false,
-              "store": false
+              "type": "search_as_you_type",
+              "index": true,
+              "store": true
             },
             "phoneNumberValue": {
               "type": "text",
@@ -214,7 +214,7 @@
               "store": true
             },
             "tag": {
-              "type": "text",
+              "type": "search_as_you_type",
               "index": true,
               "store": true
             },

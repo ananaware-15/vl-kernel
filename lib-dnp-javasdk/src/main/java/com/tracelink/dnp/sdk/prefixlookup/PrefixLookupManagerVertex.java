@@ -545,7 +545,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                 .map(resp -> setPrefixWithOwner(resp, PROMETHEUS_OWNER_ID)))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
-                        .doOnError(err -> logger.warn("Event route {} not found in new routing table: {}", newKey,
+                        .doOnError(err -> logger.debug("Event route {} not found in new routing table: {}", newKey,
                                 EVENT_ROUTING_HASH + owner))
                         .onErrorResumeNext(err -> redisClient
                                 .rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger)

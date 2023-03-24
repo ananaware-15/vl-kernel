@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.featureflags.FeatureFlagClientProvider;
 import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -37,13 +37,15 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.featureflags.FeatureFlagClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -57,6 +59,7 @@ import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.AwsUtils;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
@@ -77,7 +80,6 @@ import org.junit.Before;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -104,7 +106,6 @@ import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -114,15 +115,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class})
+        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
+        DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
+        NotificationMessageUtils.class, MessageUtils.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
-    protected FeatureFlagClientProvider featureFlagClientProvider;
-    protected FeatureFlagClientImpl featureFlagClientImpl;
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -189,6 +190,7 @@ public class ContextTestHelper {
         vaultClient = PowerMockito.mock(VaultClient.class);
         mockSecretClientRx(vaultClient);
         mockSolutionClient();
+        mockFeatureToggleClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         when(contextLogger.createChildLogger()).thenReturn(contextLogger);
@@ -232,15 +234,6 @@ public class ContextTestHelper {
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
-
-        // We now need to mock out the feature flag creation
-        mockStatic(FeatureFlags.class);
-        featureFlagClientProvider = Mockito.mock(FeatureFlagClientProvider.class);
-        featureFlagClientImpl = Mockito.mock(FeatureFlagClientImpl.class);
-        Mockito.when(FeatureFlags.getProvider(true))
-                .thenReturn(featureFlagClientProvider);
-        Mockito.when(featureFlagClientProvider.createRx(any()))
-                .thenReturn(Single.just(featureFlagClientImpl));
     }
 
     @After
@@ -447,29 +440,36 @@ public class ContextTestHelper {
         // Mock solution ID retrieval from cache
         PowerMockito.spy(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class)))
+                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class)))
+                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
                 .thenReturn(Single.just(SOLUTION_ID));
+    }
+
+    public static void mockFeatureToggleClient() {
+        // We now need to mock out the feature flag creation
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.initialize(any(DnpContextRxImpl.class)))
+                .thenReturn(Completable.complete());
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

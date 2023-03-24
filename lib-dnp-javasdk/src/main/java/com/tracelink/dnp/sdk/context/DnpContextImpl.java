@@ -49,7 +49,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
@@ -125,7 +124,7 @@ public class DnpContextImpl implements DnpContext {
         this.tokenClient = context.tokenClient;
         this.timerClient = context.timerClient;
         this.secretClient = context.secretClient;
-        this.transportClient = context.transportClient;
+        this.transportClient = new TransportClientImpl(context.transportClient, logger);
         this.instanceCacheClient = context.instanceCacheClient;
         this.worldviewClient = context.worldviewClient;
         this.metricClient = context.metricClient;
@@ -156,11 +155,15 @@ public class DnpContextImpl implements DnpContext {
                             builder.getMpfContext(), builder.getLogger());
                     return this;
                 })
-                .flatMapMaybe(dnpContext -> EventUtils.createSolutionClient(builder, logger, false))
+                .flatMapMaybe(dnpContext -> {
+                    SolutionIdCache.setStartupContext(this);
+                    return EventUtils.createSolutionClient(builder, logger, false);
+                })
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
                     this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                            this.headers.event().dataSpace(), solutionClient.isIgnoreSolutionIdLookupException(),
                             transportClient.events(), tokenClient.getLocale(), tokenClient.getLanguage());
                     return this;
                 })

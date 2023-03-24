@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
@@ -89,23 +91,32 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
-                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
+                .map(this::validateAndUpdatePresignedS3MessageFile);
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                  TLActivityReturnV2 activityReturn) {
+                                                     TLActivityReturnV2 activityReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .map(messageOptional -> messageOptional.<List<MPFPayloadBase>>map(List::of).orElseGet(List::of))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()));
+                        mpfIntermediateMessage.getContext()))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(this::filterOutMultiRegionMessages);
     }
 
     protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                             TLActivityReturnV2 activityReturn) {
         String messageService = mpfIntermediateMessage.getMessage().getStack().size() > 0
                 ? MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()) : null;
-        return StringUtils.isNotEmpty(messageService)
+        boolean isOutboundMessage = (
+                mpfIntermediateMessage.getMessage().getMessageType().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                && mpfIntermediateMessage.getMessage().getMessageService().equals(
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
+        );
+        return (StringUtils.isNotEmpty(messageService) && !isOutboundMessage)
                 ? getTranslateClient(mpfIntermediateMessage)
                 .flatMap(translateClient -> RequestMessageUtils.validateActivityResponseMessage(
                                 activityReturn.getMessageType(),

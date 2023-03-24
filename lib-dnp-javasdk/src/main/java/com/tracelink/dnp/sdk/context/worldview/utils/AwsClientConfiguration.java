@@ -16,7 +16,7 @@ import software.amazon.awssdk.core.retry.conditions.RetryCondition;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.regions.providers.AwsRegionProvider;
 
-public class AwsClientConfiguration implements com.tracelink.dnp.api.configuration.AwsClientConfiguration {
+public class AwsClientConfiguration {
 
     private final AwsCredentialsProvider credentialsProvider;
     private final ClientOverrideConfiguration clientOverrides;

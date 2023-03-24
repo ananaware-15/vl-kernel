@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
@@ -16,13 +15,11 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,14 +35,11 @@ import java.util.stream.Collectors;
  * The class for message pipeline
  */
 public class TLMessagePipeline {
-    private final Vertx vertx;
-    private final ModuleContext moduleContext;
+    private final TLMessagePipelineManager pipelineManager;
     private final MessagePipeline config;
-    private final ContextLogger contextLogger;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
-    private final TLMessageHandlerRegistry messageHandlerRegistry;
     private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
 
     private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
@@ -57,30 +51,20 @@ public class TLMessagePipeline {
     private final MPFKafkaConfig consumerConfig;
     // List of mpfConsumers
     private final List<TLKafkaConsumer> mpfKafkaConsumers;
-    private final MPFContextReqsCarrier contextReqs;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
     /**
      * The constructor for TLMessagePipeline
      *
-     * @param vertx                    vertx
-     * @param moduleContext            module context
+     * @param pipelineManager          Pipeline Manager for the app
      * @param config                   MessagePipeline config
      * @param deadletterQueueTopicName the deadletter queue topic name
-     * @param messageHandlerRegistry   Registry of all the app's message handlers
-     * @param contextLogger            context logger
-     * @param contextReqs              Required objects to create a context
      */
-    public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
-                             MessagePipeline config, String deadletterQueueTopicName,
-                             TLMessageHandlerRegistry messageHandlerRegistry, ContextLogger contextLogger,
-                             MPFContextReqsCarrier contextReqs) {
-        this.vertx = vertx;
-        this.moduleContext = moduleContext;
+    public TLMessagePipeline(TLMessagePipelineManager pipelineManager, MessagePipeline config,
+                             String deadletterQueueTopicName) {
+        this.pipelineManager = pipelineManager;
         this.config = config;
-        this.messageHandlerRegistry = messageHandlerRegistry;
-        this.contextLogger = contextLogger;
         this.name = config.getMessagePipelineName();
         //TODO Message pipeline is in scope of app,
         // number of consumers need to be divided by the number of modules
@@ -90,7 +74,6 @@ public class TLMessagePipeline {
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60L * 1000L
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfKafkaConsumers = new ArrayList<>();
-        this.contextReqs = contextReqs;
 
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
@@ -116,20 +99,26 @@ public class TLMessagePipeline {
                 .withDeadletterQueueTopicName(deadletterQueueTopicName);
     }
 
+    private ContextLogger getLogger() {
+        return pipelineManager.getContextLogger();
+    }
+
+    private ModuleContext getModuleContext() {
+        return pipelineManager.getModuleContext();
+    }
+
     /**
      * The method to start message pipeline
      *
      * @return Completable
      */
     public Completable start() {
-        contextLogger.debug("Message pipeline config: {}", config);
-        contextLogger.debug("Consumer config: {}", consumerConfig);
-        MPFS3Client mpfs3Client = new MPFS3Client(contextLogger, moduleContext, vertx);
-        MPFController mpfController = new MPFController(vertx, moduleContext, contextReqs,
-                messageHandlerRegistry, consumerConfig, mpfs3Client);
+        getLogger().debug("Message pipeline config: {}", config);
+        getLogger().debug("Consumer config: {}", consumerConfig);
+        MPFS3Client mpfs3Client = new MPFS3Client(pipelineManager);
+        MPFController mpfController = new MPFController(pipelineManager, consumerConfig, mpfs3Client);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(vertx, moduleContext,
-                    consumerConfig, mpfController));
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
@@ -144,10 +133,10 @@ public class TLMessagePipeline {
         return stopPolls()
                 .timeout(shutdownCheckMaxWaitingTime, TimeUnit.MILLISECONDS)
                 .doOnComplete(() -> {
-                    contextLogger.info("Successfully shutdown the message pipeline.");
+                    getLogger().info("Successfully shutdown the message pipeline.");
                     stopHealthCheckTimer();
                 })
-                .doOnError(err -> contextLogger.error("Fail to shutdown the message pipeline", err));
+                .doOnError(err -> getLogger().error("Fail to shutdown the message pipeline", err));
     }
 
     private Completable startPolls() {
@@ -185,7 +174,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
         areConsumersPaused = true;
 
-        contextLogger.info("Paused message consumption for app " + moduleContext.getAppName()
+        getLogger().info("Paused message consumption for app " + getModuleContext().getAppName()
                 + " due to " + pauseType.name());
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
@@ -207,7 +196,8 @@ public class TLMessagePipeline {
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt == pauseType) {
-                        contextLogger.debug(() -> "Resuming message consumption for app " + moduleContext.getAppName()
+                        getLogger().debug(() -> "Resuming message consumption for app "
+                                + pipelineManager.getModuleContext().getAppName()
                                 + " after pause for " + pauseType.name());
                     }
                 });
@@ -222,7 +212,7 @@ public class TLMessagePipeline {
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt != PauseType.HEALTH_CHECK) {
-                        contextLogger.info("Pause for: " + pt + " still active");
+                        getLogger().info("Pause for: " + pt + " still active");
                     }
                 });
 
@@ -253,7 +243,7 @@ public class TLMessagePipeline {
                         .flatMapCompletable(isMessageConsumptionPaused -> {
                             Completable response = Completable.complete();
                             if (isMessageConsumptionPaused) {
-                                contextLogger.debug("Message consumer for app " + moduleContext.getAppName()
+                                getLogger().debug("Message consumer for app " + getModuleContext().getAppName()
                                         + " should not still be paused. Resuming the consumer.");
                                 response = mpfConsumer.resumeMessageConsumption();
                             }
@@ -262,31 +252,35 @@ public class TLMessagePipeline {
     }
 
     private Completable startHealthCheckTimer() {
-        this.healthCheckTimerId = vertx.setPeriodic(moduleContext.getModuleHealthcheck().getMilliSecondFrequency(),
-                id -> checkApplicationHealthCheck()
-                        .subscribeOn(Schedulers.io())
-                        .subscribe(() -> contextLogger.debug(() -> "Successfully checked application health checks. "
-                                        + "Consumers are " + (areConsumersPaused ? "paused" : "running") + ". Health "
-                                        + "checks are " + (isHealthy() ? "passing" : "failing")
-                                        + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
-                                        : "not bypassed.")),
-                                err -> contextLogger.error("Failed to check application health checks for whether "
-                                                + "to pause/resume message consumption for app "
-                                                + moduleContext.getAppName(),
-                                        err)));
-        contextLogger.info("Timer to check application health checks [{}] started, with frequency [{}] ms",
-                healthCheckTimerId, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+        this.healthCheckTimerId = pipelineManager.getVertx()
+                .setPeriodic(getModuleContext()
+                                .getModuleHealthcheck()
+                                .getMilliSecondFrequency(),
+                        id -> checkApplicationHealthCheck()
+                                .subscribeOn(Schedulers.io())
+                                .subscribe(() -> getLogger().debug(() -> "Successfully checked application health "
+                                                + "checks. Consumers are "
+                                                + (areConsumersPaused ? "paused" : "running") + ". Health  checks are "
+                                                + (isHealthy() ? "passing" : "failing")
+                                                + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
+                                                : "not bypassed.")),
+                                        err -> getLogger().error("Failed to check application health checks for "
+                                                        + "whether to pause/resume message consumption for app "
+                                                        + getModuleContext().getAppName(),
+                                                err)));
+        getLogger().info("Timer to check application health checks [{}] started, with frequency [{}] ms",
+                healthCheckTimerId, getModuleContext().getModuleHealthcheck().getMilliSecondFrequency());
         return checkApplicationHealthCheck();
     }
 
     private void stopHealthCheckTimer() {
-        vertx.cancelTimer(this.healthCheckTimerId);
-        contextLogger.info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
+        pipelineManager.getVertx().cancelTimer(this.healthCheckTimerId);
+        getLogger().info("Timer to check application health checks [{}] stopped", healthCheckTimerId);
     }
 
     private boolean isHealthy() {
         if (moduleHealthCheckMonitor == null) {
-            moduleHealthCheckMonitor = ModuleCollection.getItem(moduleContext, ModuleHealthCheckMonitor.class);
+            moduleHealthCheckMonitor = ModuleCollection.getItem(getModuleContext(), ModuleHealthCheckMonitor.class);
         }
 
         return ResourceCircuitBreakerMonitor.getInstance().isHealthy()
@@ -306,7 +300,7 @@ public class TLMessagePipeline {
                 response = pauseAllConsumers(PauseType.HEALTH_CHECK);
             }
         } else {
-            contextLogger.info("Health check is failing, but message processing pause is bypassed");
+            getLogger().info("Health check is failing, but message processing pause is bypassed");
             if (areConsumersPaused) {
                 response = resumeAllConsumers(PauseType.HEALTH_CHECK);
             } else { // Check if the consumers are still paused when they should be running. If they are, resume them.
@@ -317,7 +311,7 @@ public class TLMessagePipeline {
     }
 
     private boolean getBypassHealthCheckConfigValue() {
-        return (boolean) moduleContext.getConfigMap()
+        return (boolean) getModuleContext().getConfigMap()
                 .getOrDefault(BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY, BYPASS_HEALTH_CHECK_PAUSE_DEFAULT);
     }
 

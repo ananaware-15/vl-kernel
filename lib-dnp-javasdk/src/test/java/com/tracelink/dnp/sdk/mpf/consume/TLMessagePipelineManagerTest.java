@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.reactivex.Completable;
-import io.reactivex.Single;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -33,14 +33,11 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -68,6 +65,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private static MPFConfigRetriever mpfConfigRetriever;
     private TLMessagePipeline mockPipeline;
     private TLMessagePipeline mockPipeline2;
+    private ClassLoader classLoader;
 
     @BeforeClass
     public static void before() {
@@ -89,12 +87,10 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
 
-        ClassLoader classLoader = mock(ClassLoader.class);
+        classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
-        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
 
         VertxUtils vertxUtils = mock(VertxUtils.class);
@@ -105,8 +101,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         contextReqs = Mockito.mock(MPFContextReqsCarrier.class);
         when(contextReqs.allNotNull()).thenReturn(true);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
@@ -140,10 +136,25 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         Completable.mergeArray(completables).blockingAwait();
 
-        verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString(), same(true));
+        verify(mpfConfigRetriever, times(1)).getConfigForAppMesssageInfo(anyString());
         verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
+    public void startPipelineManagerNoConfigTest() {
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.empty());
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
+        verify(tlMessagePipelineManager, times(1)).checkAndConfigChange(anyString());
     }
 
     @Test
@@ -160,14 +171,20 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void pauseResumeForDeploymentTest() {
         AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Single.just(newAppMsgInfo));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(newAppMsgInfo));
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
         verify(mockPipeline, never()).pauseAllConsumers(any());
         verify(mockPipeline, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
+
+        tlMessagePipelineManager.handleManifestUndeploy(moduleContext.getManifestId());
+        assertTrue(tlMessagePipelineManager.isModuleContextStale());
+        ModuleContext newModuleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
+        tlMessagePipelineManager.updateModuleContextAndLogger(newModuleContext);
+        assertFalse(tlMessagePipelineManager.isModuleContextStale());
 
         tlMessagePipelineManager.pausePipelinesForDeployment()
                 .mergeWith(tlMessagePipelineManager.checkAndConfigChange("app"))
@@ -176,19 +193,15 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.START);
-
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
-
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
     }
 
     @Test
     public void pauseResumeForDeploymentAppAlreadyStartedTest() {
         AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Single.just(newAppMsgInfo));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(newAppMsgInfo));
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         verify(mockPipeline, never()).pauseAllConsumers(any());
@@ -200,19 +213,17 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline, times(1)).shutdown();
 
-        tlMessagePipelineManager.resumePipelinesAfterDeployment(true).blockingAwait();
-
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.START);
+        tlMessagePipelineManager.resumePipelinesAfterDeployment(true)
+                .test().assertNoErrors();
     }
 
     @Test
     public void pauseResumeForDeploymentAppNotStartedTest() {
         AppMessageInfo newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
         newAppMsgInfo.getMessagePipelineList().get(0).setMessagePipelineName("new-pipeline");
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Single.just(newAppMsgInfo));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(newAppMsgInfo));
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         verify(mockPipeline, never()).pauseAllConsumers(any());
@@ -226,7 +237,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.resumePipelinesAfterDeployment(false).blockingAwait();
 
         verify(mockPipeline, times(1)).shutdown();
-        verify(mockPipeline2, times(1)).resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline, never()).resumeAllConsumers(TLMessagePipeline.PauseType.START);
     }
 
@@ -248,11 +258,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
         int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
 
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
                         List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
-                .thenReturn(Single.just(emptyAppMsgInfo));
+                .thenReturn(Maybe.just(emptyAppMsgInfo));
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();

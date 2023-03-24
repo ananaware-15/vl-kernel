@@ -1,9 +1,7 @@
 /*
- *
- *  * Copyright (C) 2020. TraceLink Inc.
- *  * All rights reserved.
- *  * www.tracelink.com
- *
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context.transport;
@@ -16,10 +14,12 @@ import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -27,8 +27,8 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -59,6 +59,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -66,10 +67,15 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithEncodedMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithMessageFile;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
 /**
@@ -88,7 +94,7 @@ public class MessageClientBase {
     private final Timer kafkaMetricTimer;
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
-    private MPFContextReqsCarrier contextReqs;
+    private final MPFContextReqsCarrier contextReqs;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -116,6 +122,24 @@ public class MessageClientBase {
         kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
+    }
+
+    /**
+     * Copy constructor.
+     *
+     * @param client - Client to copy
+     * @param logger - Context logger
+     */
+    public MessageClientBase(MessageClientBase client, ContextLogger logger) {
+        this.logger = logger;
+        this.header = client.header;
+        this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext, client.vertx);
+        this.moduleContext = client.moduleContext;
+        this.vertx = client.vertx;
+        this.contextReqs = client.contextReqs;
+        this.kafkaMetricTimer = client.kafkaMetricTimer;
+        this.kafkaMetricRecordSize = client.kafkaMetricRecordSize;
+        this.kafkaMetricThrottle = client.kafkaMetricThrottle;
     }
 
     /**
@@ -217,16 +241,73 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable publishFactBase(String messageType, TLObject payload, MessageOptions messageOptions) {
+        return validateAndCreateFactMessage(messageType, payload, messageOptions)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
+     * Only for use with MPF V2 using the admin client to publish Fact with admin message options.
+     * Will not validate the payload
+     *
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param messageOptions  - admin message options
+     * @param eventClientRx   - event client for large payload support
+     * @return - Completable
+     */
+    public Completable publishFactAdminBase(String messageType, TLObject payload, AdminMessageOptions messageOptions,
+                                            EventClientRx eventClientRx) {
+        return Completable.defer(() -> NotificationMessageUtils.validateFact(messageType, payload)
+                .flatMapCompletable(redisMessageType -> Objects.isNull(redisMessageType.getMessageClass())
+                        ? Completable.error(new IllegalArgumentException(
+                                String.format(MESSAGE_CLASS_MISSING, messageType)))
+                        : Completable.complete()))
+                .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
+                        .flatMapCompletable(encodedPayload -> publishFactBaseUnsafe(messageType, encodedPayload,
+                                new EventClientHolder(eventClientRx), messageOptions))));
+    }
+
+    /**
+     * Create a fact message after validating the message type, message class, and payload
+     *
+     * @param messageType    message type of fact to create
+     * @param payload        payload of fact to create
+     * @param messageOptions message options of fact to create
+     * @return Fact message with the given message type, payload, and message options.
+     */
+    private Single<Message> validateAndCreateFactMessage(String messageType, TLObject payload,
+                                                         MessageOptions messageOptions) {
         return NotificationMessageUtils.validateFact(messageType, payload)
-                .flatMapCompletable(redisMessageType -> {
+                .flatMap(redisMessageType -> {
                     if (redisMessageType.getMessageClass() == null) {
-                        throw new IllegalArgumentException("Message options is only compatible with V2 messages");
+                        return Single.error(
+                                new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions)
-                                .flatMapCompletable(this::sendKafkaMessage);
+                                        header, Optional.empty(), messageOptions);
                     }
                 });
+    }
+
+
+    /**
+     * Create outboundMessage payload with encodedMessage or MessageFile depending on the size of the message
+     *
+     * @param message    message to send outbound
+     * @param s3ClientRx Worldview s3 client
+     * @return Outbound message payload with appS3Message or presignedS3MessageFile.
+     */
+    private Single<ForwardingOutboundMpfMessageV1> createPayloadWithEncodedMessageOrMessageFile(Message message,
+                                                                                                S3ClientRx s3ClientRx) {
+        // TODO TL-1282: Move kafkaStoragePayloadSize from app config to deployment config
+        return Json.encode(message)
+                .toSingle()
+                .flatMap(msg -> msg.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
+                        KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
+                        ? Single.just(createOutboundPayloadWithEncodedMessage(msg, message.getDestinationTLRegion()))
+                        : saveMultiRegionMessageToS3Transfer(message, s3ClientRx)
+                        .map(fullS3Key ->
+                                createOutboundPayloadWithMessageFile(fullS3Key, message.getDestinationTLRegion())));
     }
 
     /**
@@ -256,7 +337,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     public Completable publishFactBaseUnsafe(String messageType, String payload) {
-        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder());
+        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(), new MessageOptions());
     }
 
     /**
@@ -268,7 +349,7 @@ public class MessageClientBase {
      * @return - Completable
      */
     public Completable publishFactBaseUnsafe(String messageType, String payload, EventClientRx eventClient) {
-        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(eventClient));
+        return publishFactBaseUnsafe(messageType, payload, new EventClientHolder(eventClient), new MessageOptions());
     }
 
     /**
@@ -276,12 +357,14 @@ public class MessageClientBase {
      * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
      * jumpbox. You should probably use the safe version instead.
      *
-     * @param messageType - message type
-     * @param payload     - payload
-     * @param holder      - Object holding event client
+     * @param messageType    - message type
+     * @param payload        - payload
+     * @param holder         - Object holding event client
+     * @param messageOptions - message options
      * @return - Completable
      */
-    private Completable publishFactBaseUnsafe(String messageType, String payload, EventClientHolder holder) {
+    private Completable publishFactBaseUnsafe(String messageType, String payload, EventClientHolder holder,
+                                              MessageOptions messageOptions) {
         return Single.defer(() -> {
             if (StringUtils.isBlank(payload)) {
                 return Single.error(new IllegalArgumentException(MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY));
@@ -294,7 +377,7 @@ public class MessageClientBase {
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty())
+                                Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -422,6 +505,7 @@ public class MessageClientBase {
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder)))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
+                        // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
                         .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                 message, mpfs3Helper, s3Client))
                         .onErrorReturn(err -> {
@@ -510,6 +594,26 @@ public class MessageClientBase {
     }
 
     /**
+     * The general method to start a message processing with specified admin message options, which can be used by
+     * both rx and nonRx message client. Will not validate the message payload.
+     *
+     * @param messageType    - message type
+     * @param messageService - message service
+     * @param payload        - payload
+     * @param messageOptions - MessageOptions
+     * @param eventClientRx - Object holding event client for large payload support
+     * @return - Completable
+     */
+    public Completable sendRequestAdminBase(String messageType,
+                                            String messageService,
+                                            TLObject payload,
+                                            AdminMessageOptions messageOptions,
+                                            EventClientRx eventClientRx) {
+        return sendRequestBase(messageType, messageService, payload, messageOptions, false,
+                new EventClientHolder(eventClientRx));
+    }
+
+    /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
      *
      * @param messageType    - message type
@@ -553,6 +657,34 @@ public class MessageClientBase {
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
         return mpfs3Helper.saveMPFMessageToS3(messageInternal, sample, contextReqs);
+    }
+
+    /**
+     * Saves the given multi region message to S3 to the static bucket of the originating region.
+     *
+     * @param message Multi-region message to save to S3.
+     * @return Completable
+     */
+    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
+        return mpfs3Helper.saveMPFMessageToS3(message,
+                        message.getContext().getHeaders().getContext().getOwnerId(),
+                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                        message.getContext().getHeaders().getDataspace(), false, s3ClientRx)
+                .ignoreElement();
+    }
+
+    /**
+     * Saves the given multi region message to S3 to the transfer bucket of the originating region.
+     *
+     * @param message    Multi-region message to save to S3.
+     * @param s3ClientRx Worldview s3 client
+     * @return Full S3 message key that references the message in the transfer bucket.
+     */
+    private Single<String> saveMultiRegionMessageToS3Transfer(Message message, S3ClientRx s3ClientRx) {
+        return mpfs3Helper.saveMPFMessageToS3Transfer(message,
+                message.getContext().getHeaders().getContext().getOwnerId(),
+                message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
+                message.getContext().getHeaders().getDataspace(), false, s3ClientRx);
     }
 
     /**
@@ -618,19 +750,14 @@ public class MessageClientBase {
      * @param message                       Message to submit
      * @param validatePayload               Flag for validating the payload
      * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
+     * @param holder                        Object holding event client for large payload support
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
                                          EventClientHolder holder) {
-        return (validatePayload
-                ? JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx,
-                        moduleContext.getAppName(),
-                        message.getPayload(),
-                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
-                        logger)
-                : Completable.complete())
+        return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> mpfs3Helper.getS3Client(contextReqs, message)))
                 .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger)
@@ -638,8 +765,10 @@ public class MessageClientBase {
                                 ? updateMessagePayloadForUploadIfNeeded(message, client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage ->
-                                        adapter.uploadMessageToS3(message, client, mpfs3Helper, wasMessagePreCreated)
-                                                .map(uploadPair -> Pair.of(adapter, uploadPair)))))
+                                        createOutboundMessageIfNeeded(updatedMessage, client, wasMessagePreCreated))
+                                .flatMap(updatedMessage -> adapter
+                                        .uploadMessageToS3(updatedMessage, client, mpfs3Helper, wasMessagePreCreated)
+                                        .map(uploadPair -> Pair.of(adapter, uploadPair)))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
                 .flatMap(uploadPair -> uploadPair.getKey().createKafkaMessage(
@@ -649,6 +778,21 @@ public class MessageClientBase {
                 .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
+    }
+
+    /**
+     * Validate the payload of the given message
+     *
+     * @param message Message with payload to validate
+     * @return Completable after validation
+     */
+    private Completable validateMessagePayload(Message message) {
+        return JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx,
+                        moduleContext.getAppName(),
+                        message.getPayload(),
+                        FilenameUtils.removeExtension(message.getPayloadSchemaName()),
+                        logger);
     }
 
     /**
@@ -708,6 +852,28 @@ public class MessageClientBase {
                         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .map(message::withPayload)
                                 .toSingle());
+    }
+
+    /**
+     * Create outbound message if the outgoing message should be sent cross region.
+     *
+     * @param message              Outgoing message
+     * @param s3ClientRx           Worldview s3 client
+     * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
+     * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
+     */
+    private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
+                                                          boolean wasMessagePreCreated) {
+        return Single.fromCallable(() -> !wasMessagePreCreated && MessageUtils.isOutgoingMessageMultiRegion(message))
+                .flatMap(isMultiRegionMessage -> isMultiRegionMessage
+                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
+                        .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
+                        .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
+                                ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
+                                message.getContext().getHeaders(), logger, Optional.empty())
+                                : RequestMessageUtils.createOutboundMpfRequestMessage(message,
+                                outboundMessagePayload, logger, Optional.empty()))
+                        : Single.just(message));
     }
 
     /**

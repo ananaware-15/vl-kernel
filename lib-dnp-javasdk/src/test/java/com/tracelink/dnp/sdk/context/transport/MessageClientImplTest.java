@@ -1,11 +1,12 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
@@ -24,12 +25,11 @@ import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -40,7 +40,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -76,13 +75,21 @@ import software.amazon.awssdk.awscore.exception.AwsServiceException;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionEncodedMessage;
+import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionFactBase;
+import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulPublishMultiRegionMessageFile;
+import static com.tracelink.dnp.sdk.context.transport.MessageClientBaseTest.assertSuccessfulSendMultiRegionRequest;
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -90,8 +97,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockFactMessageI
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,6 +112,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -124,9 +136,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFS3Helper.class, MessageClientBase.class,
-        ProducerRegistry.class, MPFConfigRetriever.class, Producer.class, Object.class,
-        MessageTimerUtils.class, JsonSchemaManager.class, Schedulers.class, MessageAdapterV2Impl.class})
+@PrepareForTest({MessageClientBase.class, ProducerRegistry.class, Producer.class,
+        JsonSchemaManager.class, Schedulers.class, MessageAdapterV2Impl.class})
 public class MessageClientImplTest extends MPFTestBaseHelper {
 
     private static ContextLogger contextLogger;
@@ -136,8 +147,16 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     private static MessageClientImpl spiedMessageClient;
     private static EventClient eventClient;
 
+    private static Message savedInnerMessage;
+    private static Message capturedKafkaMessage;
+    private static Message savedOutboundMessage;
+
     @Captor
     private static ArgumentCaptor<Message> s3MessageCaptor = ArgumentCaptor.forClass(Message.class);
+    @Captor
+    private static ArgumentCaptor<Message> savedMessageCaptor = ArgumentCaptor.forClass(Message.class);
+    @Captor
+    private static ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
 
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
 
@@ -173,6 +192,12 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 any(MPFS3Client.class))).thenReturn(mpfKafkaMessageInternal);
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
                 any(MPFContextReqsCarrier.class))).thenReturn(mpfKafkaMessageInternal);
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
+                anyBoolean(), any(S3ClientRx.class)))
+                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
+        when(mpfs3Helper.saveMPFMessageToS3Transfer(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
+                anyBoolean(), any(S3ClientRx.class)))
+                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
         MessageInternal messageInternal = createMockFactMessageInternal(contextLogger);
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
@@ -182,7 +207,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
-        mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         Producer<Object, String> producer = mock(Producer.class);
@@ -204,14 +228,16 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         adapter = mock(MessageAdapterV2Impl.class);
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
-                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
-        when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
+        when(adapter.uploadMessageToS3(any(Message.class), any(S3ClientRx.class),
+                any(MPFS3Helper.class), anyBoolean()))
+                .thenAnswer(invocation -> {
+                    Message message = invocation.getArgument(0);
+                    return Single.just(Pair.of(message.getS3MessageKey(), message));
+                });
+        when(adapter.createKafkaMessage(anyString(), any(Message.class), any()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
         mockStatic(MessageAdapterV2Impl.class);
-        when(adapter.uploadMessageToS3(any(Message.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean()))
-                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(MessageAdapterV2Impl.createUploadMessageAdapter(any(MPFS3Helper.class), any(ModuleContext.class),
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
 
@@ -246,13 +272,13 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     public void publishV1FactMessageOptionsFailure() {
         TLObject tlObject = new HelloRequest();
         try {
-            spiedMessageClient.publishFact(MPFBaseUtil.FACT_V1_MESSAGE_TYPE, tlObject,
+            spiedMessageClient.publishFact(FACT_V1_MESSAGE_TYPE, tlObject,
                     new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
                             .withProcessNetworkId("test"))).get();
             fail();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof IllegalArgumentException);
-            assertEquals(e.getCause().getMessage(), "Message options is only compatible with V2 messages");
+            assertEquals(e.getCause().getMessage(), String.format(MESSAGE_CLASS_MISSING, FACT_V1_MESSAGE_TYPE));
         }
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(MessageInternal.class),
@@ -327,6 +353,91 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void publishV2MultiRegionFactWithProcessNetworkIdSuccessTest() {
+        String pnwId = "testPnwId";
+        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new HelloRequest(),
+                        new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)
+                                .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                        .withProcessNetworkId(pnwId)));
+        verifyMultiRegionMessage();
+        assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
+
+        assertEquals(CURRENT_TL_REGION, savedInnerMessage.getOriginatingTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getOriginatingTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getDestinationTLRegion());
+        assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+    }
+
+    @Test
+    public void publishV2MultiRegionFactLargeMessageSuccessTest() {
+        String pnwId = "testPnwId";
+        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload().withId("a".repeat(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)),
+                        new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)
+                                .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                        .withProcessNetworkId(pnwId)));
+        verifyMultiRegionMessage();
+        assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+
+        assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+    }
+
+    @Test
+    public void publishV2MultiRegionFactUnavailableRegionSuccessTest() {
+        mockUnavailableRegionUtils();
+        String pnwId = "testPnwId";
+        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE,
+                        new MPFBaseUtil.MessagePayload(),
+                        new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)
+                                .withHeadersOverride(new EventClientRx.HeadersOverride()
+                                        .withProcessNetworkId(pnwId)));
+        verifyMultiRegionMessage();
+        assertSuccessfulPublishMultiRegionFactBase(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
+
+        assertNull(savedInnerMessage.getOriginatingTLRegion());
+        assertNull(savedOutboundMessage.getOriginatingTLRegion());
+        assertNull(savedOutboundMessage.getDestinationTLRegion());
+        assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+    }
+
+    @Test
+    public void publishV2SameRegionFactSuccessTest() {
+        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
+                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, outgoingMessage.getMessageType());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void publishV2FactWithInvalidDestinationRegionTest() {
+        try {
+            spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
+                    new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
+                    .orElseThrow(e -> e);
+            fail("Error scenario did not produce an error");
+        } catch (IllegalArgumentException exception) {
+            assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
+        } catch (Throwable throwable) {
+            fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
+        }
+        Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+    }
+
+    @Test
     public void sendRequestSuccessTest() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject);
@@ -388,6 +499,110 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 eq(outgoingMessage.getContext().getPublishingOwnerId()),
                 eq(outgoingMessage.getMessageProcessingStartedTime()),
                 eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void sendMultiRegionRequestWithMessageOptionsSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        String pnwId = "testPnwId";
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10);
+        spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
+                        new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)
+                                .withRetrialConfiguration(mockRetrialConfig)
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)));
+
+        verifyMultiRegionMessage();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
+        assertEquals(mockRetrialConfig.getMaxRetryCount(),
+                savedInnerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(mockRetrialConfig.getMaxRetryCount(),
+                savedOutboundMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(mockRetrialConfig.getParkBackOffInSeconds(),
+                savedInnerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(mockRetrialConfig.getParkBackOffInSeconds(),
+                savedOutboundMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(CURRENT_TL_REGION, savedInnerMessage.getOriginatingTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void sendMultiRegionRequestWithLargeMessageSuccessTest() {
+        TLObject tlObject = new MPFBaseUtil.MessagePayload().withId("a".repeat(MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT));
+        String pnwId = "testPnwId";
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10);
+        spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
+                        new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)
+                                .withRetrialConfiguration(mockRetrialConfig)
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)));
+
+        verifyMultiRegionMessage();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionMessageFile(savedInnerMessage, savedOutboundMessage);
+        assertEquals(mockRetrialConfig.getMaxRetryCount(),
+                savedInnerMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(mockRetrialConfig.getMaxRetryCount(),
+                savedOutboundMessage.getRetrialConfiguration().getMaxRetryCount());
+        assertEquals(mockRetrialConfig.getParkBackOffInSeconds(),
+                savedInnerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(mockRetrialConfig.getParkBackOffInSeconds(),
+                savedOutboundMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+        assertEquals(CURRENT_TL_REGION, savedInnerMessage.getOriginatingTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void sendMultiRegionRequestWithUnavailableRegionUtilsTest() {
+        mockUnavailableRegionUtils();
+        spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
+                        new AdminMessageOptions().withDestinationRegion(OTHER_REGION));
+
+        verifyMultiRegionMessage();
+        assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
+        assertNull(savedInnerMessage.getOriginatingTLRegion());
+        assertNull(savedOutboundMessage.getDestinationTLRegion());
+        assertNull(savedOutboundMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void sendSameRegionRequestTest() {
+        spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new HelloRequest(),
+                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
+
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getMessageType());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void sendRequestWithInvalidDestinationRegionTest() {
+        try{
+            spiedMessageClient.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
+                            new MPFBaseUtil.MessagePayload(),
+                            new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
+                    .orElseThrow(e -> e);
+            fail("Error scenario did not produce an error");
+        } catch (IllegalArgumentException exception) {
+            assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
+        } catch (Throwable throwable) {
+            fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
+        }
+        Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test
@@ -709,6 +924,38 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+    }
+
+    /**
+     * Verifying that multi-region message was called in saveMPFMessageToS3, uploadMessageToS3, and createKafkaMessage methods
+     * Verify that pre-signed urls are copied for the multi-region message
+     * And capturing messages needed for assertions in other assertion methods
+     */
+    private void verifyMultiRegionMessage() {
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(savedMessageCaptor.capture(),
+                anyString(), anyString(), anyLong(), anyString(), eq(false), any(S3ClientRx.class));
+        savedInnerMessage = savedMessageCaptor.getValue();
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                nullable(MPFKafkaConfig.class));
+        capturedKafkaMessage = kafkaMessageCaptor.getValue();
+
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        savedOutboundMessage = s3MessageCaptor.getValue();
+
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
+                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
+                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
+                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+                anyMap(), anyString(), eq(savedInnerMessage.getMessageProcessingId()),
+                eq(savedInnerMessage.getContext().getPublishingOwnerId()),
+                eq(savedInnerMessage.getMessageProcessingStartedTime()),
+                eq(savedInnerMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                any(ContextLogger.class));
     }
 }
 

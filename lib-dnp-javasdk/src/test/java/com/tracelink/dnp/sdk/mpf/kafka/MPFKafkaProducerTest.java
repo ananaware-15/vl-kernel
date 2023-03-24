@@ -1,11 +1,12 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -19,6 +20,9 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.wv.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -47,19 +51,12 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
@@ -89,24 +86,17 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
-        "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaProducer.class, ProducerRegistry.class, ClassLoader.class, TimerClientRxImpl.class,
         KafkaProducer.class, Producer.class, MPFConfigRetriever.class, MPFMessagePipelineManagerRegistry.class,
-        DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class})
+        DefaultMetricRegistry.class, DnpContextBuilder.class, FeatureToggleClient.class, TLRedisClientRegistry.class,
+        RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class})
 public class MPFKafkaProducerTest {
 
-    private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
 
-    private static ProducerRegistry producerRegistry;
-    private static TimerClientRxImpl timerClientRx;
-
-    private static KafkaProducer kafkaProducer;
-    private static io.vertx.kafka.client.producer.KafkaProducer kafkaProducerDelegate;
-    private static Producer producer;
+    private static KafkaProducer<Object, String> kafkaProducer;
     private static TLKafkaProducer mpfKafkaProducer;
-
-    private static ClassLoader classLoader;
 
     @BeforeClass
     public static void before() {
@@ -129,23 +119,24 @@ public class MPFKafkaProducerTest {
         MPFTestBaseHelper.initMocks(false);
         Vertx vertx = Vertx.vertx();
 
-        classLoader = mock(ClassLoader.class);
+        ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        ModuleContext moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        timerClientRx = mock(TimerClientRxImpl.class);
+        TimerClientRxImpl timerClientRx = mock(TimerClientRxImpl.class);
         mockStatic(TimerClientRxImpl.class);
         whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
 
-        producer = mock(Producer.class);
+        Producer<Object, String> producer = mock(Producer.class);
         doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
 
-        kafkaProducerDelegate = mock(io.vertx.kafka.client.producer.KafkaProducer.class);
+        io.vertx.kafka.client.producer.KafkaProducer<Object, String> kafkaProducerDelegate =
+                mock(io.vertx.kafka.client.producer.KafkaProducer.class);
         when(kafkaProducerDelegate.unwrap()).thenReturn(producer);
 
         kafkaProducer = mock(KafkaProducer.class);
@@ -157,14 +148,12 @@ public class MPFKafkaProducerTest {
         when(kafkaProducer.getDelegate()).thenReturn(kafkaProducerDelegate);
 
         mockStatic(KafkaProducer.class);
-        when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
+        when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn((KafkaProducer) kafkaProducer);
 
-        producerRegistry = mock(ProducerRegistry.class);
+        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-
-        Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
 
         MPFKafkaProducer.init(vertx, moduleContext);
         mpfKafkaProducer = MPFKafkaProducer.getInstance();
@@ -191,7 +180,7 @@ public class MPFKafkaProducerTest {
     }
 
     @Test
-    public void kafkaPidMappingFailureTest_rxSend() throws InterruptedException {
+    public void kafkaPidMappingFailureTest_rxSend() {
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class)))
                 .thenReturn(Single.error(new InvalidPidMappingException(KAFKA_ERROR_THROWN)))
                 .thenReturn(Single.just(getMockRecordMetadata()));
@@ -235,21 +224,21 @@ public class MPFKafkaProducerTest {
         return retVal;
     }
 
-    private KafkaConsumerRecords getMockKafkaConsumerRecords() {
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
                 Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)));
-        List<ConsumerRecord> consumerRecordList = new ArrayList<>();
+        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord>> consumerRecordsMap = new HashMap<>();
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
         consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords consumerRecords = new ConsumerRecords(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords records = new KafkaConsumerRecordsImpl(consumerRecords);
-        KafkaConsumerRecords kafkaConsumerRecords = new KafkaConsumerRecords(records);
-        return kafkaConsumerRecords;
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        return new KafkaConsumerRecords<>(records);
     }
 
-    private KafkaConsumerRecord getMockKafkaConsumerRecord() {
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
         return getMockKafkaConsumerRecords().recordAt(0);
     }
 }

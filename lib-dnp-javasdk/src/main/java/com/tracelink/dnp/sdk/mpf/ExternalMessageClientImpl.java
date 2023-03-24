@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -127,6 +128,26 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Publish a fact with large payload support and admin message options, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param payload        - Message payload in JSON form
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @param messageOptions - Admin message options
+     * @return Completable
+     */
+    @Override
+    public Completable publishFactUnsafe(HeadersInternalRequestHeaderV2 header, String messageType, TLObject payload,
+                                         EventClientRx eventClient, AdminMessageOptions messageOptions) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.publishFactAdminBase(messageType, payload, populateAdminMessageOptionDefaults(messageOptions),
+                eventClient);
+    }
+
+    /**
      * Send a request, bypassing schema validation.
      * This request will not have large payload support, meaning no URLs will be replaced
      *
@@ -217,6 +238,41 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Send a request with large payload support and admin message options, bypassing schema validation.
+     *
+     * @param header         - Internal request header
+     * @param messageType    - Message type
+     * @param messageService - Message service
+     * @param payload        - Message payload
+     * @param messageOptions - Admin message options
+     * @param eventClient    - Used to make event call to retrieve the payload schema
+     * @return Completable
+     */
+    @Override
+    public Completable sendRequestUnsafe(HeadersInternalRequestHeaderV2 header, String messageType,
+                                         String messageService, TLObject payload, AdminMessageOptions messageOptions,
+                                         EventClientRx eventClient) {
+        ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+        var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null,
+                mpfContextReqsCarrier);
+        return client.sendRequestAdminBase(messageType, messageService, payload,
+                populateAdminMessageOptionDefaults(messageOptions), eventClient);
+    }
+
+    /**
+     * Default any missing values for provided admin message options.
+     *
+     * @param messageOptions Admin message options to populate defaults for.
+     * @return Admin message options with defaulted values.
+     */
+    private AdminMessageOptions populateAdminMessageOptionDefaults(AdminMessageOptions messageOptions) {
+        if (Objects.isNull(messageOptions)) {
+            messageOptions = new AdminMessageOptions();
+        }
+        return messageOptions;
+    }
+
+    /**
      * Send a message object, bypassing schema validation.
      *
      * @param messageFileJson Message object to send, in JSON form
@@ -240,15 +296,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Send a message object contained/referenced by an outboundMpfMessage payload, bypassing schema validation.
      *
-     * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema
      * @param outboundMpfMessage OutboundMpfMessage payload containing message object to send
-     * @param getAuthzToken      Function to get authz token for outgoing message given message context headers
+     * @param dnpContextRx       DNP Context, to read message file from s3 and send event to retrieve payload schema
+     * @param getAuthzToken      Function to get single of authz token for given message context headers
      * @return Completable
      */
     @Override
-    public Completable sendMessageUnsafe(DnpContextRx dnpContextRx,
-                                         ForwardingOutboundMpfMessageV1 outboundMpfMessage,
-                                         Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+    public Completable sendMessageUnsafe(ForwardingOutboundMpfMessageV1 outboundMpfMessage,
+                                         DnpContextRx dnpContextRx,
+                                         Function<HeadersInternalRequestHeaderV2, Single<String>> getAuthzToken) {
         return validateOutboundMpfMessage(outboundMpfMessage)
                 .andThen(Single.defer(() -> getMessageFileJsonFromOutboundMpfMessage(dnpContextRx, outboundMpfMessage)))
                 .flatMap(messageFileJson -> decodeAndUpdateMessage(messageFileJson, getAuthzToken))
@@ -316,12 +372,15 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Message, updated with authz token returned from given getAuthzToken function.
      */
     private Single<Message> decodeAndUpdateMessage(String messageFileJson,
-                                                   Function<HeadersInternalRequestHeaderV2, String> getAuthzToken) {
+                                                   Function<HeadersInternalRequestHeaderV2, Single<String>>
+                                                           getAuthzToken) {
         return Json.decodeValueRelaxed(messageFileJson, Message.class).toSingle()
                 .flatMap(decodedMessage -> validateMessageContext(decodedMessage.getContext())
-                        .andThen(Completable.defer(() -> Completable.fromAction(() ->
-                                decodedMessage.getContext().getHeaders().getContext().setAuthzToken(
-                                        getAuthzToken.apply(decodedMessage.getContext().getHeaders())))))
+                        .andThen(Completable.defer(() ->
+                                getAuthzToken.apply(decodedMessage.getContext().getHeaders())
+                                        .flatMapCompletable(newAuthzToken -> Completable.fromAction(() ->
+                                                decodedMessage.getContext().getHeaders().getContext()
+                                                        .setAuthzToken(newAuthzToken)))))
                         .toSingleDefault(decodedMessage));
     }
 

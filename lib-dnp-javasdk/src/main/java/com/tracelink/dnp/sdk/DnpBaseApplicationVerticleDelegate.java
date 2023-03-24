@@ -363,6 +363,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                             .doOnComplete(() -> errorMessageProcessors.add(proc)))
                 .doOnComplete(() -> defaultLogger.info("Registered Default Error Message Handler"));
@@ -392,6 +394,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
@@ -422,6 +426,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
@@ -573,8 +579,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 || PropertiesUtils.disableLocalMessageHandlers()
                 ? Completable.complete()
                 : messagePipelineManager.start(parent.createContextReqsCarrier(), moduleContext.getAppName())
-                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err));
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.github.jknack.handlebars.internal.lang3.StringUtils;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -10,6 +11,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.parser.Json;
 
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +22,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.getBaseWorkflowData;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.workflowVersionExistsInRedis;
 
 /**
  * MessageFlow runtime layer
@@ -43,20 +47,18 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        return Single.fromCallable(() -> {
-            context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
-            MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
-            boolean startingMessageFlow = Objects.isNull(messageFlow);
-            TLDeciderReturnV2 response = new TLDeciderReturnV2()
-                    .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-            TLRequestMessageV2 deciderMessage = handleMessageFlowDelegation(
-                    context, message, messageFlow, startingMessageFlow, response);
-            context.log().debug("Decider message output: {} && {} && {}", deciderMessage.getMessageType(),
-                    deciderMessage.getMessageService(), response.getActionType());
-            response.withRequest(deciderMessage);
-
-            return response;
-        });
+        context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
+        MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
+        boolean startingMessageFlow = Objects.isNull(messageFlow);
+        TLDeciderReturnV2 response = new TLDeciderReturnV2()
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        return handleMessageFlowDelegation(
+                context, message, messageFlow, startingMessageFlow, response)
+                .map(tlRequestMessageV2 -> {
+                    context.log().debug("Decider message output: {} && {} && {}", tlRequestMessageV2.getMessageType(),
+                            tlRequestMessageV2.getMessageService(), response.getActionType());
+                    return response.withRequest(tlRequestMessageV2);
+                });
     }
 
     /**
@@ -70,7 +72,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
      * @param response Response object to update action type accordingly
      * @return Response body that will get sent out. Can be empty
      */
-    private TLRequestMessageV2 handleMessageFlowDelegation(
+    private Single<TLRequestMessageV2> handleMessageFlowDelegation(
             DnpContextRx context, SingleMessage<? extends TLObject> message, MessageFlowState messageFlow,
             boolean startingMessageFlow, TLDeciderReturnV2 response) {
         //DEFAULT BEHAVIOR: Received Decider response from Runtime Transition Handler or BSTPA.
@@ -94,13 +96,27 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
             context.log().debug("Message flow is ending for: {}", messageFlow.getWorkflowObjectType());
             messageFlow.setMessageSentForBstpa(END_OF_WORKFLOW);
             ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
-            //TODO TL-3067 Send a message back to the configured type when a workflow is done
-            // With "send request" as the action.
-            response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-            deciderMessage = new TLRequestMessageV2();
-            //TODO ^ remove this in TL-3067
+            return checkEndOfWorkflow(context, messageFlow, deciderMessage);
         }
-        return deciderMessage;
+        return Single.just(deciderMessage);
+    }
+
+    /**
+     * Reads from the global workflow version table, then uses that workflow version
+     * to read from the base workflow data table.
+     * @param context           context
+     * @param messageFlowState  subkey of company id + object type
+     * @param deciderMessage    TLRequestMessage To Be Returned
+     * @return Single TLRequestMessage
+     */
+    private Single<TLRequestMessageV2> checkEndOfWorkflow(DnpContextRx context, MessageFlowState messageFlowState,
+                                                          TLRequestMessageV2 deciderMessage) {
+        return workflowVersionExistsInRedis(context, redisClient, messageFlowState.getWorkflowObjectType())
+                .flatMap(workflowVersionId -> getBaseWorkflowData(context, workflowVersionId, redisClient))
+                .flatMap(workflowBlob -> Json.decodeValue(workflowBlob, WorkflowData.class).toSingle())
+                .flatMap(workflowData -> Single.just(deciderMessage
+                        .withMessageService(workflowData.getEndMessageFlowService())
+                        .withMessageType(workflowData.getEndMessageFlowTypeFqn())));
     }
 
     /**

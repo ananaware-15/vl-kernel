@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -59,13 +61,19 @@ import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
+import com.tracelink.wv.common.util.LogUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -84,6 +92,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -956,7 +965,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * Insert one record into LogicalDB.
      * If the record is already in the DB, an exception will be thrown.
      *
-     * @param json a json represents data to be inserted
+     * @param json        a json represents data to be inserted
      * @param contextPack write request context pack
      * @return An observable that displays result of insertion.
      */
@@ -965,6 +974,88 @@ public class TLDBDelegator implements SchemaRepoObserver {
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
+    }
+
+    /**
+     * Validates the subType field against schema for each {@link PipelineRequestContext} in the {@code contextMap}.
+     *
+     * @param pipelineRequestContextPack {@link PipelineRequestContextPack} to return after validation
+     * @param contextMap                 the {@link Map} of {@link PipelineRequestContext} objects to validate
+     * @param contextLogger              the {@link ContextLogger} to use for logging
+     * @return a {@link Single} of {@link PipelineRequestContextPack}
+     */
+    public Single<PipelineRequestContextPack> validateSubTypeField(PipelineRequestContextPack
+                                                                           pipelineRequestContextPack,
+                                                                   Map<String, List<PipelineRequestContext>> contextMap,
+                                                                   ContextLogger contextLogger) {
+        // Create an Observable that emits the entries of the contextMap.
+        return Observable.fromIterable(contextMap.entrySet())
+                .flatMap(entry ->
+                        Observable.fromCallable(() -> validateSubTypeFieldAgainstSchema(entry.getValue(),
+                                        contextLogger))
+                                .subscribeOn(Schedulers.computation())
+                )
+                .concatMapCompletable(completable -> completable)
+                .andThen(Single.just(pipelineRequestContextPack));
+    }
+
+    /**
+     * Validates the subType field against schema for each {@link PipelineRequestContext} in the
+     * given {@code pipelineRequestContexts}
+     * It uses a request level cache to improve processing time in case of a large list of documents.
+     *
+     * @param pipelineRequestContexts list of {@link PipelineRequestContext} objects to validate
+     * @param contextLogger           {@link ContextLogger} to use for logging
+     * @return {@link Completable}
+     */
+    private Completable validateSubTypeFieldAgainstSchema(List<PipelineRequestContext> pipelineRequestContexts,
+                                                          ContextLogger contextLogger) {
+        // It acts as a request level cache to improve processing time in case of a large list of documents
+        ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap<>();
+        TLDatabaseRx tlDatabaseRx = getDbInstance(contextLogger).blockingGet();
+        return Flowable.fromIterable(pipelineRequestContexts)
+                .flatMapCompletable(pipelineRequestContext -> {
+                    // subType validation is only needed for CREATE action
+                    if (!pipelineRequestContext.getObjectFromStore().isEmpty())     {
+                        return Completable.complete();
+                    }
+
+                    JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
+                    String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
+                    contextLogger.info("SubType checking" + Thread.currentThread().getName());
+                    if (requestedSubType != null) {
+                        String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
+                        int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
+                        String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,
+                                String.valueOf(requestedSchemaVersion));
+
+                        // It gets called only once for the first PipelineRequestContext and then the result is
+                        // stored in schemaVsSubTypeExistenceMap to prevent subsequent calls to getSchema for the
+                        // remaining PipelineRequestContexts to improving performance.
+                        Completable completable = tlDatabaseRx.getSchema(requestedSchemaId, requestedSchemaVersion)
+                                .flatMapCompletable(schema -> {
+                                    JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
+                                    if (jsonNode.get("properties").get("subType") != null) {
+                                        contextLogger.info("SubType exists for schema {}. Its value "
+                                                + "has been cached", primaryKey);
+                                        schemaVsSubTypeExistenceMap.put(primaryKey, true);
+                                        return Completable.complete();
+                                    } else {
+                                        String id = ProcessChainUtils.extractId(requestedPayloadJsonNode);
+                                        String dbPrimaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, id);
+                                        String errorMsg = "Error : Schema doesn't support subType. Primary Key :"
+                                                + dbPrimaryKey;
+                                        return Completable.error(new BadRequestException(errorMsg));
+                                    }
+                                });
+
+                        return (schemaVsSubTypeExistenceMap.containsKey(primaryKey)
+                                && schemaVsSubTypeExistenceMap.get(primaryKey))
+                                ? Completable.complete()
+                                : completable;
+                    }
+                    return Completable.complete();
+                });
     }
 
     /**

@@ -25,7 +25,6 @@ import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
-import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -132,7 +131,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
             context.uncachedEval(timerSource);
 
             PolyglotInterop interop = PolyglotInterop.builder()
-                    .withLanguage(Language.JavaScriptLegacy)    // TODO Pick correct language
+                    .withLanguage(JsLanguageProvider.getLanguage(dnpContextRx))
                     .withContext(context)
                     .withLogger(logger)
                     .build();

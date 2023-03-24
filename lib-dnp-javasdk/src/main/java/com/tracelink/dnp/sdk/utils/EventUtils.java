@@ -78,15 +78,15 @@ public class EventUtils {
     }
 
     /**
-     * Constructor
+     * Copy constructor
      *
-     * @param builder - The context builder
-     * @param logger  - override logger
+     * @param utils  - Copy utils
+     * @param logger - override logger
      */
-    public EventUtils(DnpContextBuilder builder, ContextLogger logger) {
-        this.vertx = builder.getVertx();
+    public EventUtils(EventUtils utils, ContextLogger logger) {
+        this.vertx = utils.vertx;
         this.defaultLogger = logger;
-        this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
+        this.schemaManager = utils.schemaManager;
     }
 
     /**

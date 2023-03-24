@@ -56,6 +56,11 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         this.eventClient = eventClient;
     }
 
+    public MessageClientRxImpl(MessageClientRx client, ContextLogger logger) {
+        super((MessageClientRxImpl) client, logger);
+        this.eventClient = ((MessageClientRxImpl) client).eventClient;
+    }
+
     /**
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment.

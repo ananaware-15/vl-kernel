@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.https.rx;
 
 import com.tracelink.dnp.api.context.https.HttpResponseEntity;
 import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -34,7 +35,8 @@ import java.util.concurrent.TimeUnit;
 public class HttpsClientRxImplTest extends TestCase {
 
     private static final int RESPONSE_CODE = 200;
-    private static final String HOST = "tracelink.com";
+    private static final String HOST = "hooks.slack.com";
+    private static final String NON_WHITELISTED_HOST = "google.com";
     private static final String PATH = "/browse";
     private static final String REQ_CUSTOM_HEADER_KEY = "Authorization";
     private static final String REQ_CUSTOM_HEADER_VALUE = "Bearer XYZ";
@@ -85,6 +87,7 @@ public class HttpsClientRxImplTest extends TestCase {
                 })
                 .doOnError(ex -> {
                     System.out.println("Failed to POST request: " + ex.getMessage());
+                    ex.printStackTrace();
                     Assert.fail();
                 })
                 .test()
@@ -156,7 +159,7 @@ public class HttpsClientRxImplTest extends TestCase {
     }
 
     @Test
-    public void testPostFailure() throws InterruptedException {
+    public void testPostFailure_ServerError() throws InterruptedException {
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         httpsTestHelper.mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
@@ -179,6 +182,29 @@ public class HttpsClientRxImplTest extends TestCase {
                     Mockito.verify(clientTriple.getMiddle()).close();
                     return true;
                 })
+                .await(5000, TimeUnit.MILLISECONDS);
+    }
+
+    @Test
+    public void testPostFailure_HostNotWhitelisted() throws InterruptedException {
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
+        httpsTestHelper.mockMetrics();
+        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
+                httpsTestHelper.mockHttpsClientForPost(true);
+        HttpsClientRx httpsClientRx = clientTriple.getLeft();
+
+        httpsClientRx.post(NON_WHITELISTED_HOST, PATH, DATA)
+                .doOnSuccess(res -> {
+                    System.out.println("POST request wrongly succeeded.");
+                    Assert.fail();
+                })
+                .doOnError(ex -> {
+                    // Ensure correct exception is thrown
+                    System.out.println("Failed to POST request: " + ex.getMessage());
+                    Assert.assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
+                    Assert.assertThat(ex.getMessage(), Matchers.containsString("Failed to validate host"));
+                })
+                .test() // no need to assert client is closed; request is rejected before client is created
                 .await(5000, TimeUnit.MILLISECONDS);
     }
 }

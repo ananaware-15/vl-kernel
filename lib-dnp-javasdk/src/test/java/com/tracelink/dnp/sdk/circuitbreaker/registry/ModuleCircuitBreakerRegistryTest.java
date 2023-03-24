@@ -324,7 +324,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         List<String> failureReasons = handlerBreaker.getFailureReasons();
         assertThat(failureReasons.size(), is(1));
-        assertThat(failureReasons.get(0), is("TLDB"));
+        assertThat(failureReasons.get(0), is("tldb"));
 
         // Transition TLDB breaker to HALF_OPEN
         breakers.get(resourceBreakerName).transitionToHalfOpenState();
@@ -363,7 +363,7 @@ public class ModuleCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllGaugesForResource(nameCaptor.getAllValues(), "TLDB");
+        assertAllGaugesForResource(nameCaptor.getAllValues(), "tldb");
 
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -377,7 +377,7 @@ public class ModuleCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.open";
+        expected = "opus.runtime.circuitBreaker.tldb.open";
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
@@ -394,8 +394,8 @@ public class ModuleCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.totalOpen";
-        assertThat(nameCaptor.getAllValues().get(0), is("opus.runtime.circuitBreaker.TLDB.startup"));
+        expected = "opus.runtime.circuitBreaker.tldb.totalOpen";
+        assertThat(nameCaptor.getAllValues().get(0), is("opus.runtime.circuitBreaker.tldb.startup"));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
         assertThat(nameCaptor.getAllValues().get(2), is(expected));
     }

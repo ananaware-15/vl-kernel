@@ -894,18 +894,6 @@ public class MessageUtils {
     }
 
     /**
-     * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
-     *
-     * @param stack Message stack to get originating TL region from.
-     * @return Optional of the originatingTLRegion of the last message stack entry.
-     */
-    public static Optional<String> getOriginatingTLRegionFromStack(List<MessageStackEntry> stack) {
-        return stack.isEmpty()
-                ? Optional.empty()
-                : Optional.ofNullable(stack.get(stack.size() - 1).getOriginatingTLRegion());
-    }
-
-    /**
      * Gets the message service from stack for decider and activity responses
      *
      * @param message - Message
@@ -938,85 +926,6 @@ public class MessageUtils {
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
         }
-    }
-
-    /**
-     * Get current TL region based on the aws region saved in environment variables
-     *
-     * @param contextLogger context logger
-     * @return Single of the TL region corresponding to the aws region found in the environment variables.
-     */
-    public static Single<Optional<String>> getCurrentTLRegion(ContextLogger contextLogger) {
-        return TLRedisClientRegistry.getProvider().getClient()
-                .map(redisClient -> new RegionUtils(redisClient, contextLogger))
-                .flatMap(regionUtils -> MessageUtils.getCurrentTLRegion(regionUtils, contextLogger))
-                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
-                .onErrorReturn(err -> Optional.empty());
-    }
-
-    /**
-     * Get current TL region based on the aws region saved in environment variables
-     *
-     * @param regionUtils   Region utils to get tl region from aws region
-     * @param contextLogger Context logger
-     * @return Single of the TL region corresponding to the aws region found in the environment variables.
-     */
-    public static Single<Optional<String>> getCurrentTLRegion(RegionUtils regionUtils, ContextLogger contextLogger) {
-        return regionUtils.getTlRegion(AwsUtils.loadRegion().id())
-                .map(Optional::ofNullable)
-                .doOnError(err -> contextLogger.warn("Failed to get current TL region, defaulting to null", err))
-                .onErrorReturn(err -> Optional.empty());
-    }
-
-    /**
-     * If admin message options are used, get the destination region, otherwise return an empty optional.
-     *
-     * @param messageOptions Message options to get specified destination region.
-     * @return Optional destination region if specified on admin message options
-     */
-    public static Optional<String> getDestinationTLRegion(MessageOptions messageOptions) {
-        return messageOptions instanceof AdminMessageOptions
-                ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
-                : Optional.empty();
-    }
-
-    /**
-     * Determine if the given outgoing message will be sent cross-region.
-     *
-     * @param outgoingMessage Outgoing message
-     * @return True if message will be sent as a multi-region message. False if message will be sent to current region
-     */
-    public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage) {
-        return StringUtils.isNotBlank(outgoingMessage.getDestinationTLRegion())
-                && !outgoingMessage.getDestinationTLRegion().equals(outgoingMessage.getOriginatingTLRegion());
-    }
-
-    /**
-     * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
-     *
-     * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.
-     * @param destinationTLRegion    Destination region for cross-region message.
-     * @return Forwarding outbound mpf message payload with destinationTLRegion and presignedS3MessageFile populated.
-     */
-    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithMessageFile(String presignedS3MessageFile,
-                                                                                      String destinationTLRegion) {
-        return new ForwardingOutboundMpfMessageV1().withData(new Data()
-                .withPresignedS3MessageFile(presignedS3MessageFile)
-                .withDestinationTLRegion(destinationTLRegion));
-    }
-
-    /**
-     * Create a forwarding outbound payload that contains multi-region message using appS3Message
-     *
-     * @param encodedMessage      Encoded message file of message being sent cross-region using this payload.
-     * @param destinationTLRegion Destination region for cross-region message.
-     * @return Forwarding outbound mpf message payload with destinationTLRegion and appS3Message populated.
-     */
-    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithEncodedMessage(String encodedMessage,
-                                                                                         String destinationTLRegion) {
-        return new ForwardingOutboundMpfMessageV1().withData(new Data()
-                .withAppS3Message(encodedMessage)
-                .withDestinationTLRegion(destinationTLRegion));
     }
 
     /**
@@ -1110,7 +1019,7 @@ public class MessageUtils {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
         }
-        Optional<String> destinationRegion = getDestinationTLRegion(messageOptions);
+        Optional<String> destinationRegion = MultiRegionMessageUtils.getDestinationTLRegion(messageOptions);
         if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
             if (CollectionUtils.isEmpty(availableTlRegions)) {
                 logger.warn("No available TL regions were found, bypassing destination region validation.");

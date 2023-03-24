@@ -171,10 +171,10 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
-                        anyBoolean(), any(Throwable.class), any(MPFS3Helper.class), any(MPFS3Client.class)))
+                        any(ModuleContext.class), anyBoolean(), any(Throwable.class), any(MPFS3Helper.class), any(MPFS3Client.class)))
                 .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
                     Object[] args = invocationOnMock.getArguments();
-                    return Single.error((Throwable) args[3]);
+                    return Single.error((Throwable) args[4]);
                 });
         Mockito.when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         Mockito.when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
@@ -598,8 +598,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
-        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()), anyBoolean(),
-                any(MPFBadRequestException.class), any(MPFS3Helper.class), any(MPFS3Client.class));
+        MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),
+                any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class),
+                any(MPFS3Client.class));
     }
 
     @Test
@@ -655,8 +656,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
             ArgumentCaptor<MPFIntermediateMessageV2> failedMessageCaptor =
                     ArgumentCaptor.forClass(MPFIntermediateMessageV2.class);
             verifyStatic(MPFErrorHandlingUtil.class, times(1));
-            MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()), anyBoolean(),
-                    any(MPFRetryableException.class), any(MPFS3Helper.class), any(MPFS3Client.class));
+            MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()),
+                    any(ModuleContext.class), anyBoolean(), any(MPFRetryableException.class), any(MPFS3Helper.class),
+                    any(MPFS3Client.class));
             assertEquals(failedMessageCaptor.getValue().getMessage().getPayload(), mpfS3Payload);
         }
     }

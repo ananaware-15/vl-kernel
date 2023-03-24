@@ -40,7 +40,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -48,9 +47,9 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_ORIGINATING_REGION_FOR_REQUEST;
@@ -376,7 +375,7 @@ public class RequestMessageUtils {
         return Single.fromCallable(() -> Optional.ofNullable(processedMessage.getDestinationTLRegion()))
                 .flatMap(destinationRegionOptional -> destinationRegionOptional.isPresent()
                         ? Single.just(destinationRegionOptional)
-                        : MessageUtils.getCurrentTLRegion(contextLogger));
+                        : MultiRegionMessageUtils.getCurrentTLRegion(contextLogger));
     }
 
     /**
@@ -446,7 +445,8 @@ public class RequestMessageUtils {
                                     validateMessageOptions(messageOptions, availableTlRegions, logger);
                                     populateRetrialDefaultsIfNeeded(messageOptions);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
-                                })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                })).andThen(Single.defer(() ->
+                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
@@ -455,7 +455,7 @@ public class RequestMessageUtils {
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                                 redisMessageType, messageProcessingId,
-                                                MessageUtils.getDestinationTLRegion(messageOptions)
+                                                MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                         .orElse(currentRegion),
                                                 currentRegion, translateClient, stack, messageFlow)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
@@ -574,7 +574,7 @@ public class RequestMessageUtils {
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
                                                         String requestS3MessageKey, MessageFlowState messageFlow) {
-        return MessageUtils.getCurrentTLRegion(logger)
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
                         .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,

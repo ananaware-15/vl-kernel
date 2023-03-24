@@ -86,7 +86,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
                         postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
-                        messageV2.getMessage().getStack(), disableTranslate, err, mpfS3Helper, mpfS3Client));
+                        messageV2.getMessage().getStack(), moduleContext, disableTranslate, err, mpfS3Helper,
+                        mpfS3Client));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -103,11 +104,11 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
                 .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
-                .flatMap(messages -> (messages.size() == 2 // TODO move this logic elsewhere.
+                .flatMap(messages -> (messages.size() == 2
                         ? RequestMessageUtils.saveMessageToHistory(messages.get(0), messages.get(1),
                         mpfS3Helper, mpfS3Client, mpfIntermediateMessage.getContextLogger())
                         : Completable.complete())
-                        .andThen(Single.defer(() -> Single.just(messages))))
+                        .toSingleDefault(messages))
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 

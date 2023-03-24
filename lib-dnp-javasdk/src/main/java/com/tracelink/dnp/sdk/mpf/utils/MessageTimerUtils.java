@@ -107,7 +107,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param recurInterval             -interval for timer to recur
      * @param recurIntervalType         -type of interval
      * @param messageOptions            -the message options
-     * @param messageFlowState          -the message flow state
      * @return  New Fact Timer with a request payload.
      */
     public static Single<Message> createTimerForReplay(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -117,8 +116,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                        TranslateClient translateClient,
                                                        boolean disableTranslate, ContextLogger defaultLogger,
                                                        int recurInterval, TimeUnit recurIntervalType,
-                                                       MessageOptions messageOptions,
-                                                       TLMessageFlowState messageFlowState) {
+                                                       MessageOptions messageOptions) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
@@ -142,7 +140,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(updatedMessageStack ->
                         //Check for message flow data, if it exists, send the timer message payload to
                         //the v3 submit timer handler.
-                        Objects.isNull(messageFlowState)
+                        Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow())
                                 ? createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
                                 payload, messageType, messageService, timerName, msUntilExecute, translateClient,
                                 disableTranslate, defaultLogger, recurInterval, recurIntervalType,
@@ -151,7 +149,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 payload, messageType, messageService, timerName, msUntilExecute, translateClient,
                                 disableTranslate, defaultLogger, recurInterval, recurIntervalType,
                                 finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack,
-                                messageFlowState));
+                                mpfIntermediateMessage.getMessage().getMessageFlow()));
     }
 
     /**
@@ -313,8 +311,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 translateClient, disableTranslate,
                                                 defaultLogger, timerMessage.getRecurInterval(),
                                                 timerMessage.getRecurIntervalType(),
-                                                timerMessage.getMessageOptions(),
-                                                timerMessage.getTlMessageFlowState()
+                                                timerMessage.getMessageOptions()
                                         )))
                         ).doOnComplete(() -> MessageTimerUtils.cleanSet(duplicateName))
                         .toList());

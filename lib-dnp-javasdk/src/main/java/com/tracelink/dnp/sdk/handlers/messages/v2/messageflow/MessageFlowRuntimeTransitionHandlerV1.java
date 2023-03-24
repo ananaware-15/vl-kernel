@@ -163,7 +163,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
         }
         mfStatus.setPaused(true);
-        context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions"
+        context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
                 + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
@@ -217,6 +217,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private Single<Boolean> performTransition(
             DnpContextRx context, MessageFlowState mfStatus, CommonConditionV1 condition) {
+        mfStatus.setPaused(false);
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
         return WorldviewWorkflowHelper.startTransition(condition, context, redisClient);

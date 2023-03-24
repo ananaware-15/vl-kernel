@@ -973,12 +973,20 @@ public class MPFS3Helper {
      * @param message     MPF Message V2
      * @return single of s3 client
      */
-    public Single<S3ClientRx> getS3Client(MPFContextReqsCarrier contextReqs,
-                                          Message message) {
-        HeadersInternalRequestHeaderV2 requestHeaderV2 = message.getContext().getHeaders();
-        DNPMessageHeaderInternal messageHeaderInternal = MessageUtils
-                .createDNPMessageHeader(message.getContext().getHeaders());
-        return getS3Client(contextReqs, requestHeaderV2, messageHeaderInternal);
+    public Single<S3ClientRx> getS3Client(MPFContextReqsCarrier contextReqs, Message message) {
+        return getS3Client(contextReqs, message.getContext().getHeaders());
+    }
+
+    /**
+     * Creates the s3 client. MPF V2 Impl.
+     *
+     * @param contextReqs Required objects to create a context
+     * @param headers     RequestHeaderV2
+     * @return single of s3 client
+     */
+    public Single<S3ClientRx> getS3Client(MPFContextReqsCarrier contextReqs, HeadersInternalRequestHeaderV2 headers) {
+        DNPMessageHeaderInternal messageHeaderInternal = MessageUtils.createDNPMessageHeader(headers);
+        return getS3Client(contextReqs, headers, messageHeaderInternal);
     }
 
     /**

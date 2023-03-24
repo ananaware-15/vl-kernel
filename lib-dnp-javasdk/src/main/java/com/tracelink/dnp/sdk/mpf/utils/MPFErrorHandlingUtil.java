@@ -648,7 +648,6 @@ public class MPFErrorHandlingUtil {
                                             redisMessageType, originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
                                             originalRequestMessage.determineS3MessageKey(),
-                                            // TODO Think more about message client DLQ and or else cases
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),

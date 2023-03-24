@@ -103,6 +103,11 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
                 .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                .flatMap(messages -> (messages.size() == 2 // TODO move this logic elsewhere.
+                        ? RequestMessageUtils.saveMessageToHistory(messages.get(0), messages.get(1),
+                        mpfS3Helper, mpfS3Client, mpfIntermediateMessage.getContextLogger())
+                        : Completable.complete())
+                        .andThen(Single.defer(() -> Single.just(messages))))
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 

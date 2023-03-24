@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -482,6 +483,33 @@ public class RequestMessageUtils {
                 requestMessage.getStack(),
                 new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
                 requestMessage.getMessageFlow());
+    }
+
+    /**
+     * Save the given childMessage as a history entry of the given parent message.
+     *
+     * @param parentMessage Parent message for the outgoing child message
+     * @param childMessage  Message being sent for which to record a message history entry
+     * @param mpfS3Helper   MPF S3 helper
+     * @param mpfS3Client   MPF S3 client
+     * @param logger        Context logger to log any errors
+     * @return Completable, will log but otherwise ignore any errors
+     */
+    public static Completable saveMessageToHistory(Message parentMessage,
+                                                   Message childMessage,
+                                                   MPFS3Helper mpfS3Helper,
+                                                   MPFS3Client mpfS3Client,
+                                                   ContextLogger logger) {
+        return Completable.fromAction(() -> parentMessage.getS3Details().getHistory().add(MessageHistoryEntry
+                .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(childMessage))))
+                .andThen(Single.defer(() ->
+                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey(),
+                                mpfS3Client)))
+                .ignoreElement()
+                .onErrorResumeNext(err -> {
+                    logger.warn("Failed to save history entry for outbound request message", err);
+                    return Completable.complete();
+                });
     }
 
     /**

@@ -52,7 +52,7 @@ abstract class BaseCircuitBreakerRegistry {
                                                  TLCircuitBreakerType breakerType) {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
             TLCircuitBreaker breaker = CircuitBreakerFactory
-                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType,
+                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
                             (cb) -> removeCircuitBreaker(breakerName));
             return initializeCircuitBreaker(breaker);
         });
@@ -120,7 +120,6 @@ abstract class BaseCircuitBreakerRegistry {
 
     private void initializeMetrics(TLCircuitBreaker breaker) {
         String displayName = formatDisplayName(breaker);
-        breaker.initializeMetrics(metricRegistry, displayName);
         metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName));
         metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName));
         setStateMetric(breaker.getName(), displayName, CircuitBreaker.State.CLOSED);

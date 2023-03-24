@@ -1,18 +1,19 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
-
 
 @JsClass(displayName = "EventClient")
 public class EventClientJs {
@@ -23,6 +24,11 @@ public class EventClientJs {
     EventClientJs(EventClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
+    }
+
+    EventClientJs(EventClientJs clientJs, ContextLogger logger) {
+        this.delegate = new EventClientRxImpl(clientJs.delegate, logger);
+        this.jsJava = clientJs.jsJava;
     }
 
     /**

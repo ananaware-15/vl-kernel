@@ -31,15 +31,16 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
@@ -67,6 +68,8 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -95,7 +98,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, DnpContextBuilder.class, LivenessManager.class})
+@PrepareForTest({BackendRegistries.class, DnpContextBuilder.class, LivenessManager.class, ResourceCircuitBreakerMonitor.class})
 public class TLApplicationVerticleTest extends ContextTestHelper {
 
     @BeforeClass
@@ -173,6 +176,46 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
                 .assertError(BadRequestException.class);
 
         assertThat(livenessStatus.get(), is(not(blankOrNullString())));
+    }
+
+    @Test
+    public void testOnStartup() {
+        List<String> unhealthy = List.of("testBreaker1", "testBreaker2");
+        ResourceCircuitBreakerMonitor resourceCircuitBreakerMonitor = PowerMockito.mock(ResourceCircuitBreakerMonitor.class);
+        PowerMockito.when(resourceCircuitBreakerMonitor.isHealthy())
+                .thenReturn(false).thenReturn(false).thenReturn(true);
+        PowerMockito.when(resourceCircuitBreakerMonitor.getUnhealthy()).thenReturn(unhealthy);
+
+        PowerMockito.mockStatic(ResourceCircuitBreakerMonitor.class);
+        PowerMockito.when(ResourceCircuitBreakerMonitor.getInstance()).thenReturn(resourceCircuitBreakerMonitor);
+        PowerMockito.when(ResourceCircuitBreakerMonitor.retryBuilder()).thenCallRealMethod();
+
+        TLApplicationVerticle vertical = createTLApplicationVerticle();
+        vertical.onStartup()
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Verify trace logs
+        ArgumentCaptor<String> traceMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> traceParam0 = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Object> traceParam1 = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).trace(traceMsg.capture(), traceParam0.capture(), traceParam1.capture());
+        assertThat(traceMsg.getValue(), is("Resources not ready, count={} {}"));
+        assertThat(traceParam0.getAllValues().get(0), is(0));
+        assertThat(traceParam0.getAllValues().get(1), is(1));
+        assertThat(traceParam1.getValue(), is(unhealthy));
+
+        // Verify info log
+        ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsg.capture());
+        assertThat(infoMsg.getAllValues().get(0), is("Resources ready, starting application modules"));
+        assertThat(infoMsg.getAllValues().get(1), is("Application module onStartup complete"));
+
+        // Verify that the trace logs happened before the info log
+        InOrder inOrder = Mockito.inOrder(contextLogger, contextLogger);
+        inOrder.verify(contextLogger).trace(anyString(), any(), any());
+        inOrder.verify(contextLogger).info(anyString());
     }
 
     private TLApplicationVerticle createTLApplicationVerticle() {

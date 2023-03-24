@@ -162,4 +162,13 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public MessageFlowState getMessageFlowState() {
         return message.getMessageFlow();
     }
+
+    /**
+     * Method to obtain the S3 key. This is necessary for MessageFlow to provide the S3 Filepath for Pause, because
+     * the path has to be used when unpausing the message flow. This should not be accessed normally.
+     * @return S3 File Key
+     */
+    public String getMessageS3Key() {
+        return message.determineS3MessageKey();
+    }
 }

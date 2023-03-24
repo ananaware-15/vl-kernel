@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
@@ -25,6 +27,11 @@ public class MessageClientJs {
     MessageClientJs(MessageClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
+    }
+
+    MessageClientJs(MessageClientJs clientJs, ContextLogger logger) {
+        this.delegate = new MessageClientRxImpl(clientJs.delegate, logger);
+        this.jsJava = clientJs.jsJava;
     }
 
     /**

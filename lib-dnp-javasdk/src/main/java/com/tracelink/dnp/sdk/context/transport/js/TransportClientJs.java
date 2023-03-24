@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -14,6 +15,11 @@ public class TransportClientJs {
     public TransportClientJs(TransportClientRx delegate, PolyglotInterop jsJava) {
         this.eventClient = new EventClientJs(delegate.events(), jsJava);
         this.messageClient = new MessageClientJs(delegate.messages(), jsJava);
+    }
+
+    public TransportClientJs(TransportClientJs client, ContextLogger logger) {
+        this.eventClient = new EventClientJs(client.eventClient, logger);
+        this.messageClient = new MessageClientJs(client.messageClient, logger);
     }
 
     @JsFunction(description = "Access the client used to send events",

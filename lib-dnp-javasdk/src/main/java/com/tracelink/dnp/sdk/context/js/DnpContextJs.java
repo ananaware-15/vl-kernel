@@ -98,7 +98,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.policyClient = contextJs.policyClient;
         this.secretClient = contextJs.secretClient;
         this.timerClient = contextJs.timerClient;
-        this.transportClient = contextJs.transportClient;
+        this.transportClient = new TransportClientJs(contextJs.transportClient, logger);
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
         this.translateClient = contextJs.translateClient;

@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.impl.TLCircuitBreakerMetricsImpl;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -50,7 +49,7 @@ public class TLCircuitBreaker implements Closeable {
     private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
     private final AtomicReference<ScheduledFuture<?>> autoTransition = new AtomicReference<>();
-    private TLCircuitBreakerMetrics circuitBreakerMetrics;
+    private final TLCircuitBreakerMetrics circuitBreakerMetrics;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -69,6 +68,12 @@ public class TLCircuitBreaker implements Closeable {
         // Remove ourselves from the dependency list
         this.dependsOn.remove(builder.getName());
 
+        // Setup metrics
+        String metricDisplayName = getMetricsDisplayName();
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
+        this.circuitBreakerMetrics =
+                new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getMetricRegistry(), metricDisplayName);
+
         long waitDuration = builder.getConfig().getMaxWaitDurationInHalfOpenStateMs();
         if (waitDuration > 0) {
             circuitBreaker.getEventPublisher().onStateTransition(evt -> {
@@ -81,17 +86,6 @@ public class TLCircuitBreaker implements Closeable {
                 }
             });
         }
-    }
-
-    /**
-     * Initialize circuit breaker metrics.
-     *
-     * @param metricRegistry    - Metric registry
-     * @param metricDisplayName - Name to be used when creating the metrics
-     */
-    public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
-        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
     }
 
     /**
@@ -195,7 +189,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public List<String> getFailureReasons() {
         List<String> failures = Lists.newArrayList(dependencyStates.entrySet()).stream()
-                .filter(entry -> entry.getValue() == CircuitBreaker.State.OPEN)
+                .filter(entry -> CircuitBreakerUtils.isOpenState(entry.getValue()))
                 .map(Map.Entry::getKey)
                 .map(TLCircuitBreaker::getDisplayNameInternal)
                 .collect(Collectors.toList());
@@ -332,6 +326,11 @@ public class TLCircuitBreaker implements Closeable {
      */
     private void setStateSafe(CircuitBreaker.State state, String dependencyName) {
         Try.run(() -> {
+            if (circuitBreaker.getState() == state) {
+                // Nothing to do
+                return;
+            }
+
             switch (state) {
                 case DISABLED:
                     circuitBreaker.transitionToDisabledState();
@@ -385,6 +384,10 @@ public class TLCircuitBreaker implements Closeable {
         if (ex instanceof CallNotPermittedException) {
             Optional.ofNullable(circuitBreakerMetrics).ifPresent(TLCircuitBreakerMetrics::recordCallNotPermitted);
         }
+    }
+
+    private String getMetricsDisplayName() {
+        return displayName.replaceAll(":", "_");
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

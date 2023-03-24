@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -32,7 +33,6 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
-@SuppressWarnings("deprecation")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
@@ -170,7 +170,8 @@ public class CircuitBreakerFactoryTest {
     }
 
     private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
+        MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
         return CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, null);
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, metricRegistry, null);
     }
 }

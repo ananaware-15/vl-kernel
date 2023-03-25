@@ -198,6 +198,22 @@ public class RequestMessageUtils {
     }
 
     /**
+     * Validates that the basic fields for an unpause request message aren't empty.
+     *
+     * @param payload    message payload to unpause
+     * @param s3FilePath File path for paused message flow
+     * @return Completable if valid
+     */
+    public static Completable validateEmptyUnpauseRequestFields(TLObject payload, String s3FilePath) {
+        if (StringUtils.isEmpty(s3FilePath)) {
+            return Completable.error(new IllegalArgumentException("s3FilePath on outgoing request is empty"));
+        } else if (payload == null) {
+            return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+        }
+        return Completable.complete();
+    }
+
+    /**
      * Validates a request's message service, to make sure it has a Decider or Activity service
      *
      * @param messageService Service to validate

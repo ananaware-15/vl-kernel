@@ -529,9 +529,10 @@ public class MessageClientBase {
      * @return Completable if successful
      */
     protected Completable unpauseMessageFlowBase(TLObject payload, String s3FilePath) {
-        return Json.encode(payload).toSingle()
-                .flatMapCompletable(json ->
-                        sendUpdatedMessageFlowForUnpause(json, s3FilePath, new EventClientHolder(context)));
+        return RequestMessageUtils.validateEmptyUnpauseRequestFields(payload, s3FilePath)
+                .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
+                        .flatMapCompletable(json ->
+                                sendUpdatedMessageFlowForUnpause(json, s3FilePath, new EventClientHolder(context)))));
     }
 
     /**

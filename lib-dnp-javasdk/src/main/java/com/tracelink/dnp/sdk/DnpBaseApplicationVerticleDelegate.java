@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -302,7 +303,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                //TODO TL-3083 Only register message flow if the application has a relationship to MFService
                 .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
                 .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
     }
@@ -377,29 +377,53 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return Completable when handler is registered
      */
     private Completable registerMainMessageFlowRuntimeHandler(JsonObject config) {
-        defaultLogger.info("Registering Message Flow Runtime Main Handler");
-        MessageHandler messageHandler = new MessageHandler();
-        messageHandler.setHandlerType("messageFlow");
-        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
-        messageHandler.setHandlerStyle(HandlerStyle.RX);
-        messageHandler.setHandlerVersion(2);
-        messageHandler.setDisableTranslation(false);
-        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
-                .withVertx(getVertex())
-                .withModuleConfig(config)
-                .withModuleContext(parent.moduleContext)
-                .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                .withScanRecord(new MessageScanRecord(messageHandler))
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withPipelineManager(parent.getPipelineManagerRegistry()
-                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
-                .buildRx()
-                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
-                        .doOnComplete(() -> messageProcessors.add(proc)))
-                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Main Handler"));
+        return doesApplicationHaveMessageFlowService(RedisClientHolder.getInstance(getVertex()),
+                parent.moduleContext.getAppName())
+                .flatMapCompletable(doesAppHaveMessageService -> {
+                    if (doesAppHaveMessageService) {
+                        defaultLogger.info("Registering Message Flow Runtime Main Handler");
+                        MessageHandler messageHandler = new MessageHandler();
+                        messageHandler.setHandlerType("messageFlow");
+                        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
+                        messageHandler.setHandlerStyle(HandlerStyle.RX);
+                        messageHandler.setHandlerVersion(2);
+                        messageHandler.setDisableTranslation(false);
+                        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                                                RedisClientHolder.getInstance(getVertex())))
+                                .withVertx(getVertex())
+                                .withModuleConfig(config)
+                                .withModuleContext(parent.moduleContext)
+                                .withLicensePlate(defaultLogger.getLicensePlate())
+                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .withScanRecord(new MessageScanRecord(messageHandler))
+                                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                                .withPipelineManager(parent.getPipelineManagerRegistry()
+                                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                                .buildRx()
+                                .flatMapCompletable(proc -> proc.register(startupContext,
+                                                parent.getMessageHandlerRegistry())
+                                        .doOnComplete(() -> messageProcessors.add(proc)))
+                                .doOnComplete(() -> defaultLogger
+                                        .info("Registered MessageFlow Runtime Main Handler"));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
+    }
+
+    /**
+     * Checks redis for message flow message services connected to application.
+     *
+     * @param redisClient - redis client
+     * @param applicationName - application name
+     * @return true, if message service found, false otherwise
+     */
+    private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
+        defaultLogger.info("Checking message services for " + applicationName);
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .map(StringUtils::isNotBlank);
     }
 
     /**

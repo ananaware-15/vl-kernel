@@ -70,6 +70,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
@@ -129,6 +131,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMessageFlowMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
@@ -136,6 +139,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -161,7 +165,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1Impl.class,
         MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
-        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class})
+        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class, RedisClientHolder.class})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -429,6 +433,12 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         mockAdapterV1(vertx, kafkaMessageInternal, s3Resp);
 
         mockAdapterV2(vertx, s3Resp);
+
+        mockStatic(RedisClientHolder.class);
+        redisClient = PowerMockito.mock(RedisClient.class);
+        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     private void mockAdapterV1(Vertx vertx, MPFKafkaMessageInternal kafkaMessageInternal,
@@ -684,6 +694,20 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
     }
 
+
+    @Test
+    public void processConsumerRecord_SkipMessage_messageServiceForMessageFlowNotExist() {
+        doReturn("wrong-message-service").when(adapterV1).getMessageService();
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV1, never()).getMessage();
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
+    }
+
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
@@ -730,5 +754,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordAdditionalFieldsV2() {
         return getMockKafkaConsumerRecordV2(createMockV2MessageJsonStringWithAdditionalFields(createMockErrorMessage(contextLogger)));
+    }
+
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordMessageFlow() {
+        return getMockKafkaConsumerRecordV2(Json.encode(createMockMessageFlowMessage(contextLogger)));
     }
 }

@@ -11,6 +11,7 @@ import java.util.UUID;
 public class GlobalConstants {
     public static final String CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED = "Cross Region has not been implemented";
     public static final String MPF_SYSTEM_NAME = "mpf-system";
+    public static final int MPF_UNPAUSE_S3_PATH_LENGTH = 6;
     public static final String OPUS_MODULE_DEF_YML = "opus-module-def.yml";
     public static final String OPUS_MODULE_DEF_JSON = "opus-module-def.json";
     public static final String PAYLOAD_KEY = "PAYLOAD";

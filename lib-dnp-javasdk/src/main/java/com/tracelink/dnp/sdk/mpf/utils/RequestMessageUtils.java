@@ -39,7 +39,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -52,6 +51,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOption
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_ORIGINATING_REGION_FOR_REQUEST;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_UNPAUSE_S3_PATH_LENGTH;
 
 /**
  * Util class for decider message
@@ -204,9 +204,12 @@ public class RequestMessageUtils {
      * @param s3FilePath File path for paused message flow
      * @return Completable if valid
      */
-    public static Completable validateEmptyUnpauseRequestFields(TLObject payload, String s3FilePath) {
+    public static Completable validateUnpauseRequestFields(TLObject payload, String s3FilePath) {
         if (StringUtils.isEmpty(s3FilePath)) {
             return Completable.error(new IllegalArgumentException("s3FilePath on outgoing request is empty"));
+        } else if (MPF_UNPAUSE_S3_PATH_LENGTH != s3FilePath.split("/").length) {
+            return Completable.error(new IllegalArgumentException("s3FilePath must match 'fileS3Location' field format "
+                    + "from original pause fact (it contains 6 backslashes)."));
         } else if (payload == null) {
             return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
         }

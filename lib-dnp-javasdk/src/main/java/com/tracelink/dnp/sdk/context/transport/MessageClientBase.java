@@ -42,7 +42,6 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -529,7 +528,7 @@ public class MessageClientBase {
      * @return Completable if successful
      */
     protected Completable unpauseMessageFlowBase(TLObject payload, String s3FilePath) {
-        return RequestMessageUtils.validateEmptyUnpauseRequestFields(payload, s3FilePath)
+        return RequestMessageUtils.validateUnpauseRequestFields(payload, s3FilePath)
                 .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
                         .flatMapCompletable(json ->
                                 sendUpdatedMessageFlowForUnpause(json, s3FilePath, new EventClientHolder(context)))));
@@ -819,14 +818,17 @@ public class MessageClientBase {
     /**
      * Unpauses a message flow.
      *
-     * @param s3MessageKey File path for existing paused message flow
+     * @param s3MessageKey File path for existing paused message flow. Please validate prior to calling this method.
      * @param holder       Object holding event client for large payload support
      * @return Completable if successful
      */
     private Completable sendUpdatedMessageFlowForUnpause(
             String payload, String s3MessageKey, EventClientHolder holder) {
+        String[] s3MessageKeyTokens = s3MessageKey.split("/");
+        String s3KeyRelative = String.join("/",
+                s3MessageKeyTokens[3], s3MessageKeyTokens[4], s3MessageKeyTokens[5]);
         return mpfs3Helper.getS3Client(contextReqs, header)
-                .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3MessageKey)
+                .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                         .switchIfEmpty(Single.error(new BadRequestException(
                                 "Message being unpaused does not exist at " + s3MessageKey)))
                         .flatMap(bytes -> {

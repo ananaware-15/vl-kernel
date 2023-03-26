@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
@@ -30,7 +29,6 @@ import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -47,7 +45,6 @@ import java.util.Optional;
 class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private final JsEntitySet jsEntities = new JsEntitySet();
-    private ApplicationCoordinator applicationCoordinator = null;
     private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
     private DebugControllerImpl debugController = null;
@@ -60,23 +57,9 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     protected Completable onInitialize() {
         return super.onInitialize()
                 .andThen(Single.defer(this::createStartupContext)
-                        .flatMapCompletable(contextJs -> initCoordinator(contextJs)
-                                .andThen(Completable.defer(() -> initHotReload(contextJs)))
+                        .flatMapCompletable(contextJs -> initHotReload(contextJs)
                                 .andThen(Completable.defer(() -> initDebugging(contextJs)))))
                 .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
-    }
-
-    private Completable initCoordinator(DnpContextJs contextJs) {
-        return ApplicationCoordinator.builder()
-                .withLanguage(JsLanguageProvider.getLanguage(contextJs))
-                .withVertx(parent.getRxVertx())
-                .withModuleContext(parent.moduleContext)
-                .withFileSystem(parent.getFileSystem())
-                .withLogger(defaultLogger)
-                .build()
-                .onSuccess(coordinator -> this.applicationCoordinator = coordinator)
-                .onFailure(ex -> defaultLogger.error("Failed to create ApplicationCoordinator", ex))
-                .toCompletable();
     }
 
     private Completable initHotReload(DnpContextJs contextJs) {

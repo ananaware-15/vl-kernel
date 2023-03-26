@@ -75,7 +75,6 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .build();
 
         applicationCoordinator = ApplicationCoordinator.builder()
-                .withLanguage(Language.JavaScript)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withMessenger(verticleMessenger)

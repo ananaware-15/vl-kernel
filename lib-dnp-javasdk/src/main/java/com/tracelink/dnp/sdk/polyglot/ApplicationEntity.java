@@ -29,7 +29,16 @@ public class ApplicationEntity {
     }
 
     /**
-     * Get the name of the entity.
+     * Get the entity language.
+     *
+     * @return Entity language
+     */
+    public Language getLanguage() {
+        return language;
+    }
+
+    /**
+     * Get the entity name.
      *
      * @return Entity name
      */

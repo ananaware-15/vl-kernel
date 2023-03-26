@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.sdk.polyglot.EngineDebugOptions;
 import com.tracelink.dnp.sdk.polyglot.PolyglotConfig;
+import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -35,6 +36,16 @@ public class JavaScriptConfigTest {
 
         long configTimeout = polyglotConfig.getExecuteTimeout(configurationClient);
         assertThat(configTimeout, is(timeout));
+    }
+
+    @Test
+    public void testGetObjectPoolOptions() {
+        JsonObject poolOptions = new JsonObject().put("minIdle", 1).put("maxIdle", 2).put("maxTotal", 300);
+        JsonObject config = new JsonObject().put("jsPoolOptions", poolOptions);
+        ObjectPoolOptions options = polyglotConfig.getObjectPoolOptions(config);
+        assertThat(options.getMinIdle(), is(poolOptions.getInteger("minIdle")));
+        assertThat(options.getMaxIdle(), is(poolOptions.getInteger("maxIdle")));
+        assertThat(options.getMaxTotal(), is(poolOptions.getInteger("maxTotal")));
     }
 
     @Test

@@ -8,26 +8,17 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.Collections;
 import java.util.List;
 
 public class ApplicationCoordinatorBuilder {
 
-    private Language language;
     private Vertx vertx;
     private ModuleContext moduleContext;
     private VerticleMessenger messenger;
     private CachedFileSystem fileSystem;
     private ContextLogger logger;
-    private List<Class<? extends Annotation>> allowAccess;
-
-    public Language getLanguage() {
-        return language;
-    }
-
-    public ApplicationCoordinatorBuilder withLanguage(Language language) {
-        this.language = language;
-        return this;
-    }
+    private List<Class<? extends Annotation>> allowAccess = Collections.emptyList();
 
     public Vertx getVertx() {
         return vertx;
@@ -90,9 +81,9 @@ public class ApplicationCoordinatorBuilder {
      */
     public Try<ApplicationCoordinator> build() {
         return Try.of(() -> {
-            if (!ObjectUtils.allNotNull(language, vertx, moduleContext, fileSystem, logger)) {
+            if (!ObjectUtils.allNotNull(vertx, moduleContext, fileSystem, logger)) {
                 throw new IllegalArgumentException(
-                        "language, vertx, moduleContext, fileSystem, and logger are all required");
+                        "vertx, moduleContext, fileSystem, and logger are all required");
             }
 
             return new ApplicationCoordinator(this);

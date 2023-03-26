@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -10,6 +11,7 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -18,6 +20,7 @@ import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.lang.annotation.Annotation;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -26,23 +29,12 @@ import java.util.Optional;
 
 public class ApplicationCoordinator {
 
-    private final Language language;
-    private final Vertx vertx;
-    private final ModuleContext moduleContext;
     private final VerticleMessenger messenger;
     private final CachedFileSystem fileSystem;
-    private final ContextLogger logger;
-    private final List<Class<? extends Annotation>> allowAccess;
-    private final PolyglotExecutor executor;
-    private final String name;
     private final String appConfigSubId;
     private final String debugConfigSubId;
     private final String fileChangeSubId;
-    private final Map<String, PolyglotEngine> engines = Maps.newConcurrentMap();
-    private ObjectPoolOptions poolOptions;
-    private List<String> debugHandlers = Collections.emptyList();
-    private GenericReferencedObjectPool<PolyglotContext> standardPool;
-    private GenericReferencedObjectPool<PolyglotContext> debugPool;
+    private final Map<Language, EntityRunner> runners = Maps.newHashMap();
 
     /**
      * Construct ApplicationCoordinator.
@@ -50,21 +42,17 @@ public class ApplicationCoordinator {
      * @param builder - Application coordinator builder
      */
     ApplicationCoordinator(ApplicationCoordinatorBuilder builder) {
-        this.language = builder.getLanguage();
-        this.vertx = builder.getVertx();
-        this.moduleContext = builder.getModuleContext();
         this.messenger = builder.getMessenger();
         this.fileSystem = builder.getFileSystem();
-        this.logger = builder.getLogger();
-        this.allowAccess = builder.getAllowAccess();
-        this.executor = PolyglotExecutor.builder().withLanguage(language).build();
-        this.name = String.join("_", moduleContext.getModuleName(), moduleContext.getBuildName());
+
+        Arrays.stream(Language.values())
+                .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
 
         appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
         debugConfigSubId = messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
         fileChangeSubId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileContentsChange);
 
-        processConfigChange(JsonObject.of(moduleContext.getConfigMap()));
+        processConfigChange(JsonObject.of(builder.getModuleContext().getConfigMap()));
     }
 
     /**
@@ -92,24 +80,17 @@ public class ApplicationCoordinator {
                                         String functionName,
                                         Object... functionArgs) {
 
-        GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(entity.getName());
-        PolyglotSource source = entity.buildSource(fileSystem);
-        return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
+        return Try.ofNullable(runners.get(entity.getLanguage()))
+                .mapException(ex -> new BadRequestException("Cannot execute for language " + entity.getLanguage()))
+                .toSingle()
+                .flatMap(runner -> {
+                    PolyglotSource source = entity.buildSource(fileSystem);
+                    return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
+                });
     }
 
     public static ApplicationCoordinatorBuilder builder() {
         return new ApplicationCoordinatorBuilder();
-    }
-
-    private GenericReferencedObjectPool<PolyglotContext> getPoolForHandler(String handlerName) {
-        GenericReferencedObjectPool<PolyglotContext> pool;
-        if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
-            pool = debugPool;
-        } else {
-            pool = standardPool;
-        }
-
-        return pool;
     }
 
     /**
@@ -123,17 +104,7 @@ public class ApplicationCoordinator {
     }
 
     private void processConfigChange(JsonObject data) {
-        ObjectPoolOptions options =
-                ObjectPoolOptions.fromConfig(data.getJsonObject("jsPoolOptions", new JsonObject()));
-
-        if (!options.equals(poolOptions)) {
-            poolOptions = options;
-            var pool = createStandardPool(options);
-            pool.preparePool()
-                    .onSuccess(() -> standardPool = pool)
-                    .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
-                    .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
-        }
+        runners.values().forEach(runner -> runner.processConfigChange(data));
     }
 
     /**
@@ -148,18 +119,15 @@ public class ApplicationCoordinator {
 
     private void processDebugConfigChange(JsonObject data) {
         EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
-
-        if (debugOptions.isDebugEnabled()) {
-            debugPool = createDebugPool(debugOptions);
-            debugHandlers = debugOptions.getDebugHandlers();
-        } else {
-            debugPool = null;
-            debugHandlers = Collections.emptyList();
-            PolyglotEngine engine = engines.remove(debugPoolName(name));
-            Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
-        }
+        runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
     }
 
+    /**
+     * Notification that file contents have changed.
+     *
+     * @param data - File contents changed message data
+     * @return Completable
+     */
     private Completable onFileContentsChange(JsonObject data) {
         return Completable.fromAction(() -> processFileContentsChange(data));
     }
@@ -170,78 +138,159 @@ public class ApplicationCoordinator {
         fileSystem.invalidateCacheFile(file);
     }
 
-    @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<PolyglotContext> createStandardPool(ObjectPoolOptions options) {
+    private static class EntityRunner {
+        private final Language language;
+        private final Vertx vertx;
+        private final ModuleContext moduleContext;
+        private final VerticleMessenger messenger;
+        private final CachedFileSystem fileSystem;
+        private final ContextLogger logger;
+        private final List<Class<? extends Annotation>> allowAccess;
+        private final PolyglotExecutor executor;
+        private final String name;
+        private final Map<String, PolyglotEngine> engines = Maps.newConcurrentMap();
+        private ObjectPoolOptions poolOptions;
+        private List<String> debugHandlers = Collections.emptyList();
+        private GenericReferencedObjectPool<PolyglotContext> standardPool;
+        private GenericReferencedObjectPool<PolyglotContext> debugPool;
 
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(options.getMinIdle());
-        poolConfig.setMaxIdle(options.getMaxIdle());
-        poolConfig.setMaxTotal(options.getMaxTotal());
-        poolConfig.setTimeBetweenEvictionRunsMillis(options.getTimeBetweenEvictionRunsMillis());
-        poolConfig.setSoftMinEvictableIdleTimeMillis(options.getSoftMinEvictableIdleTimeMillis());
-        poolConfig.setNumTestsPerEvictionRun(options.getNumTestsPerEvictionRun());
+        EntityRunner(Language language, ApplicationCoordinatorBuilder builder) {
+            this.language = language;
+            this.vertx = builder.getVertx();
+            this.moduleContext = builder.getModuleContext();
+            this.messenger = builder.getMessenger();
+            this.fileSystem = builder.getFileSystem();
+            this.logger = builder.getLogger();
+            this.allowAccess = builder.getAllowAccess();
+            this.executor = PolyglotExecutor.builder().withLanguage(language).build();
+            this.name = String.join("_",
+                    moduleContext.getModuleName(),
+                    moduleContext.getBuildName(),
+                    language.name().toLowerCase());
+        }
 
-        return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, EngineDebugOptions.empty());
-    }
+        Single<String> execute(String handlerName,
+                               DnpGuestContext dnpContext,
+                               PolyglotSource source,
+                               long timeoutMs,
+                               String functionName,
+                               Object... functionArgs) {
 
-    @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<PolyglotContext> createDebugPool(EngineDebugOptions debugOptions) {
+            GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(handlerName);
+            return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
+        }
 
-        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
-        poolConfig.setBlockWhenExhausted(true);
-        poolConfig.setLifo(false);
-        poolConfig.setFairness(true);
-        poolConfig.setMinIdle(0);
-        poolConfig.setMaxIdle(1);
-        poolConfig.setMaxTotal(1);
+        void processConfigChange(JsonObject data) {
+            PolyglotConfig polyglotConfig = PolyglotConfig.builder().withLanguage(language).build();
+            ObjectPoolOptions options = polyglotConfig.getObjectPoolOptions(data);
 
-        return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
-    }
+            if (!options.equals(poolOptions)) {
+                poolOptions = options;
+                var pool = createStandardPool(options);
+                pool.preparePool()
+                        .onSuccess(() -> standardPool = pool)
+                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
+                        .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
+            }
+        }
 
-    @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<PolyglotContext> createPool(String name,
-                                                                    ContextPoolType type,
-                                                                    GenericObjectPoolConfig poolConfig,
-                                                                    EngineDebugOptions debugOptions) {
-        PolyglotEngine polyglotEngine = engines.compute(name, (key, existing) -> {
-            if (Objects.nonNull(existing)) {
-                existing.close();
+        void processDebugConfigChange(EngineDebugOptions debugOptions) {
+            if (debugOptions.isDebugEnabled()) {
+                debugPool = createDebugPool(debugOptions);
+                debugHandlers = debugOptions.getDebugHandlers();
+            } else {
+                debugPool = null;
+                debugHandlers = Collections.emptyList();
+                PolyglotEngine engine = engines.remove(debugPoolName(name));
+                Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
+            }
+        }
+
+        private GenericReferencedObjectPool<PolyglotContext> getPoolForHandler(String handlerName) {
+            GenericReferencedObjectPool<PolyglotContext> pool;
+            if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
+                pool = debugPool;
+            } else {
+                pool = standardPool;
             }
 
-            return PolyglotEngine.builder()
-                    .withAllowAccess(allowAccess)
-                    .withDebugOptions(debugOptions)
-                    .withLanguage(language)
+            return pool;
+        }
+
+        @SuppressWarnings("rawtypes")
+        private GenericReferencedObjectPool<PolyglotContext> createStandardPool(ObjectPoolOptions options) {
+
+            GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
+            poolConfig.setBlockWhenExhausted(true);
+            poolConfig.setLifo(false);
+            poolConfig.setFairness(true);
+            poolConfig.setMinIdle(options.getMinIdle());
+            poolConfig.setMaxIdle(options.getMaxIdle());
+            poolConfig.setMaxTotal(options.getMaxTotal());
+            poolConfig.setTimeBetweenEvictionRunsMillis(options.getTimeBetweenEvictionRunsMillis());
+            poolConfig.setSoftMinEvictableIdleTimeMillis(options.getSoftMinEvictableIdleTimeMillis());
+            poolConfig.setNumTestsPerEvictionRun(options.getNumTestsPerEvictionRun());
+
+            return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, EngineDebugOptions.empty());
+        }
+
+        @SuppressWarnings("rawtypes")
+        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(EngineDebugOptions debugOptions) {
+
+            GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
+            poolConfig.setBlockWhenExhausted(true);
+            poolConfig.setLifo(false);
+            poolConfig.setFairness(true);
+            poolConfig.setMinIdle(0);
+            poolConfig.setMaxIdle(1);
+            poolConfig.setMaxTotal(1);
+
+            return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
+        }
+
+        @SuppressWarnings("rawtypes")
+        private GenericReferencedObjectPool<PolyglotContext> createPool(String name,
+                                                                        ContextPoolType type,
+                                                                        GenericObjectPoolConfig poolConfig,
+                                                                        EngineDebugOptions debugOptions) {
+            PolyglotEngine polyglotEngine = engines.compute(name, (key, existing) -> {
+                if (Objects.nonNull(existing)) {
+                    existing.close();
+                }
+
+                return PolyglotEngine.builder()
+                        .withAllowAccess(allowAccess)
+                        .withDebugOptions(debugOptions)
+                        .withLanguage(language)
+                        .withLogger(logger)
+                        .withFileSystem(fileSystem)
+                        .withModuleContext(moduleContext)
+                        .withVertx(vertx)
+                        .build();
+            });
+
+            var pool = GenericReferencedObjectPool.<PolyglotContext>builder()
+                    .withName(name)
+                    .withType(PolyglotContext.class)
                     .withLogger(logger)
-                    .withFileSystem(fileSystem)
                     .withModuleContext(moduleContext)
-                    .withVertx(vertx)
+                    .withObjectSupplier(polyglotEngine::newContext)
+                    .withPoolConfig(poolConfig)
                     .build();
-        });
 
-        var pool = GenericReferencedObjectPool.<PolyglotContext>builder()
-                .withName(name)
-                .withType(PolyglotContext.class)
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withObjectSupplier(polyglotEngine::newContext)
-                .withPoolConfig(poolConfig)
-                .build();
+            ContextPoolCreatedMessage message =
+                    new ContextPoolCreatedMessage(name, type, poolConfig, debugOptions.toMap());
+            messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
 
-        ContextPoolCreatedMessage message = new ContextPoolCreatedMessage(name, type, poolConfig, debugOptions.toMap());
-        messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+            return pool;
+        }
 
-        return pool;
-    }
+        private static String standardPoolName(String name) {
+            return name + "_standard";
+        }
 
-    private static String standardPoolName(String name) {
-        return name + "_standard";
-    }
-
-    private static String debugPoolName(String name) {
-        return name + "_debug";
+        private static String debugPoolName(String name) {
+            return name + "_debug";
+        }
     }
 }

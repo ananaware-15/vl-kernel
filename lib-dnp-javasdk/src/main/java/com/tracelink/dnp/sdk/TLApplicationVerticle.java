@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonito
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -25,7 +26,9 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -73,6 +76,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private CachedFileSystem fileSystem;
+    private ApplicationCoordinator applicationCoordinator;
+    private Language javaScriptLanguage;
     private ContextPoolConductor contextPoolConductor;
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
@@ -100,6 +105,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected CachedFileSystem getFileSystem() {
         return fileSystem;
+    }
+
+    protected ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
+    }
+
+    protected Language getJavaScriptLanguage() {
+        return javaScriptLanguage;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {
@@ -143,17 +156,23 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable initialize() {
+        baseLogger.info("Initializing application module " + moduleContext.getModuleName());
+
         return Completable.fromAction(() -> {
             policyVerifier = new PolicyVerifier(vertx);
-
-            baseLogger.info("Creating ContextPoolConductor");
             contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
-
             MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                     this::createContextReqsCarrier);
-
-            this.fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
-        });
+            fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
+        }).andThen(Completable.defer(() -> ApplicationCoordinator.builder()
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withFileSystem(fileSystem)
+                .withLogger(baseLogger)
+                .build()
+                .onSuccess(coordinator -> applicationCoordinator = coordinator)
+                .onFailure(ex -> baseLogger.error("Failed to create ApplicationCoordinator", ex))
+                .toCompletable()));
     }
 
     /**
@@ -302,6 +321,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .sequential()
                         .toList()
                         .flatMap(pairList -> loadAuthzSecretKeyFromVault()
+                                .flatMapCompletable(this::setupJavaScriptLanguage)
                                 .toSingleDefault(pairList));
 
         return Completable.complete()
@@ -345,7 +365,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorResumeNext(ex -> Single.just(moduleContext));
     }
 
-    private Completable loadAuthzSecretKeyFromVault() {
+    private Single<DnpContextRx> loadAuthzSecretKeyFromVault() {
         baseLogger.info("Setup secret manager");
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
@@ -353,11 +373,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .toSingle()
                 .map(DnpContextRx.class::cast)
                 .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
-                        .doOnSuccess(loader -> vaultKeyLoader = loader))
+                        .doOnSuccess(loader -> vaultKeyLoader = loader)
+                        .map(ign -> ctx))
                 .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
                 .doOnError(ex -> LivenessManager.getInstance()
-                        .setAliveStatusFalse("Initializing Secret Client failed"))
-                .ignoreElement();
+                        .setAliveStatusFalse("Initializing Secret Client failed"));
+    }
+
+    private Completable setupJavaScriptLanguage(DnpContextRx contextRx) {
+        return Completable.fromAction(() ->
+                javaScriptLanguage = JsLanguageProvider.getLanguage(contextRx));
     }
 
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(

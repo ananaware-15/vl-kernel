@@ -106,6 +106,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMess
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE;
@@ -636,6 +637,53 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 DECIDER_MESSAGE_TYPE);
         assertEquals(OTHER_REGION, capturedMessage.getS3Details().getChildList().get(0).getDestinationTLRegion());
         assertEquals(CURRENT_TL_REGION, capturedMessage.getS3Details().getChildList().get(0).getOriginatingTLRegion());
+        assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
+                .collect(Collectors.toSet()).containsAll(Set.of(FACT_MESSAGE_TYPE,
+                        FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));
+        assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getOriginatingTLRegion)
+                .allMatch(originatingRegion -> originatingRegion.equals(CURRENT_TL_REGION)));
+    }
+
+    @Test
+    public void deciderUpdateChildListForMultiRegionDeciderResponseTest() throws Exception {
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(messageOptions))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> val.stream().map(msg -> ((Message) msg).getMessageType()).collect(Collectors.toSet())
+                        .containsAll(Set.of(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)))
+                .assertValue(val -> val.stream().map(msg -> decodeOutboundAppS3Message(((Message) msg).getPayload()).getMessageType())
+                        .collect(Collectors.toSet()).containsAll(Set.of(FACT_MESSAGE_TYPE, DECIDER_RESPONSE_MESSAGE_TYPE)))
+                .assertValue(val -> val.stream().map(msg -> decodeOutboundPayload(((Message) msg).getPayload()).getData().getDestinationTLRegion())
+                        .allMatch(OTHER_REGION::equals))
+                .assertValue(val -> val.stream().map(msg -> decodeOutboundPayload(((Message) msg).getPayload()).getData())
+                        .allMatch(outboundData -> StringUtils.isBlank(outboundData.getPresignedS3MessageFile())));
+        PowerMockito.verifyPrivate(dnpDeciderProcessorRx, times(1)).invoke("updateS3FileForOutgoingRequests",
+                eq(message.getS3MessageKey()), any(MPFIntermediateMessageV2.class), anyList(), any(), eq(true));
+        Message capturedMessage = updatedMessageCaptor.getValue();
+
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertEquals(3, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(1, capturedMessage.getS3Details().getHistory().stream()
+                .map(MessageHistoryEntry::getDestinationTLRegion)
+                .filter(destinationRegion -> destinationRegion.equals(OTHER_REGION)).count());
+        assertEquals(2, capturedMessage.getS3Details().getHistory().stream()
+                .map(MessageHistoryEntry::getDestinationTLRegion)
+                .filter(destinationRegion -> destinationRegion.equals(CURRENT_TL_REGION)).count());
         assertTrue(capturedMessage.getS3Details().getHistory().stream().map(MessageHistoryEntry::getMessageType)
                 .collect(Collectors.toSet()).containsAll(Set.of(FACT_MESSAGE_TYPE,
                         FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)));

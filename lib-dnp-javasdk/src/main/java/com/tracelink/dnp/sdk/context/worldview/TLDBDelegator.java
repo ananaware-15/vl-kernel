@@ -1022,7 +1022,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
                     JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
                     String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
-                    contextLogger.info("SubType checking" + Thread.currentThread().getName());
+                    contextLogger.debug("SubType checking" + Thread.currentThread().getName());
                     if (requestedSubType != null) {
                         String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
                         int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
@@ -1036,14 +1036,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 .flatMapCompletable(schema -> {
                                     JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
                                     if (jsonNode.get("properties").get("subType") != null) {
-                                        contextLogger.info("SubType exists for schema {}. Its value "
+                                        contextLogger.debug("SubType exists for schema {}. Its value "
                                                 + "has been cached", primaryKey);
                                         schemaVsSubTypeExistenceMap.put(primaryKey, true);
                                         return Completable.complete();
                                     } else {
                                         String id = ProcessChainUtils.extractId(requestedPayloadJsonNode);
                                         String dbPrimaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, id);
-                                        String errorMsg = "Error : Schema doesn't support subType. Primary Key :"
+                                        String errorMsg = "Error: schema doesn't support subType. Primary Key: "
                                                 + dbPrimaryKey;
                                         return Completable.error(new BadRequestException(errorMsg));
                                     }

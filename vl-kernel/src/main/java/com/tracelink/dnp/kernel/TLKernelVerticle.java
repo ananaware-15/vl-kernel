@@ -74,7 +74,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -567,7 +566,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .stream()
                         .flatMap(Collection::stream)
                         .filter(DeployConfigUtil::isAppConfigValid)
-                        .map(DeployConfigUtil::createModuleContexts)
+                        .map(applicationConfig -> DeployConfigUtil.createModuleContexts(applicationConfig,
+                                deploymentConfig.getDeploymentName()))
                         .flatMap(Collection::stream)
                         .collect(Collectors.toList());
 

@@ -351,7 +351,7 @@ public class ElasticsearchClientImplTest {
     public void testSearch() {
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
@@ -362,7 +362,7 @@ public class ElasticsearchClientImplTest {
     public void testSearchFailedWhenWildCardDisabled() {
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "*Hewitt OR Somerville", false)
+                "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
         Try<SearchResponse> searchResponseTry = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject);
@@ -375,7 +375,7 @@ public class ElasticsearchClientImplTest {
     public void testSearchWithNonExistingSchema() {
         QueryObject queryObject = QueryObject.builder(
                 "random-schema",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
@@ -386,7 +386,7 @@ public class ElasticsearchClientImplTest {
     public void testSearchWithNoMatchingQueryString() {
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "random query string", false)
+                "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
@@ -397,7 +397,7 @@ public class ElasticsearchClientImplTest {
     public void testSearchWithIncorrectQueryStringParam() {
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
         SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();

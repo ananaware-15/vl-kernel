@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
@@ -34,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -372,6 +374,26 @@ public abstract class TLDBClientBase {
                                             pipelineRequestContext.setPayloadFromStore(dataNode);
                                             // this is the whole object
                                             pipelineRequestContext.setObjectFromStore(jsonNode);
+
+                                            // Check if the action is "UPDATE"
+                                            if (pipelineRequestContext.getAction()
+                                                    .equals(FactGenerator.Action.UPDATE)) {
+                                                // Extract the stored and requested subtypes
+                                                String storedSubType = ProcessChainUtils.extractSubType(jsonNode);
+                                                String requestedSubType = ProcessChainUtils
+                                                        .extractSubType(pipelineRequestContext.getObjectFromRequest());
+
+                                                // Compare the subtypes and throw a BadRequestException
+                                                // if they are not equal
+                                                if (!Objects.equals(storedSubType, requestedSubType)) {
+                                                    throw new BadRequestException("Invalid subType=\""
+                                                            + requestedSubType
+                                                            + "\" for primaryKey="
+                                                            + getPrimaryKey(pipelineRequestContext)
+                                                            + " : must be same as the previous one");
+                                                }
+                                            }
+
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
@@ -391,6 +413,18 @@ public abstract class TLDBClientBase {
                     }
                     return Single.just(pipelineRequestContextPack);
                 });
+    }
+
+    /**
+     * To form the TLDB primary key (object schema name and object ID with a '#' separator)
+     * from provided {@link PipelineRequestContext}
+     *
+     * @param pipelineRequestContext the PipelineRequestContext object that contains the object schema name
+     *                               and object ID
+     * @returna string representation of the primary key
+     */
+    private String getPrimaryKey(PipelineRequestContext pipelineRequestContext) {
+        return pipelineRequestContext.getObjectSchemaName() + "#" + pipelineRequestContext.getObjectId();
     }
 
     protected Single<ReadResult> getCustomizationAndRetryQuery(

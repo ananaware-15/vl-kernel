@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
@@ -15,6 +16,10 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
 
     public EventClientRxImpl(DnpContextBuilder builder) {
         super(builder);
+    }
+
+    public EventClientRxImpl(EventClientRx client, ContextLogger logger) {
+        super((EventClientRxImpl) client, logger);
     }
 
     /**

@@ -2,6 +2,9 @@ package com.tracelink.dnp.sdk.context.rx;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
@@ -45,13 +48,22 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         DnpContextRxImpl copy = new DnpContextRxImpl(source, logger, sample);
         assertThat(copy.log(), is(logger));
 
+        EventClientRx eventClient = copy.transport().events();
         ContextLogger eventLogger =
-                Whitebox.getInternalState(copy.transport().events(), ContextLogger.class, EventClientBase.class);
+                Whitebox.getInternalState(eventClient, ContextLogger.class, EventClientBase.class);
         assertThat(eventLogger, is(logger));
 
+        HeadersInternalRequestHeaderV2 headers =
+                Whitebox.getInternalState(eventClient, HeadersInternalRequestHeaderV2.class, EventClientBase.class);
+        assertThat(headers.getLicensePlate(), is(logger.getLicensePlate()));
+
+        MessageClientRx messageClient = copy.transport().messages();
         ContextLogger messageLogger =
-                Whitebox.getInternalState(copy.transport().messages(), ContextLogger.class, MessageClientBase.class);
+                Whitebox.getInternalState(messageClient, ContextLogger.class, MessageClientBase.class);
         assertThat(messageLogger, is(logger));
+
+        headers = Whitebox.getInternalState(messageClient, HeadersInternalRequestHeaderV2.class, MessageClientBase.class);
+        assertThat(headers.getLicensePlate(), is(logger.getLicensePlate()));
     }
 
     @Test(expected = IllegalArgumentException.class)

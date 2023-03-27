@@ -13,11 +13,11 @@ import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleManifestTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.EnvironmentManagerRuntimeDeploymentDefinitionV2;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeApplicationDefinitionTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeModuleInformationTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeModuleManifestTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
@@ -735,11 +735,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath + "]", ex));
     }
 
-    private EnvironmentManagerRuntimeDeploymentDefinitionV1 buildRuntimeDeploymentMessage(
+    private EnvironmentManagerRuntimeDeploymentDefinitionV2 buildRuntimeDeploymentMessage(
             List<DeploymentData> deploymentDataList) {
 
-        EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+        EnvironmentManagerRuntimeDeploymentDefinitionV2 runtimeDeploymentDefinition =
+                new EnvironmentManagerRuntimeDeploymentDefinitionV2()
                         .withData(new Data()
                                 .withDeploymentName(deploymentConfig.getDeploymentName())
                                 .withDeploymentTag(deploymentConfig.getDeploymentTag()));
@@ -771,7 +771,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 moduleInformationList = modManifestOpt.get().getModuleInformation();
             } else {
                 RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
-                            .withManifestIdentifier(moduleContext.getManifestId());
+                            .withManifestIdentifier(moduleContext.getManifestId())
+                        .withProjectIdentifier(moduleContext.getProjectId());
                 appDef.getManifests().add(moduleManifest);
                 moduleInformationList = moduleManifest.getModuleInformation();
             }

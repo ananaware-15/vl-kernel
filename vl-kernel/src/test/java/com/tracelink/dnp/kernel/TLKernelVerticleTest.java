@@ -1,7 +1,7 @@
 package com.tracelink.dnp.kernel;
 
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.EnvironmentManagerRuntimeDeploymentDefinitionV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.config.ConfigChange;
@@ -81,8 +81,8 @@ public class TLKernelVerticleTest {
      */
     @Test
     public void testNewDataBuildRuntimeDeploymentMessage() {
-        EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+        EnvironmentManagerRuntimeDeploymentDefinitionV2 runtimeDeploymentDefinition =
+                new EnvironmentManagerRuntimeDeploymentDefinitionV2()
                         .withData(new Data()
                                 .withDeploymentName("test")
                                 .withDeploymentTag("test"));

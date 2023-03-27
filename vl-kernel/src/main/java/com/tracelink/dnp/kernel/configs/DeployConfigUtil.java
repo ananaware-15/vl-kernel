@@ -175,6 +175,7 @@ public class DeployConfigUtil {
                                         .withAppName(applicationConfig.getName())
                                         .withApplicationId(applicationConfig.getApplicationId())
                                         .withManifestId(manifestConfig.getManifestIdentifier())
+                                        .withProjectId(manifestConfig.getProjectIdentifier())
                                         .withModuleName(moduleConfig.getName())
                                         .withModuleType(moduleConfig.getModuleType())
                                         .withBuildName(moduleConfig.getBuildName())

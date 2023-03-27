@@ -697,15 +697,15 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_SkipMessage_messageServiceForMessageFlowNotExist() {
-        doReturn("wrong-message-service").when(adapterV1).getMessageService();
+        doReturn("wrong-message-service").when(adapterV2).getMessageService();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
                 .test()
                 .awaitCount(1)
                 .assertResult(true);
 
-        verify(adapterV1, never()).getMessage();
-        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV1, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2, never()).getMessage();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {

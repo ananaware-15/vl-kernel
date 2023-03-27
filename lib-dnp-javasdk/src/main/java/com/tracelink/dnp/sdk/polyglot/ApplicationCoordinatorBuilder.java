@@ -81,9 +81,9 @@ public class ApplicationCoordinatorBuilder {
      */
     public Try<ApplicationCoordinator> build() {
         return Try.of(() -> {
-            if (!ObjectUtils.allNotNull(vertx, moduleContext, fileSystem, logger)) {
+            if (!ObjectUtils.allNotNull(vertx, moduleContext, messenger, fileSystem, logger)) {
                 throw new IllegalArgumentException(
-                        "vertx, moduleContext, fileSystem, and logger are all required");
+                        "vertx, moduleContext, messenger, fileSystem, and logger are all required");
             }
 
             return new ApplicationCoordinator(this);

@@ -168,7 +168,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         PowerMockito.mockStatic(LivenessManager.class);
         PowerMockito.when(LivenessManager.getInstance()).thenReturn(livenessManager);
 
-        Try<Completable> whiteboxTry = Try.of(() ->
+        Try<Single<DnpContextRx>> whiteboxTry = Try.of(() ->
                 Whitebox.invokeMethod(vertical, "loadAuthzSecretKeyFromVault"));
 
         assertThat(whiteboxTry.isSuccess(), is(true));

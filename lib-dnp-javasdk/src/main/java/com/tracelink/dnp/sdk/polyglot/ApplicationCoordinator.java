@@ -138,7 +138,7 @@ public class ApplicationCoordinator {
         fileSystem.invalidateCacheFile(file);
     }
 
-    private static class EntityRunner {
+    static class EntityRunner {
         private final Language language;
         private final Vertx vertx;
         private final ModuleContext moduleContext;

@@ -82,11 +82,6 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .withLogger(logger)
                 .build()
                 .get();
-
-        // Verify the coordinator created the standard pool
-        GenericReferencedObjectPool<PolyglotContext> standardPool =
-                Whitebox.getInternalState(applicationCoordinator, "standardPool");
-        assertThat(standardPool, is(notNullValue()));
     }
 
     @Test
@@ -116,32 +111,28 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
 
     @Test
     public void testAppConfigChange() {
-        GenericReferencedObjectPool<PolyglotContext> poolBefore =
-                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("standardPool");
         assertThat(poolBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 10)));
         publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator received the message and recreated the standard pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter =
-                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
         assertThat(poolAfter, is(notNullValue()));
         assertThat(poolAfter, is(not(poolBefore)));
     }
 
     @Test
     public void testAppConfigChangeNoPoolChange() {
-        GenericReferencedObjectPool<PolyglotContext> poolBefore =
-                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("standardPool");
         assertThat(poolBefore, is(notNullValue()));
 
         JsonObject config = JsonObject.of(Map.of("jsPoolOptions", Map.of("maxTotal", 5)));
         publishMessage(VerticleTopic.APP_CONFIG_CHANGE, config);
 
         // Verify the coordinator did not recreate the standard pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter =
-                Whitebox.getInternalState(applicationCoordinator, "standardPool");
+        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("standardPool");
         assertThat(poolAfter, is(notNullValue()));
         assertThat(poolAfter, is(poolBefore));
     }
@@ -153,8 +144,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
         publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and created the debug pool
-        GenericReferencedObjectPool<PolyglotContext> poolBefore =
-                Whitebox.getInternalState(applicationCoordinator, "debugPool");
+        GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("debugPool");
         assertThat(poolBefore, is(notNullValue()));
 
         // Disable debugging
@@ -162,8 +152,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
         publishMessage(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, JsonObject.mapFrom(debugOptions).get());
 
         // Verify the coordinator received the message and deleted the debug pool
-        GenericReferencedObjectPool<PolyglotContext> poolAfter =
-                Whitebox.getInternalState(applicationCoordinator, "debugPool");
+        GenericReferencedObjectPool<PolyglotContext> poolAfter = getPool("debugPool");
         assertThat(poolAfter, is(nullValue()));
     }
 
@@ -183,5 +172,13 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
 
         // Publish happens on a background thread so wait a bit for it
         TestUtils.sleep(500);
+    }
+
+    @SuppressWarnings("unchecked")
+    private GenericReferencedObjectPool<PolyglotContext> getPool(String name) {
+        Map<Language, ApplicationCoordinator.EntityRunner> runners =
+                Whitebox.getInternalState(applicationCoordinator, Map.class);
+        ApplicationCoordinator.EntityRunner runner = runners.get(Language.JavaScript);
+        return Whitebox.getInternalState(runner, name);
     }
 }

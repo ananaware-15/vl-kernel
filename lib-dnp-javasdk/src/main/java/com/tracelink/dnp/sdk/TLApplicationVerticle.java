@@ -167,6 +167,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }).andThen(Completable.defer(() -> ApplicationCoordinator.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
+                .withMessenger(getMessenger())
                 .withFileSystem(fileSystem)
                 .withLogger(baseLogger)
                 .build()

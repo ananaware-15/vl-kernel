@@ -35,14 +35,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 
-public class ApplicationCoordinatorTest extends PolyglotTestBase {
+public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
 
     private final String moduleName = getClass().getSimpleName();
     private final String filename = "main.js";
     private VerticleMessenger verticleMessenger;
-    private ApplicationCoordinator applicationCoordinator;
+    private ApplicationCoordinatorImpl applicationCoordinator;
 
-    public ApplicationCoordinatorTest() {
+    public ApplicationCoordinatorImplTest() {
         super(BASE_ROOT_DIRECTORY.resolve("polyglot/simple"));
     }
 
@@ -73,7 +73,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .withConfigMap(config)
                 .build();
 
-        applicationCoordinator = ApplicationCoordinator.builder()
+        applicationCoordinator = ApplicationCoordinatorImpl.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withMessenger(verticleMessenger)
@@ -196,9 +196,9 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
 
     @SuppressWarnings("unchecked")
     private GenericReferencedObjectPool<PolyglotContext> getPool(String name) {
-        Map<Language, ApplicationCoordinator.EntityRunner> runners =
+        Map<Language, ApplicationCoordinatorImpl.EntityRunner> runners =
                 Whitebox.getInternalState(applicationCoordinator, Map.class);
-        ApplicationCoordinator.EntityRunner runner = runners.get(Language.JavaScript);
+        ApplicationCoordinatorImpl.EntityRunner runner = runners.get(Language.JavaScript);
         return Whitebox.getInternalState(runner, name);
     }
 }

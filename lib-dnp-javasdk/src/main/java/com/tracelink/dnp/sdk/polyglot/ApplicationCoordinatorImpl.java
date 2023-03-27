@@ -18,6 +18,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.io.Closeable;
 import java.lang.annotation.Annotation;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -27,7 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-public class ApplicationCoordinator {
+public class ApplicationCoordinatorImpl implements Closeable {
 
     private static final String NOOP_FUNCTION = "__noop";
     private final VerticleMessenger messenger;
@@ -42,7 +43,7 @@ public class ApplicationCoordinator {
      *
      * @param builder - Application coordinator builder
      */
-    ApplicationCoordinator(ApplicationCoordinatorBuilder builder) {
+    ApplicationCoordinatorImpl(ApplicationCoordinatorBuilder builder) {
         this.messenger = builder.getMessenger();
         this.fileSystem = builder.getFileSystem();
 
@@ -59,7 +60,7 @@ public class ApplicationCoordinator {
     /**
      * Shut down the coordinator.
      */
-    public void shutdown() {
+    public void close() {
         messenger.unsubscribe(appConfigSubId);
         messenger.unsubscribe(debugConfigSubId);
         messenger.unsubscribe(fileChangeSubId);

@@ -79,14 +79,14 @@ public class ApplicationCoordinatorBuilder {
      *
      * @return ApplicationCoordinator
      */
-    public Try<ApplicationCoordinator> build() {
+    public Try<ApplicationCoordinatorImpl> build() {
         return Try.of(() -> {
             if (!ObjectUtils.allNotNull(vertx, moduleContext, messenger, fileSystem, logger)) {
                 throw new IllegalArgumentException(
                         "vertx, moduleContext, messenger, fileSystem, and logger are all required");
             }
 
-            return new ApplicationCoordinator(this);
+            return new ApplicationCoordinatorImpl(this);
         });
     }
 }

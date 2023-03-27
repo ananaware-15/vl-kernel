@@ -248,17 +248,17 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
-     * @param messageServicesArray string of message services array
+     * @param messageFlowServicesArray string of message services array for message flows
      * @return message adapter to continue rx java processing
      */
-    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageServicesArray) {
+    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
         String messageService = messageAdapter.getMessageService();
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
         if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
                 || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))
-                && !StringUtils.contains(messageServicesArray, messageService)) {
+                && !StringUtils.contains(messageFlowServicesArray, messageService)) {
             messageAdapter.getMessageLogger().info("No message flow services found for application.");
             messageAdapter.setSkipMessage(true);
         } else if (!StringUtils.isEmpty(messageService)

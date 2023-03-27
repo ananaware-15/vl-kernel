@@ -303,8 +303,21 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
-                .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
+                .andThen(Completable.defer(() -> registerMessageFlowHandlers(config)));
+    }
+
+    private Completable registerMessageFlowHandlers(JsonObject config) {
+        return doesApplicationHaveMessageFlowService(
+                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
+                .flatMapCompletable(doesAppHaveMessageService -> {
+                    if (doesAppHaveMessageService) {
+                        return registerMainMessageFlowRuntimeHandler(config)
+                                .andThen(Completable.defer(() ->
+                                        registerTransitionMessageFlowRuntimeHandler(config)));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
     }
 
     /**
@@ -377,40 +390,32 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return Completable when handler is registered
      */
     private Completable registerMainMessageFlowRuntimeHandler(JsonObject config) {
-        return doesApplicationHaveMessageFlowService(RedisClientHolder.getInstance(getVertex()),
-                parent.moduleContext.getAppName())
-                .flatMapCompletable(doesAppHaveMessageService -> {
-                    if (doesAppHaveMessageService) {
-                        defaultLogger.info("Registering Message Flow Runtime Main Handler");
-                        MessageHandler messageHandler = new MessageHandler();
-                        messageHandler.setHandlerType("messageFlow");
-                        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
-                        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
-                        messageHandler.setHandlerStyle(HandlerStyle.RX);
-                        messageHandler.setHandlerVersion(2);
-                        messageHandler.setDisableTranslation(false);
-                        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
-                                                RedisClientHolder.getInstance(getVertex())))
-                                .withVertx(getVertex())
-                                .withModuleConfig(config)
-                                .withModuleContext(parent.moduleContext)
-                                .withLicensePlate(defaultLogger.getLicensePlate())
-                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                                .withScanRecord(new MessageScanRecord(messageHandler))
-                                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                                .withPipelineManager(parent.getPipelineManagerRegistry()
-                                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
-                                .buildRx()
-                                .flatMapCompletable(proc -> proc.register(startupContext,
-                                                parent.getMessageHandlerRegistry())
-                                        .doOnComplete(() -> messageProcessors.add(proc)))
-                                .doOnComplete(() -> defaultLogger
-                                        .info("Registered MessageFlow Runtime Main Handler"));
-                    } else {
-                        return Completable.complete();
-                    }
-                });
+        defaultLogger.info("Registering Message Flow Runtime Main Handler");
+        MessageHandler messageHandler = new MessageHandler();
+        messageHandler.setHandlerType("messageFlow");
+        messageHandler.setMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+        messageHandler.setMessageService(DEFAULT_MESSAGE_FLOW_SERVICE);
+        messageHandler.setHandlerStyle(HandlerStyle.RX);
+        messageHandler.setHandlerVersion(2);
+        messageHandler.setDisableTranslation(false);
+        return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
+                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                                RedisClientHolder.getInstance(getVertex())))
+                .withVertx(getVertex())
+                .withModuleConfig(config)
+                .withModuleContext(parent.moduleContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withScanRecord(new MessageScanRecord(messageHandler))
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPipelineManager(parent.getPipelineManagerRegistry()
+                        .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
+                .buildRx()
+                .flatMapCompletable(proc -> proc.register(startupContext,
+                                parent.getMessageHandlerRegistry())
+                        .doOnComplete(() -> messageProcessors.add(proc)))
+                .doOnComplete(() -> defaultLogger
+                        .info("Registered MessageFlow Runtime Main Handler"));
     }
 
     /**

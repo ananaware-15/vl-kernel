@@ -709,6 +709,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
                                 deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
+                .map(message -> Objects.nonNull(mpfIntermediateMessage.getMessage().getMessageFlow())
+                        ? message.withMessageFlow(mpfIntermediateMessage.getMessage().getMessageFlow())
+                        : message)
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey, mpfS3Client)
                         .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)

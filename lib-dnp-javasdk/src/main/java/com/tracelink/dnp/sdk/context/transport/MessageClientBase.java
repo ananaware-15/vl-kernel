@@ -524,15 +524,22 @@ public class MessageClientBase {
     /**
      * Unpauses a message flow with an updated payload.
      *
-     * @param payload    Updated object information
-     * @param s3FilePath Path to existing paused message flow
+     * @param payload               Updated object information
+     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
+     * @param originalPublishedDate YYYYMMDD for paused message
+     * @param ownerId               OwnerID from paused message
      * @return Completable if successful
      */
-    protected Completable unpauseMessageFlowBase(TLObject payload, String s3FilePath) {
-        return RequestMessageUtils.validateUnpauseRequestFields(payload, s3FilePath)
+    protected Completable unpauseMessageFlowBase(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        return RequestMessageUtils.validateUnpauseRequestFields(
+                payload, messageProcessingId, originalPublishedDate, ownerId)
                 .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
-                        .flatMapCompletable(json ->
-                                sendUpdatedMessageFlowForUnpause(json, s3FilePath, new EventClientHolder(context)))));
+                        .flatMapCompletable(json -> {
+                            String relativeKey = String.join(
+                                    "/", originalPublishedDate, ownerId, messageProcessingId);
+                            return sendUpdatedMessageFlowForUnpause(json, relativeKey, new EventClientHolder(context));
+                        })));
     }
 
     /**
@@ -819,19 +826,16 @@ public class MessageClientBase {
     /**
      * Unpauses a message flow.
      *
-     * @param s3MessageKey File path for existing paused message flow. Please validate prior to calling this method.
+     * @param s3KeyRelative File path for existing paused message flow. Please validate prior to calling this method.
      * @param holder       Object holding event client for large payload support
      * @return Completable if successful
      */
     private Completable sendUpdatedMessageFlowForUnpause(
-            String payload, String s3MessageKey, EventClientHolder holder) {
-        String[] s3MessageKeyTokens = s3MessageKey.split("/");
-        String s3KeyRelative = String.join("/",
-                s3MessageKeyTokens[3], s3MessageKeyTokens[4], s3MessageKeyTokens[5]);
+            String payload, String s3KeyRelative, EventClientHolder holder) {
         return mpfs3Helper.getS3Client(contextReqs, header)
                 .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                         .switchIfEmpty(Single.error(new BadRequestException(
-                                "Message being unpaused does not exist at " + s3MessageKey)))
+                                "Message being unpaused does not exist for " + s3KeyRelative)))
                         .flatMap(bytes -> {
                             String responseString = new String(bytes);
                             logger.debug(() -> "Response string from s3: "
@@ -841,7 +845,7 @@ public class MessageClientBase {
                         .flatMapCompletable(pausedMessageFlow -> {
                             if (!pausedMessageFlow.getMessageFlow().isPaused()) {
                                 return Completable.error(new BadRequestException(
-                                        "Message being unpaused is not in a paused state: " + s3MessageKey));
+                                        "Message being unpaused is not in a paused state: " + s3KeyRelative));
                             }
                             pausedMessageFlow.setPayload(payload);
                             return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);

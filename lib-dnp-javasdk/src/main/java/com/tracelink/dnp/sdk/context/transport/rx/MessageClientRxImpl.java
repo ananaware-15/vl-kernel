@@ -172,8 +172,9 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     }
 
     @Override
-    public Completable unpauseMessageFlow(TLObject payload, String s3FilePath) {
-        return unpauseMessageFlowBase(payload, s3FilePath);
+    public Completable unpauseMessageFlow(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        return unpauseMessageFlowBase(payload, messageProcessingId, originalPublishedDate, ownerId);
     }
 
     /**

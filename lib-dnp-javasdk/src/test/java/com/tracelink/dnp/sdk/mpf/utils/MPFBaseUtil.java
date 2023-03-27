@@ -160,7 +160,7 @@ public class MPFBaseUtil {
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
-    public static final String S3_PATH = "static/default/mpf-system/20220324/b2db5557-41c8-499a-90a3-6736294a2e18/workflow-manager:generic-message-flow:v1-REQUEST-94e3820c-c1c1-11ed-a9f8-e3c7499f1f75";
+    public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
     public static int historySize = 2;
 

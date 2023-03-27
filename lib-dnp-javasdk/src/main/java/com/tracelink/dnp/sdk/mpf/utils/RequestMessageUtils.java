@@ -39,6 +39,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -200,18 +201,24 @@ public class RequestMessageUtils {
     /**
      * Validates that the basic fields for an unpause request message aren't empty.
      *
-     * @param payload    message payload to unpause
-     * @param s3FilePath File path for paused message flow
+     * @param payload               message payload to unpause
+     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
+     * @param originalPublishedDate YYYYMMDD for paused message
+     * @param ownerId               OwnerID from paused message
      * @return Completable if valid
      */
-    public static Completable validateUnpauseRequestFields(TLObject payload, String s3FilePath) {
-        if (StringUtils.isEmpty(s3FilePath)) {
-            return Completable.error(new IllegalArgumentException("s3FilePath on outgoing request is empty"));
-        } else if (MPF_UNPAUSE_S3_PATH_LENGTH != s3FilePath.split("/").length) {
-            return Completable.error(new IllegalArgumentException("s3FilePath must match 'fileS3Location' field format "
-                    + "from original pause fact (it contains 6 backslashes)."));
-        } else if (payload == null) {
-            return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+    public static Completable validateUnpauseRequestFields(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        if (StringUtils.isEmpty(messageProcessingId)) {
+            return Completable.error(new IllegalArgumentException(
+                    "messageProcessingId on outgoing unpause request is empty"));
+        } else if (StringUtils.isEmpty(originalPublishedDate)) {
+            return Completable.error(new IllegalArgumentException(
+                    "originalPublishedDate on outgoing unpause request is empty"));
+        } else if (StringUtils.isEmpty(ownerId)) {
+            return Completable.error(new IllegalArgumentException("ownerId on outgoing unpause request is empty"));
+        } else if (Objects.isNull(payload)) {
+            return Completable.error(new IllegalArgumentException("payload on outgoing unpause request is empty"));
         }
         return Completable.complete();
     }

@@ -118,7 +118,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.21.0-integration-TL-3077-message-flow-system-must-provi-SNAPSHOT</version>
+            <version>4.21.0-CB-PR-443-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

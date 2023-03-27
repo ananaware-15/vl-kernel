@@ -381,6 +381,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             TLMessageFlowState mfStatus) {
         String pauseType = serviceTypePair.getRight();
         context.log().debug("MessageFlow paused and publishing fact: {}", pauseType);
+        //TODO TL-3077 Update fact being published with new model details
         WorkflowManagerPausedMessageFlowV1 pausePayload = new WorkflowManagerPausedMessageFlowV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.Data()
                         .withPayload(Json.encode(message.getPayload()))

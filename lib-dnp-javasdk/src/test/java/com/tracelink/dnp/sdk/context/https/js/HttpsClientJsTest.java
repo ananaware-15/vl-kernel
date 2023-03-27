@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.https.js;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.utils.parser.Json;
@@ -126,12 +127,12 @@ public class HttpsClientJsTest extends JsTestBase {
                     return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
                 })
                 .doOnError(ex -> {
-                    Assert.assertThat(ex, Matchers.instanceOf(BadRequestException.class));
+                    Assert.assertThat(ex, Matchers.instanceOf(ForbiddenException.class));
                     Assert.assertThat(ex.getMessage(), Matchers.is("Failed to validate host " + host));
                 })
                 .test()
                 .await()
-                .assertError(BadRequestException.class);
+                .assertError(ForbiddenException.class);
     }
 
     private String createEvent(String testName, String host, String path, io.vertx.core.json.JsonObject data) {

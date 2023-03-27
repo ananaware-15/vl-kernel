@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
@@ -713,7 +712,7 @@ public class MPFBaseUtil {
 
     public static Message createMockDeciderMessageWithMessageFlowState(
             ContextLogger logger, TLObject messagePayload, boolean isPaused) {
-        MessageFlowState mfState = new MessageFlowState().withPaused(isPaused);
+        TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
         return createMockDeciderMessage(logger, messagePayload)
                 .withMessageFlow(mfState);
     }

@@ -231,8 +231,10 @@ public abstract class TLDBClientBase {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schema version is invalid from data.");
             }
+            var subType = ProcessChainUtils.extractSubType(jsonNode);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
+            pipelineRequestContext.setSubType(subType);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
             contextLogger.debug("ProcessorChain InsertProcessor: extracted schemaId: {}, schemaVersion: {}",
@@ -279,8 +281,10 @@ public abstract class TLDBClientBase {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schema version is invalid from data.");
             }
+            var subType = ProcessChainUtils.extractSubType(jsonNode);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
+            pipelineRequestContext.setSubType(subType);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
             contextLogger.debug("ProcessorChain UpdateProcessor: extracted schemaId: {}, schemaVersion: {}",

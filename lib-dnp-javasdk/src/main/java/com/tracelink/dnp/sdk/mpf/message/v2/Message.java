@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -30,7 +31,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private int currentRetryCount;
     private long messageDelay;
     private MessageS3Detail s3Details;
-    private MessageFlowState messageFlow;
+    private TLMessageFlowState messageFlow;
     private MessageContext context;
     private List<MessageStackEntry> stack;
     private String schemaVersion;
@@ -252,7 +253,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      *
      * @return the message flow
      */
-    public MessageFlowState getMessageFlow() {
+    public TLMessageFlowState getMessageFlow() {
         return messageFlow;
     }
 
@@ -261,7 +262,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      *
      * @param messageFlow the message flow
      */
-    public void setMessageFlow(MessageFlowState messageFlow) {
+    public void setMessageFlow(TLMessageFlowState messageFlow) {
         this.messageFlow = messageFlow;
     }
 
@@ -271,7 +272,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      * @param messageFlow the message flow
      * @return the message
      */
-    public Message withMessageFlow(MessageFlowState messageFlow) {
+    public Message withMessageFlow(TLMessageFlowState messageFlow) {
         this.messageFlow = messageFlow;
         return this;
     }

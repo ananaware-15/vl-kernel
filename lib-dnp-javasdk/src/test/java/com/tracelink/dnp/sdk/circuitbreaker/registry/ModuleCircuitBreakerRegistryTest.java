@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -436,7 +437,7 @@ public class ModuleCircuitBreakerRegistryTest {
         // Create a custom breaker
         String customBreakerName = "demo-app.demo-module.demo-build-name.1.2.3.moduleHealthCheck";
         TLToggleCircuitBreaker toggleBreaker = registry.getCustomCircuitBreaker(
-                customBreakerName, TLToggleCircuitBreaker.class, true);
+                customBreakerName, TLCircuitBreakerType.MODULE_HEALTH, TLToggleCircuitBreaker.class, true);
         assertThat(toggleBreaker, is(notNullValue()));
         assertThat(toggleBreaker.getDisplayName(), is("moduleHealthCheck"));
 

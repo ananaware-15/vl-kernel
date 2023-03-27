@@ -173,7 +173,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
@@ -224,7 +224,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})

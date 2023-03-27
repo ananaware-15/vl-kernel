@@ -386,8 +386,10 @@ public abstract class TLDBClientBase {
                                                 // Compare the subtypes and throw a BadRequestException
                                                 // if they are not equal
                                                 if (!Objects.equals(storedSubType, requestedSubType)) {
-                                                    throw new BadRequestException("Invalid subType=" + requestedSubType
-                                                            + " for primaryKey=" + getPrimaryKey(pipelineRequestContext)
+                                                    throw new BadRequestException("Invalid subType=\""
+                                                            + requestedSubType
+                                                            + "\" for primaryKey="
+                                                            + getPrimaryKey(pipelineRequestContext)
                                                             + " : must be same as the previous one");
                                                 }
                                             }

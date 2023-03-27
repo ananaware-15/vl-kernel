@@ -109,6 +109,26 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .assertNoErrors();
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    public void testExecuteNOOP() {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(eq("jsExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
+
+        DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
+        Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
+        Mockito.when(dnpContext.config()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.log()).thenReturn(logger);
+
+        ApplicationEntity entity = new ApplicationEntity(Language.JavaScript, "main",
+                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
+
+        applicationCoordinator.executeNOOP(entity, dnpContext)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
     @Test
     public void testAppConfigChange() {
         GenericReferencedObjectPool<PolyglotContext> poolBefore = getPool("standardPool");

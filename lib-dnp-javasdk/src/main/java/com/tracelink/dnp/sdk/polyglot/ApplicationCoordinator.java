@@ -93,6 +93,19 @@ public class ApplicationCoordinator {
                 });
     }
 
+    /**
+     * Execute the NOOP function for the given entity.
+     *
+     * @param entity     - Entity to execute
+     * @param dnpContext - DNP context
+     * @return Completable (will always succeed)
+     */
+    public Completable executeNOOP(ApplicationEntity entity, DnpGuestContext dnpContext) {
+        return executeEntity(entity, dnpContext, 0, NOOP_FUNCTION)
+                .ignoreElement()
+                .onErrorComplete();
+    }
+
     public static ApplicationCoordinatorBuilder builder() {
         return new ApplicationCoordinatorBuilder();
     }

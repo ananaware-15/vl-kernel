@@ -259,7 +259,8 @@ public class MPFController {
         if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
                 || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))
                 && !StringUtils.contains(messageFlowServicesArray, messageService)) {
-            messageAdapter.getMessageLogger().info("No message flow services found for application.");
+            messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
+                    messageService);
             messageAdapter.setSkipMessage(true);
         } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)

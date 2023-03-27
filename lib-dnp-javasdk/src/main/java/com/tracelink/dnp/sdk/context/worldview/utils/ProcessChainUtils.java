@@ -66,7 +66,7 @@ public class ProcessChainUtils {
     public static String extractSubType(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SUB_TYPE);
-            if (!node.isNull()) {
+            if (node != null && !node.isNull()) {
                 return jsonNode.get(JsonAttributes.SUB_TYPE).asText();
             }
             return null;

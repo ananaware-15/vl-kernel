@@ -34,10 +34,10 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     public JsEventHandlerEntity(ModuleContext moduleContext,
                                 EventHandler handlerInfo,
                                 Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
+        super(createName(handlerInfo),
+                StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS);
 
-        this.name = createName(handlerInfo);
         this.loggerName = createLoggerName(handlerInfo);
         this.poolSupplier = poolSupplier;
     }
@@ -47,7 +47,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     }
 
     public Completable preRegister(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, PRE_REG_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)
@@ -55,7 +55,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     }
 
     public Completable preDestroy(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, PRE_DEST_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)
@@ -63,7 +63,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     }
 
     public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,

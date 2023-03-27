@@ -261,8 +261,7 @@ public class HotReloadControllerImplTest {
         private final AtomicInteger noopCount;
 
         HotReloadControllerJsEntity(String name, AtomicInteger onChangeCount, AtomicInteger noopCount) {
-            super(name, Collections.emptyList());
-            this.name = name;
+            super(name, name, Collections.emptyList());
             this.onChangeCount = onChangeCount;
             this.noopCount = noopCount;
         }
@@ -270,7 +269,7 @@ public class HotReloadControllerImplTest {
         @Override
         public boolean onFileChange(String filename, ContextLogger logger) {
             onChangeCount.incrementAndGet();
-            return filename.equals(this.name);
+            return filename.equals(getName());
         }
 
         @Override

@@ -55,10 +55,11 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
                                     MessageHandler handlerInfo,
                                     TLMessagePipelineManager pipelineManager,
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), DEFAULT_FUNC_EXPORTS);
+        super(createName(handlerInfo),
+                StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
+                DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.pipelineManager = pipelineManager;
-        this.name = createName(handlerInfo);
     }
 
     private static String createName(MessageHandler handlerInfo) {
@@ -68,7 +69,7 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
 
     public Single<T> processMessage(DnpContextJs dnpContextJs, MPFMessageJs payloadWrapper,
                                     Class<T> successReturnClass) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,

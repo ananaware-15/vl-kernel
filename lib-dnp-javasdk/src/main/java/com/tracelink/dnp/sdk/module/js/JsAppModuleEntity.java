@@ -34,14 +34,14 @@ class JsAppModuleEntity extends JsEntity {
     public JsAppModuleEntity(ModuleContext moduleContext,
                              String moduleFilename,
                              Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(StringUtils.join(moduleContext.getDeployedAt(), "/", moduleFilename),
+        super(createName(moduleFilename),
+                StringUtils.join(moduleContext.getDeployedAt(), "/", moduleFilename),
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
-        this.name = createName(moduleFilename);
     }
 
     public Completable onStart(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_START_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)
@@ -49,7 +49,7 @@ class JsAppModuleEntity extends JsEntity {
     }
 
     public Completable onConfigChange(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_CONFIG_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)
@@ -57,7 +57,7 @@ class JsAppModuleEntity extends JsEntity {
     }
 
     public Completable onFinish(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_FINISH_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)
@@ -65,7 +65,7 @@ class JsAppModuleEntity extends JsEntity {
     }
 
     public Completable onHealthCheck(DnpContextJs dnpContextJs) {
-        return Single.just(name)
+        return Single.just(getName())
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_HEALTH_CHECK_FUNC, dnpContextJs))
                 .onErrorResumeNext(this::ignoreUnsupportedOperationException)

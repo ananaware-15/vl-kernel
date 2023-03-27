@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.ImmutableList;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -13,25 +15,27 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
-public class JsEntity {
+public class JsEntity extends ApplicationEntity {
     public static final String NOOP_FUNCTION = "__noop";
 
     private final String sourceCodeLocation;
     private final List<String> defaultExports;
     private List<String> fileExports;
     private GraalSource sourceCode = null;
-    protected String name;
 
     /**
      * Construct new JsEntity.
      *
+     * @param name               - Entity name
      * @param sourceCodeLocation - Location of java script source code.
      * @param defaultExports     - Functions to export from file if "module.exports" is missing
      */
-    public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
+    public JsEntity(String name, String sourceCodeLocation, List<String> defaultExports) {
+        super(Language.JavaScriptLegacy, name, Path.of(sourceCodeLocation), defaultExports);
         this.sourceCodeLocation = sourceCodeLocation;
         this.defaultExports = ImmutableList.copyOf(defaultExports);
         reloadSourceFile(null);
@@ -51,7 +55,7 @@ public class JsEntity {
                             : "application/javascript";
 
                     Optional.ofNullable(logger).ifPresent(log ->
-                            log.info("JS Entity [{}] reloading source file: {}", name, result.getName()));
+                            log.info("JS Entity [{}] reloading source file: {}", getName(), result.getName()));
 
                     return GraalSource.builder()
                             .withName(result.getName())
@@ -143,19 +147,10 @@ public class JsEntity {
      */
     public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
                                    DnpContextJs dnpContextJs) {
-        dnpContextJs.log().debug("JsEntity [{}] performNOOP", name);
+        dnpContextJs.log().debug("JsEntity [{}] performNOOP", getName());
         return asyncExecute(contextPool, dnpContextJs, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    /**
-     * Get the JS entity name.
-     *
-     * @return Entity name
-     */
-    String getName() {
-        return name;
     }
 
     @Override

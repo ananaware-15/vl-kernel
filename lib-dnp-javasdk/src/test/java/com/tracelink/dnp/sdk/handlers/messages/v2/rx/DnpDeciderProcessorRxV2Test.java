@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -41,7 +42,6 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -1184,7 +1184,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertError(error -> StringUtils.equals(
                         "requestList on decider response cannot be empty", error.getMessage()));
 
-        mpfIntermediateMessage.getMessage().setMessageFlow(new MessageFlowState().withPaused(true));
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withPaused(true));
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()

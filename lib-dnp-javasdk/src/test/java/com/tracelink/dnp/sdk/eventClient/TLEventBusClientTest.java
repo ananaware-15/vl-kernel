@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
@@ -153,7 +154,7 @@ public class TLEventBusClientTest {
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         redisClient = mock(RedisClient.class);
-        RedisClientHolder.setInstance(host, port, vertx, redisClient);
+        RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
     }
 
     @AfterClass

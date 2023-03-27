@@ -18,7 +18,6 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
-import java.io.Closeable;
 import java.lang.annotation.Annotation;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -28,7 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-public class ApplicationCoordinatorImpl implements Closeable {
+public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
     private static final String NOOP_FUNCTION = "__noop";
     private final VerticleMessenger messenger;
@@ -76,6 +75,7 @@ public class ApplicationCoordinatorImpl implements Closeable {
      * @param functionArgs - Function arguments
      * @return Execution result as a String
      */
+    @Override
     public Single<String> executeEntity(ApplicationEntity entity,
                                         DnpGuestContext dnpContext,
                                         long timeoutMs,
@@ -101,14 +101,11 @@ public class ApplicationCoordinatorImpl implements Closeable {
      * @param dnpContext - DNP context
      * @return Completable (will always succeed)
      */
+    @Override
     public Completable executeNOOP(ApplicationEntity entity, DnpGuestContext dnpContext) {
         return executeEntity(entity, dnpContext, 0, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();
-    }
-
-    public static ApplicationCoordinatorBuilder builder() {
-        return new ApplicationCoordinatorBuilder();
     }
 
     /**

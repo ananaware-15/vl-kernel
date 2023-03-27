@@ -40,7 +40,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     private final String moduleName = getClass().getSimpleName();
     private final String filename = "main.js";
     private VerticleMessenger verticleMessenger;
-    private ApplicationCoordinatorImpl applicationCoordinator;
+    private ApplicationCoordinator applicationCoordinator;
 
     public ApplicationCoordinatorImplTest() {
         super(BASE_ROOT_DIRECTORY.resolve("polyglot/simple"));
@@ -73,7 +73,7 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
                 .withConfigMap(config)
                 .build();
 
-        applicationCoordinator = ApplicationCoordinatorImpl.builder()
+        applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withMessenger(verticleMessenger)

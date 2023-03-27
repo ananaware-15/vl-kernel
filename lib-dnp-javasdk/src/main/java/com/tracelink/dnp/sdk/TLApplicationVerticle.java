@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinatorImpl;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
@@ -76,7 +76,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private CachedFileSystem fileSystem;
-    private ApplicationCoordinatorImpl applicationCoordinator;
+    private ApplicationCoordinator applicationCoordinator;
     private Language javaScriptLanguage;
     private ContextPoolConductor contextPoolConductor;
 
@@ -107,7 +107,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return fileSystem;
     }
 
-    protected ApplicationCoordinatorImpl getApplicationCoordinator() {
+    protected ApplicationCoordinator getApplicationCoordinator() {
         return applicationCoordinator;
     }
 
@@ -164,7 +164,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                     this::createContextReqsCarrier);
             fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
-        }).andThen(Completable.defer(() -> ApplicationCoordinatorImpl.builder()
+        }).andThen(Completable.defer(() -> ApplicationCoordinator.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withMessenger(getMessenger())

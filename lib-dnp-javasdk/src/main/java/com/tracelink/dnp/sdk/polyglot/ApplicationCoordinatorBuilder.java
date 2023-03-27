@@ -79,7 +79,7 @@ public class ApplicationCoordinatorBuilder {
      *
      * @return ApplicationCoordinator
      */
-    public Try<ApplicationCoordinatorImpl> build() {
+    public Try<ApplicationCoordinator> build() {
         return Try.of(() -> {
             if (!ObjectUtils.allNotNull(vertx, moduleContext, messenger, fileSystem, logger)) {
                 throw new IllegalArgumentException(

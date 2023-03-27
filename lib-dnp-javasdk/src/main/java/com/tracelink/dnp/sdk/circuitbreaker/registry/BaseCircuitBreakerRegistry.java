@@ -12,6 +12,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.reactivex.Completable;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.Map;
@@ -115,20 +116,24 @@ abstract class BaseCircuitBreakerRegistry {
             });
         }
 
-        setStateMetric(breakerName, displayName, transition.getToState());
+        setStateMetric(breakerName, displayName, breaker.getType(), transition.getToState());
     }
 
     private void initializeMetrics(TLCircuitBreaker breaker) {
         String displayName = formatDisplayName(breaker);
         metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName));
         metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName));
-        setStateMetric(breaker.getName(), displayName, CircuitBreaker.State.CLOSED);
+        setStateMetric(breaker.getName(), displayName, breaker.getType(), CircuitBreaker.State.CLOSED);
     }
 
-    private void setStateMetric(String breakerName, String displayName, CircuitBreaker.State cbState) {
+    private void setStateMetric(String breakerName,
+                                String displayName,
+                                TLCircuitBreakerType circuitBreakerType,
+                                CircuitBreaker.State cbState) {
+        Pair<String, String> tag = Pair.of("probeType", circuitBreakerType.getName());
         AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
                 metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
-                        new AtomicInteger(), AtomicInteger::doubleValue));
+                        new AtomicInteger(), AtomicInteger::doubleValue, tag));
 
         switch (cbState) {
             case OPEN:

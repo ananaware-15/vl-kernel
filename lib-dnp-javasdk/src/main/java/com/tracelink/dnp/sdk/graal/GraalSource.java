@@ -7,6 +7,8 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Source;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -18,13 +20,15 @@ public class GraalSource implements PolyglotSource {
     private static final String MIME_TYPE = "application/javascript";
 
     private final Set<String> files = Sets.newHashSet();
+    private final List<String> exports;
     private Source source;
     private String id;
 
-    private GraalSource(Source source) {
+    private GraalSource(Source source, List<String> exports) {
         this.source = source;
         this.id = uuid();
         this.files.add(source.getName());
+        this.exports = exports;
     }
 
     /**
@@ -44,6 +48,7 @@ public class GraalSource implements PolyglotSource {
 
         this.id = uuid();
         this.files.add(builder.getName());
+        this.exports = builder.getExports();
         this.source = sourceBuilder
                 .cached(builder.isCached())
                 .internal(builder.isInternal())
@@ -83,6 +88,11 @@ public class GraalSource implements PolyglotSource {
         }
     }
 
+    @Override
+    public List<String> getExports() {
+        return exports;
+    }
+
     public CharSequence getCharacters() {
         return source.getCharacters();
     }
@@ -101,6 +111,7 @@ public class GraalSource implements PolyglotSource {
         private String mimeType = null;
         private boolean isCached = true;
         private boolean isInternal = false;
+        private List<String> exports = Collections.emptyList();
 
         public Builder withName(String name) {
             this.name = name;
@@ -124,6 +135,15 @@ public class GraalSource implements PolyglotSource {
 
         public Builder withInternal(boolean isInternal) {
             this.isInternal = isInternal;
+            return this;
+        }
+
+        public List<String> getExports() {
+            return exports;
+        }
+
+        public Builder withExports(List<String> exports) {
+            this.exports = exports;
             return this;
         }
 
@@ -153,7 +173,9 @@ public class GraalSource implements PolyglotSource {
                     .mimeType(mimeType)
                     .buildLiteral();
 
-            return Objects.isNull(existing) ? new GraalSource(source) : existing.withSource(source);
+            return Objects.isNull(existing)
+                    ? new GraalSource(source, exports)
+                    : existing.withSource(source);
         }
     }
 }

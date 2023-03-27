@@ -5,6 +5,8 @@ import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotSource;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -26,6 +28,7 @@ public class PolyglotSourceBuilder {
     private String characters;
     private boolean isCached = true;
     private boolean isInternal = false;
+    private List<String> exports = Collections.emptyList();
 
     public Language getLanguage() {
         return language;
@@ -78,6 +81,15 @@ public class PolyglotSourceBuilder {
 
     public PolyglotSourceBuilder withInternal(boolean internal) {
         isInternal = internal;
+        return this;
+    }
+
+    public List<String> getExports() {
+        return exports;
+    }
+
+    public PolyglotSourceBuilder withExports(List<String> exports) {
+        this.exports = exports;
         return this;
     }
 

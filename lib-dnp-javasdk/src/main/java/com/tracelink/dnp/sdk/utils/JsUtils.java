@@ -103,6 +103,7 @@ public class JsUtils {
                 .withCharacters(code)
                 .withCached(false)
                 .withInternal(true)
+                .withExports(Collections.singletonList(funcName))
                 .build();
     }
 

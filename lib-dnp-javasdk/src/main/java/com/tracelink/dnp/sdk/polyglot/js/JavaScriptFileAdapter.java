@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.polyglot.js;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.polyglot.AbstractFileAdapter;
+import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.FileAdapter;
-import org.apache.commons.collections4.CollectionUtils;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -44,34 +46,41 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
      * @return Adapted file
      */
     @Override
-    public String adaptFile(String fileContents, List<String> defaultExports) {
+    public AdaptFileResult adaptFile(String fileContents, List<String> defaultExports) {
         String adaptedContents = adapt(fileContents);
+        List<String> exports = Lists.newArrayList();
 
-        if (CollectionUtils.isNotEmpty(defaultExports)) {
-            Matcher matcher = MODULE_EXPORTS_DEF.matcher(adaptedContents);
-            if (!matcher.find()) {
-                // module.exports missing, add default exports
-                StringBuilder sb = new StringBuilder();
-                sb.append(adaptedContents);
-                sb.append("\n");
-                sb.append("module.exports = { ");
-                String prefix = "\n";
-                for (var item : defaultExports) {
-                    Pattern pattern = Pattern.compile("function\\s+" + item + "\\s+\\(");
-                    if (pattern.matcher(adaptedContents).find()) {
-                        sb.append(prefix);
-                        var export = format("  %s: %s", item, item);
-                        prefix = ",\n";
-                        sb.append(export);
-                    }
+        Matcher matcher = MODULE_EXPORTS_DEF.matcher(adaptedContents);
+        if (matcher.find()) {
+            String group = matcher.group();
+            int startIdx = adaptedContents.indexOf(group) + group.length();
+            int endIdx = adaptedContents.indexOf("}", startIdx);
+            String moduleExports = adaptedContents.substring(startIdx, endIdx);
+            String[] exportParts = moduleExports.split(",");
+            Arrays.stream(exportParts).forEach(part -> exports.add(part.split(":")[0].trim()));
+        } else {
+            // module.exports missing, add default exports
+            StringBuilder sb = new StringBuilder();
+            sb.append(adaptedContents);
+            sb.append("\n");
+            sb.append("module.exports = { ");
+            String prefix = "\n";
+            for (var item : defaultExports) {
+                Pattern pattern = Pattern.compile("function\\s+" + item + "\\s+\\(");
+                if (pattern.matcher(adaptedContents).find()) {
+                    sb.append(prefix);
+                    var export = format("  %s: %s", item, item);
+                    prefix = ",\n";
+                    sb.append(export);
+                    exports.add(item);
                 }
-                sb.append("\n}\n");
-
-                adaptedContents = sb.toString();
             }
+            sb.append("\n}\n");
+
+            adaptedContents = sb.toString();
         }
 
-        return adaptedContents;
+        return new AdaptFileResult(adaptedContents, exports);
     }
 
     /**

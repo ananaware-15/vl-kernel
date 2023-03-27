@@ -57,6 +57,7 @@ public class JsEntity {
                             .withName(result.getName())
                             .withCharacters(result.getCharacters())
                             .withMimeType(contentType)
+                            .withExports(result.getExports())
                             .build(sourceCode);
                 })
                 .onSuccess(this::setSourceCode)

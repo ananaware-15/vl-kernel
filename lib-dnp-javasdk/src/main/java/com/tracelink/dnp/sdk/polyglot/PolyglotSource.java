@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import org.graalvm.polyglot.Source;
 
+import java.util.List;
+
 public interface PolyglotSource {
 
     /**
@@ -24,6 +26,13 @@ public interface PolyglotSource {
      * @return Simple name
      */
     String getSimpleName();
+
+    /**
+     * Get the list of functions exported from the source.
+     *
+     * @return List of exports
+     */
+    List<String> getExports();
 
     /**
      * Create a new source builder.

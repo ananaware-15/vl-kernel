@@ -53,7 +53,11 @@ public class ApplicationEntity {
      * @return PolyglotSource
      */
     public PolyglotSource buildSource(CachedFileSystem fileSystem) {
-        Path cacheFile = fileSystem.cacheFile(sourceFile, defaultExports);
-        return PolyglotSource.builder().withLanguage(language).withPath(cacheFile).build();
+        CachedFile cacheFile = fileSystem.cacheFile(sourceFile, defaultExports);
+        return PolyglotSource.builder()
+                .withLanguage(language)
+                .withPath(cacheFile.getPath())
+                .withExports(cacheFile.getExports())
+                .build();
     }
 }

@@ -21,7 +21,7 @@ public interface CachedFileSystem extends FileSystem {
      * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return Path of cached file
      */
-    Path cacheFile(Path path, List<String> defaultExports);
+    CachedFile cacheFile(Path path, List<String> defaultExports);
 
     /**
      * Get file from cache, adding it if required.
@@ -29,7 +29,7 @@ public interface CachedFileSystem extends FileSystem {
      * @param path - Path to file to cache
      * @return Path of cached file
      */
-    Path getCachedFile(Path path);
+    CachedFile getCachedFile(Path path);
 
     /**
      * Remove file from cache.

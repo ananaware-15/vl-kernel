@@ -45,6 +45,7 @@ public class JavaScriptClientSourceCache {
                     .withCharacters(code)
                     .withCached(true)
                     .withInternal(true)
+                    .withExports(Collections.singletonList(functionName))
                     .build(existingSource);
 
             CacheEntry cacheEntry = Optional.ofNullable(existingEntry).orElse(new CacheEntry());

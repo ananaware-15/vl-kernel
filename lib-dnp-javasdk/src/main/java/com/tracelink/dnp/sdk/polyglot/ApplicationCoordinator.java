@@ -29,6 +29,7 @@ import java.util.Optional;
 
 public class ApplicationCoordinator {
 
+    private static final String NOOP_FUNCTION = "__noop";
     private final VerticleMessenger messenger;
     private final CachedFileSystem fileSystem;
     private final String appConfigSubId;
@@ -85,6 +86,9 @@ public class ApplicationCoordinator {
                 .toSingle()
                 .flatMap(runner -> {
                     PolyglotSource source = entity.buildSource(fileSystem);
+                    if (!isFunctionAvailable(functionName, source)) {
+                        throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
+                    }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
                 });
     }
@@ -136,6 +140,10 @@ public class ApplicationCoordinator {
         FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
         Path file = Path.of(message.getFilename());
         fileSystem.invalidateCacheFile(file);
+    }
+
+    private boolean isFunctionAvailable(String functionName, PolyglotSource source) {
+        return NOOP_FUNCTION.equals(functionName) || source.getExports().contains(functionName);
     }
 
     static class EntityRunner {

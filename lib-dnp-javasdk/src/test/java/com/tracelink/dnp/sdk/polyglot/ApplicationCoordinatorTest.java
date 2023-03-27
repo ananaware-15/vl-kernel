@@ -38,7 +38,6 @@ import static org.mockito.ArgumentMatchers.eq;
 public class ApplicationCoordinatorTest extends PolyglotTestBase {
 
     private final String moduleName = getClass().getSimpleName();
-    private final String buildName = "unit-test";
     private final String filename = "main.js";
     private VerticleMessenger verticleMessenger;
     private ApplicationCoordinator applicationCoordinator;
@@ -70,7 +69,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
         ModuleContext moduleContext = ModuleContext.builder()
                 .withAppName(getClass().getName())
                 .withModuleName(moduleName)
-                .withBuildName(buildName)
+                .withBuildName("unit-test")
                 .withConfigMap(config)
                 .build();
 
@@ -84,6 +83,7 @@ public class ApplicationCoordinatorTest extends PolyglotTestBase {
                 .get();
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void testExecuteEntity() {
         ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);

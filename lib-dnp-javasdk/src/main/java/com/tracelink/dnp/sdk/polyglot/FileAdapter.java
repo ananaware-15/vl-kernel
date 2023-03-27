@@ -18,5 +18,5 @@ public interface FileAdapter {
      * @param defaultExports - Default exports, if missing from file
      * @return Adapted file
      */
-    String adaptFile(String fileContents, List<String> defaultExports);
+    AdaptFileResult adaptFile(String fileContents, List<String> defaultExports);
 }

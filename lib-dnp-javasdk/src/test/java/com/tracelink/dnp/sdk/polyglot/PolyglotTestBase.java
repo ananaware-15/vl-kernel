@@ -70,7 +70,7 @@ public class PolyglotTestBase {
     }
 
     protected PolyglotSource createCachedSource(Path file) {
-        Path cacheFile = fileSystem.cacheFile(file, Collections.emptyList());
+        Path cacheFile = fileSystem.cacheFile(file, Collections.emptyList()).getPath();
         return createSource(cacheFile);
     }
 

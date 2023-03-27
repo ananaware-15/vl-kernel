@@ -44,7 +44,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private final Path nodeModulesDirectory;
     private final Path tracelinkNpmDirectory;
     private final Path cacheDirectory;
-    private final ConcurrentMap<Path, Path> fileCache = Maps.newConcurrentMap();
+    private final ConcurrentMap<Path, CachedFile> fileCache = Maps.newConcurrentMap();
     private final Map<String, FileAdapter> fileAdapters = Maps.newHashMap();
 
     /**
@@ -98,7 +98,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
      * @return Path of cached file
      */
     @Override
-    public Path cacheFile(Path path, List<String> defaultExports) {
+    public CachedFile cacheFile(Path path, List<String> defaultExports) {
         return fileCache.computeIfAbsent(path, p -> cacheFileInternal(p, defaultExports));
     }
 
@@ -109,9 +109,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
      * @return Path of cached file
      */
     @Override
-    public Path getCachedFile(Path path) {
+    public CachedFile getCachedFile(Path path) {
         return isPathInRoot(cacheDirectory, path) || isPathNonTraceLinkNodeModule(path)
-                ? path
+                ? new CachedFile(path)
                 : fileCache.computeIfAbsent(path, this::cacheFileInternal);
     }
 
@@ -255,7 +255,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
-        Path cachePath = getCachedFile(path);
+        Path cachePath = getCachedFile(path).getPath();
         logger.trace("newByteChannel [{}]", cachePath);
         return Files.newByteChannel(cachePath, options, attrs);
     }
@@ -344,11 +344,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
         return FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
     }
 
-    private Path cacheFileInternal(Path path) {
+    private CachedFile cacheFileInternal(Path path) {
         return cacheFileInternal(path, Collections.emptyList());
     }
 
-    private Path cacheFileInternal(Path path, List<String> defaultExports) {
+    private CachedFile cacheFileInternal(Path path, List<String> defaultExports) {
         Path cachePath = cacheDirectory.resolve(rootDirectory.relativize(path)).normalize();
         try {
             // Get file extension
@@ -363,19 +363,19 @@ public class RestrictedFileSystem implements CachedFileSystem {
             FileAdapter fileAdapter = fileAdapters.get(extension);
 
             String fileContents = Files.readString(path, StandardCharsets.UTF_8);
-            String adaptedContents = (fileAdapter != null)
+            AdaptFileResult adaptFileResult = (fileAdapter != null)
                     ? fileAdapter.adaptFile(fileContents, defaultExports)
-                    : fileContents;
+                    : new AdaptFileResult(fileContents, Collections.emptyList());
 
             Files.createDirectories(cachePath.getParent());
-            Files.writeString(cachePath, adaptedContents, StandardCharsets.UTF_8,
+            Files.writeString(cachePath, adaptFileResult.getContent(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+
+            return new CachedFile(cachePath, adaptFileResult.getExports());
         } catch (IOException ex) {
             logger.error("Failed to cache file [" + path + "]", ex);
             throw new RuntimeException("Failed to cache file [" + path + "]", ex);
         }
-
-        return cachePath;
     }
 
     private Path getRealPath(Path path) {

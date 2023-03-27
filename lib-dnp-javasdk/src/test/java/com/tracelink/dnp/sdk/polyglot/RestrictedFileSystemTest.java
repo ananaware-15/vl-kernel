@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
 
@@ -33,13 +32,14 @@ public class RestrictedFileSystemTest extends PolyglotTestBase {
     }
 
     private void testCacheFile(Path path) {
-        Path cacheFile = fileSystem.cacheFile(path, List.of());
+        CachedFile cacheFile = fileSystem.cacheFile(path, List.of());
         assertThat(cacheFile, is(notNullValue()));
-        assertTrue(cacheFile.toFile().isFile());
+        assertTrue(cacheFile.getPath().toFile().isFile());
+        assertFalse(cacheFile.getExports().isEmpty());
 
         // Make sure the cached contents are properly converted
         try {
-            String contents = Files.readString(cacheFile, StandardCharsets.UTF_8);
+            String contents = Files.readString(cacheFile.getPath(), StandardCharsets.UTF_8);
             assertFalse(contents.contains("import "));
             assertTrue(contents.contains(" = require("));
         } catch (Throwable ex) {

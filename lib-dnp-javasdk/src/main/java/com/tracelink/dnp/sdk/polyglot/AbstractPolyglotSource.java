@@ -4,10 +4,12 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Source;
 
 import java.nio.file.Path;
+import java.util.List;
 
 public abstract class AbstractPolyglotSource implements PolyglotSource {
 
     private final Source source;
+    private final List<String> exports;
 
     /**
      * Construct AbstractPolyglotSource.
@@ -26,6 +28,7 @@ public abstract class AbstractPolyglotSource implements PolyglotSource {
             sourceBuilder = Source.newBuilder(language.id(), builder.getCharacters(), builder.getName());
         }
 
+        this.exports = builder.getExports();
         this.source = sourceBuilder
                 .mimeType(mimeType)
                 .cached(builder.isCached())
@@ -66,5 +69,15 @@ public abstract class AbstractPolyglotSource implements PolyglotSource {
             String[] parts = source.getName().split("/");
             return parts[parts.length - 1];
         }
+    }
+
+    /**
+     * Get the list of functions exported from the source.
+     *
+     * @return List of exports
+     */
+    @Override
+    public List<String> getExports() {
+        return exports;
     }
 }

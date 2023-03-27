@@ -52,6 +52,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.utils.InternalHeadersUtils.copyHeaders;
+
 public class EventClientBase {
 
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
@@ -85,6 +87,15 @@ public class EventClientBase {
         this.utils = new EventUtils(builder);
         this.prefixLookupManager = builder.getPrefixLookupManager();
         this.moduleContext = builder.getModuleContext();
+    }
+
+    protected EventClientBase(EventClientBase client, ContextLogger logger) {
+        this.vertx = client.vertx;
+        this.header = copyHeaders(client.header).withLicensePlate(logger.getLicensePlate());
+        this.logger = logger;
+        this.utils = new EventUtils(client.utils, logger);
+        this.prefixLookupManager = client.prefixLookupManager;
+        this.moduleContext = client.moduleContext;
     }
 
     protected Single<String> getAppName(String topic) {

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.SQSSubscriberClient;
@@ -21,10 +22,20 @@ public class TransportClientImpl implements TransportClient {
      */
     public TransportClientImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
-        this.messageClient =  new MessageClientImpl(builder.getLogger(), builder.getHeader(),
-                builder.getModuleContext(), builder.getVertx(), eventClient,
-                MPFContextReqsCarrier.createContextReqsCarrier(builder));
+        this.messageClient = createMessageClient(builder);
         this.sqsSubscriberClient = null;    // TODO
+    }
+
+    /**
+     * Copy-construct the TransportClientImpl.
+     *
+     * @param client - Client to copy
+     * @param logger - New context logger
+     */
+    public TransportClientImpl(TransportClient client, ContextLogger logger) {
+        this.eventClient = new EventClientImpl(client.events(), logger);
+        this.messageClient = new MessageClientImpl(client.messages(), logger);
+        this.sqsSubscriberClient = client.sqsSubscriber();
     }
 
     /**
@@ -53,5 +64,14 @@ public class TransportClientImpl implements TransportClient {
 
     private EventClient createEventClient(DnpContextBuilder builder) {
         return new EventClientImpl(builder);
+    }
+
+    private MessageClient createMessageClient(DnpContextBuilder builder) {
+        return new MessageClientImpl(builder.getLogger(),
+                builder.getHeader(),
+                builder.getModuleContext(),
+                builder.getVertx(),
+                eventClient,
+                MPFContextReqsCarrier.createContextReqsCarrier(builder));
     }
 }

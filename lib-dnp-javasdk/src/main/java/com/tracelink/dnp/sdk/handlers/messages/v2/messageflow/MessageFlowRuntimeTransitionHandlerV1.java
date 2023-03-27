@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -17,7 +18,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.WorkflowManagerPausedMessageFlowV1;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 
@@ -69,7 +69,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
         context.log().debug("MESSAGE FLOW RUNTIME transition handler this time");
 
-        MessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
+        TLMessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         return Objects.isNull(mfStatus) ? Single.error(new BadRequestException(
                 "Message flow transition handler invoked with null MessageFlowState"))
                 : transitionMessageFlow(context, mfStatus, message)
@@ -98,8 +98,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param mfStatus   Current state information
      * @return Updated state information
      */
-    private Single<Pair<WorkflowData.Transition, MessageFlowState>> transitionMessageFlow(
-            DnpContextRx context, MessageFlowState mfStatus, SingleMessage<? extends TLObject> message) {
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> transitionMessageFlow(
+            DnpContextRx context, TLMessageFlowState mfStatus, SingleMessage<? extends TLObject> message) {
         context.log().debug("MF Status after fetch: {}", mfStatus);
         return getWorkflowAndNextStates(context, mfStatus)
                 .flatMap(workflowNextStatesPair -> {
@@ -127,8 +127,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param conditions             List of condition evaluations
      * @return Transition information and updated message flow state
      */
-    private Single<Pair<WorkflowData.Transition, MessageFlowState>> processWorkflow(
-            DnpContextRx context, MessageFlowState mfStatus,
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> processWorkflow(
+            DnpContextRx context, TLMessageFlowState mfStatus,
             Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
             List<CommonConditionV1> conditions) {
         context.log().debug("List of condition results: {}", conditions.toString());
@@ -151,8 +151,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param conditions Next state info for log
      * @return Error to terminate MF
      */
-    private Single<Pair<WorkflowData.Transition, MessageFlowState>> pauseMessageFlow(
-            DnpContextRx context, MessageFlowState mfStatus,
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> pauseMessageFlow(
+            DnpContextRx context, TLMessageFlowState mfStatus,
             Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
             List<CommonConditionV1> conditions) {
         List<Pair<String, String>> possibleNextStates = conditions.stream().map(condition -> Pair.of(
@@ -193,7 +193,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return Pair of the whole workflow and list of next states
      */
     private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> getWorkflowAndNextStates(
-            DnpContextRx context, MessageFlowState mfStatus) {
+            DnpContextRx context, TLMessageFlowState mfStatus) {
         return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
                         context, mfStatus.getWorkflowObjectType(), redisClient, false)
                 .flatMap(typeAndVersion -> StringUtils.isEmpty(typeAndVersion.getLeft())
@@ -216,7 +216,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return True if handler execution successful
      */
     private Single<Boolean> performTransition(
-            DnpContextRx context, MessageFlowState mfStatus, CommonConditionV1 condition) {
+            DnpContextRx context, TLMessageFlowState mfStatus, CommonConditionV1 condition) {
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
         return WorldviewWorkflowHelper.startTransition(condition, context, redisClient);
@@ -233,7 +233,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return List of (hopefully 1) successfully condition
      */
     private Single<List<CommonConditionV1>> evaluateTransitionConditions(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, MessageFlowState mfStatus,
+            DnpContextRx context, SingleMessage<? extends TLObject> message, TLMessageFlowState mfStatus,
             List<WorkflowUtils.WorkflowState> nextStates) {
         List<CommonConditionV1> successConditions = new ArrayList<>();
         return Observable.fromIterable(nextStates)
@@ -261,7 +261,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private Single<Boolean> invokeConditionHandler(
             DnpContextRx context, CommonConditionV1 condition, SingleMessage<? extends TLObject> message,
-            MessageFlowState mfStatus, WorkflowUtils.WorkflowState nextState) {
+            TLMessageFlowState mfStatus, WorkflowUtils.WorkflowState nextState) {
         condition.withId(message.getMessageProcessingId())
                 .withData(new Data()
                         .withObjectType(mfStatus.getWorkflowObjectType())
@@ -289,7 +289,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return Error that the workflow is missing
      */
     private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> handleNoWfVersionFound(
-            DnpContextRx context, MessageFlowState mfStatus) {
+            DnpContextRx context, TLMessageFlowState mfStatus) {
         String cacheKey = String.join(
                 ":", context.headers().event().contextualOwner(), mfStatus.getWorkflowObjectType());
         context.log().error("No workflow version found in cache for company/prometheus:object [{}]"
@@ -343,7 +343,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private static TLDeciderReturnV2 formatMessageFlowReturn(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
-            MessageFlowState mfStatus) {
+            TLMessageFlowState mfStatus) {
         TLDeciderReturnV2 response = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         if (StringUtils.equals(PAUSE_ERROR, serviceTypePair.getLeft())) {
@@ -377,7 +377,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private static TLFactMessageV2 buildPauseFact(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
-            MessageFlowState mfStatus) {
+            TLMessageFlowState mfStatus) {
         String pauseType = serviceTypePair.getRight();
         context.log().debug("MessageFlow paused and publishing fact: {}", pauseType);
         WorkflowManagerPausedMessageFlowV1 pausePayload = new WorkflowManagerPausedMessageFlowV1()

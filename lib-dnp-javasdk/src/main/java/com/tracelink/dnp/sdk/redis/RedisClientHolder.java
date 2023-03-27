@@ -24,7 +24,6 @@ public class RedisClientHolder {
     }
 
     public static RedisClient setInstance(String host, int port, Vertx vertx, RedisClient redisClient) {
-        return INSTANCE_MAP.computeIfAbsent(getKey(host, port, vertx),
-                ign -> redisClient);
+        return INSTANCE_MAP.put(getKey(host, port, vertx), redisClient);
     }
 }

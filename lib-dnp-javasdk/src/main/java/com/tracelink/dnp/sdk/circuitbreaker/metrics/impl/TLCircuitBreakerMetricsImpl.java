@@ -194,6 +194,11 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     }
 
     @Override
+    public void recordStartup(long amount, TimeUnit unit) {
+        startupTimer.record(amount, unit);
+    }
+
+    @Override
     public String toString() {
         return new JsonObject()
                 .put("totalsSnapshot", getTotalsSnapshot().toString())

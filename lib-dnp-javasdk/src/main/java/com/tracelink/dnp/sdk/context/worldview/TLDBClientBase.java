@@ -30,6 +30,7 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
+import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -507,50 +508,53 @@ public abstract class TLDBClientBase {
                 })
                 .flatMap(mapPair -> {
                     for (String schemaId : contextMap.keySet()) {
-                        TLCustomizationCache.Customization customization =
-                                customizationMap.get(new MutablePair<>(solutionId, schemaId));
-                        if (customization == null) {
-                            contextLogger.debug("TLDBDelegator CustomizationProcessor: no customization found for "
-                                    + "base schemaId: {}", schemaId);
-                            continue;
-                        }
-                        SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
-                        if (schemaRegistryInfo != null  && !customization.isBaseSchema()) {
-                            contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
-                                    + "for schemaId: {}, and schemaVersion: {}, content: {}",
-                                    schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
-                                    schemaRegistryInfo.getSchemaContent());
-                            packContext.getExtendedSchemaMap()
-                                    .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
-                                            schemaRegistryInfo.getSchemaVersion()));
-                        }
-                        List<PipelineRequestContext> pipelineRequestContextList = contextMap.get(schemaId);
-                        for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
-                            // only if request has rule or data mesh is true, then we need to add it to
-                            // context pack for further pipeline validation
-                            String model = customization.getModel();
-                            contextLogger.debug("TLDBDelegator CustomizationProcessor: data model for "
-                                    + "schemaId: {} is {}", schemaId, model);
-                            JsonNode jsonModel = null;
-                            if (model != null) {
-                                jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
+                        for (var pipelineContext: contextMap.get(schemaId)) {
+                            var subType = pipelineContext.getSubType();
+                            TLCustomizationCache.Customization customization =
+                                    customizationMap.get(new MutableTriple<>(solutionId, schemaId, subType));
+                            if (customization == null) {
+                                contextLogger.debug("TLDBDelegator CustomizationProcessor: no customization found for "
+                                        + "base schemaId: {}", schemaId);
+                                continue;
                             }
-                            if (ProcessChainUtils.isDeltaCalculationNeeded(
-                                    customization.getBusinessRuleValidatorManager(), jsonModel)) {
-                                pipelineRequestContext.setDataModel(jsonModel);
-                                pipelineRequestContext.setBusinessRuleValidatorManager(
-                                        customization.getBusinessRuleValidatorManager());
-                                contextLogger.debug("TLDBDelegator CustomizationProcessor: "
-                                                + "adding PayloadFromRequest: {}, "
-                                                + "PayloadFromStore: {} to pipelineRequestContextPack",
-                                        pipelineRequestContext.getPayloadFromRequest(),
-                                        pipelineRequestContext.getPayloadFromStore());
-                                Boolean isAudited = ProcessChainUtils.isAudited(jsonModel);
-                                contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
-                                        isAudited);
-                                pipelineRequestContext.setIsAudited(isAudited);
-                                pipelineRequestContextPack.getPipelineRequestContextList()
-                                        .add(pipelineRequestContext);
+                            SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
+                            if (schemaRegistryInfo != null && !customization.isBaseSchema()) {
+                                contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
+                                                + "for schemaId: {}, and schemaVersion: {}, content: {}",
+                                        schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
+                                        schemaRegistryInfo.getSchemaContent());
+                                packContext.getExtendedSchemaMap()
+                                        .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
+                                                schemaRegistryInfo.getSchemaVersion()));
+                            }
+                            List<PipelineRequestContext> pipelineRequestContextList = contextMap.get(schemaId);
+                            for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
+                                // only if request has rule or data mesh is true, then we need to add it to
+                                // context pack for further pipeline validation
+                                String model = customization.getModel();
+                                contextLogger.debug("TLDBDelegator CustomizationProcessor: data model for "
+                                        + "schemaId: {} is {}", schemaId, model);
+                                JsonNode jsonModel = null;
+                                if (model != null) {
+                                    jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
+                                }
+                                if (ProcessChainUtils.isDeltaCalculationNeeded(
+                                        customization.getBusinessRuleValidatorManager(), jsonModel)) {
+                                    pipelineRequestContext.setDataModel(jsonModel);
+                                    pipelineRequestContext.setBusinessRuleValidatorManager(
+                                            customization.getBusinessRuleValidatorManager());
+                                    contextLogger.debug("TLDBDelegator CustomizationProcessor: "
+                                                    + "adding PayloadFromRequest: {}, "
+                                                    + "PayloadFromStore: {} to pipelineRequestContextPack",
+                                            pipelineRequestContext.getPayloadFromRequest(),
+                                            pipelineRequestContext.getPayloadFromStore());
+                                    Boolean isAudited = ProcessChainUtils.isAudited(jsonModel);
+                                    contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
+                                            isAudited);
+                                    pipelineRequestContext.setIsAudited(isAudited);
+                                    pipelineRequestContextPack.getPipelineRequestContextList()
+                                            .add(pipelineRequestContext);
+                                }
                             }
                         }
                     }

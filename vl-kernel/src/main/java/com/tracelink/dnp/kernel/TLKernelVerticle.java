@@ -669,29 +669,34 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageClientRegistry.getProvider().getClient()
                 .flatMapCompletable(client ->
                         Completable.defer(() -> {
-                            messageType.set(client.getMpfVersion() == MPFVersion.V2
-                                    ? "environment-manager:msg-runtime-startup-complete:v2"
-                                    : "environment-manager:msg-runtime-startup-complete:v1");
+                            List<String> runtimeStartupMsgTypes = List.of(
+                                    "environment-manager:msg-runtime-startup-complete:v2",
+                                    "environment-manager:msg-runtime-startup-complete:v3");
+                            return Flowable.fromIterable(runtimeStartupMsgTypes)
+                                    .serialize()
+                                    .flatMapCompletable(startupMsgType -> {
+                                        HeaderContextV2 headerContext = new HeaderContextV2()
+                                                .withTimestamp(utcNow())
+                                                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                                .withAuthzToken("");
 
-                            HeaderContextV2 headerContext = new HeaderContextV2()
-                                    .withTimestamp(utcNow())
-                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                                    .withAuthzToken("");
-
-                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                                    .withEventName(StringUtils.EMPTY)
-                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
-                                    .withDataspace("default")
-                                    .withContext(headerContext);
-
-                            kernelLogger.info("Runtime startup message [{}] ({}) : {}",
-                                    messageType.get(),
-                                    client.getMpfVersion(),
-                                    payload);
-                            return client.publishFactUnsafe(header, messageType.get(), payload);
+                                        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                                                .withEventName(StringUtils.EMPTY)
+                                                .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                                                .withDataspace("default")
+                                                .withContext(headerContext);
+                                        messageType.set(startupMsgType);
+                                        kernelLogger.info("Runtime startup message [{}] ({}) : {}",
+                                                messageType.get(),
+                                                client.getMpfVersion(),
+                                                payload);
+                                        return client.publishFactUnsafe(header, messageType.get(), payload)
+                                                .doOnComplete(() -> kernelLogger
+                                                        .info("Published startup message [{}]", messageType.get()))
+                                                .retryWhen(retry);
+                                    });
                         })
-                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
-                        .retryWhen(retry))
+                )
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }

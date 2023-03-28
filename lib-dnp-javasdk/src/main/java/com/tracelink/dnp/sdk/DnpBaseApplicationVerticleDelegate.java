@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -436,8 +437,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .map(StringUtils::isNotBlank)
                 .onErrorResumeNext(err -> {
-                    defaultLogger.error("Error encountered retrieving message flow services from redis, "
-                            + "skipping message flow handler registration", err);
+                    if (!(err instanceof KeyNotFoundException)) {
+                        defaultLogger.error("Error encountered retrieving message flow services from redis, "
+                                + "skipping message flow handler registration", err);
+                    }
                     return Single.just(false);
                 });
     }

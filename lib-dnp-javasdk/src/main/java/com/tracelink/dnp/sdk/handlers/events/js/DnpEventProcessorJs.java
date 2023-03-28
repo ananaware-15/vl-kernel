@@ -68,7 +68,8 @@ public class DnpEventProcessorJs
         }
 
         this.poolSupplier = builder.getJsContextPoolSupplier();
-        this.handler = new JsEventHandlerEntity<>(moduleContext, handlerInfo, poolSupplier);
+        this.handler = new JsEventHandlerEntity<>(moduleContext, handlerInfo, poolSupplier) {
+        };
         this.requestClass = new TypeReferenceWrapper<>(TypeToken.of(GenericTLObject.class));
         this.responseClass = new TypeReferenceWrapper<>(TypeToken.of(GenericTLObject.class));
 

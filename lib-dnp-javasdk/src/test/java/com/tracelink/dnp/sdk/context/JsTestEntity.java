@@ -25,11 +25,12 @@ public class JsTestEntity extends JsEntity {
                         GenericReferencedObjectPool<GraalContext> contextPool,
                         DnpContextJs dnpContextJs,
                         String funcName) {
-        super(funcName, sourceCodeLocation, Lists.newArrayList(funcName));
+        super(sourceCodeLocation, Lists.newArrayList(funcName));
 
         this.contextPool = contextPool;
         this.dnpContextJs = dnpContextJs;
         this.funcName = funcName;
+        this.name = funcName;
     }
 
     public Single<String> asyncExecute() {

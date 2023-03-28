@@ -38,7 +38,9 @@ public class JsConditionHandlerEntity extends JsEntity {
     public JsConditionHandlerEntity(String sourceCodeLocation,
                                     ConditionEventHandlerInfo conditionHandlerInfo,
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(createName(conditionHandlerInfo), sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
+        this.name = StringUtils.joinWith(":", conditionHandlerInfo.getFromState(), conditionHandlerInfo.toString(),
+                conditionHandlerInfo.getObjectType());
         this.poolSupplier = poolSupplier;
     }
 
@@ -50,16 +52,9 @@ public class JsConditionHandlerEntity extends JsEntity {
      * @return true if the condition is valid
      */
     public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
-        return Single.just(getName())
+        return Single.just(name)
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, context, EVAL_COND_FUNC, context, condition))
                 .map(Boolean::valueOf);
-    }
-
-    private static String createName(ConditionEventHandlerInfo conditionHandlerInfo) {
-        return StringUtils.joinWith(":",
-                conditionHandlerInfo.getFromState(),
-                conditionHandlerInfo.toString(),
-                conditionHandlerInfo.getObjectType());
     }
 }

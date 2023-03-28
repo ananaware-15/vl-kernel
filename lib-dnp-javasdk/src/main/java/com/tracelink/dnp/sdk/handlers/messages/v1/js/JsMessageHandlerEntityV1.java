@@ -56,10 +56,10 @@ class JsMessageHandlerEntityV1<T> extends JsEntity {
     public JsMessageHandlerEntityV1(ModuleContext moduleContext,
                                     MessageHandler handlerInfo,
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(createName(handlerInfo),
-                StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
+        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
+        this.name = createName(handlerInfo);
     }
 
     private static String createName(MessageHandler handlerInfo) {
@@ -72,7 +72,7 @@ class JsMessageHandlerEntityV1<T> extends JsEntity {
                                     TLObject tlObject,
                                     Class<? extends T> successReturnClass,
                                     Class<? extends T> errorReturnClass) {
-        return Single.just(getName())
+        return Single.just(name)
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool,
                         dnpContextJs,

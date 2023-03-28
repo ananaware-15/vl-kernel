@@ -42,7 +42,9 @@ public class JsTransitionActionHandlerEntity extends JsEntity {
     public JsTransitionActionHandlerEntity(String sourceCodeLocation,
                                            TransitionEventHandlerInfo transitionHandlerInfo,
                                            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(createName(transitionHandlerInfo), sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
+        this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
+                transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;
         this.poolSupplier = poolSupplier;
 
@@ -101,21 +103,14 @@ public class JsTransitionActionHandlerEntity extends JsEntity {
     /**
      * Performs operations involving a transition for JS.
      *
-     * @param context    DNP Context
+     * @param context DNP Context
      * @param transition transition details
      * @return true if the transition succeeds
      */
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
-        return Single.just(getName())
+        return Single.just(name)
                 .map(poolSupplier::apply)
                 .flatMap(pool -> asyncExecute(pool, context, TRIGGER_FUNC, context, transition))
                 .map(Boolean::valueOf);
-    }
-
-    private static String createName(TransitionEventHandlerInfo transitionHandlerInfo) {
-        return StringUtils.joinWith(":",
-                transitionHandlerInfo.getFromState(),
-                transitionHandlerInfo.toString(),
-                transitionHandlerInfo.getObjectType());
     }
 }

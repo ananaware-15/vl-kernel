@@ -191,7 +191,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.25.0</version>
+            <version>1.26.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

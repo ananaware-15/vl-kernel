@@ -538,8 +538,8 @@ public class MPFController {
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof KeyNotFoundException)) {
-                        logger.error("Error encountered retrieving message flow services from redis, "
-                                + "skipping message flow message for application: " + applicationName, err);
+                        logger.error("Error encountered retrieving message flow services from redis "
+                                + "for application: " + applicationName, err);
                     }
                     return Single.just("");
                 });

@@ -534,12 +534,12 @@ public class MPFController {
      */
     private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
                                                                 ContextLogger logger) {
-        logger.info("Checking message services for " + applicationName);
+        logger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof KeyNotFoundException)) {
                         logger.error("Error encountered retrieving message flow services from redis, "
-                                + "skipping message flow message", err);
+                                + "skipping message flow message for application: " + applicationName, err);
                     }
                     return Single.just("");
                 });

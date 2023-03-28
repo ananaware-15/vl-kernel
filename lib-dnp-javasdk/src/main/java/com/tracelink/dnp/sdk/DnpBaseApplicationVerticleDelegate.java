@@ -433,13 +433,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return true, if message service found, false otherwise
      */
     private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
-        defaultLogger.info("Checking message services for " + applicationName);
+        defaultLogger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .map(StringUtils::isNotBlank)
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof KeyNotFoundException)) {
                         defaultLogger.error("Error encountered retrieving message flow services from redis, "
-                                + "skipping message flow handler registration", err);
+                                + "skipping message flow handler registration for application: "
+                                + applicationName, err);
                     }
                     return Single.just(false);
                 });

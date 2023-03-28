@@ -648,6 +648,39 @@ public class MPFS3Helper {
     }
 
     /**
+     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
+     *
+     * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
+     * @param payload                      Message payload to update with destination MPF S3 locations
+     * @param payloadSchemaName            Payload schema name of payload to update
+     * @param mpfS3Client                  MPF S3 client
+     * @param logger                       ContextLogger
+     * @param originalMessage              original message in error
+     * @return Completable
+     */
+    public Completable copyPresignedUrlsToMPFS3TransferLocation(List<String> sourcePresignedUrlFieldNames,
+                                                        Map<String, Object> payload,
+                                                        String payloadSchemaName,
+                                                        MPFS3Client mpfS3Client,
+                                                        ContextLogger logger, Message originalMessage) {
+        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
+            Timer.Sample sample = Timer.start();
+            return Single.fromCallable(() -> generateS3KeyForV2Message(
+                            generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
+                                    originalMessage.getMessageProcessingId(), false),
+                            originalMessage.getContext().getHeaders().getContext().getOwnerId(),
+                            originalMessage.getMessageProcessingStartedTime(),
+                            originalMessage.getContext().getHeaders().getDataspace(),
+                            S3TypeEnum.TRANSFER))
+                    .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3LocationIfNeeded(
+                            sourcePresignedUrlFieldName, payload, payloadSchemaName,
+                            destinationS3Key, originalMessage.getContext().getHeaders().getContext().getOwnerId(),
+                            mpfS3Client, logger))
+                    .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
+        });
+    }
+
+    /**
      * Copy a presignedUrl to its MPF S3 location and update the payload's presigned url field with the new location
      *
      * @param sourcePresignedUrlFieldPath    Field path containing presigned url to copy

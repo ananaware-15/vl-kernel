@@ -7,10 +7,12 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
@@ -460,7 +462,8 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
-                                                latestParentMessage, err, disableTranslate)
+                                                latestParentMessage, err, disableTranslate,
+                                                mpfS3Helper, mpfS3Client)
                                 ))
                         .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {
@@ -485,14 +488,29 @@ public class MPFErrorHandlingUtil {
      */
     private static Single<List<MPFPayloadBase>> createMpfErrorMessageForFailedResponse(
             MPFIntermediateMessageV2 messageV2, Message originalRequestMessage, Message latestRequestMessage,
-            Throwable err, boolean disableTranslate) {
+            Throwable err, boolean disableTranslate, MPFS3Helper mpfs3Helper, MPFS3Client  mpfs3Client) {
+        ContextLogger logger = messageV2.getContextLogger();
         if (!originalRequestMessage.getStack().isEmpty()) {
             String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
             messageV2.getContextLogger().info("Message with messageProcessingId: "
                     + originalRequestMessage.getMessageProcessingId()
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
-
+            if (MessageUtils.isOutgoingMessageMultiRegion(originalRequestMessage)) {
+                return MessageUtils.getPayloadToUpdateForOutgoingMessage(originalRequestMessage)
+                        .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                                .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
+                                        payloadToUpdateAndSchemaName.getRight())
+                                .flatMap(urlFields -> {
+                                    logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
+                                            + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                                    return mpfs3Helper.copyPresignedUrlsToMPFS3TransferLocation(urlFields,
+                                            payloadToUpdateAndSchemaName.getLeft(),
+                                            payloadToUpdateAndSchemaName.getRight(),
+                                            mpfs3Client, logger, originalRequestMessage)
+                                            .andThen(Single.just(List.of(originalRequestMessage)));
+                                }));
+            }
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
                     messageV2.getMessage(), originalRequestMessage, latestRequestMessage,
                     getTranslateClient(messageV2, disableTranslate),
@@ -563,6 +581,18 @@ public class MPFErrorHandlingUtil {
                     : ((DnpContextJs) messageV2.getContext()).translate());
         }
         return translateClient;
+    }
+
+    /**
+     * Get Rx Event Client from the context.
+     *
+     * @param context TLContext
+     * @return Event Client Rx
+     */
+    private static EventClientRx getEventClient(TLContext context) {
+        return context instanceof DnpContextRx
+                ? ((DnpContextRx) context).transport().events()
+                : ((DnpContextJs) context).contextRx().transport().events();
     }
 
     /**

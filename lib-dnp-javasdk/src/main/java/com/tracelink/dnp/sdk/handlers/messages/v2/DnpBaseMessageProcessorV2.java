@@ -49,8 +49,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -67,7 +66,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -82,10 +80,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithEncodedMessage;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -642,7 +637,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param context          TL Context
      * @return Single of updated message.
      */
-    private Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
+    protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
@@ -667,23 +662,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * If message TL region fields are not already populated, default to the processed message's destination region
-     *
-     * @param outgoingMessage          Outgoing message to set originatingRegion on.
-     * @param processedMessageTLRegion Destination region of processed message.
-     * @return Updated message
-     */
-    private Message setMessageTLRegionsIfNeeded(Message outgoingMessage, String processedMessageTLRegion) {
-        if (StringUtils.isBlank(outgoingMessage.getOriginatingTLRegion())) {
-            outgoingMessage.setOriginatingTLRegion(processedMessageTLRegion);
-        }
-        if (StringUtils.isBlank(outgoingMessage.getDestinationTLRegion())) {
-            outgoingMessage.setDestinationTLRegion(processedMessageTLRegion);
-        }
-        return outgoingMessage;
-    }
-
-    /**
      * Create forwarding outbound mpf messages for multi-region messages and add them to the outgoing message list.
      *
      * @param outgoingMessages         Outgoing messages
@@ -694,12 +672,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                    MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
-                        .map(message -> setMessageTLRegionsIfNeeded(message,
+                        .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                                 mpfIntermediateMessageV2.getMessage().getDestinationTLRegion()))
-                        .filter(MessageUtils::isOutgoingMessageMultiRegion)
-                        .flatMapSingle(message -> createOutboundMessage(message,
-                                mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient)))
+                        .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
+                        .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
+                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                mpfS3Helper, mpfS3Client))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()
@@ -710,48 +689,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Create forwarding outbound message for the given multi-region message
-     *
-     * @param multiRegionMessage Outgoing message being sent cross-region
-     * @param logger             Logger to create message with
-     * @param translateClient    Translate client to create message with
-     * @return Forwarding outbound message wrapping the given multi-region message
-     */
-    private Single<Message> createOutboundMessage(Message multiRegionMessage, ContextLogger logger,
-                                                  Optional<TranslateClient> translateClient) {
-        return saveMessageAndCreateOutboundPayload(multiRegionMessage)
-                .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
-                        ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                        multiRegionMessage.getContext().getHeaders(), logger, translateClient)
-                        : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient))
-                .map(outboundMessage ->
-                        setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
-    }
-
-    /**
-     * Save the multi-region message to s3 and create the outbound message payload for that message.
-     * If message size is smaller than kafkaStoragePayloadSize will save to static s3 bucket and use appS3Message
-     * If message size is larger than kafkaStoragePayloadSize will save to static and transfer s3 buckets and use URI.
-     *
-     * @param multiRegionMessage Multi-region message to save
-     * @return Forwarding outbound message payload containing either the message itself or the URI for its message file
-     */
-    private Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(Message multiRegionMessage) {
-        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
-                        mpfS3Client)
-                .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
-                // TODO TL-1282 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
-                .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
-                        KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
-                        ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
-                        multiRegionMessage.getDestinationTLRegion()))
-                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage, mpfS3Client)
-                        .map(transferS3Key -> createOutboundPayloadWithMessageFile(transferS3Key,
-                                multiRegionMessage.getDestinationTLRegion())));
-    }
-
-    /**
      * Filter out any multi-region messages from the list of outgoing messages.
      *
      * @param outgoingMessages Outgoing messages to filter
@@ -759,7 +696,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<MPFPayloadBase>> filterOutMultiRegionMessages(List<Message> outgoingMessages) {
         return Observable.fromIterable(outgoingMessages)
-                .filter(message -> !MessageUtils.isOutgoingMessageMultiRegion(message))
+                .filter(message -> !MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
     }

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.InternalHeadersUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -38,6 +39,12 @@ public class CoreHeadersImpl implements CoreHeaders {
         this.eventHeaders = eventHeaders;
         this.tokenClient = tokenClient;
         this.callStackUtils = new CallStackUtils(moduleContext, logger);
+    }
+
+    CoreHeadersImpl(CoreHeaders headers, HeadersInternalRequestHeaderV2 requestHeader) {
+        this.eventHeaders = requestHeader;
+        this.tokenClient = ((CoreHeadersImpl) headers).tokenClient;
+        this.callStackUtils = ((CoreHeadersImpl) headers).callStackUtils;
     }
 
     @JsFunction(description = "License plate",

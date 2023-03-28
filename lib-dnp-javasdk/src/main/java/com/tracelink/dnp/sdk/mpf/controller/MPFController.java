@@ -32,6 +32,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
@@ -132,7 +134,9 @@ public class MPFController {
                 .flatMap(this::decodeInputKafkaMessage)
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
-                .map(this::checkIfNeedToBeSkipped)
+                .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
+                        .getInstance(pipelineManager.getVertx()), appName)
+                        .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
                         // skip the record
@@ -244,18 +248,20 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
+     * @param messageFlowServicesArray string of message services array for message flows
      * @return message adapter to continue rx java processing
      */
-    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
+    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
         String messageService = messageAdapter.getMessageService();
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
-            //TODO TL-3083 Add logic to skip message if service isn't linked to application via
-            // applicationProvidesWorkflowMessageService
-            // For now, never skip message flow messages and try to process them.
+        if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))
+                && !StringUtils.contains(messageFlowServicesArray, messageService)) {
+            messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
+                    messageService);
+            messageAdapter.setSkipMessage(true);
         } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
@@ -517,4 +523,14 @@ public class MPFController {
 
     }
 
+    /**
+     * Checks redis for message flow message services connected to application.
+     *
+     * @param redisClient - redis client
+     * @param applicationName - application name
+     * @return String of message services array
+     */
+    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName);
+    }
 }

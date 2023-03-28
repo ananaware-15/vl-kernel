@@ -60,9 +60,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -597,6 +599,29 @@ public class MPFBaseUtil {
                                 finalInitiatingMessageType)
                                 : finalInitiatingPayload)))
                 .get();
+    }
+
+    public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
+        Message message = new Message();
+        MessageS3Detail s3Detail = new MessageS3Detail();
+        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                "Decider createStartMessageInternal",
+                Optional.empty()));
+        s3Detail.withChildListEntry(childListEntry)
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageProcessingId(messageProcessingId);
+        message.withContext(new MessageContext()
+                .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                .withPublishingOwnerId(OWNER_ID));
+        message.withOwnerId(OWNER_ID);
+        message.withPayloadSchemaName("somePayloadSchemaName");
+        message.withS3MessageFile(message.getMessageProcessingId())
+                .withS3Details(s3Detail)
+                .withMessageClass(MPFMessageClass.MESSAGEFLOW_REQUEST)
+                .withMessageService(MESSAGE_FLOW_MESSAGE_SERVICE)
+                .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+        return message;
     }
 
     /**

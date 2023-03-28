@@ -508,8 +508,8 @@ public abstract class TLDBClientBase {
                 })
                 .flatMap(mapPair -> {
                     for (String schemaId : contextMap.keySet()) {
-                        for (var pipelineContext: contextMap.get(schemaId)) {
-                            var subType = pipelineContext.getSubType();
+                        for (var pipelineRequestContext: contextMap.get(schemaId)) {
+                            var subType = pipelineRequestContext.getSubType();
                             TLCustomizationCache.Customization customization =
                                     customizationMap.get(new MutableTriple<>(solutionId, schemaId, subType));
                             if (customization == null) {
@@ -527,35 +527,33 @@ public abstract class TLDBClientBase {
                                         .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
                                                 schemaRegistryInfo.getSchemaVersion()));
                             }
-                            List<PipelineRequestContext> pipelineRequestContextList = contextMap.get(schemaId);
-                            for (PipelineRequestContext pipelineRequestContext : pipelineRequestContextList) {
-                                // only if request has rule or data mesh is true, then we need to add it to
-                                // context pack for further pipeline validation
-                                String model = customization.getModel();
-                                contextLogger.debug("TLDBDelegator CustomizationProcessor: data model for "
-                                        + "schemaId: {} is {}", schemaId, model);
-                                JsonNode jsonModel = null;
-                                if (model != null) {
-                                    jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
-                                }
-                                if (ProcessChainUtils.isDeltaCalculationNeeded(
-                                        customization.getBusinessRuleValidatorManager(), jsonModel)) {
-                                    pipelineRequestContext.setDataModel(jsonModel);
-                                    pipelineRequestContext.setBusinessRuleValidatorManager(
-                                            customization.getBusinessRuleValidatorManager());
-                                    contextLogger.debug("TLDBDelegator CustomizationProcessor: "
-                                                    + "adding PayloadFromRequest: {}, "
-                                                    + "PayloadFromStore: {} to pipelineRequestContextPack",
-                                            pipelineRequestContext.getPayloadFromRequest(),
-                                            pipelineRequestContext.getPayloadFromStore());
-                                    Boolean isAudited = ProcessChainUtils.isAudited(jsonModel);
-                                    contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
-                                            isAudited);
-                                    pipelineRequestContext.setIsAudited(isAudited);
-                                    pipelineRequestContextPack.getPipelineRequestContextList()
-                                            .add(pipelineRequestContext);
-                                }
+                            // only if request has rule or data mesh is true, then we need to add it to
+                            // context pack for further pipeline validation
+                            String model = customization.getModel();
+                            contextLogger.debug("TLDBDelegator CustomizationProcessor: data model for "
+                                    + "schemaId: {} is {}", schemaId, model);
+                            JsonNode jsonModel = null;
+                            if (model != null) {
+                                jsonModel = ProcessChainUtils.convertToJsonNode(customization.getModel());
                             }
+                            if (ProcessChainUtils.isDeltaCalculationNeeded(
+                                    customization.getBusinessRuleValidatorManager(), jsonModel)) {
+                                pipelineRequestContext.setDataModel(jsonModel);
+                                pipelineRequestContext.setBusinessRuleValidatorManager(
+                                        customization.getBusinessRuleValidatorManager());
+                                contextLogger.debug("TLDBDelegator CustomizationProcessor: "
+                                                + "adding PayloadFromRequest: {}, "
+                                                + "PayloadFromStore: {} to pipelineRequestContextPack",
+                                        pipelineRequestContext.getPayloadFromRequest(),
+                                        pipelineRequestContext.getPayloadFromStore());
+                                Boolean isAudited = ProcessChainUtils.isAudited(jsonModel);
+                                contextLogger.debug("TLDBClientBase object level isAudited flag value is : {}",
+                                        isAudited);
+                                pipelineRequestContext.setIsAudited(isAudited);
+                                pipelineRequestContextPack.getPipelineRequestContextList()
+                                        .add(pipelineRequestContext);
+                            }
+
                         }
                     }
                     return Single.just(pipelineRequestContextPack);

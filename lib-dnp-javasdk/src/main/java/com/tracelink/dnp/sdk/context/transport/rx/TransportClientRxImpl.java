@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -30,12 +31,13 @@ public class TransportClientRxImpl implements TransportClientRx {
     /**
      * Copy-construct the TransportClientRxImpl.
      *
-     * @param client - Client to copy
-     * @param logger - New context logger
+     * @param client  - Client to copy
+     * @param headers - Headers to use
+     * @param logger  - New context logger
      */
-    public TransportClientRxImpl(TransportClientRx client, ContextLogger logger) {
-        this.eventClient = new EventClientRxImpl(client.events(), logger);
-        this.messageClient = new MessageClientRxImpl(client.messages(), logger);
+    public TransportClientRxImpl(TransportClientRx client, Headers headers, ContextLogger logger) {
+        this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
+        this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
         this.sqsSubscriberClient = client.sqsSubscriber();
     }
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk;
 
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -158,6 +160,29 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         } catch (IllegalStateException e) {
             assertEquals("No TLMessagePipelineManager found for app: qe", e.getMessage());
         }
+    }
+
+    @Test
+    public void testErrorRetrievingMessageFlowServiceFromRedis() {
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext));
+
+        ModuleCollection.addItems(moduleContext,
+                new MetricRegistry(moduleContext),
+                verticle.getMessenger(),
+                verticle.getCircuitBreakerRegistry());
+
+        DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
+        delegateRx.initialize(moduleContext)
+                .test()
+                .assertNoErrors();
+
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.error(new KeyNotFoundException()));
+        delegateRx.registerMessageFlowHandlers(new JsonObject())
+                .test()
+                .assertNoErrors();
     }
 
     private ModuleContext createModuleContext(String deployedAt) {

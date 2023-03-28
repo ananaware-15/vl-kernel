@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 
 import io.reactivex.Completable;
@@ -56,8 +58,15 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         this.eventClient = eventClient;
     }
 
-    public MessageClientRxImpl(MessageClientRx client, ContextLogger logger) {
-        super((MessageClientRxImpl) client, logger);
+    /**
+     * Copy constructor.
+     *
+     * @param client  - Client to copy
+     * @param headers - Headers to use
+     * @param logger  - Context logger
+     */
+    public MessageClientRxImpl(MessageClientRx client, Headers headers, ContextLogger logger) {
+        super((MessageClientRxImpl) client, (HeadersImpl) headers, logger);
         this.eventClient = ((MessageClientRxImpl) client).eventClient;
     }
 

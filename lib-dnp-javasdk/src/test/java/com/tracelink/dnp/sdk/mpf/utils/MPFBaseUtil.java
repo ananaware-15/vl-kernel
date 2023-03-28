@@ -718,7 +718,7 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
@@ -787,9 +787,17 @@ public class MPFBaseUtil {
                 new MessageOptions(), null).blockingGet();
     }
 
-    public static Message createMockActivityMultiRegionMessage(Message requestMessage,
-                                                               ForwardingOutboundMpfMessageV1 outboundMessagePayload,
-                                                               ContextLogger logger) {
+    public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
+        Message message = createMockActivityMessage(logger)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
+    public static Message createMockActivityOutboundMessage(Message requestMessage,
+                                                            ForwardingOutboundMpfMessageV1 outboundMessagePayload,
+                                                            ContextLogger logger) {
         requestMessage = requestMessage.withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         return RequestMessageUtils.createOutboundMpfRequestMessage(

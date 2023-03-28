@@ -30,6 +30,16 @@ public class EventHeadersImpl extends CoreHeadersImpl implements EventHeaders {
         super(moduleContext, eventHeaders, tokenClient, logger);
     }
 
+    /**
+     * Copy constructor.
+     *
+     * @param headers       - Headers to copy
+     * @param requestHeader - Internal request headers
+     */
+    EventHeadersImpl(EventHeaders headers, HeadersInternalRequestHeaderV2 requestHeader) {
+        super(headers, requestHeader);
+    }
+
     @JsFunction(description = "Input event topic",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Input event topic"))

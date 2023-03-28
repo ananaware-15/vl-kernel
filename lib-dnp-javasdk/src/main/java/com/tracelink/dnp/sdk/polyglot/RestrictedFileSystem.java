@@ -148,7 +148,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path parsePath(URI uri) {
-        logger.trace("parsePath URI: [{}]", uri);
         if (!"file".equals(uri.getScheme())) {
             throw new UnsupportedOperationException("URI schema [" + uri.getScheme() + "] not supported");
         }
@@ -167,7 +166,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path parsePath(String path) {
-        logger.trace("parsePath string: [{}]", path);
         Path parsedPath = Path.of(path);
         if (parsedPath.isAbsolute() || StringUtils.isEmpty(path)) {
             return parsedPath;
@@ -192,7 +190,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         path = getRealPath(path);
-        logger.trace("checkAccess [{}]", path);
 
         if (fileNotExists(path)) {
             throw new IOException("File not found");
@@ -256,7 +253,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
         Path cachePath = getCachedFile(path).getPath();
-        logger.trace("newByteChannel [{}]", cachePath);
         return Files.newByteChannel(cachePath, options, attrs);
     }
 
@@ -274,7 +270,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public DirectoryStream<Path> newDirectoryStream(Path dir,
                                                     DirectoryStream.Filter<? super Path> filter) throws IOException {
-        logger.trace("newDirectoryStream [{}]", dir);
         return Files.newDirectoryStream(dir, filter);
     }
 
@@ -288,7 +283,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path toAbsolutePath(Path path) {
-        logger.trace("toAbsolutePath [{}]", path);
         return rootDirectory.resolve(path).toAbsolutePath();
     }
 
@@ -305,7 +299,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Path toRealPath(Path path, LinkOption... linkOptions) throws IOException {
         path = getRealPath(path);
-        logger.trace("toRealPath [{}]", path);
 
         if (isPathAllowed(path)) {
             return path.toRealPath(linkOptions);
@@ -339,8 +332,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
         path = getRealPath(path);
-        logger.trace("readAttributes [{}] : {}", path, attributes);
-
         return FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
     }
 

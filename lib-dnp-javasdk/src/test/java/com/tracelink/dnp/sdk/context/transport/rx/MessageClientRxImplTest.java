@@ -79,6 +79,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -614,7 +615,27 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("Send Request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused is not in a paused state:"));
+                .assertError(error -> StringUtils.contains(error.getMessage(), "Message flow being unpaused is not in a paused state:"));
+
+        verify(adapter, never()).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
+    }
+
+    @Test
+    public void sendUnpauseMessageFlowErrorNotAMessageFlowTest() {
+        byte[] bytes = Json.encode(
+                MPFBaseUtil.createMockDeciderMessage(contextLogger, new MPFBaseUtil.MessagePayload()))
+                .getBytes(StandardCharsets.UTF_8);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(), any())).thenReturn(Maybe.just(bytes));
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
+                .doOnComplete(() -> System.out.println("Send Request succeeded."))
+                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused is not a message flow:"));
 
         verify(adapter, never()).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));

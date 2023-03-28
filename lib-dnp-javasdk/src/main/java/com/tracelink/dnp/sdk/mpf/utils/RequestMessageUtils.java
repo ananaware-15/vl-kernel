@@ -52,7 +52,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOption
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_ORIGINATING_REGION_FOR_REQUEST;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_UNPAUSE_S3_PATH_LENGTH;
 
 /**
  * Util class for decider message

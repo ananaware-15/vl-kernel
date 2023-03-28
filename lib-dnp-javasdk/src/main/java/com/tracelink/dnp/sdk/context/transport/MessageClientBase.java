@@ -526,7 +526,7 @@ public class MessageClientBase {
      *
      * @param payload               Updated object information
      * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
-     * @param originalPublishedDate YYYYMMDD for paused message
+     * @param originalPublishedDate yyyyMMdd for paused message
      * @param ownerId               OwnerID from paused message
      * @return Completable if successful
      */
@@ -843,9 +843,12 @@ public class MessageClientBase {
                             return Json.decodeValueRelaxed(responseString, Message.class).toSingle();
                         })
                         .flatMapCompletable(pausedMessageFlow -> {
-                            if (!pausedMessageFlow.getMessageFlow().isPaused()) {
+                            if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
                                 return Completable.error(new BadRequestException(
-                                        "Message being unpaused is not in a paused state: " + s3KeyRelative));
+                                        "Message being unpaused is not a message flow: " + s3KeyRelative));
+                            } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
+                                return Completable.error(new BadRequestException(
+                                        "Message flow being unpaused is not in a paused state: " + s3KeyRelative));
                             }
                             pausedMessageFlow.setPayload(payload);
                             return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);

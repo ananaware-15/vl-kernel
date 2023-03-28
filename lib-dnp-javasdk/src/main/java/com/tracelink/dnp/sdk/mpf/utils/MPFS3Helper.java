@@ -943,7 +943,7 @@ public class MPFS3Helper {
      * @param epochTime milliseconds from epoch to get date for.
      * @return UTC date for given epoch time.
      */
-    protected static String getDateFromEpochTime(long epochTime) {
+    public static String getDateFromEpochTime(long epochTime) {
         Date publishedDate = Date.from(Instant.ofEpochMilli(epochTime));
         DateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
         dateFormat.setTimeZone(TimeZone.getTimeZone(UTC_TIMEZONE_ID));

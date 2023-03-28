@@ -114,6 +114,14 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return javaScriptLanguage == Language.JavaScript ? applicationCoordinator : null;
     }
 
+    void setJavaScriptLanguage(Language javaScriptLanguage) {
+        this.javaScriptLanguage = javaScriptLanguage;
+    }
+
+    void setApplicationCoordinator(ApplicationCoordinator applicationCoordinator) {
+        this.applicationCoordinator = applicationCoordinator;
+    }
+
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
     }
@@ -171,7 +179,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .withFileSystem(fileSystem)
                 .withLogger(baseLogger)
                 .build()
-                .onSuccess(coordinator -> applicationCoordinator = coordinator)
+                .onSuccess(this::setApplicationCoordinator)
                 .onSuccess(coordinator -> ModuleCollection.addItems(moduleContext, coordinator))
                 .onFailure(ex -> baseLogger.error("Failed to create ApplicationCoordinator", ex))
                 .toCompletable()));

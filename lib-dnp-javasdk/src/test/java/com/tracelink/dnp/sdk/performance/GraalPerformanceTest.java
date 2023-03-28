@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.performance;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.sdk.JsVertxTestBase;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
@@ -36,10 +36,21 @@ public class GraalPerformanceTest extends JsVertxTestBase {
         super.beforeEach();
     }
 
-    @Test(timeout = 60000L)
+    @Test(timeout = 90000L)
     public void invokeJsOperationsTest() {
+        runJsOperationsTestLegacy(Language.JavaScriptLegacy);
+        runJsOperationsTestLegacy(Language.JavaScriptLegacy);
+    }
+
+    @Test(timeout = 90000L)
+    public void invokeJsOperationsTestNewJs() {
+        runJsOperationsTestLegacy(Language.JavaScript);
+        runJsOperationsTestLegacy(Language.JavaScript);
+    }
+
+    private void runJsOperationsTestLegacy(Language language) {
         String eventInputName = "qe:hello-request:v1";
-        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName, language);
 
         JsonObject request = new JsonObject().put("message", "test-browse-operation");
         long startTime = System.currentTimeMillis();
@@ -50,6 +61,6 @@ public class GraalPerformanceTest extends JsVertxTestBase {
 
         assertTrue(responseTry.isSuccess());
         assertThat(diff, is(greaterThan(0L)));
-        contextLogger.info("invokeJsOperationsTest DONE, took {} ms", diff);
+        contextLogger.info("invokeJsOperationsTest DONE {}, took {} ms", language, diff);
     }
 }

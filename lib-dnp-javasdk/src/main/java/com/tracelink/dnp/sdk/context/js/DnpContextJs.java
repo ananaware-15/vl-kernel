@@ -26,8 +26,10 @@ import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -53,7 +55,6 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     private final HttpsClientJs httpsClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
-    private GraalContext context;
 
     /**
      * Construct DnpContextJs.
@@ -132,33 +133,57 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
             context.uncachedEval(timerSource);
 
             PolyglotInterop interop = PolyglotInterop.builder()
-                    .withLanguage(JsLanguageProvider.getLanguage(dnpContextRx))
+                    .withLanguage(Language.JavaScriptLegacy)
                     .withContext(context)
                     .withLogger(logger)
                     .build();
             this.jsInteropDelegate.initialize(interop);
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
-            this.context = context;
             return this;
         } finally {
             context.leave();
         }
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
-        return init((ReferencedObject<GraalContext>) contextRef);
+        PolyglotContext context = contextRef.data();
+        try {
+            context.enter();
+
+            context.getBindings().putMember("log", logger);
+            context.getBindings().putMember("timer", timerClient);
+
+            PolyglotSource consoleSource = PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/console.js")
+                    .build();
+            context.eval(consoleSource);
+
+            PolyglotSource timerSource = PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/timer.js")
+                    .build();
+            context.eval(timerSource);
+
+            PolyglotInterop interop = PolyglotInterop.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withContext(context)
+                    .withLogger(logger)
+                    .build();
+            this.jsInteropDelegate.initialize(interop);
+            this.timerClient.init(this, contextRef);
+            this.instanceCacheClient.init(contextRef);
+            return this;
+        } finally {
+            context.leave();
+        }
     }
 
     @Override
     public ConfigurationClient config() {
         return dnpContextRx.configuration();
-    }
-
-    public GraalContext getContext() {
-        return context;
     }
 
     public JsWrapper getJsWrapper() {

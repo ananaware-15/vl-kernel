@@ -12,9 +12,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientBase;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.vertx.core.json.JsonObject;
@@ -30,13 +30,13 @@ import java.util.function.Function;
 public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
     private final JsWrapper jsWrapper = new JsWrapper();
-    private ReferencedObject<GraalContext> graalContextRef;
+    private ReferencedObject<? extends PolyglotContext> graalContextRef;
 
     public InstanceCacheClientJS(ModuleContext moduleContext) {
         super(moduleContext);
     }
 
-    public void init(ReferencedObject<GraalContext> graalContextRef) {
+    public void init(ReferencedObject<? extends PolyglotContext> graalContextRef) {
         this.graalContextRef = graalContextRef;
     }
 

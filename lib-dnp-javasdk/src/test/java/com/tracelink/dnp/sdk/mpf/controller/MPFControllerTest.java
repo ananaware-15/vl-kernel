@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
@@ -698,6 +699,22 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_SkipMessage_messageServiceForMessageFlowNotExist() {
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2, never()).getMessage();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+    }
+
+    @Test
+    public void processConsumerRecord_SkipMessage_errorRetrivingMessageServiceForMessageFlow() {
+        doReturn("wrong-message-service").when(adapterV2).getMessageService();
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.error(new KeyNotFoundException()));
+
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
                 .test()
                 .awaitCount(1)

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -533,10 +534,13 @@ public class MPFController {
      */
     private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
                                                                 ContextLogger logger) {
+        logger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .onErrorResumeNext(err -> {
-                    logger.error("Error encountered retrieving message flow services from redis, "
-                            + "skipping message flow message", err);
+                    if (!(err instanceof KeyNotFoundException)) {
+                        logger.error("Error encountered retrieving message flow services from redis "
+                                + "for application: " + applicationName, err);
+                    }
                     return Single.just("");
                 });
     }

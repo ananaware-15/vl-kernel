@@ -1018,7 +1018,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "pnId",
                 "contextualOwner",
                 "ownerId", Json.encode(List.of()), "{\"id\":\"value\"}",
-                3, 1, 1000L);
+                3, 1, 1000L, null);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -1087,7 +1087,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "pnId",
                 "contextualOwner",
                 "ownerId", Json.encode(List.of(stack)), "{\"id\":\"value\"}",
-                3, 1, 1000L);
+                3, 1, 1000L, null);
     }
 
     @Test

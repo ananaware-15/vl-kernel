@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.messages.MPFVersion;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
@@ -18,7 +19,6 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -152,7 +152,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
 
     @Test
     public void testNoBstpaResponseContinueWorkflow() {
-        mpfIntermediateMessage.getMessage().setMessageFlow(new MessageFlowState()
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState()
                 .withWorkflowObjectType(DEFAULT_OBJECT_TYPE)
                 .withCurrentBaseState("whatever"));
         SingleMessageImpl<TLObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));
@@ -172,7 +172,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
 
     @Test
     public void testEndWorkflowResponse() {
-        mpfIntermediateMessage.getMessage().setMessageFlow(new MessageFlowState()
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState()
                 .withWorkflowObjectType(DEFAULT_OBJECT_TYPE)
                 .withCurrentBaseState(END_OF_WORKFLOW));
         SingleMessageImpl<TLObject> payload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload));

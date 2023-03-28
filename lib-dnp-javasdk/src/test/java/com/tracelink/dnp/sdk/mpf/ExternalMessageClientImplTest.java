@@ -449,7 +449,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "headerStack",
                 100,
                 0,
-                1000L);
+                1000L,
+                null);
 
         PowerMockito.when(messageClient.timerPublishRequest(any())).thenAnswer(inv -> {
             TimerRequestHolder holder = inv.getArgument(0);

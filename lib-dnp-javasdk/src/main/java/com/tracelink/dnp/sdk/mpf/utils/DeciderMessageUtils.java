@@ -252,6 +252,16 @@ public class DeciderMessageUtils {
     }
 
     /**
+     * Check whether a messageClass is a response or error response
+     *
+     * @param messageClass - message class
+     * @return whether is response or error response message class or not
+     */
+    public static boolean isResponseOrErrorMessageClass(MPFMessageClass messageClass) {
+        return messageClass.isResponse || MPFMessageClass.ERROR_RESPONSE.equals(messageClass);
+    }
+
+    /**
      * Check whether a messageClass is for message flow
      *
      * @param messageClass - message class

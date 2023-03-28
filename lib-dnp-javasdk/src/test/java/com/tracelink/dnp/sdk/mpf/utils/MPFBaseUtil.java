@@ -60,9 +60,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -599,6 +601,29 @@ public class MPFBaseUtil {
                 .get();
     }
 
+    public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
+        Message message = new Message();
+        MessageS3Detail s3Detail = new MessageS3Detail();
+        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                "Decider createStartMessageInternal",
+                Optional.empty()));
+        s3Detail.withChildListEntry(childListEntry)
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageProcessingId(messageProcessingId);
+        message.withContext(new MessageContext()
+                .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                .withPublishingOwnerId(OWNER_ID));
+        message.withOwnerId(OWNER_ID);
+        message.withPayloadSchemaName("somePayloadSchemaName");
+        message.withS3MessageFile(message.getMessageProcessingId())
+                .withS3Details(s3Detail)
+                .withMessageClass(MPFMessageClass.MESSAGEFLOW_REQUEST)
+                .withMessageService(MESSAGE_FLOW_MESSAGE_SERVICE)
+                .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+        return message;
+    }
+
     /**
      * Get the initiating payload nested in the given number of error payloads.
      *
@@ -693,7 +718,7 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
@@ -763,9 +788,17 @@ public class MPFBaseUtil {
                 new MessageOptions(), null).blockingGet();
     }
 
-    public static Message createMockActivityMultiRegionMessage(Message requestMessage,
-                                                               ForwardingOutboundMpfMessageV1 outboundMessagePayload,
-                                                               ContextLogger logger) {
+    public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
+        Message message = createMockActivityMessage(logger)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
+    public static Message createMockActivityOutboundMessage(Message requestMessage,
+                                                            ForwardingOutboundMpfMessageV1 outboundMessagePayload,
+                                                            ContextLogger logger) {
         requestMessage = requestMessage.withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
                 .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         return RequestMessageUtils.createOutboundMpfRequestMessage(

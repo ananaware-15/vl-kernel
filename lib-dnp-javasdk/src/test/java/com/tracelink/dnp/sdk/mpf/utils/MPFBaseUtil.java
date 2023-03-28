@@ -725,7 +725,8 @@ public class MPFBaseUtil {
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
                                 messageProcessingStartedTime, DATASPACE), null)
-                .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION))
+                .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
+                        .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
     }
 

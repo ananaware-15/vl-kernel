@@ -35,7 +35,6 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
-    public static final String SUB_TYPE = "subType";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -203,12 +202,13 @@ public abstract class BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId, String subType)
+            String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
-        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
+        // subType not applicable to s3, setting it to null when fetching customization from Redis
+        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIdsAndSubTypes, tlRedisClient,
                         contextLogger)
@@ -224,7 +224,7 @@ public abstract class BaseWorldviewClient {
                                         .collect(Collectors.toList()),
                                         contextLogger);
                             }
-                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, subType)));
+                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, null)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId

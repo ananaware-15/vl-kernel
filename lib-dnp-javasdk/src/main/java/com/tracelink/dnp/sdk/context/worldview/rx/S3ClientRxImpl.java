@@ -1329,7 +1329,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }).flatMap(jsonObject -> {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                    String subType = getSubTypeFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
@@ -1339,7 +1338,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(),
-                            schemaId, subType)
+                            schemaId)
                             .map(customizationFromRedis -> {
                                 customizationFromRedis.ifPresent(customization::set);
                                 return customization;
@@ -1634,7 +1633,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, null)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;
@@ -1797,7 +1796,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, null)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;

@@ -1429,21 +1429,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
-     * Get subType from jsonObject
-     *
-     * @param jsonObject jsonObject
-     * @return subType which can be null as well
-     * @throws BadRequestException if jsonObject param is null
-     */
-    public static String getSubTypeFromJsonObject(JsonObject jsonObject) throws BadRequestException {
-        // check if null
-        if (jsonObject == null) {
-            throw new BadRequestException("jsonObject is null");
-        }
-        return jsonObject.getString(SUB_TYPE);
-    }
-
-    /**
      * Get schemaVersion in jsonObject
      *
      * @param jsonObject jsonObject

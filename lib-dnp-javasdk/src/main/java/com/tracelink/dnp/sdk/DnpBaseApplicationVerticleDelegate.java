@@ -306,7 +306,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Completable.defer(() -> registerMessageFlowHandlers(config)));
     }
 
-    private Completable registerMessageFlowHandlers(JsonObject config) {
+    /**
+     * Registers message flow handlers if there are message flow services available.
+     *
+     * @param config - config JSON
+     * @return Completable
+     */
+    protected Completable registerMessageFlowHandlers(JsonObject config) {
         return doesApplicationHaveMessageFlowService(
                 RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
                 .flatMapCompletable(doesAppHaveMessageService -> {
@@ -428,7 +434,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
         defaultLogger.info("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
-                .map(StringUtils::isNotBlank);
+                .map(StringUtils::isNotBlank)
+                .onErrorResumeNext(err -> {
+                    defaultLogger.error("Error encountered retrieving message flow services from redis, "
+                            + "skipping message flow handler registration");
+                    return Single.just(false);
+                });
     }
 
     /**

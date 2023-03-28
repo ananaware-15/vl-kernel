@@ -437,7 +437,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .map(StringUtils::isNotBlank)
                 .onErrorResumeNext(err -> {
                     defaultLogger.error("Error encountered retrieving message flow services from redis, "
-                            + "skipping message flow handler registration");
+                            + "skipping message flow handler registration", err);
                     return Single.just(false);
                 });
     }

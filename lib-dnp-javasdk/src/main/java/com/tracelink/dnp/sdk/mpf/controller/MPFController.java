@@ -135,7 +135,7 @@ public class MPFController {
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
                 .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
-                        .getInstance(pipelineManager.getVertx()), appName)
+                        .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                         .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
@@ -528,9 +528,16 @@ public class MPFController {
      *
      * @param redisClient - redis client
      * @param applicationName - application name
+     * @param logger - logger
      * @return String of message services array
      */
-    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
-        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName);
+    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
+                                                                ContextLogger logger) {
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .onErrorResumeNext(err -> {
+                    logger.error("Error encountered retrieving message flow services from redis, "
+                            + "skipping message flow message", err);
+                    return Single.just("");
+                });
     }
 }

@@ -2,14 +2,14 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -83,25 +83,29 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
                 .get();
     }
 
-    @SuppressWarnings("unchecked")
     @Test
-    public void testExecuteEntity() {
-        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
-        Mockito.when(configurationClient.getValue(eq("jsExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
-
-        DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
-        Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
-        Mockito.when(dnpContext.config()).thenReturn(configurationClient);
-        Mockito.when(dnpContext.log()).thenReturn(logger);
-
-        ApplicationEntity entity = new ApplicationEntity(Language.JavaScript, "main",
-                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
-
+    public void testExecuteEntityGenericTLObject() {
         String data = uuid();
-        applicationCoordinator.executeEntity(entity, dnpContext, 0, "main", data)
-                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
+        ApplicationEntity<GenericTLObject> entity = new ApplicationEntity<>(Language.JavaScript, "main",
+                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"), GenericTLObject.class);
+        testExecuteEntity(entity, data)
                 .map(resp -> {
                     assertThat(resp.get("input"), is(data));
+                    return resp;
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testExecuteEntityMainResponse() {
+        String data = uuid();
+        ApplicationEntity<MainResponse> entity = new ApplicationEntity<>(Language.JavaScript, "main",
+                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"), MainResponse.class);
+        testExecuteEntity(entity, data)
+                .map(resp -> {
+                    assertThat(resp.getInput(), is(data));
                     return resp;
                 })
                 .test()
@@ -120,8 +124,8 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         Mockito.when(dnpContext.config()).thenReturn(configurationClient);
         Mockito.when(dnpContext.log()).thenReturn(logger);
 
-        ApplicationEntity entity = new ApplicationEntity(Language.JavaScript, "main",
-                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"));
+        ApplicationEntity<MainResponse> entity = new ApplicationEntity<>(Language.JavaScript, "main",
+                rootDirectory.resolve(filename), Collections.singletonList("handleEvent"), MainResponse.class);
 
         applicationCoordinator.executeNOOP(entity, dnpContext)
                 .test()
@@ -187,6 +191,19 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
         assertThat(pathCaptor.getValue(), is(file));
     }
 
+    @SuppressWarnings("unchecked")
+    private <T> Single<T> testExecuteEntity(ApplicationEntity<T> entity, String data) {
+        ConfigurationClient configurationClient = Mockito.mock(ConfigurationClient.class);
+        Mockito.when(configurationClient.getValue(eq("jsExecuteTimeoutMs"), anyLong(), any(Class.class))).thenReturn(0L);
+
+        DnpGuestContext dnpContext = Mockito.mock(DnpGuestContext.class);
+        Mockito.when(dnpContext.initialize(any())).thenReturn(dnpContext);
+        Mockito.when(dnpContext.config()).thenReturn(configurationClient);
+        Mockito.when(dnpContext.log()).thenReturn(logger);
+
+        return applicationCoordinator.executeEntity(entity, dnpContext, 0, "main", data);
+    }
+
     private void publishMessage(VerticleTopic topic, JsonObject data) {
         verticleMessenger.publish(topic, data);
 
@@ -200,5 +217,17 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
                 Whitebox.getInternalState(applicationCoordinator, Map.class);
         ApplicationCoordinatorImpl.EntityRunner runner = runners.get(Language.JavaScript);
         return Whitebox.getInternalState(runner, name);
+    }
+
+    private static class MainResponse {
+        private String input;
+
+        public String getInput() {
+            return input;
+        }
+
+        public void setInput(String input) {
+            this.input = input;
+        }
     }
 }

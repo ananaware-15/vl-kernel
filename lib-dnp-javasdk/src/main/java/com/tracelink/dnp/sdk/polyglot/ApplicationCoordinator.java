@@ -15,9 +15,10 @@ public interface ApplicationCoordinator extends Closeable {
      * @param timeoutMs    - Execution timeout
      * @param functionName - Name of function to execute
      * @param functionArgs - Function arguments
+     * @param <T>          - Entity type
      * @return Execution result as a String
      */
-    Single<String> executeEntity(ApplicationEntity entity,
+    <T> Single<T> executeEntity(ApplicationEntity<T> entity,
                                  DnpGuestContext dnpContext,
                                  long timeoutMs,
                                  String functionName,
@@ -30,7 +31,7 @@ public interface ApplicationCoordinator extends Closeable {
      * @param dnpContext - DNP context
      * @return Completable (will always succeed)
      */
-    Completable executeNOOP(ApplicationEntity entity, DnpGuestContext dnpContext);
+    Completable executeNOOP(ApplicationEntity<?> entity, DnpGuestContext dnpContext);
 
     static ApplicationCoordinatorBuilder builder() {
         return new ApplicationCoordinatorBuilder();

@@ -108,11 +108,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     protected ApplicationCoordinator getApplicationCoordinator() {
-        return applicationCoordinator;
-    }
-
-    protected Language getJavaScriptLanguage() {
-        return javaScriptLanguage;
+        return javaScriptLanguage == Language.JavaScript ? applicationCoordinator : null;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {

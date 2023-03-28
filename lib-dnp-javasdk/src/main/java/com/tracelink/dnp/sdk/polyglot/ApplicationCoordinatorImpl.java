@@ -73,14 +73,14 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
      * @param timeoutMs    - Execution timeout
      * @param functionName - Name of function to execute
      * @param functionArgs - Function arguments
-     * @return Execution result as a String
+     * @return Execution result as the entity response type
      */
     @Override
-    public Single<String> executeEntity(ApplicationEntity entity,
-                                        DnpGuestContext dnpContext,
-                                        long timeoutMs,
-                                        String functionName,
-                                        Object... functionArgs) {
+    public <T> Single<T> executeEntity(ApplicationEntity<T> entity,
+                                       DnpGuestContext dnpContext,
+                                       long timeoutMs,
+                                       String functionName,
+                                       Object... functionArgs) {
 
         return Try.ofNullable(runners.get(entity.getLanguage()))
                 .mapException(ex -> new BadRequestException("Cannot execute for language " + entity.getLanguage()))
@@ -91,7 +91,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                         throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
                     }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
-                });
+                }).map(entity::decodeResponse);
     }
 
     /**
@@ -102,7 +102,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
      * @return Completable (will always succeed)
      */
     @Override
-    public Completable executeNOOP(ApplicationEntity entity, DnpGuestContext dnpContext) {
+    public Completable executeNOOP(ApplicationEntity<?> entity, DnpGuestContext dnpContext) {
         return executeEntity(entity, dnpContext, 0, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();

@@ -288,7 +288,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 vertx,
                 eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
-        MessageServiceManagerTimerMessagePayloadV1 message = new MessageServiceManagerTimerMessagePayloadV1();
+        ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
         TimerFactHolder factHolder = new TimerFactHolder(
                 spiedMessageClientRx, "type",
@@ -297,7 +297,8 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 "localeOVERWRITE",
                 "pnId",
                 "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}");
+                "ownerId","", "{\"id\":\"value\"}",
+                CURRENT_TL_REGION, CURRENT_TL_REGION);
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 

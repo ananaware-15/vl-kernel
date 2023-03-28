@@ -832,8 +832,7 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO TL-1998 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-1998 update for cross-region functionality
+                .withDestinationTLRegion(timerHolder.getRegion())
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())

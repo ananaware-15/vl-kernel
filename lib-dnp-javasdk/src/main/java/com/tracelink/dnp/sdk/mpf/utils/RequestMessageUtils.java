@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -39,7 +40,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -47,6 +47,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -271,16 +272,18 @@ public class RequestMessageUtils {
     /**
      * Update the child list for the parent of a request message that was delayed using an MPF timer.
      *
-     * @param logger         context logger
-     * @param requestMessage request message being sent
-     * @param mpfs3Helper    mpf s3 helper
-     * @param s3Client       worldview s3 client
+     * @param logger            context logger
+     * @param requestMessage    request message being sent
+     * @param mpfs3Helper       mpf s3 helper
+     * @param s3Client          worldview s3 client
+     * @param outboundMessage   outbound message to save in the history stack
      * @return Single of the request message.
      */
     public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
                                                                             Message requestMessage,
                                                                             MPFS3Helper mpfs3Helper,
-                                                                            S3ClientRx s3Client) {
+                                                                            S3ClientRx s3Client,
+                                                                            Message outboundMessage) {
         if (requestMessage.getStack().isEmpty()) {
             return Single.just(requestMessage);
         }
@@ -293,6 +296,12 @@ public class RequestMessageUtils {
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+                    if (outboundMessage.getPayloadSchemaName().startsWith(
+                            FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
+                        parentMessage.getS3Details().getHistory()
+                                .add(MessageHistoryEntry.convertToHistoryEntry(
+                                        MessageChildListEntry.convertToChildListEntry(outboundMessage)));
+                    }
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
                     return mpfs3Helper.saveMPFMessageToS3(parentMessage,
                             parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
@@ -300,7 +309,7 @@ public class RequestMessageUtils {
                             parentMessage.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
                                     .getDataspace()), true, s3Client);
-                }).flatMap(ign -> Single.just(requestMessage));
+                }).flatMap(ign -> Single.just(outboundMessage));
     }
 
     /**

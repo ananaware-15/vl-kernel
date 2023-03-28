@@ -47,6 +47,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -414,15 +415,19 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "lp",
                 "lc",
                 "procNetworkId",
-                "conextualOwner",
+                "contextualOwner",
                 "ownerId",
                 "stack",
-                "headerStack");
+                "headerStack",
+                CURRENT_TL_REGION,
+                CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerFactHolder.getMessageType()));
+            assertThat(holder.getDestinationTLRegion(), is(timerFactHolder.getDestinationTLRegion()));
+            assertThat(holder.getOriginatingTLRegion(), is(timerFactHolder.getOriginatingTLRegion()));
             return Completable.complete();
         });
 
@@ -443,10 +448,12 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "lp",
                 "lc",
                 "procNetworkId",
-                "conextualOwner",
+                "contextualOwner",
                 "ownerId",
                 "stack",
                 "headerStack",
+                CURRENT_TL_REGION,
+                CURRENT_TL_REGION,
                 100,
                 0,
                 1000L,
@@ -457,6 +464,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerRequestHolder.getMessageType()));
             assertThat(holder.getMessageService(), is(timerRequestHolder.getMessageService()));
+            assertThat(holder.getDestinationTLRegion(), is(timerRequestHolder.getDestinationTLRegion()));
+            assertThat(holder.getOriginatingTLRegion(), is(timerRequestHolder.getOriginatingTLRegion()));
             return Completable.complete();
         });
 

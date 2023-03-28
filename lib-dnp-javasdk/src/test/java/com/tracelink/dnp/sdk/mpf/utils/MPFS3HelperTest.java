@@ -74,6 +74,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -332,12 +333,47 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    assertTrue(expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
-                            && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                    AtomicBoolean foundAll = new AtomicBoolean(true);
+                    expectedPresignedUrlValues.forEach(expectedValue -> {
+                        if (!expectedValue.contains("doubleNestedFieldArray")) {
+                            if (!updatedPayloadString.contains(expectedValue)) {
+                                System.out.println(expectedValue + " not found on payload");
+                                foundAll.set(false);
+                            }
+                        }
+                    });
+                    assertTrue(foundAll.get());
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-testPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-anotherPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-macpresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-us_presignedurl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-testPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-anotherPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-macpresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-nestedFieldArray-us_presignedurl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[0]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[1]"));
+                    assertTrue(updatedPayloadString.contains("data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[1]"));
+                    assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
                             message.getS3MessageKey(), false));
                 })
                 .test()
                 .assertNoErrors();
+
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -516,7 +552,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    verify(mpfs3Client, times(13)).generatePresignedUrl(anyString());
+                    verify(mpfs3Client, times(25)).generatePresignedUrl(anyString());
                     return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
                             .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
                 });

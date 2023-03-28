@@ -164,13 +164,13 @@ public class DnpContextRxImpl implements DnpContextRx {
     public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger, Timer.Sample sample) {
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
-        this.headers = context.headers;
+        this.headers = new HeadersImpl(context.headers, logger);
         this.logger = logger;
         this.policyClient = context.policyClient;
         this.tokenClient = context.tokenClient;
         this.timerClient = context.timerClient;
         this.secretClient = context.secretClient;
-        this.transportClient = new TransportClientRxImpl(context.transportClient, logger);
+        this.transportClient = new TransportClientRxImpl(context.transportClient, this.headers, logger);
         this.instanceCacheClient = context.instanceCacheClient;
         this.worldviewClient = context.worldviewClient;
         this.metricClient = context.metricClient;

@@ -68,7 +68,7 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2,
                         deciderMessageReturn), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        disableTranslate, err, mpfS3Helper, mpfS3Client));
+                        moduleContext, disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
 
     /**

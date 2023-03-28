@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -61,6 +62,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -79,6 +81,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private ApplicationCoordinator applicationCoordinator;
     private Language javaScriptLanguage;
     private ContextPoolConductor contextPoolConductor;
+    private ModuleStartupMonitor moduleStartupMonitor;
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
                                      TLMessageHandlerRegistry messageHandlerRegis) {
@@ -156,6 +159,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Completable.fromAction(() -> {
             policyVerifier = new PolicyVerifier(vertx);
+            moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, getCircuitBreakerRegistry());
             contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
             MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                     this::createContextReqsCarrier);
@@ -206,7 +210,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     return Observable.fromIterable(internalDelegates)
                             .flatMapCompletable(InternalDelegate::onStartup);
                 }))
-                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
+                .andThen(Completable.defer(() -> Completable.fromAction(() ->
+                        Optional.ofNullable(moduleStartupMonitor).ifPresent(monitor -> monitor.done(baseLogger)))));
     }
 
     /**
@@ -218,7 +223,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStop() {
         return Observable.fromIterable(internalDelegates)
                 .flatMapCompletable(InternalDelegate::onStop)
-                .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStop complete")));
+                .andThen(Completable.defer(() -> Completable.fromAction(() ->
+                        baseLogger.info("Application module onStop complete"))));
     }
 
     /**

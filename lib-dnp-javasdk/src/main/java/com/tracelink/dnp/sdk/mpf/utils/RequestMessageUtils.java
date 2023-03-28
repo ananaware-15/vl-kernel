@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -26,9 +27,9 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -39,7 +40,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -49,6 +49,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPO
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_ORIGINATING_REGION_FOR_REQUEST;
@@ -231,14 +232,15 @@ public class RequestMessageUtils {
     /**
      * The method to create a v2 Request message from an executed timer.
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param stack           - message stack
-     * @param timerHolder     - timer message holder
+     * @param logger           - contextLogger to log errors
+     * @param messageType      - message type
+     * @param messageService   - message service
+     * @param payload          - payload
+     * @param header           - Headers for the message being created
+     * @param translateClient  - translateClient
+     * @param stack            - message stack
+     * @param timerHolder      - timer message holder
+     * @param messageFlowState - message flow state
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestFromTimer(ContextLogger logger, String messageType,
@@ -246,7 +248,8 @@ public class RequestMessageUtils {
                                                          HeadersInternalRequestHeaderV2 header,
                                                          Optional<TranslateClient> translateClient,
                                                          List<MessageStackEntry> stack,
-                                                         TimerRequestHolder timerHolder) {
+                                                         TimerRequestHolder timerHolder,
+                                                         TLMessageFlowState messageFlowState) {
 
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
@@ -260,7 +263,7 @@ public class RequestMessageUtils {
                                             MessageUtils.createTimerMessageInternalRequestHeader(
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
-                                            stack, timerHolder)
+                                            stack, timerHolder, messageFlowState)
                                     .withRetrialConfiguration(retrialConfig);
                         }
                 );
@@ -374,7 +377,7 @@ public class RequestMessageUtils {
         return Single.fromCallable(() -> Optional.ofNullable(processedMessage.getDestinationTLRegion()))
                 .flatMap(destinationRegionOptional -> destinationRegionOptional.isPresent()
                         ? Single.just(destinationRegionOptional)
-                        : MessageUtils.getCurrentTLRegion(contextLogger));
+                        : MultiRegionMessageUtils.getCurrentTLRegion(contextLogger));
     }
 
     /**
@@ -434,7 +437,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, MessageFlowState messageFlow) {
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
         return TLRedisClientRegistry.getProvider().getClient()
                 .map(redisClient -> new RegionUtils(redisClient, logger))
                 .flatMap(regionUtils -> regionUtils.getTlRegions()
@@ -444,7 +447,8 @@ public class RequestMessageUtils {
                                     validateMessageOptions(messageOptions, availableTlRegions, logger);
                                     populateRetrialDefaultsIfNeeded(messageOptions);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
-                                })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                })).andThen(Single.defer(() ->
+                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
@@ -453,7 +457,7 @@ public class RequestMessageUtils {
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                                 redisMessageType, messageProcessingId,
-                                                MessageUtils.getDestinationTLRegion(messageOptions)
+                                                MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                         .orElse(currentRegion),
                                                 currentRegion, translateClient, stack, messageFlow)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
@@ -481,6 +485,33 @@ public class RequestMessageUtils {
                 requestMessage.getStack(),
                 new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
                 requestMessage.getMessageFlow());
+    }
+
+    /**
+     * Save the given childMessage as a history entry of the given parent message.
+     *
+     * @param parentMessage Parent message for the outgoing child message
+     * @param childMessage  Message being sent for which to record a message history entry
+     * @param mpfS3Helper   MPF S3 helper
+     * @param mpfS3Client   MPF S3 client
+     * @param logger        Context logger to log any errors
+     * @return Completable, will log but otherwise ignore any errors
+     */
+    public static Completable saveMessageToHistory(Message parentMessage,
+                                                   Message childMessage,
+                                                   MPFS3Helper mpfS3Helper,
+                                                   MPFS3Client mpfS3Client,
+                                                   ContextLogger logger) {
+        return Completable.fromAction(() -> parentMessage.getS3Details().getHistory().add(MessageHistoryEntry
+                .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(childMessage))))
+                .andThen(Single.defer(() ->
+                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey(),
+                                mpfS3Client)))
+                .ignoreElement()
+                .onErrorResumeNext(err -> {
+                    logger.warn("Failed to save history entry for outbound request message", err);
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -531,7 +562,7 @@ public class RequestMessageUtils {
      * @param messageProcessingStartedTime - UTC Time that message processing started for the message to create
      * @param header                       - Headers for the message being created
      * @param translateClient              - translateClient
-     * @param stack                        - message stack to persist
+     * @param stack                        - message stack to persist. must be non-empty for a response message
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @param messageFlow                  - Workflow states for message
@@ -544,11 +575,15 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageKey, MessageFlowState messageFlow) {
-        return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
+                                                        String requestS3MessageKey, TLMessageFlowState messageFlow) {
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
+                        .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
-                                requestS3MessageKey, translateClient, stack, messageRequestDetail, messageFlow));
+                                requestS3MessageKey,
+                                getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
+                                currentTLRegion.orElse(null), translateClient, stack, messageRequestDetail,
+                                messageFlow)));
     }
 
 }

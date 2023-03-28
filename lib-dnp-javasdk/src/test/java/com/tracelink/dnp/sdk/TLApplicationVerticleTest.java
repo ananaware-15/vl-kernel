@@ -32,6 +32,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -48,11 +49,13 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProc
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -83,6 +86,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.Matchers.blankOrNullString;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
@@ -190,7 +194,11 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         PowerMockito.when(ResourceCircuitBreakerMonitor.getInstance()).thenReturn(resourceCircuitBreakerMonitor);
         PowerMockito.when(ResourceCircuitBreakerMonitor.retryBuilder()).thenCallRealMethod();
 
+        ModuleCircuitBreakerRegistry registry = ModuleCollection.getItem(moduleContext, ModuleCircuitBreakerRegistry.class);
+        ModuleStartupMonitor startupMonitor = new ModuleStartupMonitor(moduleContext, registry);
+
         TLApplicationVerticle vertical = createTLApplicationVerticle();
+        Whitebox.setInternalState(vertical, ModuleStartupMonitor.class, startupMonitor);
         vertical.onStartup()
                 .test()
                 .awaitCount(1)
@@ -208,9 +216,14 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         // Verify info log
         ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsg.capture());
-        assertThat(infoMsg.getAllValues().get(0), is("Resources ready, starting application modules"));
-        assertThat(infoMsg.getAllValues().get(1), is("Application module onStartup complete"));
+        Mockito.verify(contextLogger).info(infoMsg.capture());
+        assertThat(infoMsg.getValue(), is("Resources ready, starting application modules"));
+
+        infoMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> infoArg = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(contextLogger).info(infoMsg.capture(), infoArg.capture());
+        assertThat(infoMsg.getValue(), is("Application module onStartup complete, took {} ms"));
+        assertThat((Long) infoArg.getValue(), is(greaterThan(0L)));
 
         // Verify that the trace logs happened before the info log
         InOrder inOrder = Mockito.inOrder(contextLogger, contextLogger);

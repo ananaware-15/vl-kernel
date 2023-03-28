@@ -173,7 +173,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
@@ -224,7 +224,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
@@ -267,7 +267,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
         breakersToRemove.add(tlCircuitBreaker);
-        assertThat(tlCircuitBreaker.getDisplayName(), is("TLDB"));
+        assertThat(tlCircuitBreaker.getDisplayName(), is("tldb"));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -329,7 +329,7 @@ public class TLCircuitBreakerTest {
 
         String key = uuid();
         ReadContext readContext = ReadContext.builder().build();
-        rxClientTestSingle(clientImpl, TLDBClientRx.class, "TLDB", readCount, InternalServerErrorException.class,
+        rxClientTestSingle(clientImpl, TLDBClientRx.class, "tldb", readCount, InternalServerErrorException.class,
                 client -> client.getOne(key, readContext));
     }
 
@@ -352,7 +352,7 @@ public class TLCircuitBreakerTest {
         });
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
-        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "TLDB", circuitBreakerState);
+        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "tldb", circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         String key = uuid();
@@ -409,7 +409,7 @@ public class TLCircuitBreakerTest {
         });
 
         String key = uuid();
-        rxClientTestMaybe(clientImpl, S3ClientRx.class, "S3", readCount, S3Exception.class,
+        rxClientTestMaybe(clientImpl, S3ClientRx.class, "s3", readCount, S3Exception.class,
                 client -> client.getModeledObject(S3TypeEnum.DYNAMIC, key));
     }
 
@@ -432,7 +432,7 @@ public class TLCircuitBreakerTest {
         });
 
         List<String> keys = Collections.singletonList(uuid());
-        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "Elasticsearch", readCount, ElasticsearchException.class,
+        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "elasticsearch", readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
@@ -453,7 +453,7 @@ public class TLCircuitBreakerTest {
         });
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        rxClientTestSingle(clientImpl, TLRedisClient.class, "Redis", readCount, RedisTimeoutException.class,
+        rxClientTestSingle(clientImpl, TLRedisClient.class, "redis", readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
     }
 
@@ -474,7 +474,7 @@ public class TLCircuitBreakerTest {
         });
 
         KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
-        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "KafkaProducer", readCount, KafkaException.class,
+        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
                 client -> client.publishKafkaMessageTransactional(messageWrapper));
     }
 
@@ -494,7 +494,7 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "KafkaConsumer", readCount, KafkaException.class,
+        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "kafkaConsumer", readCount, KafkaException.class,
                 TLKafkaConsumer::pauseMessageConsumption);
     }
 

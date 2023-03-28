@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -29,8 +30,8 @@ public class MessageClientJs {
         this.jsJava = jsJava;
     }
 
-    MessageClientJs(MessageClientJs clientJs, ContextLogger logger) {
-        this.delegate = new MessageClientRxImpl(clientJs.delegate, logger);
+    MessageClientJs(MessageClientJs clientJs, Headers headers, ContextLogger logger) {
+        this.delegate = new MessageClientRxImpl(clientJs.delegate, headers, logger);
         this.jsJava = clientJs.jsJava;
     }
 

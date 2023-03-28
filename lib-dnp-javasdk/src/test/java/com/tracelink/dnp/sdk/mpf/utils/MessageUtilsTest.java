@@ -298,7 +298,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 "pnId",
                 "contextualOwner",
                 "ownerId","", "{\"id\":\"value\"}",
-                CURRENT_TL_REGION, CURRENT_TL_REGION);
+                CURRENT_TL_REGION);
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 

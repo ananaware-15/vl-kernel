@@ -419,15 +419,13 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "ownerId",
                 "stack",
                 "headerStack",
-                CURRENT_TL_REGION,
                 CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerFactHolder.getMessageType()));
-            assertThat(holder.getDestinationTLRegion(), is(timerFactHolder.getDestinationTLRegion()));
-            assertThat(holder.getOriginatingTLRegion(), is(timerFactHolder.getOriginatingTLRegion()));
+            assertThat(holder.getRegion(), is(timerFactHolder.getRegion()));
             return Completable.complete();
         });
 
@@ -453,7 +451,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "stack",
                 "headerStack",
                 CURRENT_TL_REGION,
-                CURRENT_TL_REGION,
                 100,
                 0,
                 1000L,
@@ -464,8 +461,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerRequestHolder.getMessageType()));
             assertThat(holder.getMessageService(), is(timerRequestHolder.getMessageService()));
-            assertThat(holder.getDestinationTLRegion(), is(timerRequestHolder.getDestinationTLRegion()));
-            assertThat(holder.getOriginatingTLRegion(), is(timerRequestHolder.getOriginatingTLRegion()));
+            assertThat(holder.getRegion(), is(timerRequestHolder.getRegion()));
             return Completable.complete();
         });
 

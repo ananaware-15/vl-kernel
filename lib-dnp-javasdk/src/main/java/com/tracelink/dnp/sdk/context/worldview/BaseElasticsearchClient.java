@@ -826,6 +826,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         schemaIdsQueryTillNow + " " + ESLogicalOperatorEnum.OR + " " + schemaIdQuery)
                 );
     }
+
     /**
      * Gets a list of schemaId query
      *

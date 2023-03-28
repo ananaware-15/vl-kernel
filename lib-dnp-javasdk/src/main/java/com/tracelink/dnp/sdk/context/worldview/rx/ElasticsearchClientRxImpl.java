@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFact
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -219,14 +218,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(QueryObject queryObject) {
 
-
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
 
         // Build inner boolean query builder
-        Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(queryObject);
+        Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
+                queryObject);
 
-        Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(queryObject);
+        Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
+                queryObject);
         // Build acl query builder
 
         return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
@@ -235,39 +235,38 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return QueryBuilders.boolQuery().must(aclQueryBuilder)
                             .must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
                 }).map((boolQueryBuilder) -> {
-            var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
-                    .orElse(new String[]{});
-            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
-            var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
-                    .orElse(new String[]{});
-            var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
+                    var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
+                            .orElse(new String[]{});
+                    var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
+                    var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
+                            .orElse(new String[]{});
+                    var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
 
-            SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
-                    .query(boolQueryBuilder)
-                    .from(queryObject.getResultFrom())
-                    .size(queryObject.getResultSize())
-                    .fetchSource(includeFields, excludeFields);
-            return searchSourceBuilder;
-        }).map((searchSourceBuilder) -> {
-            var sortingQuery = queryObject.getSortingQuery();
-            if (sortingQuery != null) {
-                parseQuery(searchSourceBuilder, sortingQuery, true);
-            }
+                    SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
+                            .query(boolQueryBuilder)
+                            .from(queryObject.getResultFrom())
+                            .size(queryObject.getResultSize())
+                            .fetchSource(includeFields, excludeFields);
+                    return searchSourceBuilder;
+                }).map((searchSourceBuilder) -> {
+                    var sortingQuery = queryObject.getSortingQuery();
+                    if (sortingQuery != null) {
+                        parseQuery(searchSourceBuilder, sortingQuery, true);
+                    }
 
-            // Add aggregation query
-            var aggregationQuery = queryObject.getAggregationQuery();
-            if (aggregationQuery != null) {
-                parseQuery(searchSourceBuilder, aggregationQuery, false);
-            }
+                    // Add aggregation query
+                    var aggregationQuery = queryObject.getAggregationQuery();
+                    if (aggregationQuery != null) {
+                        parseQuery(searchSourceBuilder, aggregationQuery, false);
+                    }
 
-            // Add search after
-            Object[] searchAfter = queryObject.getSearchAfter();
-            if (searchAfter != null) {
-                searchSourceBuilder.searchAfter(searchAfter);
-            }
-
-            return searchSourceBuilder;
-        });
+                    // Add search after
+                    Object[] searchAfter = queryObject.getSearchAfter();
+                    if (searchAfter != null) {
+                        searchSourceBuilder.searchAfter(searchAfter);
+                    }
+                    return searchSourceBuilder;
+                });
     }
 
     /**

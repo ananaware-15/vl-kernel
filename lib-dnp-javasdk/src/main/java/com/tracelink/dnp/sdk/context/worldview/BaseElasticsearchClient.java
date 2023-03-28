@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -13,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
@@ -806,4 +808,53 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     contextLogger.error("BaseElasticsearchClient: failed to call NoOps on customization", e);
                 }).ignoreElement();
     }
+
+    /**
+     * Gets schemaIds query concat with each other using logical OR operator
+     *
+     * @param schemaIds schemaIds to be queried
+     * @return combined schemaIds query
+     */
+    protected Single<String> createSchemaQuery(String[] schemaIds) {
+        Single<List<String>> singleOfSchemaIdsQuery = findSchemaIdsQuery(schemaIds);
+        return singleOfSchemaIdsQuery
+                .map(schemaIdsQueryList ->
+                        schemaIdsQueryList
+                                .stream()
+                                .skip(1)
+                                .reduce(schemaIdsQueryList.get(0), (schemaIdsQueryTillNow, schemaIdQuery) ->
+                                        schemaIdsQueryTillNow + " " + ESLogicalOperatorEnum.OR + " " + schemaIdQuery)
+                );
+    }
+    /**
+     * Gets a list of schemaId query
+     *
+     * @param schemaIds schemaIds to be queried
+     * @return list of schemaId query
+     */
+    private Single<List<String>> findSchemaIdsQuery(String[] schemaIds) {
+        return Completable.fromCallable(() -> {
+            if (schemaIds == null || schemaIds.length == 0) {
+                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+            }
+            return Observable.empty();
+        }).andThen(Observable
+                .fromArray(schemaIds)
+                .doOnNext((schemaId) -> {
+                    if (schemaValidator.getSchema(schemaId) == null) {
+                        throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
+                    }
+                })
+                .map((schemaId) -> new StringBuilder()
+                        .append("(")
+                        .append(SCHEMA_ID)
+                        .append(":\"")
+                        .append(schemaId)
+                        .append("\"")
+                        .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
+                        .append(")")
+                        .toString())
+                .toList());
+    }
+
 }

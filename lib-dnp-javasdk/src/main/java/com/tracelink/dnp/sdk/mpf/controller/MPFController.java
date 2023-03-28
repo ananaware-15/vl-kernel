@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -135,7 +136,7 @@ public class MPFController {
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .observeOn(Schedulers.io())
                 .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
-                        .getInstance(pipelineManager.getVertx()), appName)
+                        .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                         .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
@@ -528,9 +529,19 @@ public class MPFController {
      *
      * @param redisClient - redis client
      * @param applicationName - application name
+     * @param logger - logger
      * @return String of message services array
      */
-    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
-        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName);
+    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
+                                                                ContextLogger logger) {
+        logger.debug("Checking message services for " + applicationName);
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof KeyNotFoundException)) {
+                        logger.error("Error encountered retrieving message flow services from redis "
+                                + "for application: " + applicationName, err);
+                    }
+                    return Single.just("");
+                });
     }
 }

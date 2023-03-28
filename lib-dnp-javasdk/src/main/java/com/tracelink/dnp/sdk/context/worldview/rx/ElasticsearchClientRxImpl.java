@@ -200,11 +200,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        Single<SearchResponse> action = initialize().toSingle(() -> {
-            var searchSourceBuilder = buildSearchSourceBuilder(queryObject);
-            contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
-            return buildSearchRequest(indexType, searchSourceBuilder);
-        }).flatMap(searchRequest -> executeSearchRequest(searchRequest));
+        Single<SearchResponse> action = initialize().andThen(buildSearchSourceBuilder(queryObject))
+                .map((searchSourceBuilder) -> {
+                    contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
+                    return buildSearchRequest(indexType, searchSourceBuilder);
+                })
+                .flatMap(searchRequest -> executeSearchRequest(searchRequest));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
@@ -216,51 +217,57 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return a SearchSourceBuilder object configured with the specified search parameters.
      * @throws Exception if an error occurs while building the SearchSourceBuilder.
      */
-    private SearchSourceBuilder buildSearchSourceBuilder(QueryObject queryObject) throws Exception {
+    private Single<SearchSourceBuilder> buildSearchSourceBuilder(QueryObject queryObject) {
+
+
         // Build acl query builder
-        var aclQueryBuilder = buildAclQueryBuilder(queryObject);
+        Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
+
         // Build inner boolean query builder
-        var innerBoolQueryBuilder = buildInnerBoolQueryBuilder(queryObject);
-        // Build type ahead query builder
-        var typeAheadQueryBuilder = buildTypeAheadQueryBuilder(queryObject);
+        Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(queryObject);
 
-        // Add all the queries to the bool query builder
-        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery();
-        boolQueryBuilder.must(aclQueryBuilder);
-        boolQueryBuilder.must(innerBoolQueryBuilder);
-        boolQueryBuilder.must(typeAheadQueryBuilder);
+        Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(queryObject);
+        // Build acl query builder
 
-        var includeFields = Optional.ofNullable(queryObject.getIncludeFields()).orElse(new String[]{});
-        var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
-        var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields()).orElse(new String[]{});
-        var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
+        return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
+                singleTypeAheadQueryBuilder,
+                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder) -> {
+                    return QueryBuilders.boolQuery().must(aclQueryBuilder)
+                            .must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
+                }).map((boolQueryBuilder) -> {
+            var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
+                    .orElse(new String[]{});
+            var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
+            var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
+                    .orElse(new String[]{});
+            var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
 
-        // Build the search source builder
-        SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
-                .query(boolQueryBuilder)
-                .from(queryObject.getResultFrom())
-                .size(queryObject.getResultSize())
-                .fetchSource(includeFields, excludeFields);
+            SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
+                    .query(boolQueryBuilder)
+                    .from(queryObject.getResultFrom())
+                    .size(queryObject.getResultSize())
+                    .fetchSource(includeFields, excludeFields);
+            return searchSourceBuilder;
+        }).map((searchSourceBuilder) -> {
+            var sortingQuery = queryObject.getSortingQuery();
+            if (sortingQuery != null) {
+                parseQuery(searchSourceBuilder, sortingQuery, true);
+            }
 
-        // Add sorting query
-        var sortingQuery = queryObject.getSortingQuery();
-        if (sortingQuery != null) {
-            parseQuery(searchSourceBuilder, sortingQuery, true);
-        }
+            // Add aggregation query
+            var aggregationQuery = queryObject.getAggregationQuery();
+            if (aggregationQuery != null) {
+                parseQuery(searchSourceBuilder, aggregationQuery, false);
+            }
 
-        // Add aggregation query
-        var aggregationQuery = queryObject.getAggregationQuery();
-        if (aggregationQuery != null) {
-            parseQuery(searchSourceBuilder, aggregationQuery, false);
-        }
+            // Add search after
+            Object[] searchAfter = queryObject.getSearchAfter();
+            if (searchAfter != null) {
+                searchSourceBuilder.searchAfter(searchAfter);
+            }
 
-        // Add search after
-        Object[] searchAfter = queryObject.getSearchAfter();
-        if (searchAfter != null) {
-            searchSourceBuilder.searchAfter(searchAfter);
-        }
-
-        return searchSourceBuilder;
+            return searchSourceBuilder;
+        });
     }
 
     /**
@@ -271,24 +278,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @throws BadRequestException if schemaId is empty or if a schema for the schemaId is not found.
      * @throws Exception           if there is an error in constructing the ACL query.
      */
-    private QueryStringQueryBuilder buildAclQueryBuilder(QueryObject queryObject) throws Exception {
-        var aclQueryStringSB = new StringBuilder();
+    private Single<QueryStringQueryBuilder> buildAclQueryBuilder(QueryObject queryObject) {
 
-        if (isEmpty(queryObject.getSchemaId())) {
-            throw new BadRequestException(SCHEMA_ID + " cannot be empty");
-        } else if (schemaValidator.getSchema(queryObject.getSchemaId()) == null) {
-            throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
-        } else {
-            aclQueryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
-        }
-
-        if (!PropertiesUtils.isLocal()) {
-            aclQueryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
-        }
-
-        var aclQueryString = aclQueryStringSB.toString();
-        contextLogger.debug("Elasticsearch ACL Query string query: " + aclQueryString);
-        return constructQueryStringParams(QueryBuilders.queryStringQuery(aclQueryString), queryObject);
+        return createSchemaQuery(queryObject.getSchemaIds())
+                .map((schemaIdsQuery) -> {
+                    contextLogger.debug("Elasticsearch ACL Query string query: " + schemaIdsQuery);
+                    return constructQueryStringParams(
+                            QueryBuilders.queryStringQuery(schemaIdsQuery), queryObject);
+                });
     }
 
     /**
@@ -297,69 +294,75 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param queryObject The {@link QueryObject} for which the {@link BoolQueryBuilder} needs to be constructed
      * @return The constructed Inner Boolean Query {@link BoolQueryBuilder}
      */
-    private BoolQueryBuilder buildInnerBoolQueryBuilder(QueryObject queryObject) {
-        var innerBoolQueryBuilder = QueryBuilders.boolQuery();
+    private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject) {
 
-        if (queryObject.getQuery() != null) {
-            //To handle new structure
-            var logicalOperator = queryObject.getQuery().getLogicalOperator();
+        return Single.fromCallable(() -> {
+            var innerBoolQueryBuilder = QueryBuilders.boolQuery();
 
-            var queryStringSB = new StringBuilder();
-            var nestedQueryString = queryObject.getQuery().getNestedQuery();
+            if (queryObject.getQuery() != null) {
+                //To handle new structure
+                var logicalOperator = queryObject.getQuery().getLogicalOperator();
 
-            if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
-                queryStringSB.append(" (").append(queryObject.getQuery().getQueryStringQuery()).append(")");
-                var innerQueryStringBuilder =
-                        constructQueryStringParams(
-                                QueryBuilders.queryStringQuery(queryStringSB.toString()),
-                                queryObject);
+                var queryStringSB = new StringBuilder();
+                var nestedQueryString = queryObject.getQuery().getNestedQuery();
 
-                if (logicalOperator == ESLogicalOperatorEnum.OR) {
-                    innerBoolQueryBuilder.should(innerQueryStringBuilder);
-                } else {
+                if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                    queryStringSB.append(" (").append(queryObject.getQuery().getQueryStringQuery())
+                            .append(")");
+                    var innerQueryStringBuilder =
+                            constructQueryStringParams(
+                                    QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                                    queryObject);
+
+                    if (ESLogicalOperatorEnum.OR.toString().equals(logicalOperator)) {
+                        innerBoolQueryBuilder.should(innerQueryStringBuilder);
+                    } else {
+                        innerBoolQueryBuilder.must(innerQueryStringBuilder);
+                    }
+                }
+
+                if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
+                    var path = getNestedFieldPath(nestedQueryString);
+                    var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
+                            QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
+
+                    if (ESLogicalOperatorEnum.OR.toString().equals(logicalOperator)) {
+                        innerBoolQueryBuilder.should(nestedQueryBuilder);
+                    } else {
+                        innerBoolQueryBuilder.must(nestedQueryBuilder);
+                    }
+                }
+            } else {
+                //Backward compatibility
+                if (!isEmpty(queryObject.getQueryStringQuery())) {
+                    var queryStringSB = new StringBuilder();
+                    queryStringSB.append(" (").append(queryObject.getQueryStringQuery())
+                            .append(")");
+                    var innerQueryStringBuilder =
+                            constructQueryStringParams(
+                                    QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                                    queryObject);
+
                     innerBoolQueryBuilder.must(innerQueryStringBuilder);
                 }
-            }
 
-            if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                var path = getNestedFieldPath(nestedQueryString);
-                var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
-                        QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
+                var nestedQueries = queryObject.getNestedQueries();
+                var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
 
-                if (logicalOperator == ESLogicalOperatorEnum.OR) {
-                    innerBoolQueryBuilder.should(nestedQueryBuilder);
-                } else {
-                    innerBoolQueryBuilder.must(nestedQueryBuilder);
+                if (nestedQueriesPresent) {
+                    for (var nestedQuery : nestedQueries.entrySet()) {
+                        var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
+                                QueryBuilders.queryStringQuery(nestedQuery.getValue()),
+                                ScoreMode.Avg);
+                        innerBoolQueryBuilder.must(nestedQueryBuilder);
+                    }
                 }
             }
-        } else {
-            //Backward compatibility
-            if (!isEmpty(queryObject.getQueryStringQuery())) {
-                var queryStringSB = new StringBuilder();
-                queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
-                var innerQueryStringBuilder =
-                        constructQueryStringParams(
-                                QueryBuilders.queryStringQuery(queryStringSB.toString()),
-                                queryObject);
 
-                innerBoolQueryBuilder.must(innerQueryStringBuilder);
-            }
-
-            var nestedQueries = queryObject.getNestedQueries();
-            var nestedQueriesPresent = (null != nestedQueries && !nestedQueries.isEmpty());
-
-            if (nestedQueriesPresent) {
-                for (var nestedQuery : nestedQueries.entrySet()) {
-                    var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
-                            QueryBuilders.queryStringQuery(nestedQuery.getValue()),
-                            ScoreMode.Avg);
-                    innerBoolQueryBuilder.must(nestedQueryBuilder);
-                }
-            }
-        }
-
-        contextLogger.debug("Elasticsearch inner bool query : " + innerBoolQueryBuilder.toString());
-        return innerBoolQueryBuilder;
+            contextLogger
+                    .debug("Elasticsearch inner bool query : " + innerBoolQueryBuilder.toString());
+            return innerBoolQueryBuilder;
+        });
     }
 
     /**
@@ -368,49 +371,57 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param queryObject : Request Payload
      * @return BoolQueryBuilder : Type Ahead Query Builder
      */
-    private BoolQueryBuilder buildTypeAheadQueryBuilder(QueryObject queryObject) {
-        BoolQueryBuilder boolQueryBuilderForTypeAhead = QueryBuilders.boolQuery();
+    private Single<BoolQueryBuilder> buildTypeAheadQueryBuilder(QueryObject queryObject) {
 
-        // If request doesn't contain type ahead meta then return empty BoolQueryBuilder
-        if (queryObject.getTypeAheadQuery() == null) {
-            return boolQueryBuilderForTypeAhead;
-        }
+        return Single.fromCallable(() -> {
+            BoolQueryBuilder boolQueryBuilderForTypeAhead = QueryBuilders.boolQuery();
 
-        // To segregate the fields based on regular field (E.g. dnpUser.college)
-        // & nested field (dnpUser.phones.phoneNumberType)
-        Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays.stream(queryObject.getTypeAheadQuery().getFields())
-                .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
-        for (var entry : isNestedVsFieldListMap.entrySet()) {
-            // To process the nested fields
-            if (entry.getKey()) {
-                // To segregate the nested fields based on nested path
-                Map<String, List<String>> pathVsFieldListMap = entry.getValue().stream().collect(Collectors
-                        .groupingBy(ElasticsearchClientRxImpl::getNestedFieldPath));
-                for (var pathEntry : pathVsFieldListMap.entrySet()) {
-                    MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
-                                    queryObject.getTypeAheadQuery().getQuery(),
-                                    pathEntry.getValue().toArray(new String[0]))
-                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
-                    NestedQueryBuilder nestedQuery = QueryBuilders.nestedQuery(pathEntry.getKey(),
-                            multiMatchQueryBuilder, ScoreMode.Max);
-                    boolQueryBuilderForTypeAhead.should(nestedQuery);
-                }
-                contextLogger.debug("buildTypeAheadQuery : nested query : {}",
-                        boolQueryBuilderForTypeAhead);
-            } else {
-                // To process the regular fields
-                MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
-                                queryObject.getTypeAheadQuery().getQuery(),
-                                entry.getValue().toArray(new String[0]))
-                        .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
-                boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
-                contextLogger.debug("buildTypeAheadQuery : regular query : {}",
-                        boolQueryBuilderForTypeAhead);
+            // If request doesn't contain type ahead meta then return empty BoolQueryBuilder
+            if (queryObject.getTypeAheadQuery() == null) {
+                return boolQueryBuilderForTypeAhead;
             }
-        }
 
-        contextLogger.debug("Elasticsearch Type ahead query : {}", boolQueryBuilderForTypeAhead);
-        return boolQueryBuilderForTypeAhead;
+            // To segregate the fields based on regular field (E.g. dnpUser.college)
+            // & nested field (dnpUser.phones.phoneNumberType)
+            Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays
+                    .stream(queryObject.getTypeAheadQuery().getFields())
+                    .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
+            for (var entry : isNestedVsFieldListMap.entrySet()) {
+                // To process the nested fields
+                if (entry.getKey()) {
+                    // To segregate the nested fields based on nested path
+                    Map<String, List<String>> pathVsFieldListMap = entry.getValue().stream()
+                            .collect(Collectors
+                                    .groupingBy(ElasticsearchClientRxImpl::getNestedFieldPath));
+                    for (var pathEntry : pathVsFieldListMap.entrySet()) {
+                        MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders
+                                .multiMatchQuery(
+                                        queryObject.getTypeAheadQuery().getQuery(),
+                                        pathEntry.getValue().toArray(new String[0]))
+                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                        NestedQueryBuilder nestedQuery = QueryBuilders
+                                .nestedQuery(pathEntry.getKey(),
+                                        multiMatchQueryBuilder, ScoreMode.Max);
+                        boolQueryBuilderForTypeAhead.should(nestedQuery);
+                    }
+                    contextLogger.debug("buildTypeAheadQuery : nested query : {}",
+                            boolQueryBuilderForTypeAhead);
+                } else {
+                    // To process the regular fields
+                    MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
+                            queryObject.getTypeAheadQuery().getQuery(),
+                            entry.getValue().toArray(new String[0]))
+                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                    boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
+                    contextLogger.debug("buildTypeAheadQuery : regular query : {}",
+                            boolQueryBuilderForTypeAhead);
+                }
+            }
+
+            contextLogger
+                    .debug("Elasticsearch Type ahead query : {}", boolQueryBuilderForTypeAhead);
+            return boolQueryBuilderForTypeAhead;
+        });
     }
 
     /**

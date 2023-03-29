@@ -82,7 +82,6 @@ public class MPFS3Helper {
             "Failed to generate presignedUrl for field %s of payload with schema name %s";
     private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
-    private AtomicInteger urlCounter = new AtomicInteger(1);
 
     /**
      * Parameterized Constructor.
@@ -775,7 +774,7 @@ public class MPFS3Helper {
         String updatedFieldPath = index > -1
                 ? updateFieldPathForIndex(fieldNames, fieldPathKey, index)
                 : fieldPathKey;
-        return traverseArrToReplaceWithUri(fieldNames, updatedFieldPath,
+        return traverseArrayToReplaceWithUri(fieldNames, updatedFieldPath,
                 currentFieldValue, messageKey, logger, isResponse);
     }
 
@@ -817,9 +816,8 @@ public class MPFS3Helper {
                                                                   Map<String, Object> payload, String messageKey,
                                                                   int index, ContextLogger logger, boolean isResponse,
                                                                   Object currentFieldValue) {
-        String presSignedUrl = String.valueOf(currentFieldValue);
-        return getURIFromURL(presSignedUrl).toSingle()
-                .flatMapMaybe(uri -> {
+        return Single.fromCallable(() -> String.valueOf(currentFieldValue))
+                .flatMapMaybe(presSignedUrl -> getURIFromURL(presSignedUrl).toSingle().flatMapMaybe(uri -> {
                     if (!isMPFS3Location(uri)) {
                         String fileName = index > -1
                                 ? fieldPathKey + "[" + index + "]"
@@ -836,11 +834,12 @@ public class MPFS3Helper {
                         payload.put(fieldNames.get(0), uri);
                         return Maybe.empty();
                     }
-                });
+                }));
     }
 
     /**
      * Traverse an array element found in the payload. Creates a temp field names list for each array member.
+     * Flattens the returned lists into a single list.
      *
      * @param fieldNames        List of field names representing the path to the field within the payload structure
      * @param fieldPathKey      String representation of the fields path to the fields in the payload structure
@@ -850,11 +849,13 @@ public class MPFS3Helper {
      * @param isResponse        Indicate whether this is a response message or not
      * @return List of pairs of File Destination S3 URI and its pre-signed URL
      */
-    private Maybe<List<Pair<String, String>>> traverseArrToReplaceWithUri(List<String> fieldNames, String fieldPathKey,
-                                                            ArrayList<Object> fieldArray,
-                                                      String messageKey, ContextLogger logger, boolean isResponse) {
+    private Maybe<List<Pair<String, String>>> traverseArrayToReplaceWithUri(List<String> fieldNames,
+                                                                            String fieldPathKey,
+                                                                            ArrayList<Object> fieldArray,
+                                                                            String messageKey,
+                                                                            ContextLogger logger,
+                                                                            boolean isResponse) {
         AtomicInteger arrayIndex = new AtomicInteger(0);
-
         return Observable.fromIterable(fieldArray).flatMapMaybe(currentField -> {
             if (currentField instanceof Map) {
                 List<String> tempFieldNames = new ArrayList<>(fieldNames);
@@ -863,7 +864,8 @@ public class MPFS3Helper {
             } else {
                 return Maybe.empty();
             }
-        }).toList().flatMapMaybe(x -> Maybe.just(x.stream().flatMap(List::stream).collect(Collectors.toList())));
+        }).toList().flatMapMaybe(nestedLists -> Maybe.just(nestedLists.stream()
+                .flatMap(List::stream).collect(Collectors.toList())));
     }
 
     /**
@@ -898,8 +900,8 @@ public class MPFS3Helper {
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 if (currentField instanceof ArrayList) {
-                                    return traverseArr(fieldNames, (ArrayList<Object>) currentField, mpfs3Client,
-                                            payloadSchemaName);
+                                    return traverseArrayToReplaceWithUrl(fieldNames, (ArrayList<Object>) currentField,
+                                            mpfs3Client, payloadSchemaName);
                                 } else {
                                     return generatePreSignedUrlAndReplaceUri(fieldNames,
                                             (Map<String, Object>) currentField, mpfs3Client, payloadSchemaName);
@@ -924,8 +926,17 @@ public class MPFS3Helper {
                 });
     }
 
-    private Completable traverseArr(List<String> fieldNames, ArrayList<Object> fieldArray, MPFS3Client mpfs3Client,
-                                    String payloadSchemaName) {
+    /**
+     * Traverse an array field on the payload to generate pre-signed URLs and replace the URI values.
+     *
+     * @param fieldNames        List of field names representing the path to the field within the payload structure
+     * @param fieldArray        Field on payload that is an array
+     * @param mpfs3Client       MPF S3 Client
+     * @param payloadSchemaName Payload schema name
+     * @return Completable
+     */
+    private Completable traverseArrayToReplaceWithUrl(List<String> fieldNames, ArrayList<Object> fieldArray,
+                                                      MPFS3Client mpfs3Client, String payloadSchemaName) {
         return Observable.fromIterable(fieldArray).flatMapCompletable(currentField -> {
             if (currentField instanceof Map) {
                 List<String> tempFieldNames = new ArrayList<>(fieldNames);

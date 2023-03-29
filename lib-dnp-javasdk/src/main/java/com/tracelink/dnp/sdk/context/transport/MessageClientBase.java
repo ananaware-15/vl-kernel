@@ -32,6 +32,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -78,7 +79,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutb
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
-import static com.tracelink.dnp.sdk.utils.InternalHeadersUtils.copyHeaders;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -126,15 +126,9 @@ public class MessageClientBase {
         kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
     }
 
-    /**
-     * Copy constructor.
-     *
-     * @param client - Client to copy
-     * @param logger - Context logger
-     */
-    public MessageClientBase(MessageClientBase client, ContextLogger logger) {
+    protected MessageClientBase(MessageClientBase client, HeadersImpl headers, ContextLogger logger) {
         this.logger = logger;
-        this.header = copyHeaders(client.header).withLicensePlate(logger.getLicensePlate());
+        this.header = headers.getRequestHeader();
         this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext, client.vertx);
         this.moduleContext = client.moduleContext;
         this.vertx = client.vertx;

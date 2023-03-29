@@ -1016,14 +1016,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Flowable.fromIterable(pipelineRequestContexts)
                 .flatMapCompletable(pipelineRequestContext -> {
                     // subType validation is only needed for CREATE action
-                    if (!pipelineRequestContext.getObjectFromStore().isEmpty())     {
+                    if (!pipelineRequestContext.getObjectFromStore().isEmpty()) {
                         return Completable.complete();
                     }
 
                     JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
                     String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
                     contextLogger.debug("SubType checking" + Thread.currentThread().getName());
-                    if (requestedSubType != null & !requestedSubType.isBlank()) {
+                    if (requestedSubType != null && !requestedSubType.isBlank()) {
                         String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
                         int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
                         String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,

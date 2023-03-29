@@ -24,6 +24,8 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
@@ -515,6 +517,27 @@ public class MessageClientBase {
     }
 
     /**
+     * Unpauses a message flow with an updated payload.
+     *
+     * @param payload               Updated object information
+     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
+     * @param originalPublishedDate yyyyMMdd for paused message
+     * @param ownerId               OwnerID from paused message
+     * @return Completable if successful
+     */
+    protected Completable unpauseMessageFlowBase(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        return RequestMessageUtils.validateUnpauseRequestFields(
+                payload, messageProcessingId, originalPublishedDate, ownerId)
+                .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
+                        .flatMapCompletable(json -> {
+                            String relativeKey = String.join(
+                                    "/", originalPublishedDate, ownerId, messageProcessingId);
+                            return sendUpdatedMessageFlowForUnpause(json, relativeKey, new EventClientHolder(context));
+                        })));
+    }
+
+    /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
      *
      * @param messageType    - message type
@@ -751,20 +774,39 @@ public class MessageClientBase {
      * @param holder                        Object holding event client for large payload support
      * @return Completable for success of submitting the message
      */
+    private Completable sendKafkaMessage(
+            Message message, boolean validatePayload, boolean updatePayloadForPresignedUrls,
+            boolean wasMessagePreCreated, EventClientHolder holder) {
+        return mpfs3Helper.getS3Client(contextReqs, message)
+                .flatMapCompletable(client ->
+                        sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated,
+                                holder, client));
+    }
+
+    /**
+     * Submits the message to Kafka and S3. V2 implementation.
+     *
+     * @param message                       Message to submit
+     * @param validatePayload               Flag for validating the payload
+     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
+     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
+     * @param holder                        Object holding event client for large payload support
+     * @param s3Client                      S3 Client
+     * @return Completable for success of submitting the message
+     */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder) {
+                                         EventClientHolder holder, S3ClientRx s3Client) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
-                .andThen(Single.defer(() -> mpfs3Helper.getS3Client(contextReqs, message)))
-                .flatMap(client -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
-                                contextReqs, logger)
+                .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
+                                contextReqs, logger))
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
-                                ? updateMessagePayloadForUploadIfNeeded(message, client, mpfs3Helper, holder)
+                                ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage ->
-                                        createOutboundMessageIfNeeded(updatedMessage, client, wasMessagePreCreated))
+                                        createOutboundMessageIfNeeded(updatedMessage, s3Client, wasMessagePreCreated))
                                 .flatMap(updatedMessage -> adapter
-                                        .uploadMessageToS3(updatedMessage, client, mpfs3Helper, wasMessagePreCreated)
+                                        .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
@@ -775,6 +817,39 @@ public class MessageClientBase {
                 .flatMap(record -> MPFKafkaProducer.getInstance().publishKafkaMessageNonTransactional(record))
                 .observeOn(Schedulers.io())
                 .ignoreElement();
+    }
+
+    /**
+     * Unpauses a message flow.
+     *
+     * @param payload       Updated payload info for unpause
+     * @param s3KeyRelative File path for existing paused message flow. Please validate prior to calling this method.
+     * @param holder        Object holding event client for large payload support
+     * @return Completable if successful
+     */
+    private Completable sendUpdatedMessageFlowForUnpause(
+            String payload, String s3KeyRelative, EventClientHolder holder) {
+        return mpfs3Helper.getS3Client(contextReqs, header)
+                .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
+                        .switchIfEmpty(Single.error(new BadRequestException(
+                                "Message being unpaused does not exist for " + s3KeyRelative)))
+                        .flatMap(bytes -> {
+                            String responseString = new String(bytes);
+                            logger.debug(() -> "Response string from s3: "
+                                    + MessageUtils.censorAuthZToken(responseString));
+                            return Json.decodeValueRelaxed(responseString, Message.class).toSingle();
+                        })
+                        .flatMapCompletable(pausedMessageFlow -> {
+                            if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
+                                return Completable.error(new BadRequestException(
+                                        "Message being unpaused is not a message flow: " + s3KeyRelative));
+                            } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
+                                return Completable.error(new BadRequestException(
+                                        "Message flow being unpaused is not in a paused state: " + s3KeyRelative));
+                            }
+                            pausedMessageFlow.setPayload(payload);
+                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);
+                        }));
     }
 
     /**

@@ -721,6 +721,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
                                 deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
+                .map(message -> assignUpdatedMessageFlowState(mpfIntermediateMessage, message))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey, mpfS3Client)
                         .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
@@ -737,6 +738,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .doOnError(err -> mpfIntermediateMessage.getContextLogger()
                         .error("Failed to update childList and context variables to S3 for file "
                                 + s3MessageKey, err));
+    }
+
+    /**
+     * Adds updated message flow state in case of pause, if applicable.
+     *
+     * @param mpfIntermediateMessage Request message
+     * @param message                Message being updated
+     * @return Message being updated
+     */
+    private static Message assignUpdatedMessageFlowState(
+            MPFIntermediateMessageV2 mpfIntermediateMessage, Message message) {
+        return Objects.nonNull(mpfIntermediateMessage.getMessage().getMessageFlow())
+                && StringUtils.equals(
+                mpfIntermediateMessage.getMessage().getMessageProcessingId(), message.getMessageProcessingId())
+                ? message.withMessageFlow(mpfIntermediateMessage.getMessage().getMessageFlow())
+                : message;
     }
 
     /**

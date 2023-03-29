@@ -194,7 +194,13 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     }
 
     private Map<String, Object> convertVertxMultiMapIntoMap(io.vertx.reactivex.core.MultiMap headers) {
-        return headers.entries().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return headers.entries()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (headerValue1, headerValue2) -> {
+                    logger.warn(String.format("Found duplicate header values [%s/%s], will concatenate them",
+                            headerValue1, headerValue2));
+                    return headerValue1 + "," + headerValue2;
+                }));
     }
 
     private void logRequest(String host, String path, JsonObject data, Map<String, Object> customHeaders) {

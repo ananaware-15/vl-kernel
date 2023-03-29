@@ -954,7 +954,7 @@ public class MPFBaseUtil {
                         "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
         //TODO remove param
-//        return Stream.of("data|doubleNestedFieldArray|nestedFields|testPresignedUrl")
+//        return Stream.of("data|nestedFieldArray|testPresignedUrl")
 //                .collect(Collectors.toList());
     }
 

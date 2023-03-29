@@ -71,7 +71,6 @@ public class TLMessagePipelineManager {
      * @param moduleContext ModuleContext to update with
      */
     protected void updateModuleContextAndLogger(ModuleContext moduleContext) {
-        String appName = this.moduleContext.getAppName();
         this.moduleContext = moduleContext;
         contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         contextLogger.info("Updated moduleContext for TLMessagePipelineManager for app: {}",

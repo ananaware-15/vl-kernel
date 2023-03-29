@@ -791,6 +791,7 @@ public class MessageClientBase {
      * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
      * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
      * @param holder                        Object holding event client for large payload support
+     * @param s3Client                      S3 Client
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
@@ -821,8 +822,9 @@ public class MessageClientBase {
     /**
      * Unpauses a message flow.
      *
+     * @param payload       Updated payload info for unpause
      * @param s3KeyRelative File path for existing paused message flow. Please validate prior to calling this method.
-     * @param holder       Object holding event client for large payload support
+     * @param holder        Object holding event client for large payload support
      * @return Completable if successful
      */
     private Completable sendUpdatedMessageFlowForUnpause(

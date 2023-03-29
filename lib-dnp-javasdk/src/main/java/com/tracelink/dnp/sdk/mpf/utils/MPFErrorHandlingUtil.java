@@ -42,6 +42,7 @@ import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
+import io.vertx.core.json.Json;
 import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -381,7 +382,8 @@ public class MPFErrorHandlingUtil {
                 return Single.error(err);
             }
         }).flatMap(errorResponseMessage -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(errorResponseMessage)
-                        ? MessageUtils.getPayloadToUpdateForOutgoingMessage(errorResponseMessage)
+                        ? MessageUtils.getPayloadToUpdateForIncomingMessage(errorResponseMessage.getPayload(),
+                                errorResponseMessage.getPayloadSchemaName())
                         .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                                 .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
                                         payloadToUpdateAndSchemaName.getRight())
@@ -394,7 +396,8 @@ public class MPFErrorHandlingUtil {
                                                     payloadToUpdateAndSchemaName.getRight(),
                                                     mpfS3Client, messageV2.getContextLogger(),
                                                     errorResponseMessage)
-                                            .toSingleDefault(errorResponseMessage);
+                                            .toSingleDefault(errorResponseMessage.withPayload(
+                                                    Json.encode(payloadToUpdateAndSchemaName.getLeft())));
                                 }))
                         .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                                 errorResponseMessage, moduleContext, messageV2.getContextLogger(),

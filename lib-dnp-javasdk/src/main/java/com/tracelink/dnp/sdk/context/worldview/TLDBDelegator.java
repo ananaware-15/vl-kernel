@@ -1023,7 +1023,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
                     String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
                     contextLogger.debug("SubType checking" + Thread.currentThread().getName());
-                    if (requestedSubType != null) {
+                    if (requestedSubType != null & !requestedSubType.isBlank()) {
                         String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
                         int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
                         String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,

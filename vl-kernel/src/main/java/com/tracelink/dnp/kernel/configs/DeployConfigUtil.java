@@ -153,8 +153,13 @@ public class DeployConfigUtil {
      * @return - a list of ModuleContext that contains all valid module information
      */
     public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig, String deploymentName) {
-
+        logger.info("TL-1584 before createModuleContexts, manifestId=[{}], projectId=[{}]",
+                applicationConfig.getManifests().get(0).getManifestIdentifier(),
+                applicationConfig.getManifests().get(0).getProjectIdentifier());
         List<ModuleContext> moduleContextList = createModuleContextsFromManifests(applicationConfig, deploymentName);
+        logger.info("TL-1584 after createModuleContexts, manifestId=[{}], projectId=[{}]",
+                moduleContextList.get(0).getManifestId(),
+                moduleContextList.get(0).getProjectId());
 
         if (moduleContextList.isEmpty()) {
             logger.warn("moduleContextList is empty, something wrong?");

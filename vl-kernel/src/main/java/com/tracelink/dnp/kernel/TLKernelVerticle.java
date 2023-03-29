@@ -7,7 +7,7 @@ import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.MPFVersion;
+
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
@@ -754,6 +754,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         deploymentDataList.forEach(dd -> {
             var moduleContext = dd.getModuleContext();
+            kernelLogger.info("Module Context AppId=[{}], moduleName=[{}], projectId=[{}]",
+                    moduleContext.getApplicationId(), moduleContext.getModuleName(), moduleContext.getProjectId());
 
             var appDefOpt = applications.stream()
                     .filter(app -> app.getApplicationIdentifier().equals(moduleContext.getApplicationId()))
@@ -762,7 +764,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
             RuntimeApplicationDefinitionTypeDefinition appDef;
             if (appDefOpt.isPresent()) {
                 appDef = appDefOpt.get();
+                kernelLogger.info("TL-1584 Taking appDefOpt!");
             } else {
+                kernelLogger.info("TL-1584 not Taking appDefOpt!");
                 appDef = new RuntimeApplicationDefinitionTypeDefinition()
                         .withApplicationIdentifier(moduleContext.getApplicationId());
                 applications.add(appDef);
@@ -774,10 +778,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .findFirst();
             if (modManifestOpt.isPresent()) {
                 moduleInformationList = modManifestOpt.get().getModuleInformation();
+                kernelLogger.info("TL-1584 Taking modManifestOpt!");
             } else {
                 RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
-                            .withManifestIdentifier(moduleContext.getManifestId())
+                        .withManifestIdentifier(moduleContext.getManifestId())
                         .withProjectIdentifier(moduleContext.getProjectId());
+                kernelLogger.info("TL-1584 Not Taking modManifestOpt! manifestId=[{}], projectId=[{}]",
+                        moduleManifest.getManifestIdentifier(), moduleManifest.getProjectIdentifier());
                 appDef.getManifests().add(moduleManifest);
                 moduleInformationList = moduleManifest.getModuleInformation();
             }

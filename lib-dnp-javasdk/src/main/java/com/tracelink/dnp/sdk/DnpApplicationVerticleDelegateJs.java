@@ -206,6 +206,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withScanRecord(scanRecord)
+                        .withApplicationCoordinator(parent.getApplicationCoordinator())
                         .withPipelineManager(parent.getPipelineManagerRegistry()
                                 .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                         .buildJs())

@@ -66,7 +66,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.linkingOff = ImmutableSet.copyOf(emptyIfNull(mod.getLinkingOff()));
 
         this.coordinator = coordinator;
-        if (coordinator != null) {
+        if (Objects.nonNull(coordinator)) {
             this.entity = new JavaScriptAppModuleEntity(moduleContext, mod.getModuleFileName(), DEFAULT_EXPORTS);
         } else {
             this.entity = null;

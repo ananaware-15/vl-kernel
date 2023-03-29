@@ -12,19 +12,24 @@ import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+
+import java.util.Objects;
 
 /**
  * The class for V2 Javascript activity message processor
  * Created by itopping 22Dec2021
  */
 public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 implements DnpMessageProcessorJsV2 {
+
+    private final JavaScriptHandlerEntity<TLActivityReturnV2> entity;
     private final JsMessageHandlerEntityV2<TLActivityReturnV2> messageHandler;
 
     /**
@@ -34,6 +39,14 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
      */
     public DnpActivityProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+
+        if (Objects.nonNull(coordinator)) {
+            entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                    DEFAULT_EXPORTS, TLActivityReturnV2.class);
+        } else {
+            entity = null;
+        }
+
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
@@ -63,9 +76,8 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(verifyResult -> {
                     Timer.Sample sample = Timer.start();
-                    return messageHandler.processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
-                                    new SingleMessageImplJs(mpfIntermediateMessage, payload),
-                                    TLActivityReturnV2.class)
+                    return processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
+                            new SingleMessageImplJs(mpfIntermediateMessage, payload))
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ACTIVITY_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
@@ -73,5 +85,14 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
                                     ? Single.error(new MPFBadRequestException("TLActivityReturnV2 is empty"))
                                     : Single.just(response));
                 });
+    }
+
+    private Single<TLActivityReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        long timeout = getExecuteTimeout();
+        if (Objects.nonNull(entity)) {
+            return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
+        } else {
+            return messageHandler.processMessage(context, payloadWrapper, TLActivityReturnV2.class);
+        }
     }
 }

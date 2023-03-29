@@ -12,12 +12,16 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+
+import java.util.Objects;
 
 /**
  * The class for V2 Javascript decider error processor
@@ -25,6 +29,8 @@ import io.reactivex.Single;
  */
 public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderErrorMessageProcessorV2
         implements DnpMessageProcessorJsV2 {
+
+    private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
     private final JsMessageHandlerEntityV2<TLDeciderReturnV2> messageHandler;
 
     /**
@@ -34,6 +40,14 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      */
     public DnpDeciderErrorMessageMessageProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
+
+        if (Objects.nonNull(coordinator)) {
+            entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                    DEFAULT_EXPORTS, TLDeciderReturnV2.class);
+        } else {
+            entity = null;
+        }
+
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
@@ -63,9 +77,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(verifyResult -> {
                     Timer.Sample sample = Timer.start();
-                    return messageHandler.processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
-                                    new SingleMessageImplJs(mpfIntermediateMessage, payload),
-                                    TLDeciderReturnV2.class)
+                    return processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
+                                    new SingleMessageImplJs(mpfIntermediateMessage, payload))
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
@@ -73,5 +86,14 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                                     ? Single.error(new MPFBadRequestException("TL Decider Error return is empty"))
                                     : Single.just(response));
                 });
+    }
+
+    private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        long timeout = getExecuteTimeout();
+        if (Objects.nonNull(entity)) {
+            return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
+        } else {
+            return messageHandler.processMessage(context, payloadWrapper, TLDeciderReturnV2.class);
+        }
     }
 }

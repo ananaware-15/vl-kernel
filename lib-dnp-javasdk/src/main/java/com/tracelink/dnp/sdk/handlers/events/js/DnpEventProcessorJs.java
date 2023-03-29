@@ -61,7 +61,7 @@ public class DnpEventProcessorJs
         var moduleContext = builder.getModuleContext();
 
         this.coordinator = builder.getApplicationCoordinator();
-        if (coordinator != null) {
+        if (Objects.nonNull(coordinator)) {
             entity = new JavaScriptHandlerEntity<>(moduleContext, handlerInfo, DEFAULT_EXPORTS, GenericTLObject.class);
         } else {
             entity = null;

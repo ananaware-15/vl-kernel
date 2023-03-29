@@ -42,8 +42,9 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
     private static final String SLACK_HOST = "hooks.slack.com";
-    private static final String ECHO_SERVER_HOST = "10.218.102.18"; // TODO remove
-    private static final List<String> DEFAULT_WHITELIST = Arrays.asList(SLACK_HOST, ECHO_SERVER_HOST);
+    private static final String ECHO_SERVER_HOST = "10.218.102.18";              // TODO remove
+    private static final String TL_EVENTS_HOST = "devtest03-opus.tracelink.com"; // TODO remove
+    private static final List<String> DEFAULT_WHITELIST = Arrays.asList(SLACK_HOST, ECHO_SERVER_HOST, TL_EVENTS_HOST);
 
     /**
      * Construct a HttpsClientRxImpl.

@@ -180,6 +180,12 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
                 .doOnError(ex -> logger.error("Fail to send request message", ex));
     }
 
+    @Override
+    public Completable unpauseMessageFlow(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        return unpauseMessageFlowBase(payload, messageProcessingId, originalPublishedDate, ownerId);
+    }
+
     /**
      * Cannot be called from message handlers.
      * Submits a timer to publish a fact at a later time.

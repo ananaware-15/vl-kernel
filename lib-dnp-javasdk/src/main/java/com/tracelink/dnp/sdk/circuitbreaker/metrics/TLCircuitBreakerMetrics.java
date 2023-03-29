@@ -54,4 +54,12 @@ public interface TLCircuitBreakerMetrics {
      * @param sample - Startup timer sample
      */
     void recordStartup(Timer.Sample sample);
+
+    /**
+     * Records the time it takes the circuit breaker to start.
+     *
+     * @param amount - Duration of startup
+     * @param unit   - Time unit for the amount being recorded
+     */
+    void recordStartup(long amount, TimeUnit unit);
 }

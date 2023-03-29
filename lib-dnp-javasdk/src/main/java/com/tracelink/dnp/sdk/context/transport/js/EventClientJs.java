@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -26,8 +27,8 @@ public class EventClientJs {
         this.jsJava = jsJava;
     }
 
-    EventClientJs(EventClientJs clientJs, ContextLogger logger) {
-        this.delegate = new EventClientRxImpl(clientJs.delegate, logger);
+    EventClientJs(EventClientJs clientJs, Headers headers, ContextLogger logger) {
+        this.delegate = new EventClientRxImpl(clientJs.delegate, headers, logger);
         this.jsJava = clientJs.jsJava;
     }
 

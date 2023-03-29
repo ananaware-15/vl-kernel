@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.83.0</version>
+            <version>1.84.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -191,7 +191,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.25.0</version>
+            <version>1.26.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -770,7 +770,7 @@
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v3</param>
 
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
-                        <param>schemas/types/message-service-manager:timerPayload:v1</param>
+                        <param>schemas/types/message-service-manager:timerMessagePayload:v2</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                         <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>

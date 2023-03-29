@@ -16,6 +16,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vavr.CheckedFunction0;
 import org.apache.commons.collections4.SetUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
 import java.util.List;
@@ -71,8 +72,8 @@ public class TLCircuitBreaker implements Closeable {
         // Setup metrics
         String metricDisplayName = getMetricsDisplayName();
         logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
-        this.circuitBreakerMetrics =
-                new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getMetricRegistry(), metricDisplayName);
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getMetricRegistry(),
+                builder.getType(), metricDisplayName);
 
         long waitDuration = builder.getConfig().getMaxWaitDurationInHalfOpenStateMs();
         if (waitDuration > 0) {
@@ -400,9 +401,9 @@ public class TLCircuitBreaker implements Closeable {
             name = parts[parts.length - 1];
 
             Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-            String displayName = matcher.find() ? matcher.group(1) : name;
-            if (displayName.startsWith("TL") && !displayName.equals("TLDB")) {
-                displayName = displayName.replaceFirst("TL", "");
+            String displayName = matcher.find() ? matcher.group(1).toLowerCase() : name;
+            if (displayName.regionMatches(true, 0, "TL", 0, 2) && !displayName.equals("tldb")) {
+                displayName = StringUtils.uncapitalize(displayName.substring(2));
             }
             return displayName;
         } else {

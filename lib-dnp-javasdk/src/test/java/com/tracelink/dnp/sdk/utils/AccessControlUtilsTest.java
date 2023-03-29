@@ -41,7 +41,7 @@ public class AccessControlUtilsTest {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
         TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);
-        Mockito.when(registry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(breaker);
+        Mockito.when(registry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenReturn(breaker);
     }
 
     @Test

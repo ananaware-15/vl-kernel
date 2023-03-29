@@ -313,7 +313,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     QueryBuilders.queryStringQuery(queryStringSB.toString()),
                                     queryObject);
 
-                    if (ESLogicalOperatorEnum.OR.toString().equals(logicalOperator)) {
+                    if (logicalOperator == ESLogicalOperatorEnum.OR) {
                         innerBoolQueryBuilder.should(innerQueryStringBuilder);
                     } else {
                         innerBoolQueryBuilder.must(innerQueryStringBuilder);
@@ -325,7 +325,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
                             QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
 
-                    if (ESLogicalOperatorEnum.OR.toString().equals(logicalOperator)) {
+                    if (logicalOperator == ESLogicalOperatorEnum.OR) {
                         innerBoolQueryBuilder.should(nestedQueryBuilder);
                     } else {
                         innerBoolQueryBuilder.must(nestedQueryBuilder);

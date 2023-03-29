@@ -816,7 +816,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return combined schemaIds query
      */
     protected Single<String> createSchemaQuery(String[] schemaIds) {
-        Single<List<String>> singleOfSchemaIdsQuery = findSchemaIdsQuery(schemaIds);
+        Single<List<String>> singleOfSchemaIdsQuery = constructSchemaIdsAndAclQuery(schemaIds);
         return singleOfSchemaIdsQuery
                 .map(schemaIdsQueryList ->
                         schemaIdsQueryList
@@ -833,28 +833,28 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param schemaIds schemaIds to be queried
      * @return list of schemaId query
      */
-    private Single<List<String>> findSchemaIdsQuery(String[] schemaIds) {
+    private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
                 throw new BadRequestException(SCHEMA_ID + " cannot be empty");
             }
-            return Observable.empty();
+            return Completable.complete();
         }).andThen(Observable
                 .fromArray(schemaIds)
-                .doOnNext((schemaId) -> {
+                .map((schemaId) -> {
                     if (schemaValidator.getSchema(schemaId) == null) {
                         throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
                     }
+                    return new StringBuilder()
+                            .append("(")
+                            .append(SCHEMA_ID)
+                            .append(":\"")
+                            .append(schemaId)
+                            .append("\"")
+                            .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
+                            .append(")")
+                            .toString();
                 })
-                .map((schemaId) -> new StringBuilder()
-                        .append("(")
-                        .append(SCHEMA_ID)
-                        .append(":\"")
-                        .append(schemaId)
-                        .append("\"")
-                        .append(!PropertiesUtils.isLocal() ? injectAccessControl(schemaId) : "")
-                        .append(")")
-                        .toString())
                 .toList());
     }
 

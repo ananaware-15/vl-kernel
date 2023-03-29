@@ -15,11 +15,13 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
-import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.MessageFlowStatusTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.WorkflowManagerPausedMessageFlowV1;
+import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.utils.parser.Json;
 
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -33,7 +35,6 @@ import java.util.stream.Collectors;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -88,7 +89,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         .onErrorResumeNext(error -> error instanceof MessageFlowProcessingException
                                 ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage()))
                                 : Single.error(error))
-                        .map(serviceTypePair -> formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
+                        .flatMap(serviceTypePair ->
+                                formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
     }
 
     /**
@@ -163,7 +165,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
         }
         mfStatus.setPaused(true);
-        context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions"
+        context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
                 + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
@@ -217,6 +219,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private Single<Boolean> performTransition(
             DnpContextRx context, TLMessageFlowState mfStatus, CommonConditionV1 condition) {
+        mfStatus.setPaused(false);
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
         return WorldviewWorkflowHelper.startTransition(condition, context, redisClient);
@@ -262,23 +265,24 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<Boolean> invokeConditionHandler(
             DnpContextRx context, CommonConditionV1 condition, SingleMessage<? extends TLObject> message,
             TLMessageFlowState mfStatus, WorkflowUtils.WorkflowState nextState) {
-        condition.withId(message.getMessageProcessingId())
-                .withData(new Data()
-                        .withObjectType(mfStatus.getWorkflowObjectType())
-                        .withPayloadRef(Json.encode(message.getPayload()))
-                        .withFromState(new WorkflowState()
-                                .withBaseState(mfStatus.getCurrentBaseState())
-                                .withSubState(mfStatus.getCurrentSubState()))
-                        .withToState(new WorkflowState()
-                                .withBaseState(nextState.getBaseState())
-                                .withSubState(nextState.getSubState())));
-        //The Begin transition has no conditions, and can only transition to 1 state.
-        //The code needs to execute this far to populate the condition object for the transition handling.
-        return StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
-                : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
-                .andThen(Single.just(true))
-                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
-                        ? Single.just(false) : Single.error(error));
+        return Json.encode(message.getPayload()).toSingle()
+                .map(payload -> condition.withId(message.getMessageProcessingId())
+                        .withData(new Data()
+                                .withObjectType(mfStatus.getWorkflowObjectType())
+                                .withPayloadRef(payload)
+                                .withFromState(new WorkflowState()
+                                        .withBaseState(mfStatus.getCurrentBaseState())
+                                        .withSubState(mfStatus.getCurrentSubState()))
+                                .withToState(new WorkflowState()
+                                        .withBaseState(nextState.getBaseState())
+                                        .withSubState(nextState.getSubState()))))
+                //The Begin transition has no conditions, and can only transition to 1 state.
+                //The code needs to execute this far to populate the condition object for the transition handling.
+                .flatMap(ign -> StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
+                        : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
+                                .andThen(Single.just(true))
+                                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                                        ? Single.just(false) : Single.error(error)));
     }
 
     /**
@@ -341,29 +345,32 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param serviceTypePair Where to send MF next
      * @return Response
      */
-    private static TLDeciderReturnV2 formatMessageFlowReturn(
+    private static Single<TLDeciderReturnV2> formatMessageFlowReturn(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
             TLMessageFlowState mfStatus) {
-        TLDeciderReturnV2 response = new TLDeciderReturnV2()
-                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        if (StringUtils.equals(PAUSE_ERROR, serviceTypePair.getLeft())) {
-            response.withFact(buildPauseFact(context, message, serviceTypePair, mfStatus));
-        } else {
-            context.log().debug("Where is MF going now? : {}=|={}",
-                    serviceTypePair.getLeft(), serviceTypePair.getRight());
-            //DECIDER_RESPONSE here to main handler to continue workflow or to send message to end workflow handler.
-            // If BSTPA is being invoked, check message type and update action to SEND_REQUEST accordingly.
-            TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
-            deciderMessage.setMessageService(serviceTypePair.getLeft());
-            deciderMessage.setMessageType(serviceTypePair.getRight());
-            deciderMessage.setPayload(message.getPayload());
-            response.withRequest(deciderMessage);
-            if (!StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, serviceTypePair.getRight())) {
-                response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-            }
-        }
-        context.log().debug("End processing for MF ID: " + message.getMessageProcessingId());
-        return response;
+        return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
+                .flatMap(response -> {
+                    if (StringUtils.equals(PAUSE_ERROR, serviceTypePair.getLeft())) {
+                        return buildPauseFact(context, message, serviceTypePair, mfStatus)
+                                .map(response::withFact);
+                    } else {
+                        context.log().debug("Where is MF going now? : {}=|={}",
+                                serviceTypePair.getLeft(), serviceTypePair.getRight());
+                        //DECIDER_RESPONSE here to main handler to continue workflow or to send message to end workflow.
+                        // If BSTPA is being invoked, check message type and update action to SEND_REQUEST accordingly.
+                        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+                        deciderMessage.setMessageService(serviceTypePair.getLeft());
+                        deciderMessage.setMessageType(serviceTypePair.getRight());
+                        deciderMessage.setPayload(message.getPayload());
+                        response.withRequest(deciderMessage);
+                        if (!StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, serviceTypePair.getRight())) {
+                            response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+                        }
+                        return Single.just(response);
+                    }
+                })
+                .doOnSuccess(response ->
+                        context.log().debug("End processing for MF ID: {}", message.getMessageProcessingId()));
     }
 
     /**
@@ -375,27 +382,31 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param mfStatus        Message flow state information
      * @return Fact to publish
      */
-    private static TLFactMessageV2 buildPauseFact(
+    private static Single<TLFactMessageV2> buildPauseFact(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
             TLMessageFlowState mfStatus) {
         String pauseType = serviceTypePair.getRight();
         context.log().debug("MessageFlow paused and publishing fact: {}", pauseType);
-        WorkflowManagerPausedMessageFlowV1 pausePayload = new WorkflowManagerPausedMessageFlowV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv1.Data()
-                        .withPayload(Json.encode(message.getPayload()))
-                        .withFileS3Location(((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageS3Key())
-                        .withIsAbandoned(false)
-                        .withFlowPausedTimestamp(Instant.now().toEpochMilli())
-                        .withMessageFlowStatus(new MessageFlowStatusTypeDefinition()
-                                .withCurrentBaseState(mfStatus.getCurrentBaseState())
-                                .withCurrentSubState(mfStatus.getCurrentSubState())
-                                .withMessageTypeSentForBaseStateTransitionPostAction(
-                                        mfStatus.getMessageSentForBstpa())
-                                .withExecutionCompleteForSubStateTransitionPostAction(
-                                        mfStatus.getExecutionCompleteForSstpa())
-                                .withObjectTypeFullyQualifiedName(mfStatus.getWorkflowObjectType())));
-        return new TLFactMessageV2()
-                .withMessageType(pauseType)
-                .withPayload(pausePayload);
+        return Json.encode(message.getPayload()).toSingle()
+                .map(payload -> new WorkflowManagerPausedMessageFlowV2()
+                        .withData(new com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.Data()
+                                .withPayload(payload)
+                                .withMessageProcessingIdentifier(message.getMessageProcessingId())
+                                .withMessageOwnerIdentifier(context.headers().event().ownerId())
+                                .withOriginalPublishedDate(MPFS3Helper.getDateFromEpochTime(
+                                        message.getPayloadWrapper().getMessageProcessingStartedTime()))
+                                .withIsAbandoned(false)
+                                .withFlowPausedTimestamp(Instant.now().toEpochMilli())
+                                .withMessageFlowStatus(new MessageFlowStatusTypeDefinition()
+                                        .withCurrentBaseState(mfStatus.getCurrentBaseState())
+                                        .withCurrentSubState(mfStatus.getCurrentSubState())
+                                        .withMessageTypeSentForBaseStateTransitionPostAction(
+                                                mfStatus.getMessageSentForBstpa())
+                                        .withExecutionCompleteForSubStateTransitionPostAction(
+                                                mfStatus.getExecutionCompleteForSstpa())
+                                        .withObjectTypeFullyQualifiedName(mfStatus.getWorkflowObjectType()))))
+                .map(pausePayload -> new TLFactMessageV2()
+                        .withMessageType(pauseType)
+                        .withPayload(pausePayload));
     }
 }

@@ -40,6 +40,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -194,6 +195,31 @@ public class RequestMessageUtils {
             return Completable.error(new IllegalArgumentException("messageService on outgoing request is empty"));
         } else if (payload == null) {
             return Completable.error(new IllegalArgumentException("payload on outgoing request is empty"));
+        }
+        return Completable.complete();
+    }
+
+    /**
+     * Validates that the basic fields for an unpause request message aren't empty.
+     *
+     * @param payload               message payload to unpause
+     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
+     * @param originalPublishedDate YYYYMMDD for paused message
+     * @param ownerId               OwnerID from paused message
+     * @return Completable if valid
+     */
+    public static Completable validateUnpauseRequestFields(
+            TLObject payload, String messageProcessingId, String originalPublishedDate, String ownerId) {
+        if (StringUtils.isEmpty(messageProcessingId)) {
+            return Completable.error(new IllegalArgumentException(
+                    "messageProcessingId on outgoing unpause request is empty"));
+        } else if (StringUtils.isEmpty(originalPublishedDate)) {
+            return Completable.error(new IllegalArgumentException(
+                    "originalPublishedDate on outgoing unpause request is empty"));
+        } else if (StringUtils.isEmpty(ownerId)) {
+            return Completable.error(new IllegalArgumentException("ownerId on outgoing unpause request is empty"));
+        } else if (Objects.isNull(payload)) {
+            return Completable.error(new IllegalArgumentException("payload on outgoing unpause request is empty"));
         }
         return Completable.complete();
     }

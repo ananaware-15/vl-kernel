@@ -66,7 +66,7 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             sb.append("module.exports = { ");
             String prefix = "\n";
             for (var item : defaultExports) {
-                Pattern pattern = Pattern.compile("function\\s+" + item + "\\s+\\(");
+                Pattern pattern = Pattern.compile("function\\s+" + item + "\\s*\\(");
                 if (pattern.matcher(adaptedContents).find()) {
                     sb.append(prefix);
                     var export = format("  %s: %s", item, item);

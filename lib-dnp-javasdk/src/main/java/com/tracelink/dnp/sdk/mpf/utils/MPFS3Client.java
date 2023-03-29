@@ -245,7 +245,7 @@ public class MPFS3Client {
      * @param s3TypeEnum    s3 bucket type where message is saved.
      * @return String key
      */
-    public static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
+    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
                                           String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,

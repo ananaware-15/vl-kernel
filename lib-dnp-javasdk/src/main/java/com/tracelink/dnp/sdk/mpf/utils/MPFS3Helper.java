@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -604,13 +605,15 @@ public class MPFS3Helper {
         return Observable.fromIterable(sourcePresignedUrlFieldpaths).flatMapCompletable(sourcePresignedUrlFieldName -> {
             Timer.Sample sample = Timer.start();
             String destinationS3FileName = generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldName,
-                    message.getMessageProcessingId(), false);
+                    message.getMessageProcessingId(), message.getMessageClass().isResponse);
             String destinationS3ClientKeyRelative = generateKeyForS3ClientRx(destinationS3FileName,
                     message.getContext().getHeaders().getContext().getOwnerId(),
                     getDateFromEpochTime(message.getMessageProcessingStartedTime()));
             String destinationS3Key = generateS3KeyForV2Message(destinationS3FileName,
                     message.getContext().getHeaders().getContext().getOwnerId(),
-                    message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace());
+                    message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
+                    MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                            ? S3TypeEnum.TRANSFER : S3TypeEnum.STATIC);
             return copyPresignedUrlToMPFS3Location(sourcePresignedUrlFieldName, payload, payloadSchemaName,
                     destinationS3ClientKeyRelative, destinationS3Key, clientRx, logger, message)
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
@@ -703,21 +706,14 @@ public class MPFS3Helper {
                     List<String> fields = Arrays.stream(sourcePresignedUrlFieldPath
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
-                    return getUrlValueAndReplaceWithUri(fields, payload,
-                            MessageUtils.isOutgoingMessageMultiRegion(message) ? generateS3KeyForV2Message(
-                                    generateDestinationS3KeyForPresignedUrl(sourcePresignedUrlFieldPath,
-                                    message.getMessageProcessingId(), false),
-                                    message.getContext().getHeaders().getContext().getOwnerId(),
-                                    message.getMessageProcessingStartedTime(),
-                                    message.getContext().getHeaders().getDataspace(),
-                                    S3TypeEnum.TRANSFER) : destinationS3Key, logger)
+                    return getUrlValueAndReplaceWithUri(fields, payload, destinationS3Key, logger)
                             .flatMapCompletable(presignedUrl -> clientRx.copyPresignedURLObject(presignedUrl,
                                             S3TypeEnum.STATIC, destinationS3ClientKeyRelative)
-                                    .flatMap(putObjectResponse -> MessageUtils.isOutgoingMessageMultiRegion(message)
-                                            ? clientRx.copyPresignedURLObject(presignedUrl,
-                                            S3TypeEnum.TRANSFER, destinationS3ClientKeyRelative)
-                                            : Single.just(putObjectResponse))
-                                    .ignoreElement())
+                                    .flatMap(putObjectResponse ->
+                                            MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                                                    ? clientRx.copyPresignedURLObject(presignedUrl,
+                                                    S3TypeEnum.TRANSFER, destinationS3ClientKeyRelative)
+                                                    : Single.just(putObjectResponse)).ignoreElement())
                             .doOnEvent((resp) -> sample.stop(s3GeneratePresignedUrlTimer));
                 }).onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),

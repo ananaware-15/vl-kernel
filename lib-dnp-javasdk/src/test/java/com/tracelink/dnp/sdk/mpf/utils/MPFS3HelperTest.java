@@ -493,6 +493,32 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCopyPresignedUrlFileToS3Transfer() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3TransferLocation(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client, contextLogger, message)
+                .doOnComplete(() -> {
+                    List<String> expectedPresignedUrlValues =
+                            MPFBaseUtil.getPresignedUrlTestClassFieldNames("").stream().map(presignedUrl ->
+                                            getExpectedMPFS3Location(presignedUrl, message.getS3MessageKey(), false))
+                                    .collect(Collectors.toList());
+                    String updatedPayloadString = Json.encode(genericPayload).get();
+                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
+                            PresignedUrlTestClass.class).get();
+                    assertTrue(expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
+                            && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            message.getS3MessageKey(), false));
+                });
+    }
+
+    @Test
     public void testInvalidPresignedUrlFailure() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),

@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import net.minidev.json.JSONObject;
 import org.junit.Test;
 
 import java.util.Map;
@@ -93,7 +93,7 @@ public class JsPoolOptionsTest {
 
     @Test
     public void testConfigOptionsJsonObject() throws Throwable {
-        JSONObject jsonObject = new JSONObject();
+        JsonObject jsonObject = new JsonObject();
         jsonObject.put("maxTotal", 600);
         jsonObject.put("numTestsPerEvictionRun", 50);
 

@@ -549,8 +549,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertResult();
 
-        verify(adapter, never()).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
     }
@@ -584,7 +584,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertError(error -> StringUtils.contains(error.getMessage(), "payload"));
 
         verify(adapter, never()).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, never()).getUnmodeledObjectAsBytes(any(), any());
     }
@@ -601,7 +601,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused does not exist for"));
 
         verify(adapter, never()).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
     }
@@ -618,7 +618,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertError(error -> StringUtils.contains(error.getMessage(), "Message flow being unpaused is not in a paused state:"));
 
         verify(adapter, never()).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
     }
@@ -638,7 +638,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused is not a message flow:"));
 
         verify(adapter, never()).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
     }

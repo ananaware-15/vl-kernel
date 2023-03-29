@@ -141,7 +141,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                     }
                 })
                 .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
-                        parent.getContextPoolConductor()::getPoolForHandler))
+                        parent.getApplicationCoordinator(), parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
                 .map(TLApplicationModuleHolder.class::cast);
     }

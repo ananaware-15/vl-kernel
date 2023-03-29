@@ -38,17 +38,17 @@ public class GraalPerformanceTest extends JsVertxTestBase {
 
     @Test(timeout = 90000L)
     public void invokeJsOperationsTest() {
-        runJsOperationsTestLegacy(Language.JavaScriptLegacy);
-        runJsOperationsTestLegacy(Language.JavaScriptLegacy);
+        runJsOperationsTest(Language.JavaScriptLegacy);
+        runJsOperationsTest(Language.JavaScriptLegacy);
     }
 
     @Test(timeout = 90000L)
     public void invokeJsOperationsTestNewJs() {
-        runJsOperationsTestLegacy(Language.JavaScript);
-        runJsOperationsTestLegacy(Language.JavaScript);
+        runJsOperationsTest(Language.JavaScript);
+        runJsOperationsTest(Language.JavaScript);
     }
 
-    private void runJsOperationsTestLegacy(Language language) {
+    private void runJsOperationsTest(Language language) {
         String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName, language);
 

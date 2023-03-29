@@ -24,7 +24,11 @@ import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 public class HttpsClientRxImpl implements HttpsClientRx {

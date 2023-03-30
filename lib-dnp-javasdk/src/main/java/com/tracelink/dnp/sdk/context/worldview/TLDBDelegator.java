@@ -1012,7 +1012,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                           ContextLogger contextLogger) {
         // It acts as a request level cache to improve processing time in case of a large list of documents
         ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap<>();
-        TLDatabaseRx tlDatabaseRx = getDbInstance(contextLogger).blockingGet();
         return Flowable.fromIterable(pipelineRequestContexts)
                 .flatMapCompletable(pipelineRequestContext -> {
                     // subType validation is only needed for CREATE action
@@ -1032,7 +1031,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         // It gets called only once for the first PipelineRequestContext and then the result is
                         // stored in schemaVsSubTypeExistenceMap to prevent subsequent calls to getSchema for the
                         // remaining PipelineRequestContexts to improving performance.
-                        Completable completable = tlDatabaseRx.getSchema(requestedSchemaId, requestedSchemaVersion)
+                        Completable completable = getDbInstance(contextLogger)
+                                .flatMap(tlDatabaseRx -> tlDatabaseRx
+                                        .getSchema(requestedSchemaId, requestedSchemaVersion))
                                 .flatMapCompletable(schema -> {
                                     JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
                                     if (jsonNode.get("properties").get("subType") != null) {

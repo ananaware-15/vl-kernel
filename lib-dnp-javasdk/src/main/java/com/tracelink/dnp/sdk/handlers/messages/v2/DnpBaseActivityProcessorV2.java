@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -101,21 +102,18 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      TLActivityReturnV2 activityReturn) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
-                .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
-                .map(messageOptional -> messageOptional.map(List::of).orElseGet(List::of))
-                .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
+                .flatMapMaybe(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
+                .flatMapSingleElement(outgoingMessages -> updateMessagePayloadForOutgoingMessage(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
-                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
-                .flatMap(messages -> (messages.size() == 2
-                        ? saveOutboundMessageToHistory(messages.get(0), messages.get(1),
-                        mpfIntermediateMessage.getContextLogger())
-                        : Completable.complete())
-                        .toSingleDefault(messages))
-                .flatMap(this::filterOutMultiRegionMessages);
+                .flatMapSingleElement(message -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                        ? createOutboundActivityResponse(mpfIntermediateMessage, message)
+                        : Single.just(message))
+                .map(message -> List.of((MPFPayloadBase) message))
+                .switchIfEmpty(Single.just(List.of()));
     }
 
-    protected Single<Optional<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                            TLActivityReturnV2 activityReturn) {
+    protected Maybe<Message> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                 TLActivityReturnV2 activityReturn) {
         String messageService = mpfIntermediateMessage.getMessage().getStack().size() > 0
                 ? MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()) : null;
         boolean isOutboundMessage = (
@@ -146,28 +144,44 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
                         mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
-                .map(Optional::of)
-                : Single.just(Optional.empty());
+                .toMaybe()
+                : Maybe.empty();
     }
 
     /**
-     * Save the outbound request message to the history of the activity response message in its originating region
+     * Create the outbound request message and save it to the history of the activity response message
      *
-     * @param outgoingMessage Outgoing multi-region activity response message
-     * @param outboundMessage Outbound message wrapping the multi-region activity response
-     * @param logger          Context logger
-     * @return Completable once the history is updated.
+     * @param mpfIntermediateMessage intermediate processed message
+     * @param outgoingMessage        Outgoing multi-region activity response message
+     * @return Single of outbound message
      */
-    private Completable saveOutboundMessageToHistory(Message outgoingMessage, Message outboundMessage,
-                                                     ContextLogger logger) {
-        return mpfS3Helper.getAndDecodeS3File(outgoingMessage.determineS3MessageKey(), mpfS3Client, logger)
+    private Single<Message> createOutboundActivityResponse(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                           Message outgoingMessage) {
+        return getActivityUpdatedWithLatestHistory(outgoingMessage, mpfIntermediateMessage.getContextLogger())
+                .flatMap(updatedOutgoingMessage -> getTranslateClient(mpfIntermediateMessage)
+                        .flatMap(translateClient ->
+                                MultiRegionMessageUtils.createOutboundMessage(updatedOutgoingMessage, moduleContext,
+                                        mpfIntermediateMessage.getContextLogger(), Optional.ofNullable(translateClient),
+                                        mpfS3Helper, mpfS3Client))
+                        .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(updatedOutgoingMessage,
+                                outboundMessage, mpfS3Helper, mpfS3Client, mpfIntermediateMessage.getContextLogger())
+                                .toSingleDefault(outboundMessage)));
+    }
+
+    /**
+     * Get the latest history of the activity message from s3 to preserve on future writes.
+     *
+     * @param message activity message
+     * @param logger  context logger
+     * @return Updated activity message
+     */
+    private Single<Message> getActivityUpdatedWithLatestHistory(Message message, ContextLogger logger) {
+        return mpfS3Helper.getAndDecodeS3File(message.determineS3MessageKey(), mpfS3Client, logger)
                 .onErrorReturn(err -> {
                     logger.warn("Failed to get latest s3Details for request message, will use original s3Details.");
-                    return outgoingMessage;
+                    return message;
                 })
-                .flatMapCompletable(latestActivityMessage -> RequestMessageUtils.saveMessageToHistory(
-                        outgoingMessage.withS3Details(outboundMessage.getS3Details()
-                                .withHistory(latestActivityMessage.getS3Details().getHistory())),
-                        outboundMessage, mpfS3Helper, mpfS3Client, logger));
+                .map(latestActivityMessage -> message.withS3Details(message.getS3Details()
+                        .withHistory(latestActivityMessage.getS3Details().getHistory())));
     }
 }

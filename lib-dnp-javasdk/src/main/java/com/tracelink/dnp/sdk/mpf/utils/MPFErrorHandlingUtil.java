@@ -398,7 +398,7 @@ public class MPFErrorHandlingUtil {
                                                     errorResponseMessage)
                                             .toSingleDefault(MessageUtils
                                                     .getUpdatedPayloadForIncomingMessage(
-                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft()),
+                                                            errorResponseMessage.getPayload(),
                                                             payloadToUpdateAndSchemaName.getRight(),
                                                             Json.encode(payloadToUpdateAndSchemaName.getLeft())));
                                 }))

@@ -304,7 +304,7 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getS3MessageKey()),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -332,7 +332,7 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getS3MessageKey()),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -361,7 +361,7 @@ public class MessageClientJsTest extends JsTestBase {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getS3MessageKey()),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)

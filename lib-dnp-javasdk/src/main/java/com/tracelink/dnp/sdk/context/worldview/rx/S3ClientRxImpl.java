@@ -1026,13 +1026,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutObjectResponse> copyPresignedURLObject(String sourcePresignedUrl, S3TypeEnum destinationS3Type,
                                                             String destinationKeyRelative) {
+        System.out.println("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl: " + sourcePresignedUrl
+                + ", destinationS3Type: " + destinationS3Type + ", destinationKeyRelative: " + destinationKeyRelative);
         contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
                 destinationS3Type, destinationKeyRelative);
 
-        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT)
+                .doOnSuccess(resp -> System.out.println("Successfully copied object to " + destinationKeyRelative))
+                .doOnError(err -> System.out.println("Error copying " + err.getMessage()));
     }
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,
@@ -1062,6 +1066,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
+        System.out.println(String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s",
+                presignedUrl));
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 

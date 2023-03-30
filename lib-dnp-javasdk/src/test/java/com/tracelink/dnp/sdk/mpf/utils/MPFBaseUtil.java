@@ -939,7 +939,7 @@ public class MPFBaseUtil {
         return nestedFields;
     }
 
-    public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
+    public static List<String> getPresignedUrlTestClassFieldNames() {
         return Stream.of("mypresignedurl", "wfpresignedUrl", "dmPresignedURL",
                         "data|testPRESIGNEDURL", "data|yourPresignedURL",
                         "data|nestedField|testPresignedUrl", "data|nestedField|anotherPresignedUrl",
@@ -953,9 +953,6 @@ public class MPFBaseUtil {
                         "data|doubleNestedFieldArray|nestedFields|macpresignedUrl",
                         "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
-        //TODO remove param
-//        return Stream.of("data|nestedFieldArray|testPresignedUrl")
-//                .collect(Collectors.toList());
     }
 
     public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {

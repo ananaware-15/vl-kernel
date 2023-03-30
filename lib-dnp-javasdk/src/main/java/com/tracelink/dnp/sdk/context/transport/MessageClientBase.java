@@ -823,7 +823,7 @@ public class MessageClientBase {
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                     map,
                                     payloadToUpdate.getRight(),
-                                    message.getS3MessageKey(),
+                                    message,
                                     clientRx,
                                     logger);
                         }))

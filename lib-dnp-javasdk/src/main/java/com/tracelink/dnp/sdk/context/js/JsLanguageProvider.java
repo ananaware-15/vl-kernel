@@ -23,14 +23,4 @@ public class JsLanguageProvider {
                 ? Language.JavaScript
                 : Language.JavaScriptLegacy;
     }
-
-    /**
-     * Get the Language enum value for JavaScript apps.
-     *
-     * @param context - DNP context
-     * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
-     */
-    public static Language getLanguage(DnpContextJs context) {
-        return getLanguage(context.contextRx());
-    }
 }

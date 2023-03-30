@@ -806,7 +806,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 MessageS3Detail updatedS3Details = matchingMessage.getS3Details()
                         .withHistory(parentMessage.getS3Details().getHistory())
                         .withChildList(parentMessage.getS3Details().getChildList());
-                updatedMessage = matchingChildMessages.get(0).withS3Details(updatedS3Details);
+                updatedMessage = matchingMessage.withS3Details(updatedS3Details);
             }
         }
         return updatedMessage;

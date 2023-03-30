@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -22,19 +21,16 @@ public class HttpsClientJs {
 
     private final HttpsClientRx delegate;
     private final PolyglotInterop jsJava;
-    private final JsWrapper jsWrapper;
 
     /**
      * Construct a HttpsClientJs.
      *
      * @param delegate  - RX Delegate
      * @param jsJava    - JS to Java Translator (for standard objects)
-     * @param jsWrapper - JS to Java Translator (mainly for async objects such as Promise/Single)
      */
-    public HttpsClientJs(HttpsClientRx delegate, PolyglotInterop jsJava, JsWrapper jsWrapper) {
+    public HttpsClientJs(HttpsClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
-        this.jsWrapper = jsWrapper;
     }
 
     /**

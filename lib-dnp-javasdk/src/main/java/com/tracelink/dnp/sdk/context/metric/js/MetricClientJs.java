@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
@@ -31,18 +31,18 @@ import java.util.stream.Collectors;
 public class MetricClientJs {
 
     private final DefaultMetricRegistry metricRegistry;
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop interop;
     private final String moduleName;
 
     /**
      * Construct MetricClientJs.
      *
      * @param moduleContext - Module context
-     * @param jsWrapper     - JS wrapper
+     * @param interop       - Polyglot interop
      */
-    public MetricClientJs(ModuleContext moduleContext, JsWrapper jsWrapper) {
+    public MetricClientJs(ModuleContext moduleContext, PolyglotInterop interop) {
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        this.jsWrapper = jsWrapper;
+        this.interop = interop;
         this.moduleName = String.join(".", moduleContext.getAppName(), moduleContext.getModuleName());
     }
 
@@ -86,7 +86,7 @@ public class MetricClientJs {
     public CounterJs counter(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         Counter counter = metricRegistry.counter(moduleName, name, tagsList);
-        return new CounterJs(counter, jsWrapper);
+        return new CounterJs(counter, interop);
     }
 
     /**
@@ -148,7 +148,7 @@ public class MetricClientJs {
     public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         FunctionCounter counter = metricRegistry.counter(moduleName, name, obj, countFunction, tagsList);
-        return new FunctionCounterJs(counter, jsWrapper);
+        return new FunctionCounterJs(counter, interop);
     }
 
     /**
@@ -236,7 +236,7 @@ public class MetricClientJs {
     public DistributionSummaryJs summary(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         DistributionSummary summary = metricRegistry.summary(moduleName, name, tagsList);
-        return new DistributionSummaryJs(summary, jsWrapper);
+        return new DistributionSummaryJs(summary, interop);
     }
 
     /**
@@ -280,7 +280,7 @@ public class MetricClientJs {
     public TimerJs timer(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         Timer timer = metricRegistry.timer(moduleName, name, tagsList);
-        return new TimerJs(timer, jsWrapper);
+        return new TimerJs(timer, interop);
     }
 
     /**

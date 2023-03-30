@@ -50,7 +50,7 @@ public class JsWrapper {
      * @param object - Java object to access
      * @return Value for JavaScript
      */
-    public Value wrapPojoForJavaScript(Object object) {
+    private Value wrapPojoForJavaScript(Object object) {
         return Try.ofNullable(object)
                 .flatMap(obj -> Json.convertValue(obj, TypeReferences.MAP_STRING_OBJECT))
                 .map(this::wrapObject)
@@ -79,7 +79,7 @@ public class JsWrapper {
      * @return Value for JavaScript
      */
     @SuppressWarnings("unchecked")
-    public Value wrapListForJavaScript(List<?> list, boolean serializeElements) {
+    private Value wrapListForJavaScript(List<?> list, boolean serializeElements) {
         Try<List<Object>> serializedList = serializeElements
                 ? Json.convertValue(list, TypeReferences.LIST_OBJECT) // The convert turns any POJOs in the list to Maps
                 : Try.ofNullable((List<Object>) list);

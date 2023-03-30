@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -21,11 +21,11 @@ import java.util.Map;
 public class ConfigurationClientJs {
 
     private final ConfigurationClient delegate;
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop interop;
 
-    public ConfigurationClientJs(ConfigurationClient delegate, JsWrapper jsWrapper) {
+    public ConfigurationClientJs(ConfigurationClient delegate, PolyglotInterop interop) {
         this.delegate = delegate;
-        this.jsWrapper = jsWrapper;
+        this.interop = interop;
     }
 
     /**
@@ -204,7 +204,7 @@ public class ConfigurationClientJs {
     public Value getObject(String keyPath, Value defaultValue) {
         Object value = delegate.getValue(keyPath, Object.class);
         if (value != null) {
-            return jsWrapper.wrapForJavaScript(value);
+            return interop.toGuestObject(value);
         } else {
             return defaultValue;
         }
@@ -228,7 +228,7 @@ public class ConfigurationClientJs {
     @HostAccess.Export
     public Value getArray(String keyPath) {
         List<Object> values = delegate.getListValues(keyPath, Collections.emptyList(), Object.class);
-        return jsWrapper.wrapForJavaScript(values);
+        return interop.toGuestObject(values);
     }
 
     /**
@@ -255,7 +255,7 @@ public class ConfigurationClientJs {
     public Value getArray(String keyPath, Value defaultValue) {
         List<Object> values = delegate.getListValues(keyPath, null, Object.class);
         if (values != null) {
-            return jsWrapper.wrapForJavaScript(values);
+            return interop.toGuestObject(values);
         } else {
             return defaultValue;
         }

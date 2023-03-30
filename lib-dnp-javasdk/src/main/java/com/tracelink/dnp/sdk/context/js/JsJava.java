@@ -18,12 +18,9 @@ import java.nio.ByteBuffer;
  * class for transforming java objects to Javascript objects.
  */
 public class JsJava implements PolyglotInterop {
-    private Value createPromiseFunction;
-    private GraalContext context;
-    private ContextLogger logger;
-
-    public JsJava() {
-    }
+    private final Value createPromiseFunction;
+    private final GraalContext context;
+    private final ContextLogger logger;
 
     /**
      * Construct JsJava.
@@ -31,16 +28,16 @@ public class JsJava implements PolyglotInterop {
      * @param builder - Interop builder
      */
     public JsJava(PolyglotInteropBuilder builder) {
-        init((GraalContext) builder.getContext(), builder.getLogger());
+        this((GraalContext) builder.getContext(), builder.getLogger());
     }
 
     /**
-     * Initialize the JsJava.
+     * Construct the JsJava.
      *
      * @param context - GraalVM context
      * @param logger  - Logger
      */
-    public void init(GraalContext context, ContextLogger logger) {
+    JsJava(GraalContext context, ContextLogger logger) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
         this.context = context;
         this.logger = logger;

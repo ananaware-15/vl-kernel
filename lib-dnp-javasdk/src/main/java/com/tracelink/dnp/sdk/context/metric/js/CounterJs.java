@@ -4,7 +4,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.micrometer.core.instrument.Counter;
 import org.graalvm.polyglot.HostAccess;
 
@@ -15,8 +15,8 @@ public class CounterJs extends MeterJs {
 
     private final Counter delegate;
 
-    CounterJs(Counter delegate, JsWrapper jsWrapper) {
-        super(delegate, jsWrapper);
+    CounterJs(Counter delegate, PolyglotInterop interop) {
+        super(delegate, interop);
         this.delegate = delegate;
     }
 

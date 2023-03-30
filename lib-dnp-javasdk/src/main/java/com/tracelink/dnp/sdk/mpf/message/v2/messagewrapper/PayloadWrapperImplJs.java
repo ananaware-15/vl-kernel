@@ -17,7 +17,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -30,22 +30,25 @@ import java.util.Objects;
  */
 @JsClass(displayName = "PayloadWrapper")
 public class PayloadWrapperImplJs {
-    Message message;
-    PayloadWrapper.ResponseType responseType;
-    MessageErrorJs messageError;
-    GenericTLObject jsPayload;
+    private final Message message;
+    private final PayloadWrapper.ResponseType responseType;
+    private final MessageErrorJs messageError;
+    private final GenericTLObject jsPayload;
+    private final PolyglotInterop interop;
 
     /**
      * Constructor
      *
      * @param message Message
      * @param payload Decoded payload for the message
+     * @param interop Polyglot interoperability
      */
-    public PayloadWrapperImplJs(Message message, TLObject payload) {
+    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop) {
         this.message = message;
-        jsPayload = (GenericTLObject) payload;
-        responseType = PayloadWrapper.ResponseType.SUCCESS;
-        messageError = Objects.nonNull(message.getMessageError())
+        this.jsPayload = (GenericTLObject) payload;
+        this.interop = interop;
+        this.responseType = PayloadWrapper.ResponseType.SUCCESS;
+        this.messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
     }
@@ -57,11 +60,16 @@ public class PayloadWrapperImplJs {
      * @param payload      Decoded payload for the message
      * @param responseType Type of the incoming response message
      * @param messageError Error for the incoming response message
+     * @param interop      Polyglot interoperability
      */
-    public PayloadWrapperImplJs(Message message, TLObject payload, PayloadWrapper.ResponseType responseType,
-                                MessageError messageError) {
+    public PayloadWrapperImplJs(Message message,
+                                TLObject payload,
+                                PayloadWrapper.ResponseType responseType,
+                                MessageError messageError,
+                                PolyglotInterop interop) {
         this.message = message;
-        jsPayload = (GenericTLObject) payload;
+        this.jsPayload = (GenericTLObject) payload;
+        this.interop = interop;
         this.responseType = responseType;
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
@@ -73,7 +81,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
     @HostAccess.Export
     public Value getPayload() {
-        return new JsWrapper().wrapForJavaScript(jsPayload);
+        return interop.toGuestObject(jsPayload);
     }
 
     @JsFunction(description = "Get the message type for the message",
@@ -129,7 +137,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = MessageErrorJs.class, description = "Error details"))
     @HostAccess.Export
     public Value getMessageError() {
-        return new JsWrapper().wrapForJavaScript(messageError);
+        return interop.toGuestObject(messageError);
     }
 
     @JsFunction(description = "Get the PayloadSchemaName for a message",

@@ -1,20 +1,20 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.Value;
 
 public class JsonObjectCacheEntry extends CacheEntry<String> {
 
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop interop;
 
-    JsonObjectCacheEntry(JsonObject value, JsWrapper jsWrapper) {
+    JsonObjectCacheEntry(JsonObject value, PolyglotInterop interop) {
         super(value.toString());
-        this.jsWrapper = jsWrapper;
+        this.interop = interop;
     }
 
     @Override
     public Value getValue() {
-        return jsWrapper.wrapForJavaScript(new JsonObject(super.getValue().toString()).getMap());
+        return interop.toGuestObject(new JsonObject(super.getValue().toString()).getMap());
     }
 }

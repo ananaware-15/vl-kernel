@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.cache.js;
 
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.ImmutableMap;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -16,8 +17,8 @@ public class ContextLoadingCacheJS<K> extends ContextCacheJS<K> {
 
     private final LoadingCache<K, CacheEntry<?>> cache;
 
-    ContextLoadingCacheJS(LoadingCache<K, CacheEntry<?>> cache) {
-        super(cache);
+    ContextLoadingCacheJS(LoadingCache<K, CacheEntry<?>> cache, PolyglotInterop interop) {
+        super(cache, interop);
         this.cache = cache;
     }
 

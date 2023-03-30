@@ -58,7 +58,7 @@ public class JsWrapperTest extends JsTestBase {
     public void testWrapPojoForJavaScript() {
         MyPojo myPojo = generateMyPojo(23);
 
-        Value value = jsWrapper.wrapPojoForJavaScript(myPojo);
+        Value value = jsWrapper.wrapForJavaScript(myPojo);
         assertThat(value, is(notNullValue()));
         assertThat(value.isProxyObject(), is(true));
 
@@ -93,10 +93,10 @@ public class JsWrapperTest extends JsTestBase {
     @Test
     public void testWrapListForJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 5))
-                .mapToObj(i -> generateMyPojo(i))
+                .mapToObj(JsWrapperTest::generateMyPojo)
                 .collect(Collectors.toList());
 
-        Value value = jsWrapper.wrapListForJavaScript(myPojos, true);
+        Value value = jsWrapper.wrapForJavaScript(myPojos, true);
         assertThat(value, is(notNullValue()));
 
         List<Object> list = value.as(TLProxyArray.class).raw();
@@ -148,7 +148,7 @@ public class JsWrapperTest extends JsTestBase {
     @Test
     public void testListInJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 6))
-                .mapToObj(i -> generateMyPojo(i))
+                .mapToObj(JsWrapperTest::generateMyPojo)
                 .collect(Collectors.toList());
 
         PolicyClientJs policyClient = PowerMockito.mock(PolicyClientJs.class);

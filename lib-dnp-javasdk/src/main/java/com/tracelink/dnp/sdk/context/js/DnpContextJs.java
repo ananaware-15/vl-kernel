@@ -39,7 +39,6 @@ import org.graalvm.polyglot.HostAccess;
 public class DnpContextJs implements DnpGuestContext, TLContext {
 
     private final JsInteropDelegate jsInteropDelegate;
-    private final JsWrapper jsWrapper;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
@@ -64,12 +63,11 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
      */
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
         this.jsInteropDelegate = new JsInteropDelegate();
-        this.jsWrapper = new JsWrapper();
-        this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
+        this.configuration = new ConfigurationClientJs(delegate.configuration(), jsInteropDelegate);
         this.headers = delegate.headers();
-        this.instanceCacheClient = new InstanceCacheClientJS(moduleContext);
+        this.instanceCacheClient = new InstanceCacheClientJS(moduleContext, jsInteropDelegate);
         this.logger = new ContextLoggerJs(delegate.log());
-        this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
+        this.metricClient = new MetricClientJs(moduleContext, jsInteropDelegate);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsInteropDelegate);
         this.secretClient = new SecretClientJs(delegate.secret(), jsInteropDelegate);
         this.timerClient = new TimerClientJs(delegate.timer());
@@ -77,7 +75,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
         this.translateClient = delegate.translate();
-        this.httpsClient = new HttpsClientJs(delegate.https(), jsInteropDelegate, jsWrapper);
+        this.httpsClient = new HttpsClientJs(delegate.https(), jsInteropDelegate);
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -90,7 +88,6 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
         this.jsInteropDelegate = contextJs.jsInteropDelegate;
-        this.jsWrapper = contextJs.jsWrapper;
         this.configuration = contextJs.configuration;
         this.headers = new HeadersImpl(contextJs.headers, logger);
         this.instanceCacheClient = contextJs.instanceCacheClient;
@@ -187,7 +184,11 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     }
 
     public JsWrapper getJsWrapper() {
-        return jsWrapper;
+        return new JsWrapper();
+    }
+
+    public PolyglotInterop getPolyglotInterop() {
+        return jsInteropDelegate;
     }
 
     @JsFunction(description = "Retrieves the Configuration client.",

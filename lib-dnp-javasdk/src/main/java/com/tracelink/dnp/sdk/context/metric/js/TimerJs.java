@@ -4,10 +4,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.models.js.JsGeneric;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.HostAccess;
@@ -23,8 +21,8 @@ public class TimerJs extends MeterJs {
 
     private final Timer delegate;
 
-    TimerJs(Timer delegate, JsWrapper jsWrapper) {
-        super(delegate, jsWrapper);
+    TimerJs(Timer delegate, PolyglotInterop interop) {
+        super(delegate, interop);
         this.delegate = delegate;
     }
 

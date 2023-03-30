@@ -440,7 +440,8 @@ public abstract class TLDBClientBase {
         if (exception instanceof LuceneInternalIndexNameMissingException) {
             var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
             var subTypes = ((LuceneInternalIndexNameMissingException) exception).getSubTypes();
-            var schemaIdsAndSubTypes = subTypes.stream()
+            List<Pair<String, String>> schemaIdsAndSubTypes = subTypes.isEmpty()
+                    ? List.of(Pair.of(schemaId, null)) : subTypes.stream()
                     .map(subType -> Pair.of(schemaId, subType)).collect(Collectors.toList());
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,

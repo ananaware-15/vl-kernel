@@ -24,7 +24,7 @@ import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +46,11 @@ public class HttpsClientRxImpl implements HttpsClientRx {
     private static final String CONTENT_LENGTH_KEY = "Content-Length";
     private static final String CONTENT_TYPE_KEY = "Content-Type";
     private static final String SLACK_HOST = "hooks.slack.com";
-    private static final List<String> DEFAULT_WHITELIST = Collections.singletonList(SLACK_HOST);
+    private static final String DEVTEST03_OPUS_HOST = "devtest03-opus.tracelink.com";
+    private static final String PLATTEST03_OPUS_HOST = "plattest03-opus.tracelink.com";
+    private static final String PLATTESTFKT03_OPUS_HOST = "plattestfkt03-opus.tracelink.com";
+    private static final List<String> DEFAULT_WHITELIST =
+            Arrays.asList(SLACK_HOST, DEVTEST03_OPUS_HOST, PLATTEST03_OPUS_HOST, PLATTESTFKT03_OPUS_HOST);
 
     /**
      * Construct a HttpsClientRxImpl.

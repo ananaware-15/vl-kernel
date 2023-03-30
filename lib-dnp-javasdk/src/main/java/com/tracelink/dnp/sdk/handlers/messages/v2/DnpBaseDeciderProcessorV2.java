@@ -788,13 +788,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                                 ContextLogger logger) {
         Message updatedMessage = parentMessage;
         if (deciderReturnV2.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && CollectionUtils.isNotEmpty(deciderReturnV2.getRequestList())) {
+                && childMessages.stream().anyMatch(message -> StringUtils.isNotBlank(message.getMessageService()))) {
             List<Message> matchingChildMessages = childMessages.stream().filter(outgoingMessage ->
                     outgoingMessage.getMessageProcessingId().equals(parentMessage.getMessageProcessingId()))
                     .collect(Collectors.toList());
             if (CollectionUtils.isEmpty(matchingChildMessages)) {
                 logger.warn("No outgoing messages were found with messageProcessingId of the parent decider {} "
-                                + "despite the decider returning with a decider response and non-empty request list.",
+                                + "despite the decider returning with a decider response and sending a message "
+                                + "with a message service.",
                         parentMessage.getMessageProcessingId());
             } else if (matchingChildMessages.size() > 1) {
                 logger.warn("{} outgoing messages were found with the messageProcessingId of the parent decider"

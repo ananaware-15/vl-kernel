@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -44,11 +46,14 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
+import io.reactivex.Maybe;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,6 +70,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -155,6 +162,7 @@ public class MPFBaseUtil {
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
+    public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
     public static int historySize = 2;
 
@@ -727,6 +735,13 @@ public class MPFBaseUtil {
                 .withS3VersionId(VERSION_ID);
     }
 
+    public static Message createMockDeciderMessageWithMessageFlowState(
+            ContextLogger logger, TLObject messagePayload, boolean isPaused) {
+        TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
+        return createMockDeciderMessage(logger, messagePayload)
+                .withMessageFlow(mfState);
+    }
+
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
         return createMockDeciderResponseMessage(logger, new MessagePayload());
     }
@@ -972,5 +987,11 @@ public class MPFBaseUtil {
 
     public static String decodeOutboundPresignedS3MessageFile(String encodedOutboundPayload) {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
+    }
+
+    public static void mockS3GetModeledBytes(S3ClientRx s3ClientRx, ContextLogger logger, boolean pausedMf) {
+        byte[] bytes = Json.encode(createMockDeciderMessageWithMessageFlowState(logger, new MessagePayload(), pausedMf)).get()
+                .getBytes(StandardCharsets.UTF_8);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(), any())).thenReturn(Maybe.just(bytes));
     }
 }

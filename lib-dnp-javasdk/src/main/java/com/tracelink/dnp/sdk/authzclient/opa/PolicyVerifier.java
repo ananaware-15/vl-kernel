@@ -241,6 +241,12 @@ public class PolicyVerifier {
                     return Single.just(defaultAllowResult);
                 }
 
+                if (policyNames.size() == 1 && opaInput.isMessageFlowCommonInvokedByThisApp(policyNames.get(0))) {
+                    opaInput.getLogger().debug(() ->
+                            String.format("Allowing %s MessageFlow request", policyNames.get(0)));
+                    return Single.just(defaultAllowResult);
+                }
+
                 if (policyNames.size() == 1 && opaInput.isSystemDebugInvokedByEnvManager(policyNames.get(0))) {
                     opaInput.getLogger().debug(() ->
                             String.format("Allowing %s system-module-debug request", policyNames.get(0)));

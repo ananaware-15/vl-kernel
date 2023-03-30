@@ -393,8 +393,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable setupJavaScriptLanguage(DnpContextRx contextRx) {
-        return Completable.fromAction(() ->
-                javaScriptLanguage = JsLanguageProvider.getLanguage(contextRx));
+        //return Completable.fromAction(() -> javaScriptLanguage = JsLanguageProvider.getLanguage(contextRx));
+        return Completable.fromAction(() -> javaScriptLanguage = Language.JavaScript);
     }
 
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(

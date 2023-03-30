@@ -176,8 +176,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(messageInternal)));
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
                 .thenReturn(Single.just(s3ClientRx));
-        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
+                any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         mockStatic(MPFS3Helper.class);
@@ -305,12 +305,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -326,12 +322,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture(),
                 any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
-        Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
 
@@ -396,17 +388,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         savedOutboundMessage = s3MessageCaptor.getValue();
 
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundMessage.getMessageProcessingId()),
-                eq(savedOutboundMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
-                any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedInnerMessage.getMessageProcessingId()),
-                eq(savedInnerMessage.getContext().getPublishingOwnerId()),
-                eq(savedInnerMessage.getMessageProcessingStartedTime()),
-                eq(savedInnerMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 
@@ -505,10 +488,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundFactMessage.getMessageProcessingId()),
-                eq(savedOutboundFactMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundFactMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundFactMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 
@@ -532,10 +512,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundFactMessage.getMessageProcessingId()),
-                eq(savedOutboundFactMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundFactMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundFactMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 
@@ -651,10 +628,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(savedOutboundRequestMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(savedOutboundRequestMessage.getMessageProcessingId()),
-                eq(savedOutboundRequestMessage.getContext().getPublishingOwnerId()),
-                eq(savedOutboundRequestMessage.getMessageProcessingStartedTime()),
-                eq(savedOutboundRequestMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class),
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 
@@ -724,10 +698,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
         assertEquals(message, outgoingMessage);
     }
 
@@ -774,10 +745,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), eq(outgoingMessage.getMessageProcessingId()),
-                eq(outgoingMessage.getContext().getPublishingOwnerId()),
-                eq(outgoingMessage.getMessageProcessingStartedTime()),
-                eq(outgoingMessage.getContext().getHeaders().getDataspace()), any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
         assertEquals(message, outgoingMessage);
     }
 
@@ -817,7 +785,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void sendMessageFailureTest_invalidPresignedUrl() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class)))
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new MPFBadRequestException(INVALID_PRESIGNED_URL_ERROR_MESSAGE)));
         spiedMessageClientBase.sendMessageUnsafe(message, eventClientRx)
                 .test()

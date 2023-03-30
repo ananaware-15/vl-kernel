@@ -147,6 +147,7 @@ public abstract class TLDBClientBase {
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
+                .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))

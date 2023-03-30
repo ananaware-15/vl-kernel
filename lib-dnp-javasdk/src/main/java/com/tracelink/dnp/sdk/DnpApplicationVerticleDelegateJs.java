@@ -18,12 +18,14 @@ import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
+import com.tracelink.dnp.sdk.handlers.conditions.DnpConditionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorJsBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.transitions.DnpTransitionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
 import com.tracelink.dnp.sdk.models.moduledef.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.moduledef.TransitionEventHandlerInfo;
@@ -251,13 +253,12 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
      */
     private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
                                                                            ConditionEventHandlerInfo conditionInfo) {
-        String location = StringUtils
-                .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
+                .map(condition -> new DnpConditionProcessorJs(moduleContext, conditionInfo,
+                        parent.getApplicationCoordinator(),
                         parent.getContextPoolConductor()::getPoolForHandler))
-                .doOnSuccess(jsEntities::add)
-                .map(handler -> Pair.of(TransitionKey.fromHandlerInfo(conditionInfo), handler));
+                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                .map(proc -> Pair.of(TransitionKey.fromHandlerInfo(conditionInfo), proc));
     }
 
     @Override
@@ -279,12 +280,11 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
      */
     private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
                                                                             TransitionEventHandlerInfo transitionInfo) {
-        String location = StringUtils
-                .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
+                .map(trans -> new DnpTransitionProcessorJs(moduleContext, transitionInfo,
+                        parent.getApplicationCoordinator(),
                         parent.getContextPoolConductor()::getPoolForHandler))
-                .doOnSuccess(jsEntities::add)
-                .map(handler -> Pair.of(TransitionKey.fromHandlerInfo(transitionInfo), handler));
+                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                .map(proc -> Pair.of(TransitionKey.fromHandlerInfo(transitionInfo), proc));
     }
 }

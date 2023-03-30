@@ -352,9 +352,6 @@ public class MPFS3Client {
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
                                                       String ownerId) {
         return Single.fromCallable(() -> {
-            System.out.println("Copying URL: " + sourcePresignedUrl);
-            System.out.println("destinationKey: " + destinationFullKey);
-            System.out.println("ownerId: " + ownerId);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());

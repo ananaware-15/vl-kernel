@@ -22,7 +22,7 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -446,13 +446,11 @@ public class EventUtils {
      *
      * @param builder   - DNP context builder
      * @param logger    - Context logger
-     * @param isRx      - true if this is coming from DnpContextRxImpl, otherwise false (coming from DnpContextImpl)
      *
      * @return New SolutionClientImpl
      */
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
-                                                                 ContextLogger logger,
-                                                                 Boolean isRx) {
+                                                                 ContextLogger logger) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -472,41 +470,21 @@ public class EventUtils {
                 IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION,
                 false);
 
-        if (isRx) {
-            EventClientRx eventClientRx = new EventClientRxImpl(builder);
             // Only use the solution id in the helm charts,
             // if disableSolutionIdLookup is true and the feature flag is turned off
             if (disableSolutionIdLookup) {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx,
-                        logger, ignoreSolutionIdLookupException));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, logger, ignoreSolutionIdLookupException));
             } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                        dataspace, eventClientRx, logger, ignoreSolutionIdLookupException)
+                return SolutionIdResolver.getSolutionId(appName, ownerId, processNetworkId,
+                        dataspace, logger, ignoreSolutionIdLookupException)
                         .onErrorResumeNext(ex ->
                                 Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
-                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace,
                                 logger, ignoreSolutionIdLookupException))
                         .toMaybe();
             }
-        } else {
-            EventClient eventClient = new EventClientImpl(builder);
-            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
-            if (disableSolutionIdLookup) {
-                String solutionId = StringUtils.defaultString(
-                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient,
-                        logger, ignoreSolutionIdLookupException));
-            } else {
-                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
-                        logger, ignoreSolutionIdLookupException)
-                        .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
-                        .toMaybe()
-                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
-                                logger, ignoreSolutionIdLookupException));
-            }
-        }
     }
     
     /**

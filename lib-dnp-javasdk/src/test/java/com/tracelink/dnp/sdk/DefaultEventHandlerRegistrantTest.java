@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -65,7 +65,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class,
-                 SolutionIdCache.class, AwsHub.class})
+                 SolutionIdResolver.class, AwsHub.class})
 public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
     private ContextLogger logger;

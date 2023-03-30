@@ -8,7 +8,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -586,15 +586,15 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
@@ -977,13 +977,13 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)

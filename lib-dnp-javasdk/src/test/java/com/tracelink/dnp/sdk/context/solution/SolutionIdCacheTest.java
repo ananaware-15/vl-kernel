@@ -50,7 +50,7 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConsta
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.COMPLETED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
-import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolutionId;
+import static com.tracelink.dnp.sdk.context.solution.SolutionIdResolver.getSolutionId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -65,7 +65,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class,
+@PrepareForTest({SolutionIdUtils.class, SolutionIdResolver.class, NetworkAdminClient.class,
         MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class SolutionIdCacheTest {
@@ -120,18 +120,18 @@ public class SolutionIdCacheTest {
     @BeforeClass
     public static void before() {
         System.setProperty("local", "false"); // cache is not utilized when running locally
-        SolutionIdCache.clear();
+        SolutionIdResolver.clear();
     }
 
     @AfterClass
     public static void after() {
-        SolutionIdCache.clear();
+        SolutionIdResolver.clear();
     }
 
     @Before
     public void beforeTest() {
-        SolutionIdCache.clear();
-        before = SolutionIdCache.getStats();
+        SolutionIdResolver.clear();
+        before = SolutionIdResolver.getStats();
         dnpContextRx = Mockito.mock(DnpContextRx.class);
         dnpContext = Mockito.mock(DnpContext.class);
         headers = Mockito.mock(Headers.class);
@@ -170,8 +170,8 @@ public class SolutionIdCacheTest {
         when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
                 .thenReturn(true);
 
-        SolutionIdCache.setStartupContextRx(dnpContextRx);
-        SolutionIdCache.setStartupContext(dnpContext);
+        SolutionIdResolver.setStartupContextRx(dnpContextRx);
+        SolutionIdResolver.setStartupContext(dnpContext);
 
         // Mock Redis Client
 
@@ -205,7 +205,7 @@ public class SolutionIdCacheTest {
     }
 
     private CacheStats getStats() {
-        return SolutionIdCache.getStats().minus(before);
+        return SolutionIdResolver.getStats().minus(before);
     }
 
     @Test
@@ -248,7 +248,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 }).toSingle()
                 .test()
                 .assertNoErrors();
@@ -262,7 +262,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .test()
                 .assertNoErrors();
@@ -276,7 +276,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .test()
                 .assertNoErrors();
@@ -291,7 +291,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 }).toSingle()
                 .test()
                 .assertNoErrors();
@@ -305,7 +305,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 }).toSingle()
                 .test()
                 .assertNoErrors();
@@ -319,7 +319,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .test()
                 .assertNoErrors();
@@ -333,7 +333,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item that was just loaded to cache
@@ -341,7 +341,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(1L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved another item not yet in cache
@@ -349,7 +349,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(2L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .toSingle()
                 .test()
@@ -364,7 +364,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, "", DATASPACE, 
                         mockedEventClientRx, mockedContextLogger,  false))
@@ -373,7 +373,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(1L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, "", DATASPACE,
                         mockedEventClientRx, mockedContextLogger,  false))
@@ -382,7 +382,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(2L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .test()
                 .assertNoErrors();
@@ -524,7 +524,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 }).toSingle()
                 .test()
                 .assertNoErrors();
@@ -543,7 +543,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .test()
                 .assertNoErrors();
@@ -564,21 +564,21 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L)); })
+                    assertThat(SolutionIdResolver.getSize(), is(1L)); })
                 .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(1L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L)); })
+                    assertThat(SolutionIdResolver.getSize(), is(1L)); })
                 .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClient, mockedContextLogger,  false))
                 .onSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_SERVICE));
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(2L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L)); })
+                    assertThat(SolutionIdResolver.getSize(), is(1L)); })
                 .toSingle()
                 .test()
                 .assertNoErrors();
@@ -597,7 +597,7 @@ public class SolutionIdCacheTest {
                     CacheStats cacheStats = getStats();
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
-                    assertThat(SolutionIdCache.getSize(), is(1L));
+                    assertThat(SolutionIdResolver.getSize(), is(1L));
                 })
                 .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                         .doOnSuccess(id -> { // retrieved item not yet in cache
@@ -605,7 +605,7 @@ public class SolutionIdCacheTest {
                             CacheStats cacheStats = getStats();
                             assertThat(cacheStats.hitCount(), is(1L));
                             assertThat(cacheStats.missCount(), is(1L));
-                            assertThat(SolutionIdCache.getSize(), is(1L));
+                            assertThat(SolutionIdResolver.getSize(), is(1L));
                         }))
                 .flatMap(ign ->  getSolutionId(SERVICE_ID,  DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                         .doOnSuccess(id -> { // retrieved item not yet in cache
@@ -613,7 +613,7 @@ public class SolutionIdCacheTest {
                             CacheStats cacheStats = getStats();
                             assertThat(cacheStats.hitCount(), is(2L));
                             assertThat(cacheStats.missCount(), is(1L));
-                            assertThat(SolutionIdCache.getSize(), is(1L));
+                            assertThat(SolutionIdResolver.getSize(), is(1L));
                         }))
                 .test()
                 .assertNoErrors();

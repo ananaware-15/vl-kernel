@@ -675,10 +675,18 @@ public class MPFS3Helper {
                             originalMessage.getMessageProcessingStartedTime(),
                             originalMessage.getContext().getHeaders().getDataspace(),
                             S3TypeEnum.TRANSFER))
-                    .flatMapCompletable(destinationS3Key -> copyPresignedUrlToMPFS3LocationIfNeeded(
-                            sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            destinationS3Key, originalMessage.getContext().getHeaders().getContext().getOwnerId(),
-                            mpfS3Client, logger))
+                    .flatMapCompletable(destinationS3Key -> Single.fromCallable(() ->
+                                    Arrays.stream(sourcePresignedUrlFieldName
+                                    .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
+                                            .collect(Collectors.toList()))
+                            .flatMapMaybe(fields -> getUriFromPayloadAndReplace(fields, payload,
+                                    destinationS3Key, logger))
+                            .flatMapCompletable(sourceUri ->
+                                    mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, sourceUri,
+                                            S3TypeEnum.TRANSFER, destinationS3Key).ignoreElement())
+                            .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
+                                    PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldName, payloadSchemaName),
+                                    err))))
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         });
     }
@@ -764,6 +772,40 @@ public class MPFS3Helper {
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 return getUrlValueAndReplaceWithUri(fieldNames,
+                                        (Map<String, Object>) currentFieldValue, destinationS3Key, logger);
+                            } else {
+                                // field was null, return empty
+                                logger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                return Maybe.empty();
+                            }
+                        }
+                    } else {
+                        //No fields to copy
+                        return Maybe.empty();
+                    }
+                });
+    }
+
+    private Maybe<String> getUriFromPayloadAndReplace(List<String> fieldNames,
+                                                      Map<String, Object> payload,
+                                                      String destinationS3Key, ContextLogger logger) {
+        return Single.fromCallable(fieldNames::isEmpty)
+                .flatMapMaybe(isEmpty -> {
+                    if (!isEmpty) {
+                        Object currentFieldValue = payload.get(fieldNames.get(0));
+                        if (currentFieldValue instanceof String) {
+                            String uri = String.valueOf(currentFieldValue);
+                            logger.debug(() -> "Replacing source URI for field: ["
+                                    + fieldNames.get(0) + "] with URI: " + destinationS3Key);
+                            payload.put(fieldNames.get(0), destinationS3Key);
+                            return Maybe.just(uri);
+                        } else {
+                            if (currentFieldValue != null && fieldNames.size() > 1) {
+                                // Further traversing needed
+                                logger.debug(() -> "URL not found at level [" + fieldNames.get(0)
+                                        + "] Traversing to next level [" + fieldNames.get(1) + "]");
+                                fieldNames.remove(0);
+                                return getUriFromPayloadAndReplace(fieldNames,
                                         (Map<String, Object>) currentFieldValue, destinationS3Key, logger);
                             } else {
                                 // field was null, return empty

@@ -36,6 +36,8 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -378,6 +380,30 @@ public class MPFS3Client {
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
                     contentType.orElse(""), metadata).toSingle();
         });
+    }
+
+    /**
+     * Copy s3 object from a source URI to a destination URI
+     *
+     * @param sourceS3Type          source bucket type
+     * @param sourceKey             source URI
+     * @param destinationS3Type     destination bucket type
+     * @param destinationKey        destination URI
+     * @return                      CopyObjectResponse
+     */
+    public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
+                                                        S3TypeEnum destinationS3Type,
+                                                        String destinationKey) {
+        CopyObjectRequest request = CopyObjectRequest.builder()
+                .sourceBucket(getBucketName(sourceS3Type))
+                .sourceKey(sourceKey)
+                .destinationBucket(getBucketName(destinationS3Type))
+                .destinationKey(destinationKey).build();
+
+        CompletableFuture<CopyObjectResponse> completableFuture =
+                s3AsyncClient.copyObject(request);
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     /**

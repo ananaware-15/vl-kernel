@@ -555,6 +555,18 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
+    public DnpContextRx createChildContext() {
+        Timer.Sample sample = Timer.start();
+        return new DnpContextRxImpl(this, logger.createChildLogger(), sample);
+    }
+
+    @Override
+    public DnpContextRx createChildContext(String childName) {
+        Timer.Sample sample = Timer.start();
+        return new DnpContextRxImpl(this, logger.createChildLogger(childName), sample);
+    }
+
+    @Override
     public ConfigurationClient configuration() {
         return configurationClient;
     }

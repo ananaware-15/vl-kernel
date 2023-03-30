@@ -87,4 +87,14 @@ public class MockDnpContextRx implements DnpContextRx {
     public Headers headers() {
         return null;
     }
+
+    @Override
+    public DnpContextRx createChildContext() {
+        return null;
+    }
+
+    @Override
+    public DnpContextRx createChildContext(String childName) {
+        return null;
+    }
 }

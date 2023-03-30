@@ -826,14 +826,12 @@ public class MPFS3Helper {
      *         in top level array.
      */
     private static String updateFieldPathForIndex(List<String> fieldNames, String fieldPathKey, int index) {
-        String updatedFieldPath;
         int indexToReplace = fieldNames.size() + 1;
         List<String> splitFields = new ArrayList<>(Arrays.asList(fieldPathKey.split("\\|")));
         String updatedFieldKey = splitFields.get(indexToReplace) + "[" + index + "]";
         splitFields.remove(indexToReplace);
         splitFields.add(indexToReplace, updatedFieldKey);
-        updatedFieldPath = String.join(MPFPayloadScanner.CLASS_SEPARATOR, splitFields);
-        return updatedFieldPath;
+        return String.join(MPFPayloadScanner.CLASS_SEPARATOR, splitFields);
     }
 
     /**

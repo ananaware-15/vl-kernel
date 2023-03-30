@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.polyglot.Language;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -24,17 +28,24 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({FeatureToggleClient.class})
 public class JsLanguageProviderTest {
 
+    private DnpContextRx context;
+
+    @Before
+    public void beforeEach() {
+        context = PowerMockito.mock(DnpContextRx.class);
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        PowerMockito.when(context.log()).thenReturn(logger);
+    }
+
     @Test
     public void testUseOld() {
         configureFeatureToggleClient(false);
-        DnpContextRx context = PowerMockito.mock(DnpContextRx.class);
         assertThat(JsLanguageProvider.getLanguage(context), is(Language.JavaScriptLegacy));
     }
 
     @Test
     public void testUseNew() {
         configureFeatureToggleClient(true);
-        DnpContextRx context = PowerMockito.mock(DnpContextRx.class);
         assertThat(JsLanguageProvider.getLanguage(context), is(Language.JavaScript));
     }
 

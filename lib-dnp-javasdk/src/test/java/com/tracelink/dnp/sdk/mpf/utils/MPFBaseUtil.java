@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
@@ -950,7 +951,10 @@ public class MPFBaseUtil {
                 .withPresignedUrlNot("shouldn't appear")
                 .withNestedField(nestedField)
                 .withNestedField2(nestedField2)
-                .withNestedNoUrlField(noUrlField);
+                .withNestedNoUrlField(noUrlField)
+                .withNestedFieldArray(getNestedFields(presignedUrlValue))
+                .withDoubleNestedFieldArray(getDoubleNestedFieldArray(presignedUrlValue));
+
         return new PresignedUrlTestClass()
                 .withData(testData)
                 .withId("id")
@@ -960,13 +964,42 @@ public class MPFBaseUtil {
                 .withObjectType(PAYLOAD_SCHEMA_NAME);
     }
 
-    public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
+    private static List<NestedArrayField> getDoubleNestedFieldArray(String presignedUrlValue) {
+        List<NestedArrayField> nestedArrayFields = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            nestedArrayFields.add(new NestedArrayField()
+                    .withField2("field2")
+                    .withNestedFields(getNestedFields(presignedUrlValue)));
+        }
+        return nestedArrayFields;
+    }
+
+    private static List<NestedField> getNestedFields(String presignedUrlValue) {
+        List<NestedField> nestedFields = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            nestedFields.add(new NestedField()
+                            .withTestPresignedurl(presignedUrlValue)
+                            .withField2("value")
+                            .withAnotherPresignedUrl(presignedUrlValue)
+                            .withMacpresignedUrl(presignedUrlValue)
+                            .withUspresignedurl(presignedUrlValue));
+        }
+        return nestedFields;
+    }
+
+    public static List<String> getPresignedUrlTestClassFieldNames() {
         return Stream.of("mypresignedurl", "wfpresignedUrl", "dmPresignedURL",
                         "data|testPRESIGNEDURL", "data|yourPresignedURL",
                         "data|nestedField|testPresignedUrl", "data|nestedField|anotherPresignedUrl",
                         "data|nestedField|macpresignedUrl", "data|nestedField|us_presignedurl",
                         "data|nestedField2|testPresignedUrl", "data|nestedField2|anotherPresignedUrl",
-                        "data|nestedField2|macpresignedUrl", "data|nestedField2|us_presignedurl")
+                        "data|nestedField2|macpresignedUrl", "data|nestedField2|us_presignedurl",
+                        "data|nestedFieldArray|testPresignedUrl", "data|nestedFieldArray|anotherPresignedUrl",
+                        "data|nestedFieldArray|macpresignedUrl", "data|nestedFieldArray|us_presignedurl",
+                        "data|doubleNestedFieldArray|nestedFields|testPresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|anotherPresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|macpresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
     }
 

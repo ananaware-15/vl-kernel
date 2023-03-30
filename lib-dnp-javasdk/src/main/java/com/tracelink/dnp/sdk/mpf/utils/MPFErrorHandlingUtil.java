@@ -396,8 +396,11 @@ public class MPFErrorHandlingUtil {
                                                     payloadToUpdateAndSchemaName.getRight(),
                                                     mpfS3Client, messageV2.getContextLogger(),
                                                     errorResponseMessage)
-                                            .toSingleDefault(errorResponseMessage.withPayload(
-                                                    Json.encode(payloadToUpdateAndSchemaName.getLeft())));
+                                            .toSingleDefault(MessageUtils
+                                                    .getUpdatedPayloadForIncomingMessage(
+                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft()),
+                                                            payloadToUpdateAndSchemaName.getRight(),
+                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft())));
                                 }))
                         .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                                 errorResponseMessage, moduleContext, messageV2.getContextLogger(),

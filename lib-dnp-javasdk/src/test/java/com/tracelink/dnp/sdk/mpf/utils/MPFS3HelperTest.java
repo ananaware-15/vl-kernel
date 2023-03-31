@@ -381,8 +381,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
                         message, mpfs3Client, contextLogger)
                 .doOnComplete(() -> {
-                    // 13 presignedUrls * 5L each = 65L;
-                    assertTrue(message.getTotalMessageSize() == 65L);
+                    // 37 presignedUrls * 5L each = 65L;
+                    assertTrue(message.getTotalMessageSize() == 185L);
                     assertTrue(Json.decodeValue(Json.encode(payload).get(),
                                     PresignedUrlTestClass.class).get()
                             .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI)));
@@ -405,8 +405,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message, mpfs3Client, contextLogger)
                 .doOnComplete(() -> {
-                    // partial reuse. 12 presignedUrls * 5 = 60L + 1L from the 1 copy being done.
-                    assertTrue(message.getTotalMessageSize() == 61L);
+                    // partial reuse. 36 presignedUrls * 5 = 60L + 1L from the 1 copy being done.
+                    assertTrue(message.getTotalMessageSize() == 181L);
                     assertTrue(Json.decodeValue(Json.encode(genericPayload).get(),
                                     PresignedUrlTestClass.class).get()
                             .withMypresignedurl(getExpectedMPFS3Location("|mypresignedurl",

@@ -383,7 +383,8 @@ public class MPFErrorHandlingUtil {
             }
         }).flatMap(errorResponseMessage -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(errorResponseMessage)
                         ? MessageUtils.getPayloadToUpdateForIncomingMessage(errorResponseMessage.getPayload(),
-                                errorResponseMessage.getPayloadSchemaName())
+                                errorResponseMessage.getPayloadSchemaName(), mpfS3Client,
+                                messageV2.getContextLogger())
                         .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                                 .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
                                         payloadToUpdateAndSchemaName.getRight())
@@ -400,8 +401,10 @@ public class MPFErrorHandlingUtil {
                                                     .getUpdatedPayloadForIncomingMessage(
                                                             errorResponseMessage.getPayload(),
                                                             payloadToUpdateAndSchemaName.getRight(),
-                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft()))
-                                                    .map(errorResponseMessage::withPayload));
+                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft()),
+                                                            mpfS3Client, messageV2.getContextLogger())
+                                                    .map(updatedPayload -> errorResponseMessage
+                                                            .withPayload(updatedPayload)));
                                 }))
                         .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                                 errorResponseMessage, moduleContext, messageV2.getContextLogger(),

@@ -84,6 +84,7 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
+    private final String transferBucketName;
     private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
@@ -111,6 +112,7 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
+        this.transferBucketName = getBucketName(TransferS3.class);
     }
 
     /**
@@ -564,6 +566,27 @@ public class MPFS3Client {
         if (isNotEmpty(versionId)) {
             builder.versionId(versionId);
         }
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Reads a v2 message file from S3 transfer bucket
+     *
+     * @param fullS3Key full s3 key of object to read from s3
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key) {
+        // handle empty fullS3Key
+        if (isEmpty(fullS3Key)) {
+            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+        }
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(transferBucketName)
+                .key(fullS3Key);
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());

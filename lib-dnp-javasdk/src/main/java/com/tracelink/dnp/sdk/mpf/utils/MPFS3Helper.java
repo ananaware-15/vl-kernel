@@ -275,6 +275,27 @@ public class MPFS3Helper {
                 });
     }
 
+
+    /**
+     * Retrieves the latest version of an MPF V2 Message from s3 transfer bucket
+     *
+     * @param s3MessageKey  full s3 key of object to get
+     * @param mpfs3Client   the mpf s3 client
+     * @param messageLogger logger from the message being processed
+     * @return json string of object retrieved from s3
+     */
+    public static Single<String> getMPFMessageFromS3Transfer(String s3MessageKey,
+                                                             MPFS3Client mpfs3Client,
+                                                             ContextLogger messageLogger) {
+        return mpfs3Client.readV2MessageFromS3Transfer(s3MessageKey)
+                .map(responseBytes -> {
+                    String responseString = new String(responseBytes.asByteArray());
+                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
+                            .censorAuthZToken(responseString));
+                    return responseString;
+                });
+    }
+
     /**
      * Retrieves the MPF V2 Message from s3.
      *

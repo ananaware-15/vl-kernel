@@ -328,7 +328,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         Message incomingMessage = mpfIntermediateMessageV2.getMessage();
         return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
-                        incomingMessage.getPayloadSchemaName())
+                        incomingMessage.getPayloadSchemaName(), mpfS3Client,
+                        mpfIntermediateMessageV2.getContextLogger())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
@@ -336,7 +337,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                 payloadToUpdateAndSchemaName.getRight(), urlFields))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
-                                        incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
+                                        incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
+                                        mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
     }

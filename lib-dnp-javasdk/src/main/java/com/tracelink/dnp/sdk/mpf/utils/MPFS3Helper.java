@@ -703,7 +703,11 @@ public class MPFS3Helper {
                                     .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                             .collect(Collectors.toList());
                     return getUrlValueAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload,
-                            message.getS3MessageKey(), -1, logger, false)
+                            MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                                    ? message.determineS3MessageKey()
+                                    .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
+                                            S3TypeEnum.TRANSFER.toString().toLowerCase())
+                                    : message.getS3MessageKey(), -1, logger, false)
                             .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                                     .flatMapSingle(pair -> {
                                         String fileName = generateDestinationS3KeyForPresignedUrl(pair.getLeft(),

@@ -70,7 +70,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         this.nodeModulesDirectory = nodeModulesDirectory;
         this.tracelinkNpmDirectory = nodeModulesDirectory.resolve("@tracelink");
 
-        String cacheDirName = rootDirectory.getFileName().toString() + "__cache";
+        String cacheDirName = rootDirectory.getFileName().toString() + "___cache";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
 
         // Populate file adapters map

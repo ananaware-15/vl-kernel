@@ -207,7 +207,8 @@ public abstract class BaseWorldviewClient {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
-        // subType not applicable to s3, setting it to null when fetching customization from Redis
+        // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
+        //  when subType support for s3 is added in the future
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIdsAndSubTypes, tlRedisClient,

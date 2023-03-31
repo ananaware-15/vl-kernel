@@ -32,6 +32,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     private static final String NOOP_FUNCTION = "__noop";
     private final VerticleMessenger messenger;
     private final CachedFileSystem fileSystem;
+    private final ContextLogger logger;
     private final String appConfigSubId;
     private final String debugConfigSubId;
     private final String fileChangeSubId;
@@ -45,6 +46,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     ApplicationCoordinatorImpl(ApplicationCoordinatorBuilder builder) {
         this.messenger = builder.getMessenger();
         this.fileSystem = builder.getFileSystem();
+        this.logger = builder.getLogger();
 
         Arrays.stream(Language.values())
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
@@ -119,6 +121,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     private void processConfigChange(JsonObject data) {
+        logger.debug("ApplicationCoordinator notified of module config change: {}", data.toString());
         runners.values().forEach(runner -> runner.processConfigChange(data));
     }
 
@@ -133,6 +136,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     private void processDebugConfigChange(JsonObject data) {
+        logger.debug("ApplicationCoordinator notified of debug config change: {}", data.toString());
         EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
         runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
     }
@@ -149,6 +153,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
     private void processFileContentsChange(JsonObject data) {
         FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
+        logger.info("ApplicationCoordinator notified of change to file {}", message.getFilename());
         Path file = Path.of(message.getFilename());
         fileSystem.invalidateCacheFile(file);
     }

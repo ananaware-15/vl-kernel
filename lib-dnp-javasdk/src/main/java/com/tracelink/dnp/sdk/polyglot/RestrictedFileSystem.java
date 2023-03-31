@@ -253,6 +253,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
         Path cachePath = getCachedFile(path).getPath();
+        logger.info("SJK FileSystem reading {}", cachePath.toString());
         return Files.newByteChannel(cachePath, options, attrs);
     }
 
@@ -362,6 +363,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
             Files.writeString(cachePath, adaptFileResult.getContent(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
 
+            logger.info("SJK FileSystem cached file {}", cachePath.toString());
             return new CachedFile(cachePath, adaptFileResult.getExports());
         } catch (IOException ex) {
             logger.error("Failed to cache file [" + path + "]", ex);

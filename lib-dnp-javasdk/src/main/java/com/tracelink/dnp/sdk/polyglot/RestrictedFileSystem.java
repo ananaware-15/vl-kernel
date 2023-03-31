@@ -110,6 +110,10 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public CachedFile getCachedFile(Path path) {
+        logger.info("SJK FileSystem getCachedFile:{} isRoot:{} isNonTLNM:{} cached:{}",
+                path.toString(), isPathInRoot(cacheDirectory, path),
+                isPathNonTraceLinkNodeModule(path), fileCache.containsKey(path));
+
         return isPathInRoot(cacheDirectory, path) || isPathNonTraceLinkNodeModule(path)
                 ? new CachedFile(path)
                 : fileCache.computeIfAbsent(path, this::cacheFileInternal);
@@ -253,7 +257,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
         Path cachePath = getCachedFile(path).getPath();
-        logger.info("SJK FileSystem reading {}", cachePath.toString());
+        logger.info("SJK FileSystem reading {} => {}", path.toString(), cachePath.toString());
         return Files.newByteChannel(cachePath, options, attrs);
     }
 

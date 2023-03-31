@@ -126,7 +126,13 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public void invalidateCacheFile(Path path) {
-        fileCache.remove(path);
+        fileCache.computeIfPresent(path, (key, cachedFile) -> {
+            // Delete the cached file
+            FileUtils.deleteQuietly(cachedFile.getPath().toFile());
+
+            // Returning null will remove the entry
+            return null;
+        });
     }
 
     /**

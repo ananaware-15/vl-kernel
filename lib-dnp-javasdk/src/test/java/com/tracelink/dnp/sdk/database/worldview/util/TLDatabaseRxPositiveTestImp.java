@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.DeleteResult;
@@ -41,6 +42,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_DELETE_RESULT;
     public static ReadResult MOCKING_SCAN_RESULT;
     public static ReadResult MOCKING_QUERY_RESULT;
+    public static String MOCKING_GET_SCHEMA;
 
     public TLDatabaseRxPositiveTestImp() {
         MOCKING_WRITE_RESULT = WriteResult.builder().withEntry(randomWriteResultEntry()).build();
@@ -88,6 +90,9 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .addPrimaryKey(Guid.type1())
                 .addPrimaryKey(Guid.type1())
                 .build();
+
+        MOCKING_GET_SCHEMA = ResourceUtils
+                .loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
     }
 
     @Override
@@ -152,7 +157,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public Single<String> getSchema(String s, int i) {
-        return null;
+        return Single.just(MOCKING_GET_SCHEMA);
     }
 
     @Override

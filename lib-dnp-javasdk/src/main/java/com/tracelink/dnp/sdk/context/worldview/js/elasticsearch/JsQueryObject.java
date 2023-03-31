@@ -41,6 +41,8 @@ public class JsQueryObject {
     static final String QUERYSTRINGQUERY = "queryStringQuery";
     static final String NESTEDQUERY = "nestedQuery";
     static final String NESTEDQUERIES = "nestedQueries";
+    static final String SCHEMAIDS = "schemaIds";
+    static final String SCHEMAID = "schemaId";
 
     /**
      * @param json the json  to be converted.
@@ -54,7 +56,7 @@ public class JsQueryObject {
                 && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
             throw new BadRequestException("Either Query OR QueryStringQuery / NestedQueries can be exist.");
         } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
-            builder = QueryObject.builder(json.getString("schemaId"),
+            builder = QueryObject.builder(json.getString(SCHEMAID),
                     json.getString(QUERYSTRINGQUERY),
                     json.getJsonObject(NESTEDQUERIES)
                             .getMap()
@@ -62,16 +64,24 @@ public class JsQueryObject {
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
         } else if (json.containsKey(QUERYSTRINGQUERY) && !json.containsKey(NESTEDQUERIES)) {
-            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"));
+            builder = QueryObject.builder(json.getString(SCHEMAID), json.getString("queryStringQuery"));
         } else if (!json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
-            builder = QueryObject.builder(json.getString("schemaId"),
+            builder = QueryObject.builder(json.getString(SCHEMAID),
                     json.getJsonObject(NESTEDQUERIES)
                             .getMap()
                             .entrySet()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
         } else {
-            builder = QueryObject.builder(json.getString("schemaId"), EMPTY_QUERY_STRING_QUERY);
+            if (json.containsKey(SCHEMAIDS)) {
+                String[] schemaIds = new String[json.getJsonArray(SCHEMAIDS).size()];
+                for (var i = 0; i < schemaIds.length; i++) {
+                    schemaIds[i] = json.getJsonArray(SCHEMAIDS).getString(i);
+                }
+                builder = QueryObject.builder(schemaIds);
+            } else {
+                builder = QueryObject.builder(json.getString(SCHEMAID), EMPTY_QUERY_STRING_QUERY);
+            }
         }
 
         // If Query section is present

@@ -982,18 +982,18 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testSearchWithQueryStringQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpCity.data.json"));
 
         Query query = new Query();
-        query.setQueryStringQuery("john");
-        QueryObject queryObject = QueryObject.builder("dnpUser")
+        query.setQueryStringQuery("MA");
+        QueryObject queryObject = QueryObject.builder(new String[]{"dnpUser", "dnpCity"})
                 .withQuery(query)
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
                 .blockingGet();
         //Assert
         assertEquals("Search returned incorrect number of hits",
-                1, searchResponse.getHits().getTotalHits().value);
+                3, searchResponse.getHits().getTotalHits().value);
     }
 
     /**
@@ -1109,14 +1109,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     public void testSearchWithoutQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpPlayer.data.json"));
 
-        QueryObject queryObject = QueryObject.builder("dnpUser").build();
+        QueryObject queryObject = QueryObject.builder(new String[]{"dnpUser", "dnpPlayer"}).build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
                 .blockingGet();
         //Assert
         assertEquals("Search returned incorrect number of hits",
-                2, searchResponse.getHits().getTotalHits().value);
+                3, searchResponse.getHits().getTotalHits().value);
     }
 
     @Test

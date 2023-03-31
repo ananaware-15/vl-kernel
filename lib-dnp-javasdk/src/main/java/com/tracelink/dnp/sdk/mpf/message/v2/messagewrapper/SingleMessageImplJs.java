@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -25,6 +26,7 @@ import java.util.Map;
  * Created by itopping on 13Dec2021
  */
 @JsClass(displayName = "SingleMessage", isGeneric = true)
+@PolyglotHostObject
 public class SingleMessageImplJs implements MPFMessageJs {
 
     private final String messageProcessingId;

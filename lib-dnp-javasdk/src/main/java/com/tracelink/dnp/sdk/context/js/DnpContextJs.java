@@ -30,12 +30,14 @@ import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
+@PolyglotHostObject
 public class DnpContextJs implements DnpGuestContext, TLContext {
 
     private final JsInteropDelegate jsInteropDelegate;

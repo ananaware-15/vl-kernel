@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -29,6 +30,7 @@ import java.util.Objects;
  * Created by itopping on 13Dec2021
  */
 @JsClass(displayName = "PayloadWrapper")
+@PolyglotHostObject
 public class PayloadWrapperImplJs {
     private final Message message;
     private final PayloadWrapper.ResponseType responseType;

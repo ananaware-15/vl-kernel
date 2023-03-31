@@ -1,11 +1,15 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2023. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -54,11 +58,15 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -80,6 +88,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
+import software.amazon.awssdk.regions.Region;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -90,6 +99,10 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -98,18 +111,22 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
-        DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class
+        DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
+        TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
+        MultiRegionMessageUtils.class
 })
 public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
+    protected static RegionUtils regionUtils;
     protected static PrefixLookupManagerVertex prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
@@ -132,7 +149,8 @@ public class MPFTestBaseHelper {
         initMetricsMocks();
         try {
             initMocks();
-        } catch (Exception ignored) {
+        } catch (Exception exception) {
+            System.out.println("Failed to init mocks due to: " + exception.getMessage());
         }
     }
 
@@ -312,9 +330,10 @@ public class MPFTestBaseHelper {
     }
 
     public static void initMocks(boolean useProducerMock) throws Exception {
+        initRegionUtilsMock();
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString(), anyBoolean()))
-                .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
@@ -472,6 +491,32 @@ public class MPFTestBaseHelper {
         }
     }
 
+    /**
+     * Init the mocks for RegionUtils to get current and available TL regions
+     * @throws Exception If error when mocking new RegionUtils
+     */
+    private static void initRegionUtilsMock() throws Exception {
+        TLRedisClientProvider redisClientProvider = PowerMockito.mock(TLRedisClientProvider.class);
+        when(redisClientProvider.getClient()).thenReturn(Single.just(mock(TLRedisClient.class)));
+
+        PowerMockito.mockStatic(TLRedisClientRegistry.class);
+        when(TLRedisClientRegistry.getProvider()).thenReturn(redisClientProvider);
+
+        regionUtils = mock(RegionUtils.class);
+        when(regionUtils.getTlRegions()).thenReturn(Single.just(List.of(OTHER_REGION, CURRENT_TL_REGION)));
+        when(regionUtils.getTlRegion(CURRENT_AWS_REGION)).thenReturn(Single.just(CURRENT_TL_REGION));
+        whenNew(RegionUtils.class).withAnyArguments().thenReturn(regionUtils);
+
+        mockStatic(AwsUtils.class);
+        when(AwsUtils.loadRegion()).thenReturn(Region.US_EAST_1);
+    }
+
+    public static void mockUnavailableRegionUtils() {
+        Mockito.when(regionUtils.getTlRegion(anyString()))
+                .thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
+        Mockito.when(regionUtils.getTlRegions()).thenReturn(Single.error(new RuntimeException(EXPECTED_ERROR_MESSAGE)));
+    }
+
     public static void initMetricsMocks() {
         MetricTestUtils.setupRegistry();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -479,6 +524,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.fail");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "presignedurl.cache.removals");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, "appmsginfo.retrieval.failures");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");

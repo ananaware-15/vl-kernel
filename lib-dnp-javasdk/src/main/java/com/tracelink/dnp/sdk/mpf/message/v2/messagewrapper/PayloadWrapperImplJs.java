@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
@@ -108,6 +108,14 @@ public class PayloadWrapperImplJs {
         return message.getMessagePublishedTime();
     }
 
+    @JsFunction(description = "Get the time when the message started processing",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Processing Start Time"))
+    @HostAccess.Export
+    public long getMessageProcessingStartedTime() {
+        return message.getMessageProcessingStartedTime();
+    }
+
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",
             parameters = {},
             returnType = @JsReturnType(type = ResponseTypeJs.class, description = "Response type enum"))
@@ -140,6 +148,30 @@ public class PayloadWrapperImplJs {
         return message.getMessageService();
     }
 
+    @JsFunction(description = "Get the originating region of the message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Originating region"))
+    @HostAccess.Export
+    public String getOriginatingTLRegion() {
+        return message.getOriginatingTLRegion();
+    }
+
+    @JsFunction(description = "Get the destination region of the message",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Destination region"))
+    @HostAccess.Export
+    public String getDestinationTLRegion() {
+        return message.getDestinationTLRegion();
+    }
+
+    @JsFunction(description = "Get the if the message is paused",
+            parameters = {},
+            returnType = @JsReturnType(type = boolean.class, description = "Paused boolean"))
+    @HostAccess.Export
+    public boolean isPaused() {
+        return message.isPaused();
+    }
+
     /**
      * This would not compile without a javadoc comment.
      *
@@ -152,7 +184,7 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String[] getCurrentMessageFlowState() {
         String[] baseSubState = {"", ""};
-        MessageFlowState state = message.getMessageFlow();
+        TLMessageFlowState state = message.getMessageFlow();
         if (Objects.nonNull(state)) {
             baseSubState[0] = state.getCurrentBaseState();
             baseSubState[1] = state.getCurrentSubState();

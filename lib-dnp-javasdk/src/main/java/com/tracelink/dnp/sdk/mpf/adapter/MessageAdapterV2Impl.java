@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -285,8 +287,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 messageLogger.info("No dead letter queue configured for pipeline {}, using {}'s dead letter queue.",
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
-                        .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME, false)
+                        .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
                         .map(AppMessageInfo::getDeadLetterQueue)
+                        .switchIfEmpty(Single.defer(() -> {
+                            messageLogger.warn("Unable to find app message info for environment manager");
+                            return Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME));
+                        }))
                         .onErrorReturn(err -> {
                             messageLogger.warn("No dead letter has been configured for the environment");
                             return "";

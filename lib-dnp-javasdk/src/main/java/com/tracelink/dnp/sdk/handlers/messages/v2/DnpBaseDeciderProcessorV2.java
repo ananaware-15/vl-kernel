@@ -13,11 +13,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -50,6 +51,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -62,6 +64,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_M
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
@@ -122,7 +125,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn),
                         postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
-                        disableTranslate, err, mpfS3Helper, mpfS3Client));
+                        moduleContext, disableTranslate, err, mpfS3Helper, mpfS3Client));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
@@ -223,9 +226,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
-        boolean multiRegionRequestExists = deciderReturn.getRequestList().stream()
-                .anyMatch(tlRequestMessageV2 -> StringUtils.isNotBlank(
-                        MessageUtils.getDestinationTLRegion(tlRequestMessageV2.getMessageOptions()).orElse(null)));
 
         Single<List<Message>> timersInternal = MessageTimerUtils
                 .validateAndCreateTimerMessages(translatedClient, timerMessages,
@@ -239,12 +239,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
                         mpfIntermediateMessage.getContext()))
-        .flatMap(messages -> (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
-                ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages, deciderReturn,
-                numTimerRequests > 0 || multiRegionRequestExists)
-                .toSingleDefault(messages) : Single.just(messages))
-                .flatMap(this::filterOutMultiRegionMessages);
+        .flatMap(messages -> {
+            boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
+                    StringUtils.isNotBlank(message.getMessageService())
+                            && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message));
+            return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
+                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
+                    ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
+                    deciderReturn, numTimerRequests > 0 || multiRegionRequestExists)
+                    .toSingleDefault(messages) : Single.just(messages);
+        }).flatMap(this::filterOutMultiRegionMessages);
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -277,10 +281,11 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
                         .getStack()))
                 .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
-                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty)
+                        deciderReturn.getActionType(), mpfIntermediateMessage.getContextLogger(), isStackEmpty,
+                        mpfIntermediateMessage.getMessage().getMessageFlow())
                         .andThen(Single.defer(() ->
                                 shouldDeciderResponseBeSent(mpfIntermediateMessage.getContextLogger(), deciderReturn,
-                                        isStackEmpty)
+                                        isStackEmpty, mpfIntermediateMessage.getMessage().getMessageFlow())
                                         ? translatedClient
                                         .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
                                                 //TODO TL-1504 Update for Scatter/Gather
@@ -318,10 +323,15 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
                             tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                    .andThen(Single.defer(() ->
+                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
+                    .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage))));
+                            updatedStack))
+                    .flatMap(requestMessage ->
+                            RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
+                                    .toSingleDefault(requestMessage));
         } else {
             message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
                                     .getContextLogger(), tlRequestMessage,
@@ -340,19 +350,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param numTimerRequests Number of timer requests being sent.
      * @param logger           Context logger.
      * @param isStackEmpty     Is the message stack empty?
+     * @param messageFlow      Used to check if a message flow is being paused
      * @return Completable
      */
-    protected static Completable validateRequestList(List<TLRequestMessageV2> requestList,
-                                                     long numTimerRequests,
-                                                     TLDeciderReturnV2.ActionType actionType,
-                                                     ContextLogger logger, boolean isStackEmpty) {
+    protected static Completable validateRequestList(
+            List<TLRequestMessageV2> requestList, long numTimerRequests, TLDeciderReturnV2.ActionType actionType,
+            ContextLogger logger, boolean isStackEmpty, TLMessageFlowState messageFlow) {
         int requestListSize = requestList == null ? 0 : requestList.size();
         if (requestListSize + numTimerRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));
         } else if (numTimerRequests > 0 && actionType == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
             return Completable.error(new MPFBadRequestException("Cannot send a timer response message."));
-        } else if (requestListSize == 0 && !isStackEmpty) {
+        } else if (requestListSize == 1 || isStackEmpty || isPausedMessageFlow(messageFlow)) {
+            //Short circuit on some of the more other validations if they don't need to be performed.
+            return Completable.complete();
+        } else if (requestListSize == 0) {
             if (numTimerRequests == 1) {
                 logger.warn("requestList on decider response is empty, but a timer request exists");
                 return Completable.complete();
@@ -365,21 +378,33 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
+     * Check if a message flow is being paused. This needs to allow the request list to be empty.
+
+     * @param messageFlow     Current state (can be null)
+     * @return true if the parameters line up to a message flow being paused
+     */
+    private static boolean isPausedMessageFlow(TLMessageFlowState messageFlow) {
+        return Objects.nonNull(messageFlow) && messageFlow.isPaused();
+    }
+
+    /**
      * Determines whether or not a decider response must be sent.
      *
      * @param contextLogger -ContextLogger
      * @param deciderReturn -Decider return object
      * @param isStackEmpty  -Indicates whether or not message stack is empty
+     * @param mfStatus      -If there's a message flow
      * @return boolean, with true indicating a response should be sent
      */
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
-                                                  boolean isStackEmpty) {
+                                                  boolean isStackEmpty, TLMessageFlowState mfStatus) {
         boolean sendResponse = false;
         if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && CollectionUtils.isNotEmpty(deciderReturn.getRequestList())) {
             contextLogger.debug(() -> "Not decider response. Will send request messages");
             sendResponse = true;
-        } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty) {
+        } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty
+                && !isPausedMessageFlow(mfStatus)) {
             contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
             sendResponse = true;
         }
@@ -445,7 +470,18 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
                 s3MessageKey,
-                mpfIntermediateMessage.getMessage().getMessageFlow());
+                mpfIntermediateMessage.getMessage().getMessageFlow())
+                .doOnSuccess(responseMessage -> {
+                    String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
+                            .orElse(null);
+                    if (StringUtils.isNotBlank(givenDestinationRegion)
+                            && !givenDestinationRegion.equals(responseMessage.getDestinationTLRegion())) {
+                        mpfIntermediateMessage.getContextLogger().warn("Destination region {} was specified on the"
+                                + " response payload. This value will be ignored and the originating region of the"
+                                + " caller, {}, will be used",
+                                givenDestinationRegion, responseMessage.getDestinationTLRegion());
+                    }
+                });
     }
 
     /**
@@ -685,6 +721,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         .flatMap(outgoingMessages -> updateChildListAndHistory(message, outgoingMessages,
                                 deciderReturnV2.getActionType())))
                 .flatMap(message -> Single.just(message.withContextVariables(deciderReturnV2.getContextVariables())))
+                .map(message -> assignUpdatedMessageFlowState(mpfIntermediateMessage, message))
                 .flatMap(message -> mpfS3Helper.saveMPFMessageToS3(message, s3MessageKey, mpfS3Client)
                         .map(s3Id -> message))
                 .flatMapCompletable(message -> Observable.fromIterable(childRequests)
@@ -701,6 +738,22 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .doOnError(err -> mpfIntermediateMessage.getContextLogger()
                         .error("Failed to update childList and context variables to S3 for file "
                                 + s3MessageKey, err));
+    }
+
+    /**
+     * Adds updated message flow state in case of pause, if applicable.
+     *
+     * @param mpfIntermediateMessage Request message
+     * @param message                Message being updated
+     * @return Message being updated
+     */
+    private static Message assignUpdatedMessageFlowState(
+            MPFIntermediateMessageV2 mpfIntermediateMessage, Message message) {
+        return Objects.nonNull(mpfIntermediateMessage.getMessage().getMessageFlow())
+                && StringUtils.equals(
+                mpfIntermediateMessage.getMessage().getMessageProcessingId(), message.getMessageProcessingId())
+                ? message.withMessageFlow(mpfIntermediateMessage.getMessage().getMessageFlow())
+                : message;
     }
 
     /**
@@ -721,12 +774,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     if (messageHasStackToUpdate) {
                         updateCompletable = Completable.fromAction(() ->
                                 getLatestMessageStackEntry(outgoingMessage).setS3VersionId(parentVersionId));
-                        if (outgoingMessage.getPayloadSchemaName()
-                                .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
-                            updateCompletable = updateCompletable.andThen(Completable.defer(() ->
-                                    updateVersionIdOnForwardingOutboundPayload(outgoingMessage, parentVersionId,
-                                            logger)));
-                        }
                     } else if (outgoingMessage.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)) {
                         updateCompletable =
                                 updateVersionIdOnTimerMessageStack(outgoingMessage, parentVersionId, logger);
@@ -763,60 +810,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     logger.warn("Failed to update version id on stack for outgoing submit timer message with id"
                             + outgoingTimerMessage.determineS3MessageKey() + ", will use the latest version", err);
                     return Completable.complete();
-                });
-    }
-
-    /**
-     * If forwarding outbound message has an appS3Message with a stack, updates the version id on the latest stack entry
-     *
-     * @param outgoingOutboundMessage Outgoing outbound message to set the versionId on the stack in the appS3Message
-     * @param parentVersionId         Latest S3 version id of parent message for outgoing outbound message
-     * @param logger                  Context logger
-     * @return Completable once outbound message payload is updated.
-     */
-    private Completable updateVersionIdOnForwardingOutboundPayload(Message outgoingOutboundMessage,
-                                                                   String parentVersionId,
-                                                                   ContextLogger logger) {
-        return Json.IMPL.decodeValueRelaxed(outgoingOutboundMessage.getPayload(),
-                        ForwardingOutboundMpfMessageV1.class).toSingle()
-                .flatMapCompletable(outboundMessagePayload ->
-                        StringUtils.isNotBlank(outboundMessagePayload.getData().getAppS3Message())
-                                && outgoingOutboundMessage.getMessageClass() != FACT
-                                ? updateVersionIdOnAppS3Message(outgoingOutboundMessage, outboundMessagePayload,
-                                parentVersionId)
-                                : Completable.complete())
-                .onErrorResumeNext(err -> {
-                    logger.warn("Failed to update version id on stack for outgoing forwarding outbound message with id"
-                            + outgoingOutboundMessage.determineS3MessageKey() + ", will use the latest version", err);
-                    return Completable.complete();
-                });
-    }
-
-    /**
-     * Sets the version id on the last entry of the stack in encoded appS3Message for the outgoing outbound message.
-     *
-     * @param outgoingOutboundMessage Outgoing outbound message to set the versionId on the stack in the appS3Message
-     * @param outboundMessagePayload  Outgoing outbound message payload to set updated appS3Message
-     * @param parentVersionId         Latest S3 version id of parent message for outgoing outbound request message
-     * @return Completable once outbound message payload is updated.
-     */
-    private Completable updateVersionIdOnAppS3Message(Message outgoingOutboundMessage,
-                                                      ForwardingOutboundMpfMessageV1 outboundMessagePayload,
-                                                      String parentVersionId) {
-        return Json.decodeValueRelaxed(outboundMessagePayload.getData().getAppS3Message(), Message.class).toSingle()
-                .flatMapCompletable(decodedAppS3Message -> {
-                    Completable updateCompletable = Completable.complete();
-                    if (CollectionUtils.isNotEmpty(decodedAppS3Message.getStack())) {
-                        updateCompletable = Completable.fromAction(() ->
-                                getLatestMessageStackEntry(decodedAppS3Message).setS3VersionId(parentVersionId))
-                                .andThen(Single.defer(() -> Json.encode(decodedAppS3Message).toSingle()))
-                                .flatMap(encodedAppS3Message -> {
-                                    outboundMessagePayload.getData().setAppS3Message(encodedAppS3Message);
-                                    return Json.encode(outboundMessagePayload).toSingle();
-                                }).flatMapCompletable(encodedOutboundMessagePayload -> Completable.fromAction(() ->
-                                        outgoingOutboundMessage.setPayload(encodedOutboundMessagePayload)));
-                    }
-                    return updateCompletable;
                 });
     }
 

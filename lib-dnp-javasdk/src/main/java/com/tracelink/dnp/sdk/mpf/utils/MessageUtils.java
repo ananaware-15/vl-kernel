@@ -11,6 +11,8 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -22,6 +24,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
@@ -53,7 +56,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
@@ -66,10 +68,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import com.tracelink.wv.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -86,6 +90,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -741,6 +746,7 @@ public class MessageUtils {
      * @param redisMessageType    - Message type from Redis
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param destinationTLRegion - Destination region for message
+     * @param originatingTLRegion - Region where message was created
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageFlow         - messageFlow information
@@ -749,9 +755,9 @@ public class MessageUtils {
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
-                                        String destinationTLRegion,
+                                        String destinationTLRegion, String originatingTLRegion,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        MessageFlowState messageFlow) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -768,7 +774,7 @@ public class MessageUtils {
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
                 .withDestinationTLRegion(destinationTLRegion)
-                //.withOriginatingTLRegion(null) //TODO TL-2854 update for cross-region functionality
+                .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -789,6 +795,7 @@ public class MessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param timerHolder         - holder for timer values
+     * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
     public static Message createTimerRequestMessage(ContextLogger logger, String messageType,
@@ -798,7 +805,8 @@ public class MessageUtils {
                                                     String messageProcessingId,
                                                     Optional<TranslateClient> translateClient,
                                                     List<MessageStackEntry> stack,
-                                                    TimerRequestHolder timerHolder) {
+                                                    TimerRequestHolder timerHolder,
+                                                    TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -807,7 +815,7 @@ public class MessageUtils {
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
-                //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
+                .withMessageFlow(messageFlowState)
                 .withContext(new MessageContext()
                         .withHeaders(header)
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
@@ -845,6 +853,8 @@ public class MessageUtils {
      * @param messageProcessingId          - Message ID of the corresponding request message
      * @param messageProcessingStartedTime - Message processing started time from the corresponding request message
      * @param s3MessageKey                 - Full S3 key where response message will be stored
+     * @param destinationTLRegion          - Destination region for response message
+     * @param originatingTLRegion          - Region where response message was created
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
@@ -855,10 +865,11 @@ public class MessageUtils {
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                 MessageType redisMessageType, String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
+                                                String destinationTLRegion, String originatingTLRegion,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                MessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -876,8 +887,8 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(messageProcessingStartedTime)
                 .withPaused(false)
                 .withMessageFlow(messageFlow)
-                //.withDestinationTLRegion(null) //TODO TL-2040 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-2040 update for cross-region functionality
+                .withDestinationTLRegion(destinationTLRegion)
+                .withOriginatingTLRegion(originatingTLRegion)
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
@@ -917,46 +928,6 @@ public class MessageUtils {
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
         }
-    }
-
-    /**
-     * If admin message options are used, get the destination region, otherwise return an empty optional.
-     *
-     * @param messageOptions Message options to get specified destination region.
-     * @return Optional destination region if specified on admin message options
-     */
-    public static Optional<String> getDestinationTLRegion(MessageOptions messageOptions) {
-        return messageOptions instanceof AdminMessageOptions
-                ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
-                : Optional.empty();
-    }
-
-    /**
-     * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
-     *
-     * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.
-     * @param destinationTLRegion    Destination region for cross-region message.
-     * @return Forwarding outbound mpf message payload with destinationTLRegion and presignedS3MessageFile populated.
-     */
-    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithMessageFile(String presignedS3MessageFile,
-                                                                                      String destinationTLRegion) {
-        return new ForwardingOutboundMpfMessageV1().withData(new Data()
-                .withPresignedS3MessageFile(presignedS3MessageFile)
-                .withDestinationTLRegion(destinationTLRegion));
-    }
-
-    /**
-     * Create a forwarding outbound payload that contains multi-region message using appS3Message
-     *
-     * @param encodedMessage      Encoded message file of message being sent cross-region using this payload.
-     * @param destinationTLRegion Destination region for cross-region message.
-     * @return Forwarding outbound mpf message payload with destinationTLRegion and appS3Message populated.
-     */
-    public static ForwardingOutboundMpfMessageV1 createOutboundPayloadWithEncodedMessage(String encodedMessage,
-                                                                                         String destinationTLRegion) {
-        return new ForwardingOutboundMpfMessageV1().withData(new Data()
-                .withAppS3Message(encodedMessage)
-                .withDestinationTLRegion(destinationTLRegion));
     }
 
     /**
@@ -1039,13 +1010,24 @@ public class MessageUtils {
     }
 
     /**
-     * Validate the messageOptions object is not null.
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
      *
-     * @param messageOptions MessageOptions to validate.
+     * @param messageOptions     MessageOptions to validate.
+     * @param availableTlRegions Available TL regions to validate specified destination region
+     * @param logger             Context logger
      */
-    public static void validateMessageOptions(MessageOptions messageOptions) {
+    public static void validateMessageOptions(MessageOptions messageOptions, List<String> availableTlRegions,
+                                              ContextLogger logger) {
         if (null == messageOptions) {
             throw new IllegalArgumentException("messageOptions cannot be null");
+        }
+        Optional<String> destinationRegion = MultiRegionMessageUtils.getDestinationTLRegion(messageOptions);
+        if (destinationRegion.isPresent() && !availableTlRegions.contains(destinationRegion.get())) {
+            if (CollectionUtils.isEmpty(availableTlRegions)) {
+                logger.warn("No available TL regions were found, bypassing destination region validation.");
+            } else {
+                throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
+            }
         }
     }
 

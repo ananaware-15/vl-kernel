@@ -149,11 +149,11 @@ public class DeployConfigUtil {
      * Create a list of ModuleContext based on ApplicationConfig
      *
      * @param applicationConfig - ApplicationConfig
+     * @param deploymentName    - Deployment Name
      * @return - a list of ModuleContext that contains all valid module information
      */
-    public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig) {
-
-        List<ModuleContext> moduleContextList = createModuleContextsFromManifests(applicationConfig);
+    public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig, String deploymentName) {
+        List<ModuleContext> moduleContextList = createModuleContextsFromManifests(applicationConfig, deploymentName);
 
         if (moduleContextList.isEmpty()) {
             logger.warn("moduleContextList is empty, something wrong?");
@@ -161,7 +161,8 @@ public class DeployConfigUtil {
         return moduleContextList;
     }
 
-    static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig applicationConfig) {
+    static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig applicationConfig,
+                                                                 String deploymentName) {
         return applicationConfig.getManifests()
                 .stream()
                 .map(manifestConfig ->
@@ -169,9 +170,11 @@ public class DeployConfigUtil {
                                 .stream()
                                 .filter(DeployConfigUtil::moduleConfigCheckNull)
                                 .map(moduleConfig -> ModuleContext.builder()
+                                        .withDeploymentName(deploymentName)
                                         .withAppName(applicationConfig.getName())
                                         .withApplicationId(applicationConfig.getApplicationId())
                                         .withManifestId(manifestConfig.getManifestIdentifier())
+                                        .withProjectId(manifestConfig.getProjectIdentifier())
                                         .withModuleName(moduleConfig.getName())
                                         .withModuleType(moduleConfig.getModuleType())
                                         .withBuildName(moduleConfig.getBuildName())

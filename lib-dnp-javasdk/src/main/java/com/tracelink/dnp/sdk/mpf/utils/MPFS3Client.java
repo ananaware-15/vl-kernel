@@ -390,8 +390,31 @@ public class MPFS3Client {
      * @throws URISyntaxException If generated a bad presigned url
      */
     public String generatePresignedUrl(String sourceS3Key) throws URISyntaxException {
+        return generatePresignedUrlBucket(sourceS3Key, staticBucketName);
+    }
+
+    /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
+        return generatePresignedUrlBucket(sourceS3Key, getBucketName(TransferS3.class));
+    }
+
+    /**
+     * Generate pre-signed url for given s3 file.
+     *
+     * @param sourceS3Key   S3 location to generate pre-signedurl for.
+     * @param bucket        S3 bucket to generate pre-signedurl for.
+     * @return Generated pre-signed url.
+     * @throws URISyntaxException If generated a bad presigned url
+     */
+    public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
-                .bucket(staticBucketName)
+                .bucket(bucket)
                 .key(sourceS3Key)
                 .build();
         GetObjectPresignRequest getObjectPresignRequest = GetObjectPresignRequest.builder()

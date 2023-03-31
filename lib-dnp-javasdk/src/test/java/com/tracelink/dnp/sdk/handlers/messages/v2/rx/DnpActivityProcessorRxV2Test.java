@@ -35,6 +35,9 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -67,6 +70,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -80,6 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -126,7 +131,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static MPFS3Helper mpfS3Helper;
     private static MPFS3Client mpfs3Client;
 
-    private ArgumentCaptor<Message> s3StaticMessageCaptor;
+    private List<Message> capturedStaticMessages;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
 
     @BeforeClass
@@ -174,7 +179,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         initGetModelObjectTreeMock("src/test/resources/data/mpf/getModeledObjectTree.json", eventClient);
         Mockito.when(transportClient.events()).thenReturn(eventClient);
         Mockito.when(context.transport()).thenReturn(transportClient);
-        s3StaticMessageCaptor = ArgumentCaptor.forClass(Message.class);
+        capturedStaticMessages = new ArrayList<>();
         s3TransferMessageCaptor = ArgumentCaptor.forClass(Message.class);
         message = MPFBaseUtil.createMockActivityMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
@@ -205,8 +210,11 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
-        Mockito.when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenAnswer(invocation -> Single.just(invocation.getArgument(1)));
+        Mockito.when(mpfS3Helper.saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class)))
+                .thenAnswer(invocation -> {
+                    capturedStaticMessages.add(((Message) invocation.getArgument(0)).clone());
+                    return Single.just(invocation.getArgument(1));
+                });
         Mockito.when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
@@ -215,6 +223,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             S3TypeEnum.TRANSFER));
                 });
+        Mockito.when(mpfS3Helper.getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()), any(MPFS3Client.class),
+                any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
@@ -295,6 +305,11 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(message.getPayloadSchemaName()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(message.getContext()));
+        verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(),
+                any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(),
+                any(MPFS3Client.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
     }
 
     @Test
@@ -485,20 +500,20 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> multiRegionMessage.getPayloadSchemaName().equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getS3Details()
                         .getRequestDetails().getRequestPayloadSchemaName()))
-                .assertValue(value -> s3StaticMessageCaptor.getAllValues().get(0).getMessageProcessingId().equals(MPFBaseUtil
+                .assertValue(value -> capturedStaticMessages.get(0).getMessageProcessingId().equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageProcessingId()))
-                .assertValue(value -> s3StaticMessageCaptor.getAllValues().get(1).getMessageProcessingId().equals(MPFBaseUtil
+                .assertValue(value -> capturedStaticMessages.get(1).getMessageProcessingId().equals(MPFBaseUtil
                         .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageProcessingId()))
                 .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(0)).getPayload()).getData().getDestinationTLRegion()))
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(0)).getPayload()).getData().getPresignedS3MessageFile()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId().equals(
-                        s3StaticMessageCaptor.getAllValues().get(1).getS3Details().getHistory().get(0).getMessageProcessingId()));
+                        capturedStaticMessages.get(1).getS3Details().getHistory().get(0).getMessageProcessingId()));
         verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(multiRegionMessage.getS3MessageKey()),
                 any(MPFS3Client.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
-        Message savedMessageWithHistory = s3StaticMessageCaptor.getAllValues().get(1);
+        Message savedMessageWithHistory = capturedStaticMessages.get(1);
         assertEquals(1, savedMessageWithHistory.getS3Details().getHistory().size());
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(0).getMessageType());
         assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, savedMessageWithHistory.getMessageType());
@@ -534,19 +549,103 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(0)).getPayload()).getData().getAppS3Message()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId().equals(
-                        s3StaticMessageCaptor.getAllValues().get(1).getS3Details().getHistory().get(0).getMessageProcessingId()))
+                        capturedStaticMessages.get(1).getS3Details().getHistory().get(0).getMessageProcessingId()))
                 .assertValue(value -> multiRegionMessage.getS3MessageKey().replace("static", "transfer")
                         .equals(MPFBaseUtil.decodeOutboundPayload(
                         ((Message) value.get(0)).getPayload()).getData().getPresignedS3MessageFile()));
         verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(multiRegionMessage.getS3MessageKey()),
                 any(MPFS3Client.class));
         verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
-        Message savedMessageWithHistory = s3StaticMessageCaptor.getAllValues().get(1);
+        Message savedMessageWithHistory = capturedStaticMessages.get(1);
         assertEquals(1, savedMessageWithHistory.getS3Details().getHistory().size());
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(0).getMessageType());
         assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, savedMessageWithHistory.getMessageType());
         assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, s3TransferMessageCaptor.getValue().getMessageType());
         assertEquals(multiRegionMessage.getS3MessageKey(), s3TransferMessageCaptor.getValue().getS3MessageKey());
+    }
+
+    @Test
+    public void activityPositiveTest_reprocessedMultiRegionActivity_unavailableRegion() {
+        mockUnavailableRegionUtils();
+        Message mockPreviousOutboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
+                multiRegionMessage,
+                new ForwardingOutboundMpfMessageV1()
+                        .withData(new Data()
+                                .withDestinationTLRegion(OTHER_REGION)
+                                .withPresignedS3MessageFile(multiRegionMessage.getS3MessageKey()
+                                        .replace("static", "transfer"))),
+                logger);
+        Message latestMessage = multiRegionMessage.clone().withS3Details(new MessageS3Detail()
+                .withHistory(new ArrayList<>(List.of(MessageHistoryEntry.convertToHistoryEntry(
+                        MessageChildListEntry.convertToChildListEntry(mockPreviousOutboundMessage))))));
+        Mockito.when(mpfS3Helper.getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()), any(MPFS3Client.class),
+                any(ContextLogger.class))).thenReturn(Single.just(latestMessage));
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2();
+        returnSuccess.setMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE);
+
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        returnSuccess.setResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(multiRegionMpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE
+                        .equals(((Message) value.get(0)).getMessageService()))
+                .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE
+                        .equals(((Message) value.get(0)).getMessageType()))
+                .assertValue(value -> CURRENT_TL_REGION
+                        .equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION
+                        .equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getDestinationTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getOriginatingTLRegion()))
+                .assertValue(value -> DECIDER_MESSAGE_SERVICE.equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageService()))
+                .assertValue(value -> ACTIVITY_RESPONSE_MESSAGE_TYPE.equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageType()))
+                .assertValue(value -> multiRegionMessage.getMessageProcessingId().equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageProcessingId()))
+                .assertValue(value -> 1 == MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getStack().size())
+                .assertValue(value -> multiRegionMessage.getMessageType().equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getS3Details()
+                        .getRequestDetails().getRequestMessageType()))
+                .assertValue(value -> capturedStaticMessages.get(0).getMessageProcessingId().equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageProcessingId()))
+                .assertValue(value -> capturedStaticMessages.get(1).getMessageProcessingId().equals(MPFBaseUtil
+                        .decodeOutboundAppS3Message(((Message) value.get(0)).getPayload()).getMessageProcessingId()))
+                .assertValue(value -> OTHER_REGION.equals(MPFBaseUtil.decodeOutboundPayload(
+                        ((Message) value.get(0)).getPayload()).getData().getDestinationTLRegion()))
+                .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPayload(
+                        ((Message) value.get(0)).getPayload()).getData().getPresignedS3MessageFile()))
+                .assertValue(value -> ((Message) value.get(0)).getMessageProcessingId().equals(
+                        capturedStaticMessages.get(1).getS3Details().getHistory().get(1).getMessageProcessingId()));
+        verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(multiRegionMessage.getS3MessageKey()),
+                any(MPFS3Client.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
+        verify(mpfS3Helper, times(1)).getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()),
+                any(MPFS3Client.class), any(ContextLogger.class));
+        Message savedMessageForOutbound = capturedStaticMessages.get(0);
+        assertEquals(1, savedMessageForOutbound.getS3Details().getHistory().size());
+        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageForOutbound.getS3Details().getHistory().get(0).getMessageType());
+        assertTrue(StringUtils.isBlank(decodeOutboundPayload(savedMessageForOutbound
+                .getS3Details().getHistory().get(0).getPayload()).getData().getAppS3Message()));
+        assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, savedMessageForOutbound.getMessageType());
+        Message savedMessageWithHistory = capturedStaticMessages.get(1);
+        assertEquals(2, savedMessageWithHistory.getS3Details().getHistory().size());
+        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(0).getMessageType());
+        assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(1).getMessageType());
+        assertTrue(StringUtils.isBlank(decodeOutboundPayload(savedMessageWithHistory
+                .getS3Details().getHistory().get(0).getPayload()).getData().getAppS3Message()));
+        assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, savedMessageWithHistory.getMessageType());
     }
 
     @Test

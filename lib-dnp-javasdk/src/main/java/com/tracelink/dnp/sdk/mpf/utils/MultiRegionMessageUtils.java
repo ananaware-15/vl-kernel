@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 
@@ -181,6 +182,20 @@ public class MultiRegionMessageUtils {
                         : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage, mpfS3Client)
                         .map(transferS3Key -> createOutboundPayloadWithMessageFile(transferS3Key,
                                 multiRegionMessage.getDestinationTLRegion())));
+    }
+
+    /**
+     * If message TL region fields are not already populated, default to the processed message's destination region
+     *
+     * @param outgoingMessages         Outgoing messages to set originatingRegion on.
+     * @param processedMessageTLRegion Destination region of processed message.
+     * @return Updated messages
+     */
+    public static List<Message> setMessagesTLRegionsIfNeeded(List<Message> outgoingMessages,
+                                                             String processedMessageTLRegion) {
+        return outgoingMessages.stream()
+                .map(outgoingMessage -> setMessageTLRegionsIfNeeded(outgoingMessage, processedMessageTLRegion))
+                .collect(Collectors.toList());
     }
 
     /**

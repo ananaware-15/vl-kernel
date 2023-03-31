@@ -392,6 +392,32 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testDontReuseTransferMPFS3PresignedUrls() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL
+                .replace("static", "transfer"));
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message.getS3MessageKey(), message.getContext().getPublishingOwnerId(), false, mpfs3Client,
+                        contextLogger)
+                .doOnComplete(() -> {
+                    String updatedPayloadString = Json.encode(payload).get();
+                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
+                            PresignedUrlTestClass.class).get();
+                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey());
+                    assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            message.getS3MessageKey(), false));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testCopyPresignedUrlsToMPFS3Location_wvS3Client() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
@@ -412,6 +438,31 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                             PresignedUrlTestClass.class).get();
                     return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
                             message.getS3MessageKey(), false);
+                });
+    }
+
+    @Test
+    public void testDontReuseTransferMPFS3PresignedUrls_wvS3Client() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL
+                .replace("static", "transfer"));
+        Message message = MPFBaseUtil.createMockDeciderResponseMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString -> {
+                    compareUris(message, updatedPayloadString, true, message.getS3MessageKey());
+
+                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
+                            PresignedUrlTestClass.class).get();
+                    return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            message.getS3MessageKey(), true);
                 });
     }
 

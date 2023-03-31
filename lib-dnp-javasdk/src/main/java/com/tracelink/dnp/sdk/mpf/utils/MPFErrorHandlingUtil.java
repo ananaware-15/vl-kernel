@@ -401,7 +401,7 @@ public class MPFErrorHandlingUtil {
                                                             errorResponseMessage.getPayload(),
                                                             payloadToUpdateAndSchemaName.getRight(),
                                                             Json.encode(payloadToUpdateAndSchemaName.getLeft()))
-                                                    .map(updatedPayload -> errorResponseMessage.withPayload(updatedPayload)));
+                                                    .map(errorResponseMessage::withPayload));
                                 }))
                         .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                                 errorResponseMessage, moduleContext, messageV2.getContextLogger(),

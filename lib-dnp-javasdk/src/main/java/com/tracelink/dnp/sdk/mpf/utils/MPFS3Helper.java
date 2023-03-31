@@ -83,6 +83,8 @@ public class MPFS3Helper {
             "Failed to generate presignedUrl for field %s of payload with schema name %s";
     private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/\\d{8}/.+/.+",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Parameterized Constructor.
@@ -707,7 +709,8 @@ public class MPFS3Helper {
                                     ? message.determineS3MessageKey()
                                     .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
                                             S3TypeEnum.TRANSFER.toString().toLowerCase())
-                                    : message.getS3MessageKey(), -1, logger, false)
+                                    : message.getS3MessageKey(), -1, logger,
+                            DeciderMessageUtils.isResponseOrErrorMessageClass(message.getMessageClass()))
                             .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                                     .flatMapSingle(pair -> {
                                         String fileName = generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
@@ -937,7 +940,7 @@ public class MPFS3Helper {
                                                                   Object currentFieldValue) {
         return Single.fromCallable(() -> String.valueOf(currentFieldValue))
                 .flatMapMaybe(presSignedUrl -> getURIFromURL(presSignedUrl).toSingle().flatMapMaybe(uri -> {
-                    if (!isMPFS3Location(uri)) {
+                    if (!isStaticMPFS3Location(uri)) {
                         String fileName = index > -1
                                 ? fieldPathKey + "[" + index + "]"
                                 : fieldPathKey;
@@ -1093,6 +1096,16 @@ public class MPFS3Helper {
      */
     private static Boolean isMPFS3Location(String uri) {
         return MPFS3PATHPATTERN.matcher(uri).find();
+    }
+
+    /**
+     * Check if given uri is present in the expected MPF S3 location based on the url's uri and host
+     *
+     * @param uri         URI to check
+     * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
+     */
+    private static Boolean isStaticMPFS3Location(String uri) {
+        return MPFS3STATICPATHPATTERN.matcher(uri).find();
     }
 
     /**

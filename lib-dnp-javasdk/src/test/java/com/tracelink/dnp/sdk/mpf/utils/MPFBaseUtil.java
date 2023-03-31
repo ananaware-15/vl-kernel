@@ -747,7 +747,7 @@ public class MPFBaseUtil {
         return createMockDeciderResponseMessage(logger, new MessagePayload());
     }
 
-    public static Message createMockDeciderResponseMessage(ContextLogger logger, MessagePayload messagePayload) {
+    public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload) {
         List<MessageStackEntry> stack = new ArrayList<>();
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)

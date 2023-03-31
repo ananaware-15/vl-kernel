@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -50,7 +51,9 @@ public class HotReloadControllerImpl implements HotReloadController {
         this.rootDirectory = builder.rootDirectory;
         this.poolSupplier = builder.poolSupplier;
         this.messenger = builder.messenger;
-        this.subId = builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange);
+        this.subId = builder.language == Language.JavaScriptLegacy
+                ? builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange)
+                : "";
     }
 
     /**
@@ -219,11 +222,17 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     public static class Builder {
+        private Language language;
         private DnpContextJs context;
         private JsEntitySet jsEntities;
         private VerticleMessenger messenger;
         private String rootDirectory;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+
+        public Builder withLanguage(Language language) {
+            this.language = language;
+            return this;
+        }
 
         public Builder withContext(DnpContextJs context) {
             this.context = context;

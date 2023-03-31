@@ -114,12 +114,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return javaScriptLanguage == Language.JavaScript ? applicationCoordinator : null;
     }
 
-    void setJavaScriptLanguage(Language javaScriptLanguage) {
-        this.javaScriptLanguage = javaScriptLanguage;
-    }
-
     void setApplicationCoordinator(ApplicationCoordinator applicationCoordinator) {
         this.applicationCoordinator = applicationCoordinator;
+    }
+
+    protected Language getJavaScriptLanguage() {
+        return javaScriptLanguage;
+    }
+
+    void setJavaScriptLanguage(Language javaScriptLanguage) {
+        this.javaScriptLanguage = javaScriptLanguage;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {

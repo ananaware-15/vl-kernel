@@ -185,7 +185,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.51.0-integration-TL-3103-subType-Redis-lookup-SNAPSHOT</version>
+            <version>1.53.0-CB-PR-123-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

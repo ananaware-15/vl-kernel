@@ -515,7 +515,7 @@ public abstract class TLDBClientBase {
                                     customizationMap.get(new MutableTriple<>(solutionId, schemaId, subType));
                             if (customization == null) {
                                 contextLogger.debug("TLDBDelegator CustomizationProcessor: no customization found for "
-                                        + "base schemaId: {}", schemaId);
+                                        + "base schemaId: {} and subType {}", schemaId, subType);
                                 continue;
                             }
                             SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();

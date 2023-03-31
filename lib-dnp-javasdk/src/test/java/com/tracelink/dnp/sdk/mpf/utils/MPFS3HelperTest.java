@@ -350,7 +350,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         MessageType.MessageClass.DECIDER_RESPONSE);
         Map<String, Object> payload = new ObjectMapper().convertValue(Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get(), new TypeReference<>() {});
-        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
@@ -399,7 +399,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
-        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames(message.getPayloadSchemaName());
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
         doReturn(false, true).when(spiedMpfs3Helper).isMPFS3Location(MOCK_MPF_PRESIGNED_URL_URI);
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),

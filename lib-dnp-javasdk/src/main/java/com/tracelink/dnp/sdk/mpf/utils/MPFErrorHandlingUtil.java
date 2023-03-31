@@ -673,36 +673,36 @@ public class MPFErrorHandlingUtil {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
-                    Message message = MessageUtils.createResponseMessage(logger,
-                                    MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
-                                    errorPayload, messageInError.getContext().getHeaders(),
-                                    redisMessageType, originalRequestMessage.getMessageProcessingId(),
-                                    originalRequestMessage.getMessageProcessingStartedTime(),
-                                    originalRequestMessage.determineS3MessageKey(), translateClient,
-                                    originalRequestMessage.getStack(),
-                                    getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
-                                            .orElse(currentTLRegion.orElse(null)),
-                                    currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                    translateClient,
-                                    originalRequestMessage.createMessageRequestDetailForSelf(),
-                                    originalRequestMessage.getMessageFlow())
-                            .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
-                            .withCurrentRetryCount(currentRetryCount)
-                            .withTotalMessageSize(messageInError.getTotalMessageSize())
-                            .withMessageError(messageError);
-                    message = message.withS3Details(latestRequestMessage.getS3Details()
-                                    .withRequestDetails(message.getS3Details().getRequestDetails()))
-                            .withStepName(originalRequestMessage.getStepName());
-                    String newMessageStr = Json.encode(message).orElse("");
-                    // recalculate totalMessageSize for error message.
-                    if (null != messageInError.getTotalMessageSize()) {
-                        message.setTotalMessageSize((messageInError.getTotalMessageSize()
-                                - messageInErrorSize) + newMessageStr.length());
-                    } else {
-                        message.setTotalMessageSize(newMessageStr.length() + 0L);
-                    }
-                    return message;
-                });
+                            Message message = MessageUtils.createResponseMessage(logger,
+                                            MPF_DECIDER_ERROR_MESSAGE_TYPE, messageService,
+                                            errorPayload, messageInError.getContext().getHeaders(),
+                                            redisMessageType, originalRequestMessage.getMessageProcessingId(),
+                                            originalRequestMessage.getMessageProcessingStartedTime(),
+                                            originalRequestMessage.determineS3MessageKey(),
+                                            getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
+                                                    .orElse(currentTLRegion.orElse(null)),
+                                            currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
+                                            translateClient,
+                                            originalRequestMessage.getStack(),
+                                            originalRequestMessage.createMessageRequestDetailForSelf(),
+                                            originalRequestMessage.getMessageFlow())
+                                    .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
+                                    .withCurrentRetryCount(currentRetryCount)
+                                    .withTotalMessageSize(messageInError.getTotalMessageSize())
+                                    .withMessageError(messageError);
+                            message = message.withS3Details(latestRequestMessage.getS3Details()
+                                            .withRequestDetails(message.getS3Details().getRequestDetails()))
+                                    .withStepName(originalRequestMessage.getStepName());
+                            String newMessageStr = Json.encode(message).orElse("");
+                            // recalculate totalMessageSize for error message.
+                            if (null != messageInError.getTotalMessageSize()) {
+                                message.setTotalMessageSize((messageInError.getTotalMessageSize()
+                                        - messageInErrorSize) + newMessageStr.length());
+                            } else {
+                                message.setTotalMessageSize(newMessageStr.length() + 0L);
+                            }
+                            return message;
+                        }));
     }
 
     /**

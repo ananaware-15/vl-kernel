@@ -378,16 +378,19 @@ public class MPFErrorHandlingUtil {
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(errorResponseMessage)
-                        ? MultiRegionMessageUtils.createOutboundMessage(errorResponseMessage, moduleContext,
-                                messageV2.getContextLogger(),
-                                MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                mpfS3Helper, mpfS3Client)
-                        .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
-                                errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
-                                        messageV2.getContextLogger())
-                                .toSingleDefault(outboundMessage))
-                        : Single.just(errorResponseMessage))
+        }).map(errorResponseMessage -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                        messageV2.getMessage().getDestinationTLRegion()))
+                .flatMap(errorResponseMessage ->
+                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(errorResponseMessage)
+                                ? MultiRegionMessageUtils.createOutboundMessage(errorResponseMessage, moduleContext,
+                                        messageV2.getContextLogger(),
+                                        MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
+                                        mpfS3Helper, mpfS3Client)
+                                .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
+                                        errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
+                                                messageV2.getContextLogger())
+                                        .toSingleDefault(outboundMessage))
+                                : Single.just(errorResponseMessage))
                 .map(message -> (MPFPayloadBase) message)
                 .map(List::of);
     }

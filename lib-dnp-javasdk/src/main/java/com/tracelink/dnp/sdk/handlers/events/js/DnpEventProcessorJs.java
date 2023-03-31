@@ -189,9 +189,11 @@ public class DnpEventProcessorJs
 
     private Single<GenericTLObject> processEvent(DnpContextJs context, GenericTLObject request) {
         if (Objects.nonNull(entity)) {
+            context.log().info("SJK processEvent NEW {}", entity.getName());
             return coordinator.executeEntity(entity, context, EVENT_HANDLER_TIMEOUT,
                     HANDLER_FUNC, context, request);
         } else {
+            context.log().info("SJK processEvent OLD {}", handler.getLoggerName());
             return handler.processEvent(context, request);
         }
     }

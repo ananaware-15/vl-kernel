@@ -309,10 +309,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path toRealPath(Path path, LinkOption... linkOptions) throws IOException {
-        path = getRealPath(path);
+        Path realPath = getRealPath(path);
+        logger.info("SJK FileSystem toRealPath {} => {}", path.toString(), realPath.toString());
 
-        if (isPathAllowed(path)) {
-            return path.toRealPath(linkOptions);
+        if (isPathAllowed(realPath)) {
+            return realPath.toRealPath(linkOptions);
         }
         throw new SecurityException("Invalid path");
     }

@@ -8,6 +8,7 @@ import java.util.List;
 
 public abstract class AbstractPolyglotSource implements PolyglotSource {
 
+    private final Language language;
     private final Source source;
     private final List<String> exports;
 
@@ -28,12 +29,22 @@ public abstract class AbstractPolyglotSource implements PolyglotSource {
             sourceBuilder = Source.newBuilder(language.id(), builder.getCharacters(), builder.getName());
         }
 
+        this.language = language;
         this.exports = builder.getExports();
         this.source = sourceBuilder
                 .mimeType(mimeType)
                 .cached(builder.isCached())
                 .internal(builder.isInternal())
                 .buildLiteral();
+    }
+
+    /**
+     * Get the source language.
+     *
+     * @return Language
+     */
+    public Language getLanguage() {
+        return language;
     }
 
     /**

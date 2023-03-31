@@ -19,10 +19,10 @@ public interface ApplicationCoordinator extends Closeable {
      * @return Execution result as a String
      */
     <T> Single<T> executeEntity(ApplicationEntity<T> entity,
-                                 DnpGuestContext dnpContext,
-                                 long timeoutMs,
-                                 String functionName,
-                                 Object... functionArgs);
+                                DnpGuestContext dnpContext,
+                                long timeoutMs,
+                                String functionName,
+                                Object... functionArgs);
 
     /**
      * Execute the NOOP function for the given entity.
@@ -32,6 +32,14 @@ public interface ApplicationCoordinator extends Closeable {
      * @return Completable (will always succeed)
      */
     Completable executeNOOP(ApplicationEntity<?> entity, DnpGuestContext dnpContext);
+
+    /**
+     * Evaluate the given source to verify whether it is valid code.
+     *
+     * @param source - Source to evaluate
+     * @return Completable
+     */
+    Completable verifySource(PolyglotSource source);
 
     static ApplicationCoordinatorBuilder builder() {
         return new ApplicationCoordinatorBuilder();

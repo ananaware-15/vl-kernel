@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSourceBuilder;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -54,6 +55,11 @@ public class GraalSource implements PolyglotSource {
                 .internal(builder.isInternal())
                 .mimeType(MIME_TYPE)
                 .buildLiteral();
+    }
+
+    @Override
+    public Language getLanguage() {
+        return Language.JavaScriptLegacy;
     }
 
     public Source getSource() {

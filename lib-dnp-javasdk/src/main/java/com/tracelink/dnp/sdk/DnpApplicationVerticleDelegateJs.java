@@ -75,6 +75,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .withMessenger(parent.getMessenger())
                 .withRootDirectory(moduleContext.getDeployedAt())
                 .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .build()
                 .onSuccess(hrc -> this.hotReloadController = hrc)
                 .onSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc, defaultLogger))

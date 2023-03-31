@@ -7,6 +7,13 @@ import java.util.List;
 public interface PolyglotSource {
 
     /**
+     * Get the source language.
+     *
+     * @return Language
+     */
+    Language getLanguage();
+
+    /**
      * Get the underlying Graal Source.
      *
      * @return Source

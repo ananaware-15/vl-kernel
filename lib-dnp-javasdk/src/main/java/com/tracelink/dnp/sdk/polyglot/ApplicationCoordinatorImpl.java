@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
@@ -85,7 +86,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        Object... functionArgs) {
 
         return Try.ofNullable(runners.get(entity.getLanguage()))
-                .mapException(ex -> new BadRequestException("Cannot execute for language " + entity.getLanguage()))
+                .mapException(ex -> new BadRequestException("Cannot execute language [" + entity.getLanguage() + "]"))
                 .toSingle()
                 .flatMap(runner -> {
                     PolyglotSource source = entity.buildSource(fileSystem);
@@ -108,6 +109,20 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         return executeEntity(entity, dnpContext, 0, NOOP_FUNCTION)
                 .ignoreElement()
                 .onErrorComplete();
+    }
+
+    /**
+     * Evaluate the given source to verify whether it is valid code.
+     *
+     * @param source - Source to evaluate
+     * @return Completable
+     */
+    @Override
+    public Completable verifySource(PolyglotSource source) {
+        return Try.ofNullable(runners.get(source.getLanguage()))
+                .mapException(ex -> new BadRequestException("Cannot evaluate language [" + source.getLanguage() + "]"))
+                .toSingle()
+                .flatMapCompletable(runner -> runner.evaluate(source));
     }
 
     /**
@@ -202,6 +217,16 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
             GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(handlerName);
             return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
+        }
+
+        Completable evaluate(PolyglotSource source) {
+            GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(source.getName());
+            return pool.borrowObject()
+                    .flatMap(ref -> Try.success(ref)
+                            .map(ReferencedObject::data)
+                            .map(ctx -> ctx.eval(source))
+                            .andFinally(ref::release))
+                    .toCompletable();
         }
 
         void processConfigChange(JsonObject data) {

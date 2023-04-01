@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -40,11 +42,13 @@ import java.util.stream.IntStream;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({FeatureToggleClient.class, Schedulers.class})
 public class HotReloadControllerImplTest {
 
     private static final String TARGET_FOLDER = "target/unit-test/FileMonitorTest";
@@ -73,6 +77,9 @@ public class HotReloadControllerImplTest {
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+
         TestUtils.setupThreading();
         onChangeCount.set(0);
         noopCount.set(0);
@@ -83,8 +90,12 @@ public class HotReloadControllerImplTest {
                 .forEach(jsEntities::add);
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextRx contextRx = PowerMockito.mock(DnpContextRx.class);
+        PowerMockito.when(contextRx.log()).thenReturn(logger);
+
         DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
         PowerMockito.when(contextJs.log()).thenReturn(logger);
+        PowerMockito.when(contextJs.contextRx()).thenReturn(contextRx);
 
         graalContext = PowerMockito.mock(GraalContext.class);
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenReturn(Value.asValue("{}"));

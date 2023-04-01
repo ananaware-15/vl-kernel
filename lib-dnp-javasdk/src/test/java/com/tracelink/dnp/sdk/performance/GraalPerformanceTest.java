@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.performance;
 
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.sdk.JsVertxTestBase;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.utils.functional.Try;
@@ -49,8 +50,10 @@ public class GraalPerformanceTest extends JsVertxTestBase {
     }
 
     private void runJsOperationsTest(Language language) {
+        mockFeatureToggleClientCheck(JsLanguageProvider.USE_NEW_JAVASCRIPT, language == Language.JavaScript);
+
         String eventInputName = "qe:hello-request:v1";
-        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName, language);
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
         JsonObject request = new JsonObject().put("message", "test-browse-operation");
         long startTime = System.currentTimeMillis();

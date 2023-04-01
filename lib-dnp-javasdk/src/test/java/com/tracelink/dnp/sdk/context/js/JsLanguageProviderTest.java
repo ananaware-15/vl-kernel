@@ -9,7 +9,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -17,7 +16,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,12 +42,32 @@ public class JsLanguageProviderTest {
     public void testUseOld() {
         configureFeatureToggleClient(false);
         assertThat(JsLanguageProvider.getLanguage(context), is(Language.JavaScriptLegacy));
+        assertFalse(JsLanguageProvider.isUseNewJavaScript(context));
     }
 
     @Test
     public void testUseNew() {
         configureFeatureToggleClient(true);
         assertThat(JsLanguageProvider.getLanguage(context), is(Language.JavaScript));
+        assertTrue(JsLanguageProvider.isUseNewJavaScript(context));
+    }
+
+    @Test
+    public void testContextJsUseOld() {
+        configureFeatureToggleClient(false);
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.contextRx()).thenReturn(context);
+        assertThat(JsLanguageProvider.getLanguage(contextJs), is(Language.JavaScriptLegacy));
+        assertFalse(JsLanguageProvider.isUseNewJavaScript(contextJs));
+    }
+
+    @Test
+    public void testContextJsUseNew() {
+        configureFeatureToggleClient(true);
+        DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
+        PowerMockito.when(contextJs.contextRx()).thenReturn(context);
+        assertThat(JsLanguageProvider.getLanguage(contextJs), is(Language.JavaScript));
+        assertTrue(JsLanguageProvider.isUseNewJavaScript(contextJs));
     }
 
     private void configureFeatureToggleClient(boolean useNew) {

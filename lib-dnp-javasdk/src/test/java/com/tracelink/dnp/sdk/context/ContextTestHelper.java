@@ -102,6 +102,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -470,6 +471,12 @@ public class ContextTestHelper {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.initialize(any(DnpContextRxImpl.class)))
                 .thenReturn(Completable.complete());
+    }
+
+    public static void mockFeatureToggleClientCheck(String flag, boolean value) {
+        mockFeatureToggleClient();
+        PowerMockito.when(FeatureToggleClient.check(eq(flag), anyBoolean(), any(DnpContext.class))).thenReturn(value);
+        PowerMockito.when(FeatureToggleClient.check(eq(flag), anyBoolean(), any(DnpContextRx.class))).thenReturn(value);
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

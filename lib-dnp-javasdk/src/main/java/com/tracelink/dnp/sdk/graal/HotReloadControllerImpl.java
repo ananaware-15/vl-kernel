@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
@@ -30,7 +31,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
 
 public class HotReloadControllerImpl implements HotReloadController {
@@ -41,7 +41,6 @@ public class HotReloadControllerImpl implements HotReloadController {
     static final String DISABLED_MSG = "Hot Reload functionality is disabled";
     static final String VERIFY_MSG = "JavaScript error: ";
 
-    private final Language language;
     private final DnpContextJs context;
     private final JsEntitySet jsEntities;
     private final String rootDirectory;
@@ -52,16 +51,13 @@ public class HotReloadControllerImpl implements HotReloadController {
     private boolean enabled = false;
 
     private HotReloadControllerImpl(Builder builder) {
-        this.language = builder.language;
         this.context = builder.context;
         this.jsEntities = builder.jsEntities;
         this.rootDirectory = builder.rootDirectory;
         this.poolSupplier = builder.poolSupplier;
         this.coordinator = builder.coordinator;
         this.messenger = builder.messenger;
-        this.subId = builder.language == Language.JavaScriptLegacy
-                ? builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange)
-                : "";
+        this.subId = builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange);
     }
 
     /**
@@ -213,9 +209,9 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     private Single<String> verifyCode(Path path, String contents) {
-        if (Objects.nonNull(coordinator)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             PolyglotSource source = PolyglotSource.builder()
-                    .withLanguage(language)
+                    .withLanguage(Language.JavaScript)
                     .withCharacters(contents)
                     .withName(JsUtils.CODE_NAME)
                     .build();
@@ -248,18 +244,12 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     public static class Builder {
-        private Language language;
         private DnpContextJs context;
         private JsEntitySet jsEntities;
         private VerticleMessenger messenger;
         private String rootDirectory;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
         private ApplicationCoordinator coordinator;
-
-        public Builder withLanguage(Language language) {
-            this.language = language;
-            return this;
-        }
 
         public Builder withContext(DnpContextJs context) {
             this.context = context;

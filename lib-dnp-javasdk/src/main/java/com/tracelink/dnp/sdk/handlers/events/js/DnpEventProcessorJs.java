@@ -8,6 +8,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
@@ -61,11 +62,7 @@ public class DnpEventProcessorJs
         var moduleContext = builder.getModuleContext();
 
         this.coordinator = builder.getApplicationCoordinator();
-        if (Objects.nonNull(coordinator)) {
-            entity = new JavaScriptHandlerEntity<>(moduleContext, handlerInfo, DEFAULT_EXPORTS, GenericTLObject.class);
-        } else {
-            entity = null;
-        }
+        this.entity = new JavaScriptHandlerEntity<>(moduleContext, handlerInfo, DEFAULT_EXPORTS, GenericTLObject.class);
 
         this.poolSupplier = builder.getJsContextPoolSupplier();
         this.handler = new JsEventHandlerEntity<>(moduleContext, handlerInfo, poolSupplier) {
@@ -168,7 +165,7 @@ public class DnpEventProcessorJs
     }
 
     private Completable preRegister(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, PRE_REG_FUNC, context)
                     .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
                     .ignoreElement();
@@ -178,7 +175,7 @@ public class DnpEventProcessorJs
     }
 
     private Completable preDestroy(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, PRE_DEST_FUNC, context)
                     .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
                     .ignoreElement();
@@ -188,12 +185,10 @@ public class DnpEventProcessorJs
     }
 
     private Single<GenericTLObject> processEvent(DnpContextJs context, GenericTLObject request) {
-        if (Objects.nonNull(entity)) {
-            context.log().info("SJK processEvent NEW {}", entity.getName());
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, EVENT_HANDLER_TIMEOUT,
                     HANDLER_FUNC, context, request);
         } else {
-            context.log().info("SJK processEvent OLD {}", handler.getLoggerName());
             return handler.processEvent(context, request);
         }
     }

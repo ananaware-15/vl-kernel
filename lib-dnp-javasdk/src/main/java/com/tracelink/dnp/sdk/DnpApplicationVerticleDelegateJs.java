@@ -69,7 +69,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
         ContextLogger logger = defaultLogger;
 
         return HotReloadControllerImpl.builder()
-                .withLanguage(parent.getJavaScriptLanguage())
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(parent.getMessenger())

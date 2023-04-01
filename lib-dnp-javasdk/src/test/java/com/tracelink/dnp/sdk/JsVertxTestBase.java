@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -172,7 +171,6 @@ public class JsVertxTestBase extends JsTestBase {
                 .build()
                 .get();
         parentVerticle.setApplicationCoordinator(applicationCoordinator);
-        parentVerticle.setJavaScriptLanguage(Language.JavaScriptLegacy);
 
         ContextPoolConductor conductor = ContextPoolHelper.createConductor();
         Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
@@ -222,11 +220,6 @@ public class JsVertxTestBase extends JsTestBase {
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
-        return setupForEventProcessingAndGetEventClient(eventInputName, Language.JavaScriptLegacy);
-    }
-
-    protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName, Language language) {
-        parentVerticle.setJavaScriptLanguage(language);
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .flatMapCompletable(results ->

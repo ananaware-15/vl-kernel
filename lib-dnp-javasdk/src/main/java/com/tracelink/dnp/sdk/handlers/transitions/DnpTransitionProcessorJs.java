@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptCondTransEntity;
@@ -40,11 +41,7 @@ public class DnpTransitionProcessorJs {
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
 
         this.coordinator = coordinator;
-        if (Objects.nonNull(coordinator)) {
-            entity = new JavaScriptCondTransEntity(moduleContext, transitionHandlerInfo, DEFAULT_EXPORTS);
-        } else {
-            entity = null;
-        }
+        this.entity = new JavaScriptCondTransEntity(moduleContext, transitionHandlerInfo, DEFAULT_EXPORTS);
 
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionHandlerInfo.getHandler());
@@ -59,7 +56,7 @@ public class DnpTransitionProcessorJs {
      * @return Transition evaluate result
      */
     public Single<Boolean> handleEvent(DnpContextJs context, CommonTransitionV1 event) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, TRIGGER_FUNC, context, event);
         } else {
             return handler.triggerTransition(context, event);

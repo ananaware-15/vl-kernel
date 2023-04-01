@@ -9,8 +9,8 @@ import com.tracelink.dnp.sdk.polyglot.Language;
  */
 public class JsLanguageProvider {
 
-    private static final String USE_NEW_JAVASCRIPT = "TL_1183_NEW_JAVASCRIPT";
-    private static final boolean USE_NEW_JAVASCRIPT_DEFAULT = false;
+    public static final String USE_NEW_JAVASCRIPT = "TL_1183_NEW_JAVASCRIPT";
+    private static boolean useNewJavaScriptDefault = false;
 
     /**
      * Get the Language enum value for JavaScript apps.
@@ -19,11 +19,50 @@ public class JsLanguageProvider {
      * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
      */
     public static Language getLanguage(DnpContextRx context) {
-        Language language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, USE_NEW_JAVASCRIPT_DEFAULT, context)
+        Language language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, useNewJavaScriptDefault, context)
                 ? Language.JavaScript
                 : Language.JavaScriptLegacy;
 
         context.log().info("JsLanguageProvider using language: {}", language.name());
         return language;
+    }
+
+    /**
+     * Get the Language enum value for JavaScript apps.
+     *
+     * @param context - DNP context
+     * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
+     */
+    public static Language getLanguage(DnpContextJs context) {
+        return getLanguage(context.contextRx());
+    }
+
+    /**
+     * Return true if using new JavaScript functionality.
+     *
+     * @param context - DNP context
+     * @return True if JS language is Language.JavaScript; false otherwise
+     */
+    public static boolean isUseNewJavaScript(DnpContextRx context) {
+        return getLanguage(context) == Language.JavaScript;
+    }
+
+    /**
+     * Return true if using new JavaScript functionality.
+     *
+     * @param context - DNP context
+     * @return True if JS language is Language.JavaScript; false otherwise
+     */
+    public static boolean isUseNewJavaScript(DnpContextJs context) {
+        return getLanguage(context) == Language.JavaScript;
+    }
+
+    /**
+     * Set the language.  Only used by unit tests.
+     *
+     * @param language - JS language to use
+     */
+    public static void setLanguage(Language language) {
+        useNewJavaScriptDefault = language == Language.JavaScript;
     }
 }

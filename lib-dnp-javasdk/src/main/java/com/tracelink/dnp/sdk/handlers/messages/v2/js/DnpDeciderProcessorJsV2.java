@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
@@ -40,12 +41,8 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     public DnpDeciderProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
 
-        if (Objects.nonNull(coordinator)) {
-            entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
-                    DEFAULT_EXPORTS, TLDeciderReturnV2.class);
-        } else {
-            entity = null;
-        }
+        this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                DEFAULT_EXPORTS, TLDeciderReturnV2.class);
 
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);
@@ -89,7 +86,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
 
     private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
         } else {
             return messageHandler.processMessage(context, payloadWrapper, TLDeciderReturnV2.class);

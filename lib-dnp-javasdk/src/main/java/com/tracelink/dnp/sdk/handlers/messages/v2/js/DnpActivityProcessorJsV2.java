@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseActivityProcessorV2;
@@ -40,13 +41,8 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     public DnpActivityProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
 
-        if (Objects.nonNull(coordinator)) {
-            entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
-                    DEFAULT_EXPORTS, TLActivityReturnV2.class);
-        } else {
-            entity = null;
-        }
-
+        this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                DEFAULT_EXPORTS, TLActivityReturnV2.class);
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
@@ -89,7 +85,7 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
 
     private Single<TLActivityReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
         } else {
             return messageHandler.processMessage(context, payloadWrapper, TLActivityReturnV2.class);

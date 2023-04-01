@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.appregister.ModuleScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -66,11 +67,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.linkingOff = ImmutableSet.copyOf(emptyIfNull(mod.getLinkingOff()));
 
         this.coordinator = coordinator;
-        if (Objects.nonNull(coordinator)) {
-            this.entity = new JavaScriptAppModuleEntity(moduleContext, mod.getModuleFileName(), DEFAULT_EXPORTS);
-        } else {
-            this.entity = null;
-        }
+        this.entity = new JavaScriptAppModuleEntity(moduleContext, mod.getModuleFileName(), DEFAULT_EXPORTS);
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {
@@ -115,7 +112,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     private Completable onStart(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, ON_START_FUNC, context)
                     .ignoreElement();
         } else {
@@ -133,7 +130,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     private Completable onConfigChange(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, ON_CONFIG_FUNC, context)
                     .ignoreElement();
         } else {
@@ -151,7 +148,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     private Completable onFinish(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, ON_FINISH_FUNC, context)
                     .ignoreElement();
         } else {
@@ -168,7 +165,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     private Completable onHealthCheck(DnpContextJs context) {
-        if (Objects.nonNull(entity)) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
             return coordinator.executeEntity(entity, context, 0L, ON_HEALTH_CHECK_FUNC, context)
                     .ignoreElement();
         } else {

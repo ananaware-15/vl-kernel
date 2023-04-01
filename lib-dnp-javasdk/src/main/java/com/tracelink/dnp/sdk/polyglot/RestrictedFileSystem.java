@@ -110,10 +110,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public CachedFile getCachedFile(Path path) {
-        logger.info("SJK FileSystem getCachedFile:{} isRoot:{} isNonTLNM:{} cached:{}",
-                path.toString(), isPathInRoot(cacheDirectory, path),
-                isPathNonTraceLinkNodeModule(path), fileCache.containsKey(path));
-
         return isPathInRoot(cacheDirectory, path) || isPathNonTraceLinkNodeModule(path)
                 ? new CachedFile(path)
                 : fileCache.computeIfAbsent(path, this::cacheFileInternal);
@@ -263,7 +259,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
         Path cachePath = getCachedFile(path).getPath();
-        logger.info("SJK FileSystem reading {} => {}", path.toString(), cachePath.toString());
         return Files.newByteChannel(cachePath, options, attrs);
     }
 
@@ -310,7 +305,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Path toRealPath(Path path, LinkOption... linkOptions) throws IOException {
         Path realPath = getRealPath(path);
-        logger.info("SJK FileSystem toRealPath {} => {}", path.toString(), realPath.toString());
 
         if (isPathAllowed(realPath)) {
             return realPath.toRealPath(linkOptions);
@@ -374,7 +368,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
             Files.writeString(cachePath, adaptFileResult.getContent(), StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
 
-            logger.info("SJK FileSystem cached file {}", cachePath.toString());
+            logger.info("FileSystem cached file [{}]", cachePath.toString());
             return new CachedFile(cachePath, adaptFileResult.getExports());
         } catch (IOException ex) {
             logger.error("Failed to cache file [" + path + "]", ex);

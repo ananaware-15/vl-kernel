@@ -8,17 +8,22 @@ import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
@@ -34,6 +39,17 @@ public class ModuleStartupMonitorTest {
         TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);
         Mockito.when(breaker.getMetrics()).thenReturn(metrics);
 
+        AtomicReference<CircuitBreaker.State> breakerStateRef = new AtomicReference<>();
+        Mockito.doAnswer(inv -> {
+            breakerStateRef.set(CircuitBreaker.State.FORCED_OPEN);
+            return null;
+        }).when(breaker).onError(anyLong(), any(), any());
+        Mockito.doAnswer(inv -> {
+            breakerStateRef.set(CircuitBreaker.State.CLOSED);
+            return null;
+        }).when(breaker).onSuccess(anyLong(), any());
+        Mockito.when(breaker.getState()).thenAnswer(inv -> breakerStateRef.get());
+
         ModuleCircuitBreakerRegistry registry = Mockito.mock(ModuleCircuitBreakerRegistry.class);
         Mockito.when(registry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenAnswer(inv -> {
             String name = inv.getArgument(0);
@@ -46,6 +62,7 @@ public class ModuleStartupMonitorTest {
 
         ModuleStartupMonitor startupMonitor = new ModuleStartupMonitor(genModuleContext(), registry);
         Mockito.verify(breaker).onError(eq(0L), eq(TimeUnit.MILLISECONDS), any());
+        assertFalse(startupMonitor.isHealthy());
 
         // Wait a bit and then signal done
         long sleepTime = 200;
@@ -62,6 +79,7 @@ public class ModuleStartupMonitorTest {
         Mockito.verify(logger).info(logMsg.capture(), logArg.capture());
         assertThat(logMsg.getValue(), is("Application module onStartup complete, took {} ms"));
         assertThat((Long) logArg.getValue(), is(greaterThanOrEqualTo(sleepTime)));
+        assertTrue(startupMonitor.isHealthy());
     }
 
     private ModuleContext genModuleContext() {

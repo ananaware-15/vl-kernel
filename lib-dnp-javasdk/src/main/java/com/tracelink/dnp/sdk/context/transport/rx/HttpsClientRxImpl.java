@@ -1,13 +1,13 @@
-package com.tracelink.dnp.sdk.context.https.rx;
+package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.api.context.https.HttpResponse;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.HttpResponse;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.https.HttpResponseEntityImpl;
-import com.tracelink.dnp.sdk.context.https.HttpResponseImpl;
+import com.tracelink.dnp.sdk.context.transport.HttpResponseEntityImpl;
+import com.tracelink.dnp.sdk.context.transport.HttpResponseImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -52,7 +52,7 @@ public class HttpsClientRxImpl implements HttpsClientRx {
      * Construct a HttpsClientRxImpl.
      *
      * @param moduleContext - module context
-     * @param logger        - logger
+     * @param logger        - context logger
      * @param vertx         - Vert.x instance
      */
     public HttpsClientRxImpl(ModuleContext moduleContext, ContextLogger logger, Vertx vertx) {
@@ -61,20 +61,23 @@ public class HttpsClientRxImpl implements HttpsClientRx {
         this.vertx = vertx;
 
         metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        this.whitelist = createWhitelist();
+    }
 
-        KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
-        if (kernelConfig == null) {
-            logger.debug("Kernel Config is null. Setting default whitelist.");
-            this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
-        } else {
-            List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
-            if (CollectionUtils.isEmpty(whitelist)) {
-                logger.debug("Whitelist is empty. Setting default whitelist.");
-                this.whitelist = new HashSet<>(DEFAULT_WHITELIST);
-            } else {
-                this.whitelist = new HashSet<>(whitelist);
-            }
-        }
+    /**
+     * Copy-construct a HttpsClientRxImpl.
+     *
+     * @param httpsClientRx - existing HTTPS Client
+     * @param logger        - context logger
+     */
+    public HttpsClientRxImpl(HttpsClientRx httpsClientRx, ContextLogger logger) {
+        HttpsClientRxImpl httpsClientRxImpl = (HttpsClientRxImpl) httpsClientRx;
+        this.moduleContext = httpsClientRxImpl.moduleContext;
+        this.logger = logger;
+        this.vertx = httpsClientRxImpl.vertx;
+
+        metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        this.whitelist = createWhitelist();
     }
 
     /**
@@ -125,17 +128,35 @@ public class HttpsClientRxImpl implements HttpsClientRx {
                             .flatMap(req -> req.rxSend(data.toString()))
                             .doOnSuccess(this::logResponse)
                             .flatMap(this::convertVertxResponseToTlResponse)
-                            .doOnSuccess(resp ->
-                                    metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_SUCCESS_COUNTER).increment())
-                            .doOnError(ex -> {
-                                logError(host, path, ex);
-                                metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_FAILURE_COUNTER).increment();
-                            })
                             .doFinally(() -> {
                                 vertxHttpClient.close();
                                 sample.stop(timer);
                             });
+                })
+                .doOnSuccess(resp ->
+                        metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_SUCCESS_COUNTER).increment())
+                .doOnError(ex -> {
+                    logError(host, path, ex);
+                    metricRegistry.counter(HttpsClientRxImpl.class, HTTPS_FAILURE_COUNTER).increment();
                 });
+    }
+
+    private HashSet<String> createWhitelist() {
+        HashSet<String> newWhitelist = new HashSet<>();
+        KernelConfigurationSettingsTypeDefinition kernelConfig = moduleContext.getKernelConfiguration();
+        if (kernelConfig == null) {
+            logger.debug("Kernel Config is null. Setting default whitelist.");
+            newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
+        } else {
+            List<String> whitelist = moduleContext.getKernelConfiguration().getHttpWhitelist();
+            if (CollectionUtils.isEmpty(whitelist)) {
+                logger.debug("Whitelist is empty. Setting default whitelist.");
+                newWhitelist = new HashSet<>(DEFAULT_WHITELIST);
+            } else {
+                newWhitelist = new HashSet<>(whitelist);
+            }
+        }
+        return newWhitelist;
     }
 
     /**

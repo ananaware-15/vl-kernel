@@ -138,14 +138,8 @@ public class JsTestBase extends ContextTestHelper {
                 any(MPFS3Client.class)))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true, vertx);
-        httpsClientRx = clientTriple.getLeft();
-
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
 
         JsonObject defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

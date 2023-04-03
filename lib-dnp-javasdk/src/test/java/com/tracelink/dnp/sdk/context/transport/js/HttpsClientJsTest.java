@@ -1,18 +1,28 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
+import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.http.HttpClient;
+import io.vertx.reactivex.core.http.HttpClientRequest;
+import org.apache.commons.lang3.tuple.Triple;
 import org.hamcrest.Matchers;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Map;
+
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 public class HttpsClientJsTest extends JsTestBase {
 
@@ -28,6 +38,12 @@ public class HttpsClientJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
+        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
+        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
+                httpsTestHelper.mockHttpsClientForPost(true, vertx);
+        httpsClientRx = clientTriple.getLeft();
+        whenNew(HttpsClientRxImpl.class).withAnyArguments().thenReturn((HttpsClientRxImpl) httpsClientRx);
     }
 
     @Test

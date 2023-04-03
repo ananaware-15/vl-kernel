@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.VertxException;
 import io.vertx.core.http.RequestOptions;
@@ -77,6 +78,7 @@ public class HttpsTestHelper {
         Mockito.when(mockedVertxHttpClientResponse.getHeader(Mockito.isA(String.class))).thenReturn(RESP_HEADER_VALUE);
         Mockito.when(mockedVertxHttpClientResponse.statusCode()).thenReturn(RESPONSE_CODE);
         Mockito.when(mockedVertxHttpClientResponse.statusMessage()).thenReturn(REASON_PHRASE);
+        Mockito.when(mockedVertxHttpClientResponse.rxEnd()).thenReturn(Completable.complete());
 
         Buffer mockedBuffer = Mockito.mock(Buffer.class);
         Mockito.when(mockedBuffer.toString()).thenReturn(RAW_JSON_RESPONSE_BODY);

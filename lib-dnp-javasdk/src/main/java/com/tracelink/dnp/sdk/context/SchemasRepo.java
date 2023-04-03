@@ -286,7 +286,7 @@ public class SchemasRepo implements TLCache {
      * @param mapOfEventAndSchema - schema for event
      * @return - Try of Void
      */
-    public Completable appendSchemasForApp(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
+    public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
         var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
         return Completable.defer(() -> Completable.fromAction(() -> {
             var schemasForApp = schemasCache.compute(appName, (name, map) -> {
@@ -334,10 +334,12 @@ public class SchemasRepo implements TLCache {
 
     public void addListener(SchemaRepoObserver observer) {
         this.observers.add(observer);
+        contextLogger.trace("Added observer {}", observers.size());
     }
 
     public void removeListener(SchemaRepoObserver observer) {
         this.observers.remove(observer);
+        contextLogger.trace("Removed observer {}", observers.size());
     }
 
     /**
@@ -384,7 +386,7 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        appendSchemasForApp(appName, new ConcurrentHashMap<>(mapOfTypesAndSchema))))
+                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
                 //printing schemas that were loaded
                 .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {

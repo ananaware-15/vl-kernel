@@ -10,12 +10,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Optional;
-import java.util.function.Function;
 
 @JsClass(displayName = "MessageHeaders",
         extend = CoreHeadersImpl.class,
@@ -43,6 +41,18 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
         this.messageType = Optional.ofNullable(mpfContext).map(MPFContext::inputMessageType).orElse(StringUtils.EMPTY);
         this.publishingAppName = Optional.ofNullable(mpfContext).map(MPFContext::publishingAppName)
                 .orElse(StringUtils.EMPTY);
+    }
+
+    /**
+     * Copy constructor.
+     *
+     * @param headers       - Headers to copy
+     * @param requestHeader - Internal request headers
+     */
+    MessageHeadersImpl(MessageHeaders headers, HeadersInternalRequestHeaderV2 requestHeader) {
+        super(headers, requestHeader);
+        this.messageType = headers.messageType();
+        this.publishingAppName = headers.publishingAppName();
     }
 
     /**

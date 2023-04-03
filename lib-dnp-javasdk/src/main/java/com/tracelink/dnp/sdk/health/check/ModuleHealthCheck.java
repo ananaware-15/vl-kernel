@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.health.check;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -48,7 +49,8 @@ public class ModuleHealthCheck {
                 moduleContext.getBuildName(),
                 "moduleHealthCheck");
 
-        this.breaker = registry.getCustomCircuitBreaker(name, TLToggleCircuitBreaker.class, true);
+        this.breaker = registry.getCustomCircuitBreaker(name, TLCircuitBreakerType.MODULE_HEALTH,
+                TLToggleCircuitBreaker.class, true);
         this.config = moduleContext.getModuleHealthcheck();
         this.logger = logger;
 

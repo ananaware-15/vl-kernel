@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -306,7 +307,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
                 anyString(), eq(false), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class),
+                anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
     }
 
@@ -323,7 +324,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
                 anyString(), isNull(), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyLong(), anyString(), any(S3ClientRx.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -418,8 +419,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME), anyBoolean()))
-                .thenReturn(Single.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME)))
+                .thenReturn(Maybe.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .assertNoErrors()
@@ -431,7 +432,20 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoEMAppMessageInfo() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME), anyBoolean())).thenReturn(Single
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
+                .empty());
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .assertNoErrors()
+                .awaitCount(1)
+                .assertValue(wrapper -> StringUtils.isBlank(wrapper.getTopicName()));
+    }
+
+    @Test
+    public void testErrorKafkaMessageErrorWithEMAppMessageInfo() {
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()

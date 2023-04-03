@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -22,10 +24,21 @@ public class TransportClientRxImpl implements TransportClientRx {
      */
     public TransportClientRxImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
-        this.messageClient = new MessageClientRxImpl(builder.getLogger(), builder.getHeader(),
-                builder.getModuleContext(), builder.getVertx(), eventClient,
-                MPFContextReqsCarrier.createContextReqsCarrier(builder));
+        this.messageClient = createMessageClient(builder);
         this.sqsSubscriberClient = null;    // TODO
+    }
+
+    /**
+     * Copy-construct the TransportClientRxImpl.
+     *
+     * @param client  - Client to copy
+     * @param headers - Headers to use
+     * @param logger  - New context logger
+     */
+    public TransportClientRxImpl(TransportClientRx client, Headers headers, ContextLogger logger) {
+        this.eventClient = new EventClientRxImpl(client.events(), headers, logger);
+        this.messageClient = new MessageClientRxImpl(client.messages(), headers, logger);
+        this.sqsSubscriberClient = client.sqsSubscriber();
     }
 
     /**
@@ -54,5 +67,14 @@ public class TransportClientRxImpl implements TransportClientRx {
 
     private EventClientRx createEventClient(DnpContextBuilder builder) {
         return new EventClientRxImpl(builder);
+    }
+
+    private MessageClientRx createMessageClient(DnpContextBuilder builder) {
+        return new MessageClientRxImpl(builder.getLogger(),
+                builder.getHeader(),
+                builder.getModuleContext(),
+                builder.getVertx(),
+                eventClient,
+                MPFContextReqsCarrier.createContextReqsCarrier(builder));
     }
 }

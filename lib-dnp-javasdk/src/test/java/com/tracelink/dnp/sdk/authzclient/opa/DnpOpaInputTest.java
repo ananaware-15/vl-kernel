@@ -19,6 +19,7 @@ import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -404,6 +405,24 @@ public class DnpOpaInputTest {
     }
 
     @Test
+    public void testMessageFlowCommon_Success() {
+        //Note: the current app for this test is solution-builder
+        Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
+                "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
+                "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1"));
+
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|*:workflow-manager:generic-message-flow:v1");
+        DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input1.isMessageFlowCommonInvokedByThisApp("*:workflow-manager:generic-message-flow:v1"));
+
+        stackInfo.put("2",
+                "prod|solution-builder|module-solution-builder|workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1");
+        DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
+        assertTrue(input2.isMessageFlowCommonInvokedByThisApp(
+                "workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1"));
+    }
+
+    @Test
     public void testIsWorkflowCommonInvokedByThisApp_Failure() {
         //Note: the current app for this test is solution-builder
         Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
@@ -490,6 +509,21 @@ public class DnpOpaInputTest {
                 "1", "plattest03|solution-builder|module-solution-builder|system-debug:modify-moduleSource:v1"));
         DnpOpaInput input2 = createDnpOpaInputForIsSystemDebugInvokedByThisApp(stackInfo2);
         assertFalse(input2.isSystemDebugInvokedByEnvManager("system-debug:modify-moduleSource:v1"));
+    }
+
+    @Test
+    public void testOpaInputSplit() {
+        var partMaxLimit = 1500;
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withContext(new HeaderContextV2());
+        headers.withFromMethod("olymtest03:eventgateway:events:v1");
+        headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers, Map.of(), logger);
+        PolicyVerifier.logPolicyVerifyDenied(input, "123", List.of(), List.of(), List.of(), partMaxLimit);
+        var opaInputString = input.toJson().encodePrettily().get();
+        var opaParts = PolicyVerifier.splitByNewLineAroundMaxLimit(opaInputString, partMaxLimit);
+        assertEquals((int) Math.ceil((double) opaInputString.length() / partMaxLimit), opaParts.size());
+        opaParts.forEach(part -> assertTrue(part.length() <= partMaxLimit));
     }
 
     private DnpOpaInput createDnpOpaInputForIsSystemDebugInvokedByThisApp(Map<String, Object> stackInfo) {

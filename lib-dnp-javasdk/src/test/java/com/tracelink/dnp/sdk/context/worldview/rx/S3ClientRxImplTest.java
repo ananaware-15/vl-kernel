@@ -71,6 +71,7 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
 
+import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -908,6 +909,35 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    /**
+     * To test the generated presigned URL starts with the correct prefix and contains the correct response content disposition.
+     */
+    @Test
+    public void testGeneratePresignedUrlToGetObjectV2() {
+        String testKey = "test-json-object";
+        String customFilenameForDownload = "myTextFile";
+        String responseContentDisposition = "attachment; filename*=utf-8''" + customFilenameForDownload;
+
+        S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .withCustomFilenameForDownload(customFilenameForDownload)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrlV2(request)
+                .map(urlStr -> {
+                    assertTrue(urlStr.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                    // Create a new URI object from the string URL
+                    URI url = new URI(urlStr);
+                    // Get the query string from the URI object
+                    String query = url.getQuery();
+                    assertTrue(query.contains(responseContentDisposition));
+                    return url;
+                })
+                .test()
+                .awaitCount(1);
     }
 
     @Test

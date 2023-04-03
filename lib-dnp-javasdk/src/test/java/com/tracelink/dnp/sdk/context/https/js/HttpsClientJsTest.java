@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.https.js;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.utils.parser.Json;
@@ -109,6 +110,28 @@ public class HttpsClientJsTest extends JsTestBase {
                 .test()
                 .await()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testPostFailure_HostNotWhitelisted() throws Exception {
+        String host = "google.com";
+        String path = "/services/abc/xyz";
+        String testName = "testPostSuccess";
+
+        JsTestEntity jsTestEntity = createEntity("testPost");
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> {
+                    io.vertx.core.json.JsonObject data = new io.vertx.core.json.JsonObject().put("name", "test");
+                    return jsTestEntity.asyncExecute(createEvent(testName, host, path, data));
+                })
+                .doOnError(ex -> {
+                    Assert.assertThat(ex, Matchers.instanceOf(BadRequestException.class));
+                    Assert.assertThat(ex.getMessage(), Matchers.is("Failed to validate host " + host));
+                })
+                .test()
+                .await()
+                .assertError(BadRequestException.class);
     }
 
     private String createEvent(String testName, String host, String path, io.vertx.core.json.JsonObject data) {

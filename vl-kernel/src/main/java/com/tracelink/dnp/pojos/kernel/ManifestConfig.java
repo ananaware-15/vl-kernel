@@ -13,11 +13,14 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({
         "manifestId",
+        "projectId",
         "modules"})
 public class ManifestConfig {
 
     @JsonProperty("manifestId")
     private String manifestIdentifier;
+    @JsonProperty("projectId")
+    private String projectIdentifier;
     @JsonProperty("modules")
     private List<ModuleConfig> modules = new ArrayList<>();
 
@@ -33,6 +36,21 @@ public class ManifestConfig {
 
     public ManifestConfig withManifestIdentifier(String manifestIdentifier) {
         this.manifestIdentifier = manifestIdentifier;
+        return this;
+    }
+
+    @JsonProperty("projectId")
+    public String getProjectIdentifier() {
+        return projectIdentifier;
+    }
+
+    @JsonProperty("projectId")
+    public void setProjectIdentifier(String projectIdentifier) {
+        this.projectIdentifier = projectIdentifier;
+    }
+
+    public ManifestConfig withProjectIdentifier(String projectIdentifier) {
+        this.projectIdentifier = projectIdentifier;
         return this;
     }
 
@@ -55,6 +73,7 @@ public class ManifestConfig {
     public String toString() {
         return new ToStringBuilder(this)
                 .append("manifestId", manifestIdentifier)
+                .append("projectId", projectIdentifier)
                 .append("modules", modules).toString();
     }
 

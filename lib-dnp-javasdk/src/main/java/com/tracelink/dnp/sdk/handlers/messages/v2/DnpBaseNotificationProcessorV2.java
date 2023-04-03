@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import io.reactivex.Completable;
@@ -94,7 +95,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
-                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload));
+                .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
+                .map(this::validateAndUpdatePresignedS3MessageFile);
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -107,7 +109,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 
-    private Single<List<MPFPayloadBase>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Single<List<Message>> handleSuccessReturn(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                              TLNotificationReturnV2 notificationReturn) {
         List<TLRequestMessageV2> requestMessages = notificationReturn.getRequestList();
         List<TLFactMessageV2> factMessages = notificationReturn.getFactList();
@@ -126,12 +128,13 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 mpfIntermediateMessage.getContextLogger());
 
         return Single.zip(factsInternal, startsInternal, timersInternal,  (starts, facts, timers) -> {
-            List<MPFPayloadBase> messageInternals = new ArrayList<>();
+            List<Message> messageInternals = new ArrayList<>();
             messageInternals.addAll(starts);
             messageInternals.addAll(facts);
             messageInternals.addAll(timers);
             return messageInternals;
-        });
+        }).map(outgoingMessages -> MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded(outgoingMessages,
+                mpfIntermediateMessage.getMessage().getDestinationTLRegion()));
     }
 
     private Single<List<Message>> getStartsListMessages(Single<TranslateClient> translatedClient,

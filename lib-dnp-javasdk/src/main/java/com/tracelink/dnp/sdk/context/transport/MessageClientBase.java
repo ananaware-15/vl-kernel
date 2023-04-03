@@ -503,7 +503,7 @@ public class MessageClientBase {
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
                                 requestHolder.getMessageFlowState())))
-                .flatMap(msg -> MessageUtils.getCurrentTLRegion(logger)
+                .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
                         .map(currentTLRegion -> msg.withDestinationTLRegion(requestHolder.getRegion())
                                 .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)

@@ -83,6 +83,8 @@ public class MPFS3Helper {
             "Failed to generate presignedUrl for field %s of payload with schema name %s";
     private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/\\d{8}/.+/.+",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern MPFS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
 
@@ -642,9 +644,7 @@ public class MPFS3Helper {
      * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
      * @param payload                      Message payload to update with destination MPF S3 locations
      * @param payloadSchemaName            Payload schema name of payload to update
-     * @param destinationS3MessageKey      Full S3 key of message containing presignedUrls to copy
-     * @param ownerId                      Owner id of message containing presignedUrls to copy
-     * @param isResponse                   True if pre-signed urls are being copied for a response message, false if not
+     * @param message                      message to udpate
      * @param mpfS3Client                  MPF S3 client
      * @param logger                       ContextLogger
      * @return Completable
@@ -652,13 +652,13 @@ public class MPFS3Helper {
     public Completable copyPresignedUrlsToMPFS3Location(List<String> sourcePresignedUrlFieldNames,
                                                         Map<String, Object> payload,
                                                         String payloadSchemaName,
-                                                        String destinationS3MessageKey,
-                                                        String ownerId, boolean isResponse,
+                                                        Message message,
                                                         MPFS3Client mpfS3Client, ContextLogger logger) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
             Timer.Sample sample = Timer.start();
             return copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            destinationS3MessageKey, ownerId, mpfS3Client, logger, isResponse)
+                            message, mpfS3Client, logger, message.getMessageClass().isResponse
+                            || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE))
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         });
     }
@@ -760,8 +760,7 @@ public class MPFS3Helper {
      * @param sourcePresignedUrlFieldPath Field name containing presigned url to copy
      * @param payload                     Message payload to update with destination MPF S3 location
      * @param payloadSchemaName           Payload schema name of payload to update
-     * @param destinationS3Key            Full S3 key of MPF S3 location to copy presigned url to
-     * @param ownerId                     Owner id of message containing presignedUrls to copy
+     * @param message                     message to update
      * @param mpfS3Client                 MPF S3 client
      * @param logger                      ContextLogger
      * @param isResponse                  Indicate whether files are being copied for a response message
@@ -769,17 +768,26 @@ public class MPFS3Helper {
      */
     private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldPath,
                                                                 Map<String, Object> payload,
-                                                                String payloadSchemaName, String destinationS3Key,
-                                                                String ownerId, MPFS3Client mpfS3Client,
+                                                                String payloadSchemaName, Message message,
+                                                                MPFS3Client mpfS3Client,
                                                                 ContextLogger logger, boolean isResponse) {
         return Single.fromCallable(() -> Arrays.stream(sourcePresignedUrlFieldPath
                         .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
                 .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload,
-                        destinationS3Key, -1, logger, isResponse))
+                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                                ? message.determineS3MessageKey()
+                                .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
+                                        S3TypeEnum.TRANSFER.toString().toLowerCase())
+                                : message.getS3MessageKey(), -1, logger, isResponse))
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                         .flatMapCompletable(pair -> mpfS3Client.copyPresignedUrl(pair.getRight(),
-                                generateDestinationS3KeyForPresignedUrl(pair.getLeft(), destinationS3Key, isResponse),
-                                ownerId).ignoreElement()))
+                                generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
+                                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                                                ? message.determineS3MessageKey()
+                                                .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
+                                                        S3TypeEnum.TRANSFER.toString().toLowerCase())
+                                                : message.getS3MessageKey(), isResponse),
+                                message.getContext().getPublishingOwnerId()).ignoreElement()))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
                         err)));
@@ -1030,10 +1038,17 @@ public class MPFS3Helper {
                     if (!isEmpty) {
                         Object currentField = payload.get(fieldNames.get(0));
                         if (currentField instanceof String && isMPFS3Location((String)currentField)) {
-                            contextLogger.debug(() -> "Generating pre-signed URL for field: [" + currentField
-                                    + "] and payload: " + payloadSchemaName);
-                            payload.put(fieldNames.get(0),
-                                    mpfs3Client.generatePresignedUrl(String.valueOf(currentField)));
+                            if (isTransferMPFS3Location((String) currentField)) {
+                                contextLogger.debug(() -> "Generating pre-signed URL for field: [" + currentField
+                                        + "] and payload: " + payloadSchemaName + " in MPF Transfer");
+                                payload.put(fieldNames.get(0),
+                                        mpfs3Client.generatePresignedUrlTransfer(String.valueOf(currentField)));
+                            } else {
+                                contextLogger.debug(() -> "Generating pre-signed URL for field: [" + currentField
+                                        + "] and payload: " + payloadSchemaName + " in MPF Static");
+                                payload.put(fieldNames.get(0),
+                                        mpfs3Client.generatePresignedUrl(String.valueOf(currentField)));
+                            }
                             return Completable.complete();
                         } else {
                             // Not string, check if further traversing is needed
@@ -1117,6 +1132,16 @@ public class MPFS3Helper {
      */
     private static Boolean isMPFS3Location(String uri) {
         return MPFS3PATHPATTERN.matcher(uri).find();
+    }
+
+    /**
+     * Check if given uri is present in the expected MPF transfer S3 location based on the url's uri and host
+     *
+     * @param uri         URI to check
+     * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
+     */
+    private static Boolean isTransferMPFS3Location(String uri) {
+        return MPFS3TRANSFERPATTERN.matcher(uri).find();
     }
 
     /**

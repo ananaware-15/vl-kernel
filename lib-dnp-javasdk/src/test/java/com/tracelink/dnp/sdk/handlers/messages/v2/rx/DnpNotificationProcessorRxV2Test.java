@@ -207,7 +207,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         }
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), any(MPFS3Client.class)))
@@ -418,7 +418,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
@@ -428,7 +428,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, times(4)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfS3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), any(MPFS3Client.class));
     }
@@ -1029,7 +1029,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         PowerMockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                        anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpNotificationProcessorRx
@@ -1038,7 +1038,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

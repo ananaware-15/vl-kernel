@@ -1115,8 +1115,7 @@ public class MessageUtils {
                                 .toSingle().flatMap(message ->
                                         getPayloadToUpdateForIncomingForwardingMessage(message.getPayload(),
                                                 message.getPayloadSchemaName(), mpfs3Client, logger)))
-                : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
-                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
+                : getPayloadToUpdateForIncomingMessage(payload, payloadSchemaName);
     }
 
     /**
@@ -1173,7 +1172,7 @@ public class MessageUtils {
                                 .flatMap(messageStr -> getUpdatedForwardingPayload(forwardingPayload,
                                         messageStr, updatedInnerPayload, mpfs3Client,
                                         contextLogger, false)))
-                : Single.just(updatedInnerPayload);
+                : getUpdatedPayloadForIncomingMessage(payload, payloadSchemaName, updatedInnerPayload);
     }
 
     private static Single<String> getUpdatedForwardingPayload(ForwardingOutboundMpfMessageV1 forwardingPayload,
@@ -1184,14 +1183,15 @@ public class MessageUtils {
                 .flatMap(message -> getUpdatedPayloadForIncomingForwardingMessage(message.getPayload(),
                         message.getPayloadSchemaName(), updatedInnerPayload, mpfs3Client, contextLogger)
                                 .flatMap(updatedPayload -> isAppS3Message
-                                        ? Single.just(Json.encode(forwardingPayload
+                                        ? Json.encode(message.withPayload(updatedPayload))
+                                        .flatMap(updatedMsg -> Json.encode(forwardingPayload
                                         .withData(forwardingPayload.getData()
-                                                .withAppS3Message(Json.encode(message
-                                                        .withPayload(updatedPayload)).get()))).get())
-                                        : mpfs3Client.putObjectAsBytes(message.getS3MessageKey(),
-                                        messageString.getBytes(), S3TypeEnum.TRANSFER)
-                                        .flatMap(ign ->
-                                                Single.just(Json.encode(forwardingPayload).get()))));
+                                                .withAppS3Message(updatedMsg)))).toSingle()
+                                        : Json.encode(message.withPayload(updatedPayload)).toSingle()
+                                        .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(message
+                                                        .getS3MessageKey(), messageStr.getBytes(),
+                                                S3TypeEnum.TRANSFER))
+                                        .flatMap(ign -> Json.encode(forwardingPayload).toSingle())));
     }
 
     /**

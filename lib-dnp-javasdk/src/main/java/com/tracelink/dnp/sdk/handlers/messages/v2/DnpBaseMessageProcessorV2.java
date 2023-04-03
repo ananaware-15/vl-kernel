@@ -665,13 +665,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
                                             new TypeReference<>() {});
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    payloadMap,
-                                    payloadToUpdateAndSchemaName.getRight(),
-                                    message.getS3MessageKey(),
-                                    message.getContext().getPublishingOwnerId(),
-                                    message.getMessageClass().isResponse
-                                            || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE),
-                                    mpfS3Client, context.log())
+                                    payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
+                                            mpfS3Client, context.log())
                                     .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
                         })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
                                 updatedPayload)

@@ -67,7 +67,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
@@ -815,8 +815,6 @@ public class MPFBaseUtil {
     public static Message createMockActivityOutboundMessage(Message requestMessage,
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
-        requestMessage = requestMessage.withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
-                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
         return RequestMessageUtils.createOutboundMpfRequestMessage(
                 requestMessage, outboundMessagePayload, logger, Optional.empty()
         ).blockingGet();

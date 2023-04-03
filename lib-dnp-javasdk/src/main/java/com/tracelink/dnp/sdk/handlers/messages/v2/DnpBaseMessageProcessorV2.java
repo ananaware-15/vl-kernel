@@ -81,7 +81,6 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -643,10 +642,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of outgoing messages with payloads updated for copied presignedUrl MPF s3 locations
      */
     protected Single<List<Message>> updateMessagePayloadsForOutgoingMessages(
-            List<MPFPayloadBase> outgoingMessages, TLContext context) {
+            List<Message> outgoingMessages, TLContext context) {
         return Observable.fromIterable(outgoingMessages)
                 .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage((Message) outgoingMessage, context)).toList();
+                        updateMessagePayloadForOutgoingMessage(outgoingMessage, context)).toList();
     }
 
     /**
@@ -689,10 +688,24 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<Message>> addAllOutgoingOutboundMessages(List<Message> outgoingMessages,
                                                                    MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+        return createAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessageV2)
+                .map(outboundMessages -> {
+                    outgoingMessages.addAll(outboundMessages);
+                    return outgoingMessages;
+                });
+    }
+
+    /**
+     * Create forwarding outbound mpf messages for multi-region messages.
+     *
+     * @param outgoingMessages         Outgoing messages
+     * @param mpfIntermediateMessageV2 Incoming intermediate message
+     * @return Single list of outgoing outbound messages.
+     */
+    protected Single<List<Message>> createAllOutgoingOutboundMessages(
+            List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
-                        .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
-                                mpfIntermediateMessageV2.getMessage().getDestinationTLRegion()))
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
                                 moduleContext, mpfIntermediateMessageV2.getContextLogger(),
@@ -702,8 +715,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()
                             + " of " + outboundMessages.size() + " messages cross-region.");
-                    outgoingMessages.addAll(outboundMessages);
-                    return outgoingMessages;
+                    return outboundMessages;
                 });
     }
 

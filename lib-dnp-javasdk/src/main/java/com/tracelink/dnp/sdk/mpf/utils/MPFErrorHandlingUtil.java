@@ -381,9 +381,12 @@ public class MPFErrorHandlingUtil {
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(errorResponseMessage)
-                        ? MessageUtils.getPayloadToUpdateForIncomingMessage(errorResponseMessage.getPayload(),
-                                errorResponseMessage.getPayloadSchemaName())
+        }).map(errorResponseMessage -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                        messageV2.getMessage().getDestinationTLRegion()))
+                .flatMap(errorResponseMessage -> MultiRegionMessageUtils
+                        .isOutgoingMessageMultiRegion(errorResponseMessage)
+                        ? MessageUtils.getPayloadToUpdateForIncomingMessage(errorResponseMessage
+                                .getPayload(), errorResponseMessage.getPayloadSchemaName())
                         .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                                 .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
                                         payloadToUpdateAndSchemaName.getRight())

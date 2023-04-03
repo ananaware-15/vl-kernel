@@ -46,11 +46,7 @@ abstract class HttpCircuitBreaker extends TLCircuitBreaker {
 
         //noinspection ResultOfMethodCallIgnored
         httpClient.rxRequest(healthCheckRequestOptions)
-                //.flatMap(HttpClientRequest::rxSend)
-                .flatMap(req -> {
-                    getLogger().info("hi");
-                    return req.rxSend();
-                })
+                .flatMap(HttpClientRequest::rxSend)
                 .flatMapCompletable(resp -> {
                     int code = resp.statusCode();
                     return resp.rxEnd().andThen(Completable.fromAction(() -> {

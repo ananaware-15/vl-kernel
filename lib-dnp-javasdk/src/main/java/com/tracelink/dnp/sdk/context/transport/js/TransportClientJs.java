@@ -15,12 +15,25 @@ public class TransportClientJs {
     private final MessageClientJs messageClient;
     private final HttpsClientJs httpsClient;
 
+    /**
+     * Construct a TransportClientJs.
+     *
+     * @param delegate - TransportClientRx
+     * @param jsJava   - JS to Java translator
+     */
     public TransportClientJs(TransportClientRx delegate, JsJava jsJava) {
         this.eventClient = new EventClientJs(delegate.events(), jsJava);
         this.messageClient = new MessageClientJs(delegate.messages(), jsJava);
         this.httpsClient = new HttpsClientJs(delegate.https(), jsJava, new JsWrapper());
     }
 
+    /**
+     * Copy-construct a TransportClientJs.
+     *
+     * @param client    - existing TransportClientJs
+     * @param headers   - headers
+     * @param logger    - context logger
+     */
     public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger) {
         this.eventClient = new EventClientJs(client.eventClient, headers, logger);
         this.messageClient = new MessageClientJs(client.messageClient, headers, logger);

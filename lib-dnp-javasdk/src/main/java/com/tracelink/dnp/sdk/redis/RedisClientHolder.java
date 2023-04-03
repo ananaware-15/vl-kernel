@@ -22,4 +22,8 @@ public class RedisClientHolder {
     private static String getKey(String host, int port, Vertx vertx) {
         return String.join(":", host, String.valueOf(port), String.valueOf(vertx.hashCode()));
     }
+
+    public static RedisClient setInstance(String host, int port, Vertx vertx, RedisClient redisClient) {
+        return INSTANCE_MAP.put(getKey(host, port, vertx), redisClient);
+    }
 }

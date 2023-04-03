@@ -9,6 +9,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -36,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
@@ -44,11 +47,14 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
+import io.reactivex.Maybe;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,9 +66,13 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -153,6 +163,7 @@ public class MPFBaseUtil {
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
+    public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
     public static int historySize = 2;
 
@@ -599,6 +610,29 @@ public class MPFBaseUtil {
                 .get();
     }
 
+    public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
+        Message message = new Message();
+        MessageS3Detail s3Detail = new MessageS3Detail();
+        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
+                "Decider createStartMessageInternal",
+                Optional.empty()));
+        s3Detail.withChildListEntry(childListEntry)
+                .withSubscribingAppDetails(new MessageSubscribingAppEntry().withAppName(APP_NAME));
+        message.withMessageProcessingId(messageProcessingId);
+        message.withContext(new MessageContext()
+                .withHeaders(createMockHeadersInternalRequestHeaderV2())
+                .withPublishingOwnerId(OWNER_ID));
+        message.withOwnerId(OWNER_ID);
+        message.withPayloadSchemaName("somePayloadSchemaName");
+        message.withS3MessageFile(message.getMessageProcessingId())
+                .withS3Details(s3Detail)
+                .withMessageClass(MPFMessageClass.MESSAGEFLOW_REQUEST)
+                .withMessageService(MESSAGE_FLOW_MESSAGE_SERVICE)
+                .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+        return message;
+    }
+
     /**
      * Get the initiating payload nested in the given number of error payloads.
      *
@@ -693,13 +727,20 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION);
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         new MessageOptions(), null).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
+    }
+
+    public static Message createMockDeciderMessageWithMessageFlowState(
+            ContextLogger logger, TLObject messagePayload, boolean isPaused) {
+        TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
+        return createMockDeciderMessage(logger, messagePayload)
+                .withMessageFlow(mfState);
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {
@@ -762,11 +803,17 @@ public class MPFBaseUtil {
                 new MessageOptions(), null).blockingGet();
     }
 
-    public static Message createMockActivityMultiRegionMessage(Message requestMessage,
-                                                               ForwardingOutboundMpfMessageV1 outboundMessagePayload,
-                                                               ContextLogger logger) {
-        requestMessage = requestMessage.withMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
-                .withMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
+    public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
+        Message message = createMockActivityMessage(logger)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
+    public static Message createMockActivityOutboundMessage(Message requestMessage,
+                                                            ForwardingOutboundMpfMessageV1 outboundMessagePayload,
+                                                            ContextLogger logger) {
         return RequestMessageUtils.createOutboundMpfRequestMessage(
                 requestMessage, outboundMessagePayload, logger, Optional.empty()
         ).blockingGet();
@@ -902,7 +949,10 @@ public class MPFBaseUtil {
                 .withPresignedUrlNot("shouldn't appear")
                 .withNestedField(nestedField)
                 .withNestedField2(nestedField2)
-                .withNestedNoUrlField(noUrlField);
+                .withNestedNoUrlField(noUrlField)
+                .withNestedFieldArray(getNestedFields(presignedUrlValue))
+                .withDoubleNestedFieldArray(getDoubleNestedFieldArray(presignedUrlValue));
+
         return new PresignedUrlTestClass()
                 .withData(testData)
                 .withId("id")
@@ -912,13 +962,42 @@ public class MPFBaseUtil {
                 .withObjectType(PAYLOAD_SCHEMA_NAME);
     }
 
-    public static List<String> getPresignedUrlTestClassFieldNames(String payloadSchemaName) {
+    private static List<NestedArrayField> getDoubleNestedFieldArray(String presignedUrlValue) {
+        List<NestedArrayField> nestedArrayFields = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            nestedArrayFields.add(new NestedArrayField()
+                    .withField2("field2")
+                    .withNestedFields(getNestedFields(presignedUrlValue)));
+        }
+        return nestedArrayFields;
+    }
+
+    private static List<NestedField> getNestedFields(String presignedUrlValue) {
+        List<NestedField> nestedFields = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            nestedFields.add(new NestedField()
+                            .withTestPresignedurl(presignedUrlValue)
+                            .withField2("value")
+                            .withAnotherPresignedUrl(presignedUrlValue)
+                            .withMacpresignedUrl(presignedUrlValue)
+                            .withUspresignedurl(presignedUrlValue));
+        }
+        return nestedFields;
+    }
+
+    public static List<String> getPresignedUrlTestClassFieldNames() {
         return Stream.of("mypresignedurl", "wfpresignedUrl", "dmPresignedURL",
                         "data|testPRESIGNEDURL", "data|yourPresignedURL",
                         "data|nestedField|testPresignedUrl", "data|nestedField|anotherPresignedUrl",
                         "data|nestedField|macpresignedUrl", "data|nestedField|us_presignedurl",
                         "data|nestedField2|testPresignedUrl", "data|nestedField2|anotherPresignedUrl",
-                        "data|nestedField2|macpresignedUrl", "data|nestedField2|us_presignedurl")
+                        "data|nestedField2|macpresignedUrl", "data|nestedField2|us_presignedurl",
+                        "data|nestedFieldArray|testPresignedUrl", "data|nestedFieldArray|anotherPresignedUrl",
+                        "data|nestedFieldArray|macpresignedUrl", "data|nestedFieldArray|us_presignedurl",
+                        "data|doubleNestedFieldArray|nestedFields|testPresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|anotherPresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|macpresignedUrl",
+                        "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
     }
 
@@ -941,5 +1020,11 @@ public class MPFBaseUtil {
 
     public static String decodeOutboundPresignedS3MessageFile(String encodedOutboundPayload) {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
+    }
+
+    public static void mockS3GetModeledBytes(S3ClientRx s3ClientRx, ContextLogger logger, boolean pausedMf) {
+        byte[] bytes = Json.encode(createMockDeciderMessageWithMessageFlowState(logger, new MessagePayload(), pausedMf)).get()
+                .getBytes(StandardCharsets.UTF_8);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(), any())).thenReturn(Maybe.just(bytes));
     }
 }

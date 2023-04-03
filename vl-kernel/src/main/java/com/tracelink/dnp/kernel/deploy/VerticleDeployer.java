@@ -234,6 +234,7 @@ public class VerticleDeployer {
                 .put("appName", moduleContext.getAppName())
                 .put("applicationId", moduleContext.getApplicationId())
                 .put("manifestId", moduleContext.getManifestId())
+                .put("projectId", moduleContext.getProjectId())
                 .put("aws", moduleContext.getAws())
                 .put("moduleConfigMap", moduleConfigMap);
 

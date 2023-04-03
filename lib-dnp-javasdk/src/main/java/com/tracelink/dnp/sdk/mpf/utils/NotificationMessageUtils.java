@@ -220,11 +220,13 @@ public class NotificationMessageUtils {
                                 Completable.fromAction(() -> {
                                     validateMessageOptions(messageOptions, availableTLRegions, logger);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
-                                })).andThen(Single.defer(() -> MessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                })).andThen(Single.defer(() ->
+                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,
-                            MessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion), currentRegion);
+                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion),
+                            currentRegion);
                 });
     }
 

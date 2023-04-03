@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.context.https.js;
+package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -16,7 +16,7 @@ import java.util.Map;
 
 public class HttpsClientJsTest extends JsTestBase {
 
-    private static final String SCRIPT_LOCATION = "src/test/resources/js/context/https/httpsClientTest.js";
+    private static final String SCRIPT_LOCATION = "src/test/resources/js/context/transport/httpsClientTest.js";
 
     /**
      * Construct a HttpsClientJsTest.

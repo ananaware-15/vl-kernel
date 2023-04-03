@@ -1,9 +1,9 @@
-package com.tracelink.dnp.sdk.context.https.rx;
+package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.api.context.https.HttpResponseEntity;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.transport.HttpResponseEntity;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
-import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
+import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;

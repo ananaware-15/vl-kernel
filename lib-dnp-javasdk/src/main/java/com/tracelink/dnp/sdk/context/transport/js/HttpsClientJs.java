@@ -1,13 +1,14 @@
-package com.tracelink.dnp.sdk.context.https.js;
+package com.tracelink.dnp.sdk.context.transport.js;
 
-import com.tracelink.dnp.api.context.https.HttpResponse;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.transport.HttpResponse;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.transport.js.HttpResponseJs;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.reactivex.Single;

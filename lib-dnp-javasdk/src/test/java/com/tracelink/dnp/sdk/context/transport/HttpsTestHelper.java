@@ -66,7 +66,7 @@ public class HttpsTestHelper {
      * @param success - Should mocked POST return success or not
      * @return Triple containing HttpsClientRx, HttpClient and HttpClientRequest
      */
-    public Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success) {
+    public Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success, Vertx mockedVertx) {
         HttpClientResponse mockedVertxHttpClientResponse = Mockito.mock(HttpClientResponse.class);
         MultiMap mockedVertxHeaders = Mockito.mock(MultiMap.class);
         Map.Entry<String, String> headerEntry = new AbstractMap.SimpleEntry<String, String>("foo", "bar");
@@ -85,17 +85,16 @@ public class HttpsTestHelper {
         HttpClientRequest mockedVertxHttpClientRequest = Mockito.mock(HttpClientRequest.class);
 
         if (success) {
-            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.anyString()))
                     .thenReturn(Single.just(mockedVertxHttpClientResponse));
         } else {
-            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.anyString()))
                     .thenReturn(Single.error(new VertxException(VERTX_EXCEPTION_MESSAGE)));
         }
         HttpClient mockedVertxHttpClient = Mockito.mock(HttpClient.class);
         Mockito.when(mockedVertxHttpClient.rxRequest(Mockito.any(RequestOptions.class)))
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
 
-        Vertx mockedVertx = Mockito.mock(Vertx.class);
         Mockito.when(mockedVertx.createHttpClient()).thenReturn(mockedVertxHttpClient);
 
         List<String> whitelist = new ArrayList<>();

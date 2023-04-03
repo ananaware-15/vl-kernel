@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 public class SchemasRepo implements TLCache {
@@ -46,14 +47,12 @@ public class SchemasRepo implements TLCache {
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
-    private final Vertx vertx;
     private final List<SchemaRepoObserver> observers;
 
-    private SchemasRepo(Vertx vertx, ContextLogger contextLogger) {
-        schemasCache = new ConcurrentHashMap<>();
+    private SchemasRepo(ContextLogger contextLogger) {
+        this.schemasCache = new ConcurrentHashMap<>();
         this.contextLogger = contextLogger;
-        this.vertx = vertx;
-        observers = Lists.newArrayList();
+        this.observers = new CopyOnWriteArrayList<>();
     }
 
     /**
@@ -67,7 +66,7 @@ public class SchemasRepo implements TLCache {
         if (INSTANCE == null) {
             synchronized (LOCK) {
                 if (INSTANCE == null) {
-                    INSTANCE = new SchemasRepo(vertx, contextLogger);
+                    INSTANCE = new SchemasRepo(contextLogger);
                 }
             }
         }
@@ -105,7 +104,7 @@ public class SchemasRepo implements TLCache {
      * @return - all schemas as a set of string
      */
     public Single<ConcurrentHashMap<String,String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
-        contextLogger.debug("Loading schemas from: " + dirPath.toString());
+        contextLogger.debug("Loading schemas from: " + dirPath);
         List<Path> listOfFiles = Try.of(() -> Files.walk(dirPath)
                 .collect(Collectors.toList()))
                 .getOrElseGet(ex -> new ArrayList<>());
@@ -119,8 +118,7 @@ public class SchemasRepo implements TLCache {
                     return locationArray[length - 2] + "/" + locationArray[length - 1];
                 }, this::readContentAsStringFromPath)
                 .map(ConcurrentHashMap::new)
-                .doOnError(ex -> contextLogger.error("Failed to get schemas from path: "
-                        + dirPath.toString()));
+                .doOnError(ex -> contextLogger.error("Failed to get schemas from path: " + dirPath));
     }
 
     /**
@@ -326,7 +324,7 @@ public class SchemasRepo implements TLCache {
     }
 
     private void notify(String appName, Map<String, String> newItems) {
-        contextLogger.trace("Schemas added notifing observers {}", observers.size());
+        contextLogger.trace("Schemas added notifying observers {}", observers.size());
         this.observers.forEach(observer -> observer.update(this, appName, newItems));
     }
 

@@ -39,6 +39,7 @@ import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.MultiMatchQueryBuilder;
 import org.elasticsearch.index.query.NestedQueryBuilder;
+import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
@@ -46,11 +47,15 @@ import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -321,14 +326,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }
 
                 if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                    var path = getNestedFieldPath(nestedQueryString);
-                    var nestedQueryBuilder = QueryBuilders.nestedQuery(path,
-                            QueryBuilders.queryStringQuery(nestedQueryString), ScoreMode.Avg);
+                    // To build the nested query
+                    var innerBoolNestedQueryBuilder = buildNestedQuery(nestedQueryString);
 
                     if (logicalOperator == ESLogicalOperatorEnum.OR) {
-                        innerBoolQueryBuilder.should(nestedQueryBuilder);
+                        innerBoolQueryBuilder.should(innerBoolNestedQueryBuilder);
                     } else {
-                        innerBoolQueryBuilder.must(nestedQueryBuilder);
+                        innerBoolQueryBuilder.must(innerBoolNestedQueryBuilder);
                     }
                 }
             } else {
@@ -447,6 +451,128 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error));
+    }
+
+    /**
+     * Builds a nested query based on the input string.
+     *
+     * @param input the input string containing clauses to be included in the query
+     * @return the nested query builder
+     * @throws BadRequestException if the input string is invalid
+     */
+    private static QueryBuilder buildNestedQuery(String input) throws BadRequestException {
+
+        String[] clauses = getClauses(input);
+        //To handle in case of only single clause.
+        if (clauses.length == 1) {
+            BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
+            String clause = clauses[0];
+
+            var nestedQueryBuilder = QueryBuilders
+                    .nestedQuery(getNestedFieldPath(getAbsoluteFieldPath(clause)),
+                            QueryBuilders.queryStringQuery(clause), ScoreMode.Avg);
+
+            return boolQuery.must(nestedQueryBuilder);
+        } else {
+            // To keep track of number of occurrence of clause to handle the duplicate
+            ConcurrentHashMap<String, Integer> concurrentHashMap = new ConcurrentHashMap<>();
+            var nestedQueryBuilderArray = new QueryBuilder[clauses.length];
+            for (int i = 0; i < clauses.length; i++) {
+                String currentClause = clauses[i];
+
+                var nestedQueryBuilder = QueryBuilders
+                        .nestedQuery(getNestedFieldPath(getAbsoluteFieldPath(currentClause)),
+                                QueryBuilders.queryStringQuery(currentClause), ScoreMode.Avg);
+                if (i == 0) {
+                    nestedQueryBuilderArray[i] = nestedQueryBuilder;
+                } else {
+                    BoolQueryBuilder boolQuery = QueryBuilders.boolQuery();
+                    String previousClause = clauses[i - 1];
+                    String previousClauseAsKey = previousClause.toLowerCase();
+                    String currentClauseAsKey = currentClause.toLowerCase();
+
+                    // To handle the duplicate clause
+                    int previousClauseOccurrence = concurrentHashMap.getOrDefault(previousClauseAsKey, 0) + 1;
+                    concurrentHashMap.put(previousClauseAsKey, previousClauseOccurrence);
+
+                    int currentClauseOccurrence = concurrentHashMap.getOrDefault(currentClauseAsKey, 0) + 1;
+
+                    String operator = input.substring(findNthOccurrence(input, previousClause, previousClauseOccurrence)
+                                    + previousClause.length() + 1,
+                            findNthOccurrence(input, currentClause, currentClauseOccurrence)).trim().toUpperCase();
+
+                    switch (operator) {
+                        case "AND":
+                            boolQuery.must(nestedQueryBuilderArray[i - 1]);
+                            boolQuery.must(nestedQueryBuilder);
+                            break;
+                        case "OR":
+                            boolQuery.should(nestedQueryBuilderArray[i - 1]);
+                            boolQuery.should(nestedQueryBuilder);
+                            break;
+                        case "":
+                            throw new BadRequestException("Operator is missing after \"" + previousClause + "\" in"
+                                    + " nestedQuery "
+                                    + "parameter. Allowed values are " + Arrays.toString(ESLogicalOperatorEnum.values())
+                                    + " only.");
+                        default:
+                            throw new BadRequestException("Invalid operator specified after \""
+                                    + previousClause + "\" in nestedQuery "
+                                    + "parameter. Allowed values are " + Arrays.toString(ESLogicalOperatorEnum.values())
+                                    + " only.");
+                    }
+                    nestedQueryBuilderArray[i] = boolQuery;
+                }
+            }
+            return nestedQueryBuilderArray[nestedQueryBuilderArray.length - 1];
+        }
+    }
+
+    /**
+     * Extracts clauses from the input string.
+     *
+     * @param input the input string
+     * @return an array of clauses
+     */
+    private static String[] getClauses(String input) {
+        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(input);
+        List<String> clauses = new ArrayList<>();
+        while (matcher.find()) {
+            clauses.add(matcher.group());
+        }
+        return clauses.toArray(String[]::new);
+    }
+
+
+    /**
+     * Finds the index of the nth occurrence of a substring in a string.
+     *
+     * @param str    the string to search
+     * @param substr the substring to search for
+     * @param nth    the number of occurrences to find
+     * @return the index of the nth occurrence of the substring, or -1 if not found
+     */
+    public static int findNthOccurrence(String str, String substr, int nth) {
+        int index = str.indexOf(substr);
+        while (index >= 0 && --nth > 0) {
+            index = str.indexOf(substr, index + 1);
+        }
+        return index;
+    }
+
+    /**
+     * Gets the absolute field path from the supplied clause
+     *
+     * @param clause : clause containing the field and path (e.g. dnpUser.phones.phoneNumberType)
+     * @return String  absolute field path (e.g. dnpUser.phones)
+     */
+    private static String getAbsoluteFieldPath(String clause) {
+        int index = Boolean.getBoolean("elasticsearch.unit.testing")
+                ? clause.indexOf(':') // find index of firdt ':'
+                : clause.indexOf(':', clause.indexOf(':') + 1); // find index of second ':'
+        return clause.substring(0, index); // extract first part of string
     }
 
     /**

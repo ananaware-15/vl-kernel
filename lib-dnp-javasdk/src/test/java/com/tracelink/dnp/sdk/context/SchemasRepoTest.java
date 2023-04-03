@@ -183,7 +183,7 @@ public class SchemasRepoTest {
 
         @Override
         public void remove(SchemasRepo repo, String appName) {
-            logger.debug("REMOTE {} for idx {}", appName, idx);
+            logger.debug("REMOVE {} for idx {}", appName, idx);
         }
     }
 }

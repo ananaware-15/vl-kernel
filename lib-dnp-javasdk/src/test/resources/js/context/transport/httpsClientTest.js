@@ -9,7 +9,7 @@ function testPost(context, event) {
     const path = event.path;
     const data = event.data;
     console.log('** Executing HTTPS Request...');
-    return context.https().post(host, path, data)
+    return context.transport().https().post(host, path, data)
         .then(function (resp) {
             console.log('***** Received response: ' + resp.statusCode);
             return {
@@ -42,7 +42,7 @@ function testPostCustomHeaders(context, event) {
     const data = event.data;
     const customHeaders = event.headers;
     console.log('** Executing HTTPS Request...');
-    return context.https().post(host, path, data, customHeaders)
+    return context.transport().https().post(host, path, data, customHeaders)
         .then(function (resp) {
             console.log('***** Received response: ' + resp.statusCode);
             return {

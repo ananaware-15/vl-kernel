@@ -657,8 +657,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<List<Message>> addAllOutgoingOutboundMessages(List<Message> outgoingMessages,
                                                                    MPFIntermediateMessageV2 mpfIntermediateMessageV2,
                                                                    MPFS3Helper mpfS3helper) {
-                                                                   MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
-        return createAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessageV2)
+        return createAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessageV2, mpfS3helper)
                 .map(outboundMessages -> {
                     outgoingMessages.addAll(outboundMessages);
                     return outgoingMessages;
@@ -682,7 +681,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
                                 moduleContext, mpfIntermediateMessageV2.getContextLogger(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper))
+                                mpfS3helper))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

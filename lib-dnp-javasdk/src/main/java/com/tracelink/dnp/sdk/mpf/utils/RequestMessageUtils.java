@@ -14,8 +14,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -39,6 +39,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -516,20 +517,17 @@ public class RequestMessageUtils {
      * @param parentMessage Parent message for the outgoing child message
      * @param childMessage  Message being sent for which to record a message history entry
      * @param mpfS3Helper   MPF S3 helper
-     * @param mpfS3Client   MPF S3 client
      * @param logger        Context logger to log any errors
      * @return Completable, will log but otherwise ignore any errors
      */
     public static Completable saveMessageToHistory(Message parentMessage,
                                                    Message childMessage,
                                                    MPFS3Helper mpfS3Helper,
-                                                   MPFS3Client mpfS3Client,
                                                    ContextLogger logger) {
         return Completable.fromAction(() -> parentMessage.getS3Details().getHistory().add(MessageHistoryEntry
                 .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(childMessage))))
                 .andThen(Single.defer(() ->
-                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey(),
-                                mpfS3Client)))
+                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey())))
                 .ignoreElement()
                 .onErrorResumeNext(err -> {
                     logger.warn("Failed to save history entry for outbound request message", err);
@@ -609,4 +607,13 @@ public class RequestMessageUtils {
                                 messageFlow)));
     }
 
+    /**
+     * Check whether a messageClass is a response or error response
+     *
+     * @param messageClass - message class
+     * @return whether is response or error response message class or not
+     */
+    public static boolean isResponseOrErrorMessageClass(MPFMessageClass messageClass) {
+        return messageClass.isResponse || MPFMessageClass.ERROR_RESPONSE.equals(messageClass);
+    }
 }

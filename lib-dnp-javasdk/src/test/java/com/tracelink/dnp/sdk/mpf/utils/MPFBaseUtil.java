@@ -41,14 +41,11 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
-import io.reactivex.Maybe;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -63,10 +60,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
@@ -627,12 +621,13 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("top-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         stack.add(entry);
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
-                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION));
+                .withS3VersionId(VERSION_ID).withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
         String messageProcessingId = "child-id";
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
@@ -667,7 +662,7 @@ public class MPFBaseUtil {
         MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId("id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID).withDataspace(DATASPACE)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow());
         stack.add(entry);
         HeadersInternalRequestHeaderV2 headers = createMockHeadersInternalRequestHeader();
         headers.getContext().setOwnerId(OWNER_ID_2);
@@ -895,11 +890,5 @@ public class MPFBaseUtil {
 
     public static String decodeOutboundPresignedS3MessageFile(String encodedOutboundPayload) {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
-    }
-
-    public static void mockS3GetModeledBytes(S3ClientRx s3ClientRx, ContextLogger logger, boolean pausedMf) {
-        byte[] bytes = Json.encode(createMockDeciderMessageWithMessageFlowState(logger, new MessagePayload(), pausedMf)).get()
-                .getBytes(StandardCharsets.UTF_8);
-        when(s3ClientRx.getUnmodeledObjectAsBytes(any(), any())).thenReturn(Maybe.just(bytes));
     }
 }

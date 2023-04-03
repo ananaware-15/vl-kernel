@@ -394,7 +394,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
-                        message, mpfs3Client, contextLogger)
+                        message, contextLogger)
                 .doOnComplete(() -> {
                     // 37 presignedUrls * 5L each = 65L;
                     assertTrue(message.getTotalMessageSize() == 185L);
@@ -433,30 +433,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
-    }
-
-    @Test
-    public void testCopyPresignedUrlsToMPFS3Location_wvS3Client() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
-        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
-                GenericTLObject.class).get();
-        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-
-        spiedMpfs3Helper
-                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message, s3ClientRx, contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(updatedPayloadString -> {
-                    compareUris(message, updatedPayloadString, false);
-
-                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
-                            PresignedUrlTestClass.class).get();
-                    return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false);
-                });
     }
 
     private void compareUris(Message message, String updatedPayloadString, boolean isResponse) {
@@ -515,7 +491,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
-                        message, mpfs3Client, contextLogger)
+                        message, contextLogger)
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));

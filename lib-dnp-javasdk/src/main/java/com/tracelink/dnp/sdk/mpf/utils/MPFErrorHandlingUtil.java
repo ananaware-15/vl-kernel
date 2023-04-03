@@ -373,9 +373,9 @@ public class MPFErrorHandlingUtil {
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-                return handleRequestError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
-            } else if (DeciderMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
-                return handleResponseError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
+                return handleRequestError(messageV2, err, disableTranslate, mpfS3Helper);
+            } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
+                return handleResponseError(messageV2, err, disableTranslate, mpfS3Helper);
             } else {
                 return Single.error(err);
             }
@@ -386,9 +386,9 @@ public class MPFErrorHandlingUtil {
                                 ? MultiRegionMessageUtils.createOutboundMessage(errorResponseMessage, moduleContext,
                                         messageV2.getContextLogger(),
                                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                        mpfS3Helper, mpfS3Client)
+                                        mpfS3Helper)
                                 .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
-                                        errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
+                                        errorResponseMessage, outboundMessage, mpfS3Helper,
                                                 messageV2.getContextLogger())
                                         .toSingleDefault(outboundMessage))
                                 : Single.just(errorResponseMessage))
@@ -406,7 +406,7 @@ public class MPFErrorHandlingUtil {
      */
     private static Single<Message> handleRequestError(MPFIntermediateMessageV2 messageV2,
                                                       Throwable err, boolean disableTranslate,
-                                                      MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+                                                      MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(messageV2::getMessage)
                 .flatMap(messageInError -> {
                     int currentRetryCount = messageInError.getCurrentRetryCount() + 1;
@@ -420,7 +420,7 @@ public class MPFErrorHandlingUtil {
                             messageService,
                             currentRetryCount,
                             err);
-                    return mpfS3Helper.getAndDecodeS3File(messageInError.determineS3MessageKey(), mpfS3Client,
+                    return mpfS3Helper.getAndDecodeS3File(messageInError.determineS3MessageKey(),
                                     messageV2.getContextLogger())
                             .onErrorReturn(readErr -> {
                                 messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
@@ -473,7 +473,6 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
-     * @param mpfS3Client      MPF s3 client
      * @return Single List of a single error response message
      */
     private static Single<Message> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,

@@ -216,22 +216,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
 
-//        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getS3MessageKey()), any(ContextLogger.class)))
-//                .thenReturn(Single.just(Json.encode(message)));
-//
-//        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(responseMessage.getS3MessageKey()),
-//                any(ContextLogger.class)))
-//                .thenReturn(Single.just(Json.encode(responseMessage)));
-
-//        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-//                anyString(), anyString(), anyLong(), nullable(String.class), any(ContextLogger.class)))
-//                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
-//        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-//                anyString(), anyString(), anyLong()))
-//                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
-//        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
-//                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
-
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
                 anyBoolean(), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
@@ -551,7 +535,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -1167,7 +1151,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(error -> StringUtils.equals(
@@ -1175,7 +1159,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withPaused(true));
         dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage)
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

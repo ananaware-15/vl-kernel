@@ -105,6 +105,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -625,6 +627,33 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                     String innerPayload = Json.decodeValue(messageString, Message.class).getPayload();
                     return innerPayload.equals(updatedPayload) ;
                 } );
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingPresignedForwardingMessage() {
+        Message message = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
+        forwardingMessagePayload.setData(
+                new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile("s3Mpf")
+        );
+        String payload = Json.encode(forwardingMessagePayload);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+        MessageUtils.getUpdatedPayloadForIncomingForwardingMessage(payload,
+                        MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
+                        updatedPayload, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(mpfs3Client, times(1)).putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class));
     }
 
     @Test

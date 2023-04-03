@@ -782,12 +782,17 @@ public class MPFS3Helper {
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                         .flatMapCompletable(pair -> mpfS3Client.copyPresignedUrl(pair.getRight(),
                                 generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
-                                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
-                                                ? message.determineS3MessageKey()
-                                                .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
-                                                        S3TypeEnum.TRANSFER.toString().toLowerCase())
-                                                : message.getS3MessageKey(), isResponse),
-                                message.getContext().getPublishingOwnerId()).ignoreElement()))
+                                        message.getS3MessageKey(), isResponse),
+                                message.getContext().getPublishingOwnerId(), false)
+                                .flatMap(putObjectResponse
+                                        -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
+                                ? mpfS3Client.copyPresignedUrl(pair.getRight(),
+                                generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
+                                        message.determineS3MessageKey().replace(S3TypeEnum.STATIC
+                                                        .toString().toLowerCase(), S3TypeEnum.TRANSFER
+                                                .toString().toLowerCase()), isResponse),
+                                message.getContext().getPublishingOwnerId(), true)
+                                : Single.just(putObjectResponse)).ignoreElement()))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
                         err)));

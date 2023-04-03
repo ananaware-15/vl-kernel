@@ -316,15 +316,16 @@ public class MPFS3Client {
      * @param contentLength length of content in inputStream
      * @param contentType   type of content in inputStream
      * @param metadata      metadata to put with object
+     * @param isMultiregion true if multiregion message
      * @return the result of the PutObject operation
      */
     private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
                                                             long contentLength, String contentType,
-                                                            Map<String, String> metadata) {
+                                                            Map<String, String> metadata, boolean isMultiregion) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(staticBucketName)
+                .bucket(isMultiregion ? transferBucketName : staticBucketName)
                 .key(fullKey)
                 .contentLength(contentLength)
                 .contentEncoding(contentType);
@@ -351,10 +352,11 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
+     * @param isMultiregion      true is copying for a multiregion message
      * @return the result of the PutObject operation to copy the object.
      */
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId) {
+                                                      String ownerId, boolean isMultiregion) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
@@ -380,7 +382,7 @@ public class MPFS3Client {
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata).toSingle();
+                    contentType.orElse(""), metadata, isMultiregion).toSingle();
         });
     }
 

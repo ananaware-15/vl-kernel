@@ -1189,7 +1189,10 @@ public class MessageUtils {
                                                 .withAppS3Message(updatedMsg)))).toSingle()
                                         : Json.encode(message.withPayload(updatedPayload)).toSingle()
                                         .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(message
-                                                        .getS3MessageKey(), messageStr.getBytes(),
+                                                        .determineS3MessageKey()
+                                                        .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
+                                                                S3TypeEnum.TRANSFER.toString().toLowerCase()),
+                                                messageStr.getBytes(),
                                                 S3TypeEnum.TRANSFER))
                                         .flatMap(ign -> Json.encode(forwardingPayload).toSingle())));
     }

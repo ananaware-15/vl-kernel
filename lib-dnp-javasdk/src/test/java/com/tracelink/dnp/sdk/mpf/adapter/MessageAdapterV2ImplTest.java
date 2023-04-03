@@ -278,6 +278,41 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUploadToS3FromMessageClient() {
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, false)
+                .test()
+                .awaitCount(1)
+                .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage))
+                .assertValue(val -> ((Message) val.getRight()).getS3VersionId().equals(VERSION_ID));
+
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
+                anyString(), eq(false), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(S3ClientRx.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUploadPreCreatedMessageToS3FromMessageClient() {
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, true)
+                .test()
+                .awaitCount(1)
+                .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
+
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
+                anyString(), isNull(), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test

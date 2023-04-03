@@ -187,7 +187,7 @@ public class JsVertxTestBase extends JsTestBase {
 
         ModuleCircuitBreakerRegistry registry = PowerMockito.mock(ModuleCircuitBreakerRegistry.class);
         PowerMockito.when(registry.getCircuitBreaker(anyString())).thenReturn(tlCircuitBreaker);
-        PowerMockito.when(registry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(tlToggleCircuitBreaker);
+        PowerMockito.when(registry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenReturn(tlToggleCircuitBreaker);
         Whitebox.setInternalState(parentVerticle, registry, TLBaseVerticle.class);
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));

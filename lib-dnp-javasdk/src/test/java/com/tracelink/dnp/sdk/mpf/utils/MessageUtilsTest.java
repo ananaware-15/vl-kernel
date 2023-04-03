@@ -360,61 +360,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testGetCurrentTLRegion() {
-        MessageUtils.getCurrentTLRegion(contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(Optional.of(CURRENT_TL_REGION));
-        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(Optional.of(CURRENT_TL_REGION));
-        when(regionUtils.getTlRegion(anyString())).thenReturn(Single.error(new RuntimeException("Expected error")));
-        MessageUtils.getCurrentTLRegion(contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(Optional.empty());
-        MessageUtils.getCurrentTLRegion(regionUtils, contextLogger)
-                .test()
-                .assertNoErrors()
-                .assertValue(Optional.empty());
-    }
-
-    @Test
-    public void testGetDestinationTLRegion() {
-        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(null));
-        assertEquals(Optional.empty(), MessageUtils.getDestinationTLRegion(new MessageOptions()));
-        MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(OTHER_REGION);
-        assertEquals(Optional.of(OTHER_REGION), MessageUtils.getDestinationTLRegion(messageOptions));
-    }
-
-    @Test
-    public void testIsOutgoingMessageMultiRegion() {
-        Message message = createMockNotificationMessage(contextLogger);
-        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message));
-        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message.withOriginatingTLRegion(null)));
-        assertFalse(MessageUtils.isOutgoingMessageMultiRegion(message.withDestinationTLRegion(null)));
-        assertTrue(MessageUtils.isOutgoingMessageMultiRegion(message
-                .withOriginatingTLRegion(CURRENT_TL_REGION).withDestinationTLRegion(OTHER_REGION)));
-    }
-
-    @Test
-    public void testCreateForwardingOutboundPayloads() {
-        String mockMessageFile = "transfer/default/mpf-system/owner/20230303/messageFile";
-        String mockEncodedMessage = "{messageProcessingId: messageFile}";
-        ForwardingOutboundMpfMessageV1 messageFileOutboundPayload =
-                MessageUtils.createOutboundPayloadWithMessageFile(mockMessageFile, OTHER_REGION);
-        ForwardingOutboundMpfMessageV1 encodedMessageOutboundPayload =
-                MessageUtils.createOutboundPayloadWithEncodedMessage(mockEncodedMessage, OTHER_REGION);
-        assertEquals(OTHER_REGION, messageFileOutboundPayload.getData().getDestinationTLRegion());
-        assertEquals(OTHER_REGION, encodedMessageOutboundPayload.getData().getDestinationTLRegion());
-        assertEquals(mockMessageFile, messageFileOutboundPayload.getData().getPresignedS3MessageFile());
-        assertEquals(mockEncodedMessage, encodedMessageOutboundPayload.getData().getAppS3Message());
-        assertNull(messageFileOutboundPayload.getData().getAppS3Message());
-        assertNull(encodedMessageOutboundPayload.getData().getPresignedS3MessageFile());
-    }
-
-    @Test
     public void testGetPayloadToUpdateForOutgoingMessage() {
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, MPFBaseUtil
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));

@@ -300,6 +300,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
+        assertEquals(outgoingMessage.getPayload(), updatedPayload);
     }
 
     @Test
@@ -325,7 +327,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(any(Message.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -433,6 +436,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
+        assertEquals(outgoingMessage.getPayload(), updatedPayload);
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
     }
@@ -460,7 +465,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         assertEquals(pnwId, outgoingMessage.getContext().getHeaders().getProcessNetworkId());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     @Test
@@ -588,6 +593,10 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
+                any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .getData().getPayload(), updatedPayload);
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
         assertTrue(presignedUrlsCaptor.getValue()
                 .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
@@ -649,9 +658,10 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
+                any(S3ClientRx.class), any(ContextLogger.class));
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                .getData().getPayload(), updatedPayload);
     }
 
     @Test
@@ -802,9 +812,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
-                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME)));
+                anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
+                any(S3ClientRx.class), any(ContextLogger.class));
     }
 
     /**
@@ -824,7 +833,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         savedOutboundMessage = s3MessageCaptor.getValue();
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
+                any(ContextLogger.class));
     }
 }
 

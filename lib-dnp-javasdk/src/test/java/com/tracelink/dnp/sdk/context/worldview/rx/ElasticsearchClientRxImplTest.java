@@ -11,6 +11,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
@@ -479,7 +481,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(elasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -520,7 +522,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(partner1ElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = partner1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
@@ -567,7 +569,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
 
@@ -615,7 +617,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "tlqe:dnpHike",
-                "Preikestolen OR (Cinque Terre)", false)
+                "Preikestolen OR (Cinque Terre)")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -649,7 +651,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = owner2ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
@@ -673,7 +675,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
                 .withResultSize(1)
@@ -683,7 +685,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject2 = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(1)
                 .withResultSize(1)
@@ -694,7 +696,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject3 = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
                 .withResultSize(3)
@@ -718,7 +720,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya", false)
+                "Hewitt OR Somerville OR Moya")
                 .withIncludeFields(new String[]{"dnpPlayer.firstName", "dnpPlayer.age"})
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -745,7 +747,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya", false)
+                "Hewitt OR Somerville OR Moya")
                 .withExcludeFields(new String[]{"dnpPlayer.firstName", "dnpPlayer.age"})
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -774,7 +776,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryPageOne = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Roddick OR Moya", false)
+                "Hewitt OR Roddick OR Moya")
                 .withSortingQuery("{ \"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .withResultFrom(0)
                 .withResultSize(1)
@@ -789,7 +791,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryPageTwo = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Roddick OR Moya", false)
+                "Hewitt OR Roddick OR Moya")
                 .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .withSearchAfter(pageOneSortValues)
                 .withResultFrom(0)
@@ -822,7 +824,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .withAggregationQuery("{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .withResultFrom(0)
@@ -849,7 +851,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -874,7 +876,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville OR Moya", false)
+                "Hewitt OR Somerville OR Moya")
                 .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -901,7 +903,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "*Hewitt OR Somerville", false)
+                "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
 
@@ -926,7 +928,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "random-schema",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         try {
@@ -949,7 +951,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "random query string", false)
+                "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
@@ -964,87 +966,157 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         System.out.println("***** " + name.getMethodName() + " *****");
         QueryObject queryObject = QueryObject.builder(
                 "dnpPlayer",
-                "Hewitt OR Somerville", false)
+                "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
         SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
+    /**
+     * Tests the search method with a query that contains a QueryStringQuery only.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
     @Test
-    public void testSearchNestedQueryJsonObjectOR() throws Exception {
+    public void testSearchWithQueryStringQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                        "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpCity.data.json"));
 
-        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
-                                             "\"query\": {\n" +
-                                             "\"bool\": {\n" +
-                                             "\"must\": [\n" +
-                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
-                                             "]\n" +
-                                             " }\n" +
-                                             "},\n" +
-                                             "\"score_mode\": \"avg\"\n" +
-                                             "  }";
-        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
-                                "john",
-                                nestedQueryJsonString,
-                                "OR").build();
-        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
-                                .blockingGet();
-        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
-
+        Query query = new Query();
+        query.setQueryStringQuery("MA");
+        QueryObject queryObject = QueryObject.builder(new String[]{"dnpUser", "dnpCity"})
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                3, searchResponse.getHits().getTotalHits().value);
     }
 
+    /**
+     * Tests the search method with a query that contains a nested query only.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
     @Test
-    public void testSearchNestedQueryJsonObjectAND() throws Exception {
+    public void testSearchWithNestedQuery() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                        "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json"));
 
-        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
-                                             "\"query\": {\n" +
-                                             "\"bool\": {\n" +
-                                             "\"must\": [\n" +
-                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
-                                             "]\n" +
-                                             " }\n" +
-                                             "},\n" +
-                                             "\"score_mode\": \"avg\"\n" +
-                                             "  }";
-        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
-                                "john",
-                                nestedQueryJsonString,
-                                "AND").build();
-        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
-                                .blockingGet();
-        assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
-
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                1, searchResponse.getHits().getTotalHits().value);
     }
 
+    /**
+     * Tests the search method with a query that contains both a QueryStringQuery and a nested query
+     * with the OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
     @Test
-    public void testSearchNestedQueryJsonObjectWithNoQueryStringQuery() throws Exception {
+    public void testSearchWithQueryStringQueryAndNestedQueryWithOR() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
-                        "/elasticsearch/data/dnpUser2.data.json"));
+                "/elasticsearch/data/dnpUser2.data.json"));
 
-        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
-                                             "\"query\": {\n" +
-                                             "\"bool\": {\n" +
-                                             "\"must\": [\n" +
-                                             "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
-                                             "]\n" +
-                                             " }\n" +
-                                             "},\n" +
-                                             "\"score_mode\": \"avg\"\n" +
-                                             "  }";
-        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
-                                nestedQueryJsonString,true).build();
-        SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
-                                .blockingGet();
-        assertEquals(2, nestedQueryResponse.getHits().getTotalHits().value);
+        Query query = new Query();
+        query.setQueryStringQuery("john");
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
+        query.setLogicalOperator(ESLogicalOperatorEnum.OR);
 
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a query that contains both a QueryStringQuery and a nested query
+     * with the AND operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithQueryStringQueryAndNestedQueryWithAND_1() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("john");
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
+
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a query that contains both a QueryStringQuery and a nested query
+     * with the AND operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithQueryStringQueryAndNestedQueryWithAND_2() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setQueryStringQuery("john");
+        query.setNestedQuery("dnpUser.hobbies.tag:\"basketball\"");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
+
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method without query
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithoutQuery() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json", "/elasticsearch/data/dnpPlayer.data.json"));
+
+        QueryObject queryObject = QueryObject.builder(new String[]{"dnpUser", "dnpPlayer"}).build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                3, searchResponse.getHits().getTotalHits().value);
     }
 
     @Test
@@ -1565,7 +1637,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Step #4: Search dnpUser documents
         QueryObject dnpUserQueryObject = QueryObject.builder(
                 "dnpUser",
-                "john", false)
+                "john")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
@@ -1585,7 +1657,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Step #5: Search documents with invalid schema param
         QueryObject dnpQueryObject = QueryObject.builder(
                 "dnp",
-                "pulpit", false)
+                "pulpit")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         try {
@@ -2065,7 +2137,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "tlqe:dnpHike", "appName:deleteByApp", false).build();
+                "tlqe:dnpHike", "appName:deleteByApp").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 
@@ -2108,7 +2180,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "tlqe:dnpHike", "dataspace:deleteByDataspace", false).build();
+                "tlqe:dnpHike", "dataspace:deleteByDataspace").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 
@@ -2202,27 +2274,18 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
                 "/elasticsearch/data/dnpUser2.data.json"));
 
-        var nestedQueryJsonString = "{\"path\": \"dnpUser.hobbies\",\n" +
-                "\"query\": {\n" +
-                "\"bool\": {\n" +
-                "\"must\": [\n" +
-                "  { \"match\": { \"dnpUser.hobbies.location\": \"court\" } }\n" +
-                "]\n" +
-                " }\n" +
-                "},\n" +
-                "\"score_mode\": \"avg\"\n" +
-                "  }";
-
-
         //To create an object of type ahead query
         TypeAheadQuery typeAheadQuery = new TypeAheadQuery();
         typeAheadQuery.setQuery("sc");
         typeAheadQuery.setFields("dnpUser.college");
 
-        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser",
-                        "john",
-                        nestedQueryJsonString,
-                        "AND")
+        Query query =  new Query();
+        query.setNestedQuery("dnpUser.hobbies.location: \"court\"");
+        query.setQueryStringQuery("john");
+        query.setLogicalOperator(ESLogicalOperatorEnum.AND);
+
+        QueryObject queryObjectWithNestedQueryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
                 .withTypeAheadQuery(typeAheadQuery)
                 .build();
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)

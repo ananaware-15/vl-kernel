@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnFailureRateExceededEvent;
@@ -42,6 +43,7 @@ public class CircuitBreakerFactory {
      * @param targetInterface - Target interface, for special circuit breakers (can be null)
      * @param config          - Circuit breaker configuration
      * @param breakerType     - Circuit breaker type
+     * @param metricRegistry  - Metric registry
      * @param closeCallback   - Callback to perform when closing the circuit breaker
      * @return New CircuitBreaker
      */
@@ -49,6 +51,7 @@ public class CircuitBreakerFactory {
                                                         Class<?> targetInterface,
                                                         TLCircuitBreakerConfig config,
                                                         TLCircuitBreakerType breakerType,
+                                                        MetricRegistry metricRegistry,
                                                         Consumer<TLCircuitBreaker> closeCallback) {
 
         String logName;
@@ -81,6 +84,7 @@ public class CircuitBreakerFactory {
                 .withLogger(logger)
                 .withName(breakerName)
                 .withType(breakerType)
+                .withMetricRegistry(metricRegistry)
                 .withCloseCallback(closeCallback)
                 .build();
 

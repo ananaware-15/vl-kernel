@@ -58,6 +58,22 @@ public class ProcessChainUtils {
     }
 
     /**
+     * Extracts subType from TLDB document
+     *
+     * @param jsonNode The JSON node of the TLDB document.
+     * @return The subtype extracted from the given JSON node, or null if it could not be extracted.
+     */
+    public static String extractSubType(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SUB_TYPE);
+            if (node != null && !node.isNull()) {
+                return jsonNode.get(JsonAttributes.SUB_TYPE).asText();
+            }
+            return null;
+        }).getOrElseGet(ex -> null);
+    }
+
+    /**
      * extract id from TLDB request payload
      * @param jsonNode jsonNode of TLDB request payload
      * @return id

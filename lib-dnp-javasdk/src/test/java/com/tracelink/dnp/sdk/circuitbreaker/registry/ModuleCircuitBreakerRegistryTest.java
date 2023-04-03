@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -262,13 +263,14 @@ public class ModuleCircuitBreakerRegistryTest {
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(5)).timer(nameCaptor.capture(), tagsCaptor.capture());
         expected = getMetricNameForTopic(topic1, "totalOpen");
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(2), is(expected));
-
-        expected = getMetricNameForTopic(topic2, "totalOpen");
+        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic1, "startup")));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        assertThat(nameCaptor.getAllValues().get(4), is(expected));
+
+        assertThat(nameCaptor.getAllValues().get(2), is(getMetricNameForTopic(topic2, "startup")));
+        assertThat(nameCaptor.getAllValues().get(3), is(getMetricNameForTopic(topic2, "totalOpen")));
     }
 
     @SuppressWarnings("unchecked")
@@ -322,7 +324,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         List<String> failureReasons = handlerBreaker.getFailureReasons();
         assertThat(failureReasons.size(), is(1));
-        assertThat(failureReasons.get(0), is("TLDB"));
+        assertThat(failureReasons.get(0), is("tldb"));
 
         // Transition TLDB breaker to HALF_OPEN
         breakers.get(resourceBreakerName).transitionToHalfOpenState();
@@ -361,7 +363,7 @@ public class ModuleCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry, Mockito.times(20)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllGaugesForResource(nameCaptor.getAllValues(), "TLDB");
+        assertAllGaugesForResource(nameCaptor.getAllValues(), "tldb");
 
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -375,25 +377,27 @@ public class ModuleCircuitBreakerRegistryTest {
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
         Mockito.verify(resourceMeterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.open";
+        expected = "opus.runtime.circuitBreaker.tldb.open";
         assertThat(nameCaptor.getAllValues().get(0), is(expected));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
+        Mockito.verify(meterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
         expected = getMetricNameForTopic(topic, "totalOpen");
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic, "startup")));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        assertThat(nameCaptor.getAllValues().get(2), is(expected));
 
         // Should be 1 timer created for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.TLDB.totalOpen";
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
+        Mockito.verify(resourceMeterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
+        expected = "opus.runtime.circuitBreaker.tldb.totalOpen";
+        assertThat(nameCaptor.getAllValues().get(0), is("opus.runtime.circuitBreaker.tldb.startup"));
         assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        assertThat(nameCaptor.getAllValues().get(2), is(expected));
     }
 
     @Test
@@ -433,7 +437,7 @@ public class ModuleCircuitBreakerRegistryTest {
         // Create a custom breaker
         String customBreakerName = "demo-app.demo-module.demo-build-name.1.2.3.moduleHealthCheck";
         TLToggleCircuitBreaker toggleBreaker = registry.getCustomCircuitBreaker(
-                customBreakerName, TLToggleCircuitBreaker.class, true);
+                customBreakerName, TLCircuitBreakerType.MODULE_HEALTH, TLToggleCircuitBreaker.class, true);
         assertThat(toggleBreaker, is(notNullValue()));
         assertThat(toggleBreaker.getDisplayName(), is("moduleHealthCheck"));
 

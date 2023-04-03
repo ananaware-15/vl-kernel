@@ -314,6 +314,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         savedOutboundMessage = s3MessageCaptor.getValue();
+
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class),
                 any(ContextLogger.class));
@@ -409,7 +410,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -431,7 +433,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, savedOutboundFactMessage.getMessageType());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -543,7 +546,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 //        assertEquals(savedOutboundRequestMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class),
+                any(ContextLogger.class));
     }
 
     @Test

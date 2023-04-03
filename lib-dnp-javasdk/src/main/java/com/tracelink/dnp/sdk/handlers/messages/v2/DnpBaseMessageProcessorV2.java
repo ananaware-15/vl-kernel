@@ -80,6 +80,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -327,20 +329,35 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<String> generatePresignedUrlsForIncomingMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
         Message incomingMessage = mpfIntermediateMessageV2.getMessage();
-        return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
-                        incomingMessage.getPayloadSchemaName(), mpfS3Client,
-                        mpfIntermediateMessageV2.getContextLogger())
-                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
-                                payloadToUpdateAndSchemaName.getRight())
-                        .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
-                        .flatMap(updatedInnerPayload ->
-                                MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
-                                        incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
-                                        mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
-                .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
-                        + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
+        if (incomingMessage.getPayloadSchemaName().startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)) {
+            return MessageUtils.getPayloadToUpdateForIncomingMessage(incomingMessage.getPayload(),
+                            incomingMessage.getPayloadSchemaName())
+                    .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                            .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
+                                    payloadToUpdateAndSchemaName.getRight())
+                            .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), urlFields))
+                            .flatMap(updatedInnerPayload ->
+                                    MessageUtils.getUpdatedPayloadForIncomingMessage(incomingMessage.getPayload(),
+                                            incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
+                    .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
+                            + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
+        } else {
+            return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),
+                            incomingMessage.getPayloadSchemaName(), mpfS3Client,
+                            mpfIntermediateMessageV2.getContextLogger())
+                    .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                            .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
+                                    payloadToUpdateAndSchemaName.getRight())
+                            .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
+                                    payloadToUpdateAndSchemaName.getRight(), urlFields))
+                            .flatMap(updatedInnerPayload -> MessageUtils
+                                    .getUpdatedPayloadForIncomingForwardingMessage(incomingMessage.getPayload(),
+                                            incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
+                                            mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
+                    .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
+                            + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
+        }
     }
 
     /**

@@ -270,7 +270,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
 
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
                 moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());

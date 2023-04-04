@@ -78,8 +78,6 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         DnpBaseMessageProcessorV2.class, DnpBaseDeciderProcessorV2.class, MPFPayloadScanner.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 15000;
-    protected static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
-    private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
@@ -89,7 +87,6 @@ public class JsTestBase extends ContextTestHelper {
     protected HttpsClientRx httpsClientRx;
 
     protected final String sourceCodeLocation;
-    protected CachedFileSystem fileSystem;
 
     private ScheduledExecutorService executorService;
 
@@ -104,8 +101,6 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-
-        fileSystem = Mockito.spy(new RestrictedFileSystem(contextLogger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY));
 
         executorService = Executors.newScheduledThreadPool(5);
         TestUtils.setupThreading(executorService);

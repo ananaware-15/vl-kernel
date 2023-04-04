@@ -46,6 +46,9 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -80,6 +83,7 @@ import org.junit.Before;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -87,6 +91,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -121,10 +126,15 @@ import static org.powermock.api.mockito.PowerMockito.when;
         NotificationMessageUtils.class, MessageUtils.class})
 public class ContextTestHelper {
 
+    protected static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
+    private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
+
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
+    protected ApplicationCoordinator applicationCoordinator;
+    protected CachedFileSystem fileSystem;
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -235,6 +245,17 @@ public class ContextTestHelper {
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
+
+        fileSystem = Mockito.spy(new RestrictedFileSystem(contextLogger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY));
+
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withMessenger(verticleMessenger)
+                .withFileSystem(fileSystem)
+                .withLogger(contextLogger)
+                .build()
+                .get();
     }
 
     @After
@@ -488,6 +509,7 @@ public class ContextTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withApplicationCoordinator(applicationCoordinator)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withHandlerDisableLinking(false);

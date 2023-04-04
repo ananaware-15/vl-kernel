@@ -276,7 +276,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
 
         messageAdapterV1Impl = (MessageAdapterV1Impl) MessageAdapterV1Impl.createAdapter(vertx, kafkaMessageInternal,
                 moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet();

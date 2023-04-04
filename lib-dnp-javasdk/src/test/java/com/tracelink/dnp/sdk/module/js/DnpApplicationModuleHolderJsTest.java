@@ -12,8 +12,6 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -30,8 +28,6 @@ import java.util.Arrays;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -39,7 +35,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     private ReferencedObject<GraalContext> context;
-    private ApplicationCoordinator applicationCoordinator;
 
     @Before
     public void beforeEach() throws Exception {
@@ -48,13 +43,6 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         moduleContext = ModuleContext.builder(moduleContext)
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module1"))
                 .build();
-
-        EventBus eventBus = Mockito.mock(EventBus.class);
-        Mockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        Mockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
-
-        Vertx vertx = Mockito.mock(Vertx.class);
-        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)

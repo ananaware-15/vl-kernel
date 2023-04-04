@@ -406,7 +406,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         seekSuccessResponse = new SucceededFuture<>(null);
 
         MPFContextReqsCarrier contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFKafkaConfig consumerConfig = new MPFKafkaConfig()

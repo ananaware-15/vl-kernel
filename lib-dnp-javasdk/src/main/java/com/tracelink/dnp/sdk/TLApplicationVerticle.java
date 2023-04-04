@@ -133,6 +133,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 vaultKeyLoader,
                 getPrefixLookupManager(),
                 policyVerifier,
+                applicationCoordinator,
                 contextPoolConductor::getPoolForHandler);
     }
 

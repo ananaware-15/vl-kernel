@@ -424,7 +424,7 @@ public class MPFTestBaseHelper {
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
 
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);

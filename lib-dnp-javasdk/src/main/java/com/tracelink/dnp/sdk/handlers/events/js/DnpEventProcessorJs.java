@@ -138,6 +138,7 @@ public class DnpEventProcessorJs
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
+                .withApplicationCoordinator(coordinator)
                 .withJsContextPoolSupplier(poolSupplier)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);

@@ -902,7 +902,7 @@ public class MessageClientBase {
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
         return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                ? MessageUtils.getPayloadToUpdateForIncomingMessage(message.getPayload(),
+                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
                 message.getPayloadSchemaName())
                 : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
@@ -920,7 +920,7 @@ public class MessageClientBase {
                         }))
                 .flatMap(updatedInnerPayload ->
                         (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                                ? MessageUtils.getUpdatedPayloadForIncomingMessage(message.getPayload(),
+                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
                                 message.getPayloadSchemaName(), updatedInnerPayload)
                                 : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
                                 .toSingle())

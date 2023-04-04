@@ -10,7 +10,6 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -21,7 +20,6 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -32,7 +30,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
@@ -49,7 +46,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -81,7 +77,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
@@ -527,7 +522,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testGetPayloadToUpdateForIncomingMessage() {
         String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, PAYLOAD_SCHEMA_NAME)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
@@ -538,7 +533,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testGetUpdatedPayloadForIncomingMessage() {
         String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME, updatedPayload)
+        MessageUtils.updateNestedPayloadForMessage(payload, PAYLOAD_SCHEMA_NAME, updatedPayload)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.equals(updatedPayload));
@@ -550,7 +545,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 0;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -564,7 +559,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -662,7 +657,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 2;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -676,7 +671,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()

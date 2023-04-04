@@ -772,9 +772,7 @@ public class MPFS3Helper {
                                         -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
                                 ? mpfS3Client.copyPresignedUrl(pair.getRight(),
                                 generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
-                                        message.determineS3MessageKey().replace(S3TypeEnum.STATIC
-                                                        .toString().toLowerCase(), S3TypeEnum.TRANSFER
-                                                .toString().toLowerCase()), isResponse),
+                                        message.createS3TransferMessageKeyForSelf(), isResponse),
                                 message.getContext().getPublishingOwnerId(), true)
                                 : Single.just(putObjectResponse)).ignoreElement()))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
@@ -803,8 +801,7 @@ public class MPFS3Helper {
         return Single.fromCallable(() -> Arrays.stream(sourcePresignedUrlFieldPath
                         .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
                 .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload,
-                        message.determineS3MessageKey().replace(S3TypeEnum.STATIC.toString().toLowerCase(),
-                                S3TypeEnum.TRANSFER.toString().toLowerCase()), -1, logger, isResponse, true))
+                        message.createS3TransferMessageKeyForSelf(), -1, logger, isResponse, true))
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                         .flatMapCompletable(pair -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, pair.getRight(),
                                         S3TypeEnum.TRANSFER, generateDestinationS3KeyForPresignedUrl(pair.getLeft(),

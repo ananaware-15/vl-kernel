@@ -384,40 +384,61 @@ public class MPFErrorHandlingUtil {
         }).map(errorResponseMessage -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
                         messageV2.getMessage().getDestinationTLRegion()))
                 .flatMap(errorResponseMessage -> MultiRegionMessageUtils
-                        .isOutgoingMessageMultiRegion(errorResponseMessage)
-                        ? MessageUtils.getPayloadToUpdateForIncomingMessage(errorResponseMessage
-                                .getPayload(), errorResponseMessage.getPayloadSchemaName())
-                        .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                                .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
-                                        payloadToUpdateAndSchemaName.getRight())
-                                .flatMap(urlFields -> {
-                                    messageV2.getContextLogger().debug(() -> "Found presignedUrl fields "
-                                            + urlFields + " for " + "payloadSchemaName "
-                                            + payloadToUpdateAndSchemaName.getRight());
-                                    return mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(urlFields,
-                                                    payloadToUpdateAndSchemaName.getLeft(),
-                                                    payloadToUpdateAndSchemaName.getRight(),
-                                                    mpfS3Client, messageV2.getContextLogger(),
-                                                    errorResponseMessage)
-                                            .toSingleDefault(MessageUtils
-                                                    .getUpdatedPayloadForIncomingMessage(
-                                                            errorResponseMessage.getPayload(),
-                                                            payloadToUpdateAndSchemaName.getRight(),
-                                                            Json.encode(payloadToUpdateAndSchemaName.getLeft()))
-                                                    .map(updatedPayload -> errorResponseMessage
-                                                            .withPayload(updatedPayload)));
-                                }))
-                        .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
-                                errorResponseMessage, moduleContext, messageV2.getContextLogger(),
-                                MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                                mpfS3Helper, mpfS3Client))
-                        .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
-                                errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
-                                        messageV2.getContextLogger())
-                                .toSingleDefault(outboundMessage))
+                        .isOutgoingMessageMultiRegion(errorResponseMessage) ? handleErrorPayloadUpdate(messageV2,
+                        errorResponseMessage, moduleContext, disableTranslate, mpfS3Helper, mpfS3Client)
                         : Single.just(errorResponseMessage))
-                .map(message -> (MPFPayloadBase) message)
+                .map(message -> message)
                 .map(List::of);
+    }
+
+    /**
+     * Copies presignedUrl files to transfer bucket and updates initiating payload with new URI.
+     *
+     *
+     * @param messageV2             intermediateMessage to use
+     * @param errorResponseMessage  error message to update
+     * @param moduleContext         module context to use
+     * @param disableTranslate      true is translate is disabled
+     * @param mpfS3Helper           s3 helper to use
+     * @param mpfS3Client           s3 client to use
+     * @return  Single of the updated message.
+     */
+    private static Single<MPFPayloadBase> handleErrorPayloadUpdate(MPFIntermediateMessageV2 messageV2,
+                                                            Message errorResponseMessage,
+                                                            ModuleContext moduleContext,
+                                                            boolean disableTranslate,
+                                                            MPFS3Helper mpfS3Helper,
+                                                            MPFS3Client mpfS3Client) {
+        return MessageUtils.getNestedPayloadToUpdateForMessage(errorResponseMessage
+                        .getPayload(), errorResponseMessage.getPayloadSchemaName())
+                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                        .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
+                                payloadToUpdateAndSchemaName.getRight())
+                        .flatMap(urlFields -> {
+                            messageV2.getContextLogger().debug(() -> "Found presignedUrl fields "
+                                    + urlFields + " for " + "payloadSchemaName "
+                                    + payloadToUpdateAndSchemaName.getRight());
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(urlFields,
+                                            payloadToUpdateAndSchemaName.getLeft(),
+                                            payloadToUpdateAndSchemaName.getRight(),
+                                            mpfS3Client, messageV2.getContextLogger(),
+                                            errorResponseMessage)
+                                    .toSingleDefault(MessageUtils
+                                            .updateNestedPayloadForMessage(
+                                                    errorResponseMessage.getPayload(),
+                                                    payloadToUpdateAndSchemaName.getRight(),
+                                                    Json.encode(payloadToUpdateAndSchemaName.getLeft()))
+                                            .map(updatedPayload -> errorResponseMessage
+                                                    .withPayload(updatedPayload)));
+                        }))
+                .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
+                        errorResponseMessage, moduleContext, messageV2.getContextLogger(),
+                        MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
+                        mpfS3Helper, mpfS3Client))
+                .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
+                                errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
+                                messageV2.getContextLogger())
+                        .toSingleDefault(outboundMessage));
     }
 
     /**

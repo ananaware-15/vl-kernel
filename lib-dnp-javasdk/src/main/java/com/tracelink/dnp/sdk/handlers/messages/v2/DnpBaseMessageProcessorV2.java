@@ -337,6 +337,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         }
     }
 
+    /**
+     * Gets and updates error message initiating payload with presignedUrls.
+     *
+     * @param mpfIntermediateMessageV2  intermediate message to update
+     * @param incomingMessage           incoming message to update
+     * @return  Single of encoded error message.
+     */
     private Single<String> generatePresignedUrlsForErrorMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
         return MessageUtils.getNestedPayloadToUpdateForMessage(incomingMessage.getPayload(),
@@ -353,6 +360,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
     }
 
+    /**
+     * Gets and updates forwarding message nested payload with presignedUrls.
+     *
+     * @param mpfIntermediateMessageV2  intermediate message to update
+     * @param incomingMessage           incoming message to update
+     * @return  Single of encoded forwarding message.
+     */
     private Single<String> generatePresignedUrlsForForwardingMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
         return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),

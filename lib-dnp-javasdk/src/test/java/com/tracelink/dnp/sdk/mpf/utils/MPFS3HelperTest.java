@@ -69,6 +69,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -213,6 +214,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
+        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
+                .thenReturn(getMockSingleCopyObjectResponse());
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -344,6 +347,34 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    public void testCopyPresignedUrlsToMPFS3LocationTransfer() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = new ObjectMapper().convertValue(Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get(), new TypeReference<>() {});
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3TransferLocation(presignedUrls, payload, message.getPayloadSchemaName(),
+                        mpfs3Client, contextLogger, message)
+                .doOnComplete(() -> {
+                    String updatedPayloadString = Json.encode(payload).get();
+                    PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
+                            PresignedUrlTestClass.class).get();
+                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey()
+                            .replace("static", "transfer"));
+                    assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            message.getS3MessageKey().replace("static", "transfer"), false));
+                })
+                .test()
+                .assertNoErrors();
+
+        verify(mpfs3Client, times(37)).copyObjectFromUri(any(S3TypeEnum.class), anyString(),
+                any(S3TypeEnum.class), anyString());
     }
 
     @Test
@@ -1038,6 +1069,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .versionId(VERSION_ID)
                 .build();
         return Single.just(putObjectResponse);
+    }
+
+    private static Single<CopyObjectResponse> getMockSingleCopyObjectResponse() {
+        CopyObjectResponse copyObjectResponse = CopyObjectResponse.builder()
+                .versionId(VERSION_ID)
+                .build();
+        return Single.just(copyObjectResponse);
     }
 
     private static Maybe<byte[]> getMockMaybeBytes() {

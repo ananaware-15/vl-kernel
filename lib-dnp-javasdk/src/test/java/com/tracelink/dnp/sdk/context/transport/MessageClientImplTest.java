@@ -924,6 +924,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
+
     }
 }
 

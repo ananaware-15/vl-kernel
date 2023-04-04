@@ -586,16 +586,13 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger,
+        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger,
+        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger,
+        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger,
                 ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
@@ -977,14 +974,11 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(SolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(SolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(SolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",

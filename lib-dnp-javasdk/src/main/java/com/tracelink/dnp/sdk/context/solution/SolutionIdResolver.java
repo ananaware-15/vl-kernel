@@ -99,39 +99,38 @@ public class SolutionIdResolver {
                                                        String appName,
                                                        String ownerId,
                                                        Boolean ignoreSolutionIdLookupException) {
-
-            logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
-            if (ignoreSolutionIdLookupException) {
-                return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
-                        .onErrorResumeNext(ex -> handleRedisError(ex, logger, ignoreSolutionIdLookupException))
-                        .toMaybe()
-                        .flatMap(solutionId ->
-                                validateSolutionId(logger, appName, ownerId,
-                                        solutionId, ignoreSolutionIdLookupException));
-            } else {
-                // Create SolutionIdUtils instance
-                return getTLRedisClient(logger).flatMapMaybe(tlRedisClient -> {
-                    SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-                    // check to see if a population was in progress
-                    return solutionIdUtils.getPopulationStatus(logger, dataspace)
-                            // if there was an issue trying to get the population status return failed
-                            // as this will treat the solution id as empty
-                            .onErrorResumeNext(ex -> Single.just(FAILED.value()))
-                            // then handle the response, see method for more comments
-                            .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
-                            // if there were no errors (meaning a population wasnt in progress)
-                            // try and get the solution id from redis
-                            .flatMapMaybe(ign ->
-                                    getSolutionIdFromRedis(logger, dataspace, serviceId,
-                                            processNetworkId, appName, ownerId)
-                                            .onErrorResumeNext(ex -> handleRedisError(ex, logger,
-                                                    ignoreSolutionIdLookupException))
-                                            .toMaybe()
-                                            .flatMap(solutionId ->
-                                                    validateSolutionId(logger, appName, ownerId,
-                                                            solutionId, ignoreSolutionIdLookupException)));
-                });
-            }
+        logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
+        if (ignoreSolutionIdLookupException) {
+            return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
+                    .onErrorResumeNext(ex -> handleRedisError(ex, logger, ignoreSolutionIdLookupException))
+                    .toMaybe()
+                    .flatMap(solutionId ->
+                            validateSolutionId(logger, appName, ownerId,
+                                    solutionId, ignoreSolutionIdLookupException));
+        } else {
+            // Create SolutionIdUtils instance
+            return getTLRedisClient(logger).flatMapMaybe(tlRedisClient -> {
+                SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
+                // check to see if a population was in progress
+                return solutionIdUtils.getPopulationStatus(logger, dataspace)
+                        // if there was an issue trying to get the population status return failed
+                        // as this will treat the solution id as empty
+                        .onErrorResumeNext(ex -> Single.just(FAILED.value()))
+                        // then handle the response, see method for more comments
+                        .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
+                        // if there were no errors (meaning a population wasnt in progress)
+                        // try and get the solution id from redis
+                        .flatMapMaybe(ign ->
+                                getSolutionIdFromRedis(logger, dataspace, serviceId,
+                                        processNetworkId, appName, ownerId)
+                                        .onErrorResumeNext(ex -> handleRedisError(ex, logger,
+                                                ignoreSolutionIdLookupException))
+                                        .toMaybe()
+                                        .flatMap(solutionId ->
+                                                validateSolutionId(logger, appName, ownerId,
+                                                        solutionId, ignoreSolutionIdLookupException)));
+            });
+        }
     }
 
     /**
@@ -248,7 +247,8 @@ public class SolutionIdResolver {
             // The apps solution is corrupted. This error is fatal for an app.
             return Maybe.error(new SolutionIdLookupException(
                     appName + " with owner id " + ownerId + " solution id corrupted: " + solutionId));
-        } else if (solutionId.equals(NO_SOLUTION_FOUND) || solutionId.isEmpty()) { // If the solution id is NO_SOLUTION_FOUND or empty
+        } else if (solutionId.equals(NO_SOLUTION_FOUND)
+                || solutionId.isEmpty()) { // If the solution id is NO_SOLUTION_FOUND or empty
             // return an empty string this was put into redis on purpose from NOS and is a valid use case
             return Maybe.just(EMPTY);
         } else {

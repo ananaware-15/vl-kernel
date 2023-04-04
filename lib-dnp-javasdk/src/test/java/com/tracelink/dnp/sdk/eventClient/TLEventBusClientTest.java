@@ -43,7 +43,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.spi.cluster.ClusterManager;
@@ -79,7 +78,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -242,7 +240,6 @@ public class TLEventBusClientTest {
                         .filter(entry -> entry.getKey().startsWith("events/demo:")
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
-                .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
                         .appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);

@@ -448,11 +448,11 @@ public class MPFBaseUtil {
         stack.add(new MessageStackEntry().withMessageProcessingId("grand-parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2)
-                .withS3VersionId(VERSION_ID));
+                .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
         stack.add(new MessageStackEntry().withMessageProcessingId("parent-id")
                 .withMessageType(DECIDER_MESSAGE_TYPE).withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2)
-                .withS3VersionId(VERSION_ID));
+                .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
         message.setStack(stack);
         return message;
     }

@@ -754,7 +754,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(IllegalArgumentException.class, String.format(INVALID_DESTINATION_REGION,
                         CURRENT_AWS_REGION));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
-                anyString(), any(S3TypeEnum.class));
+                anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
     }
 

@@ -322,7 +322,7 @@ public class MPFS3Helper {
      * @param s3TypeEnum   S3 bucket to save messsage to
      * @return full s3 key and version id of the object that was stored
      */
-    public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey,
+    private Single<String> saveMPFMessageToS3(Message message, String s3MessageKey,
                                              S3TypeEnum s3TypeEnum) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()

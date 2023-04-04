@@ -212,7 +212,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(Single.just(5L));
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));

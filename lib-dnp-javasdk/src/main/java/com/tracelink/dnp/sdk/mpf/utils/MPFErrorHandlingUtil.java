@@ -37,14 +37,12 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
-
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
 import io.vertx.core.impl.logging.LoggerFactory;
-import io.vertx.core.json.Json;
 import io.vertx.core.tracelink.impl.launcher.commands.TLWatcher;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -429,7 +427,7 @@ public class MPFErrorHandlingUtil {
                                             .updateNestedPayloadForMessage(
                                                     errorResponseMessage.getPayload(),
                                                     payloadToUpdateAndSchemaName.getRight(),
-                                                    Json.encode(payloadToUpdateAndSchemaName.getLeft()))
+                                                    Json.encode(payloadToUpdateAndSchemaName.getLeft()).orElse(""))
                                             .map(updatedPayload -> errorResponseMessage
                                                     .withPayload(updatedPayload)));
                         }))

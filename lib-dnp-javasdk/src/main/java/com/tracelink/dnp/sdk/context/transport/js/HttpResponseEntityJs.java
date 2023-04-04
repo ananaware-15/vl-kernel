@@ -1,7 +1,7 @@
-package com.tracelink.dnp.sdk.context.https.js;
+package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.tracelink.dnp.api.context.https.HttpResponseEntity;
+import com.tracelink.dnp.api.context.transport.HttpResponseEntity;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;

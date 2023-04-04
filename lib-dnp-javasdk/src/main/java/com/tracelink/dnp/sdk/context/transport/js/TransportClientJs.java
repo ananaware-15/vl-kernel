@@ -12,15 +12,31 @@ public class TransportClientJs {
 
     private final EventClientJs eventClient;
     private final MessageClientJs messageClient;
+    private final HttpsClientJs httpsClient;
 
+    /**
+     * Construct a TransportClientJs.
+     *
+     * @param delegate - TransportClientRx
+     * @param jsJava   - JS to Java translator
+     */
     public TransportClientJs(TransportClientRx delegate, PolyglotInterop jsJava) {
         this.eventClient = new EventClientJs(delegate.events(), jsJava);
         this.messageClient = new MessageClientJs(delegate.messages(), jsJava);
+        this.httpsClient = new HttpsClientJs(delegate.https(), jsJava);
     }
 
+    /**
+     * Copy-construct a TransportClientJs.
+     *
+     * @param client    - existing TransportClientJs
+     * @param headers   - headers
+     * @param logger    - context logger
+     */
     public TransportClientJs(TransportClientJs client, Headers headers, ContextLogger logger) {
         this.eventClient = new EventClientJs(client.eventClient, headers, logger);
         this.messageClient = new MessageClientJs(client.messageClient, headers, logger);
+        this.httpsClient = new HttpsClientJs(client.httpsClient, logger);
     }
 
     @JsFunction(description = "Access the client used to send events",
@@ -37,5 +53,15 @@ public class TransportClientJs {
     @HostAccess.Export
     public MessageClientJs messages() {
         return messageClient;
+    }
+
+    @JsFunction(description = "Access the HTTPS client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = HttpsClientJs.class,
+                    description = "The HTTPS client instance."))
+    @HostAccess.Export
+    public HttpsClientJs https() {
+        return httpsClient;
     }
 }

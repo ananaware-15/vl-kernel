@@ -166,6 +166,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                     this::createContextReqsCarrier);
             fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
+            ModuleCollection.addItems(moduleContext, moduleStartupMonitor);
         }).andThen(Completable.defer(() -> ApplicationCoordinator.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)

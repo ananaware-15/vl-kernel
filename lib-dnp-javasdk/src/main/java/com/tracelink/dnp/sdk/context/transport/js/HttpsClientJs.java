@@ -1,12 +1,17 @@
-package com.tracelink.dnp.sdk.context.https.js;
+package com.tracelink.dnp.sdk.context.transport.js;
 
-import com.tracelink.dnp.api.context.https.HttpResponse;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.HttpResponse;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.transport.js.HttpResponseJs;
+import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Single;
@@ -31,6 +36,18 @@ public class HttpsClientJs {
     public HttpsClientJs(HttpsClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
+    }
+
+    /**
+     * Copy-construct a HttpsClientJs.
+     *
+     * @param clientJs - existing HttpsClientJs
+     * @param logger   - context logger
+     */
+    public HttpsClientJs(HttpsClientJs clientJs, ContextLogger logger) {
+        this.delegate = new HttpsClientRxImpl(clientJs.delegate, logger);
+        this.jsJava = clientJs.jsJava;
+        this.jsWrapper = clientJs.jsWrapper;
     }
 
     /**

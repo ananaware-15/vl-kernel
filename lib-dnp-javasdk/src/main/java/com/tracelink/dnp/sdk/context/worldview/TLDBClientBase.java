@@ -405,6 +405,7 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+                                                String subType = ProcessChainUtils.extractSubType(jsonNode);
                                                 if (schemaVersion == -1) {
                                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                                                             "ProcessorChain: schema version is invalid from "
@@ -413,6 +414,7 @@ public abstract class TLDBClientBase {
                                                 contextLogger.debug("TLDBDelegator DeleteProcessor: "
                                                         + "extracted schemaVersion: {}.", schemaVersion);
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+                                                pipelineRequestContext.setSubType(subType);
                                             }
                                         }
                                     }

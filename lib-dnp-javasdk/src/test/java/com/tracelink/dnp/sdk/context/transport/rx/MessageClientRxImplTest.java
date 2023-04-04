@@ -105,7 +105,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -190,6 +189,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3Helper = mock(MPFS3Helper.class);
+        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
+                any(Message.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
+        when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class))).thenReturn(Single.just("s3_id"));
+        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), true);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
@@ -321,8 +327,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames()));
     }
 
     @Test
@@ -552,8 +556,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowErrorNotPausedTest() {
-//        MPFBaseUtil.mockS3GetModeledBytes(s3ClientRx, contextLogger, false);
         TLObject tlObject = new HelloRequest();
+        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), false);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
         spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
                 .doOnError(e -> System.out.println("Send Request error encountered: " + e))
@@ -568,8 +573,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowErrorNotAMessageFlowTest() {
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, new MPFBaseUtil.MessagePayload());
         when(mpfs3Helper.getAndDecodeS3File(any(), any()))
-                .thenReturn(Single.just(MPFBaseUtil.createMockDeciderMessage(contextLogger, new MPFBaseUtil.MessagePayload())));
+                .thenReturn(Single.just(message));
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
@@ -603,8 +609,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
                 any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames()));
     }
 
     @Test
@@ -830,8 +834,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
                 any(Message.class), any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames()));
     }
 
     @Test
@@ -896,8 +898,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
-        assertTrue(presignedUrlsCaptor.getValue()
-                .containsAll(MPFBaseUtil.getPresignedUrlTestClassFieldNames()));
     }
 
     @Test

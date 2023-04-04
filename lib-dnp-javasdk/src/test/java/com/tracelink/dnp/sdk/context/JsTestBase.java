@@ -116,7 +116,7 @@ public class JsTestBase extends ContextTestHelper {
                 .thenReturn(Completable.complete());
         Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                         any(Message.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
+                .thenReturn(Completable.complete());
         when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 

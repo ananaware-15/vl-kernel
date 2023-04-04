@@ -208,7 +208,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Retrieves the MPF V2 Message from s3.
+     * Retrieves the MPF V2 Message from s3 from a stack entry.
      *
      * @param messageStackEntry            Stack entry corresponding to message to get from s3
      * @param updatedMessageContextHeaders Updated headers from current message to use for ownerId/dataspace defaults

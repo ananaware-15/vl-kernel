@@ -440,9 +440,7 @@ public abstract class TLDBClientBase {
             BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
         if (exception instanceof LuceneInternalIndexNameMissingException) {
             var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
-            var subTypes = ((LuceneInternalIndexNameMissingException) exception).getSubTypes();
-            var schemaIdsAndSubTypes = subTypes.stream()
-                    .map(subType -> Pair.of(schemaId, subType)).collect(Collectors.toList());
+            var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, TLCustomizationCache.TL_ALL_SUBTYPES));
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,
                     getContextLogger())

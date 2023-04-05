@@ -319,6 +319,7 @@ public abstract class TLDBClientBase {
             contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {}.", schemaId);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
             // the whole object
+
             pipelineRequestContext.setObjectFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setObjectFromStore(ProcessChainUtils.createEmptyNode());
 
@@ -475,6 +476,7 @@ public abstract class TLDBClientBase {
                 .record(() ->
                         getCustomization(effectiveSolutionId,
                                 contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
+                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE) && context.getObjectFromStore().isEmpty()))
                                         .map(context -> Pair.of(entry.getKey(), context.getSubType())))
                                         .collect(Collectors.toList()), contextLogger))
                                 .flatMap(customizationMap -> processCustomization(customizationMap,

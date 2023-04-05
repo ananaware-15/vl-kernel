@@ -109,13 +109,81 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         return Single.just(Pair.of(null, mfStatus));
                     } else {
                         context.log().debug("Get next state result: {}", workflowNextStatesPair.getRight());
-                        //TODO TL-3078 Add javascript condition snippet support
                         return evaluateTransitionConditions(
                                 context, message, mfStatus, workflowNextStatesPair.getRight())
+                                .flatMap(conditions -> {
+                                    if (0 == conditions.size()) {
+                                        return Single.just(conditions);
+                                    } else {
+                                        return evaluateConditionSnippet(workflowNextStatesPair.getLeft(), conditions,
+                                                message, mfStatus, context);
+                                    }
+                                })
                                 .flatMap(conditions ->
                                         processWorkflow(context, mfStatus, workflowNextStatesPair, conditions));
                     }
                 });
+    }
+
+    /**
+     * Invoke the condition snippets for each condition
+     *
+     *
+     * @param workflowData  - workflow data
+     * @param conditions    - list of conditions
+     * @param message       - message
+     * @param mfStatus      - current message flow status
+     * @param context       - context
+     * @return List of successful condition snippets, or the list of conditions passed in if no subworkflow.
+     */
+    private Single<List<CommonConditionV1>> evaluateConditionSnippet(WorkflowData workflowData,
+                                                                     List<CommonConditionV1> conditions,
+                                                                     SingleMessage<? extends TLObject> message,
+                                                                     MessageFlowState mfStatus,
+                                                                     DnpContextRx context) {
+        List<CommonConditionV1> successfulConditions = new ArrayList<>();
+        if (Objects.nonNull(workflowData.getSubWorkflow())) {
+            return Observable.fromIterable(conditions)
+                    .flatMapCompletable(condition ->
+                            invokeConditionSnippet(context, condition, message, mfStatus)
+                                    .flatMapCompletable(success -> {
+                                        if (success) {
+                                            successfulConditions.add(condition);
+                                        }
+                                        return Completable.complete();
+                                    }))
+                    .andThen(Single.defer(() -> Single.just(successfulConditions)));
+        } else {
+            return Single.just(conditions);
+        }
+    }
+
+    /**
+     * Invokes the javascript condition snippet.
+     *
+     * @param context       - context
+     * @param condition     - condition object
+     * @param message       - message
+     * @param mfStatus      - current message flow status
+     * @return Single boolean
+     */
+    private Single<Boolean> invokeConditionSnippet(DnpContextRx context,
+                                                   CommonConditionV1 condition,
+                                                   SingleMessage<? extends TLObject> message,
+                                                   MessageFlowState mfStatus) {
+        return WorldviewWorkflowHelper.executeConditionJavaScript(
+                        message.getMessageProcessingId(),
+                        Json.encode(message.getPayload()),
+                        mfStatus.getWorkflowObjectType(),
+                        condition.getData().getToState(),
+                        new WorkflowState()
+                                .withBaseState(mfStatus.getCurrentBaseState())
+                                .withSubState(mfStatus.getCurrentSubState()),
+                        condition,
+                        context)
+                .andThen(Single.just(true))
+                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                        ? Single.just(false) : Single.error(error));
     }
 
     /**

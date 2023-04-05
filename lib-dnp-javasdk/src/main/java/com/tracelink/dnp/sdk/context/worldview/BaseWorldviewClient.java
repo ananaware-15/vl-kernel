@@ -211,8 +211,8 @@ public abstract class BaseWorldviewClient {
         //  when subType support for s3 is added in the future
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
-                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIdsAndSubTypes, tlRedisClient,
-                        contextLogger)
+                tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
+                        tlRedisClient, contextLogger)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

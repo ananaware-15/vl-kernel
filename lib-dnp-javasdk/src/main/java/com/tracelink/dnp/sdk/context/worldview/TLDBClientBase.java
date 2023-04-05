@@ -319,6 +319,7 @@ public abstract class TLDBClientBase {
             contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {}.", schemaId);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
             // the whole object
+
             pipelineRequestContext.setObjectFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setObjectFromStore(ProcessChainUtils.createEmptyNode());
 
@@ -413,6 +414,8 @@ public abstract class TLDBClientBase {
                                                 contextLogger.debug("TLDBDelegator DeleteProcessor: "
                                                         + "extracted schemaVersion: {}.", schemaVersion);
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
+                                                String subType = ProcessChainUtils.extractSubType(jsonNode);
+                                                pipelineRequestContext.setSubType(subType);
                                             }
                                         }
                                     }
@@ -440,9 +443,7 @@ public abstract class TLDBClientBase {
             BiFunction<Query, TLDBDelegator.ReadContextPack, Single<ReadResult>> queryFunction) {
         if (exception instanceof LuceneInternalIndexNameMissingException) {
             var schemaId = ((LuceneInternalIndexNameMissingException) exception).getSchemaId();
-            var subTypes = ((LuceneInternalIndexNameMissingException) exception).getSubTypes();
-            var schemaIdsAndSubTypes = subTypes.stream()
-                    .map(subType -> Pair.of(schemaId, subType)).collect(Collectors.toList());
+            var schemaIdsAndSubTypes = List.of(Pair.of(schemaId, TLCustomizationCache.TL_ALL_SUB_TYPES));
             return getCustomization(getSolutionId(),
                     schemaIdsAndSubTypes,
                     getContextLogger())
@@ -475,6 +476,8 @@ public abstract class TLDBClientBase {
                 .record(() ->
                         getCustomization(effectiveSolutionId,
                                 contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
+                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
+                                                && context.getObjectFromStore().isEmpty()))
                                         .map(context -> Pair.of(entry.getKey(), context.getSubType())))
                                         .collect(Collectors.toList()), contextLogger))
                                 .flatMap(customizationMap -> processCustomization(customizationMap,

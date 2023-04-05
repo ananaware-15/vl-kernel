@@ -54,6 +54,10 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -206,7 +210,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         }
 
         Mockito.when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                        any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), any(MPFS3Client.class)))
@@ -351,11 +355,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void activityPositiveTest_forwardingOutboundTest_withEncodedMessage() throws Exception {
         Class clazz = ForwardingOutboundMpfMessageV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        Message forwardingMessage = MPFBaseUtil.createMockDeciderMessage(logger);
         ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
         forwardingMessagePayload.setData(
                 new Data()
                     .withDestinationTLRegion(OTHER_REGION)
-                    .withAppS3Message("messageFileContents")
+                    .withAppS3Message(Json.encode(forwardingMessage).get())
         );
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
@@ -382,8 +387,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfs3Client, never()).generatePresignedUrlTransfer(anyString());
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
-        assertEquals("messageFileContents", ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
-                .getData().getAppS3Message());
+        assertEquals(forwardingMessage.getMessageProcessingId(),
+                ((Message) Json.decodeValue(((ForwardingOutboundMpfMessageV1) processedMessage
+                        .getPayload()).getData().getAppS3Message(), Message.class).get()).getMessageProcessingId());
     }
 
     @Test
@@ -410,6 +416,13 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<SingleMessage<TLObject>> argumentCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         String presignedS3MessageFile = "presignedS3MessageFile";
         Mockito.when(mpfs3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(Single.just(
+                PutObjectResponse.builder().build()));
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(activityMessageHandlerRx.processMessage(any(), argumentCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 
@@ -704,7 +717,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
 
         dnpActivityProcessorRx
@@ -713,7 +726,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfS3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfS3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), any(MPFS3Client.class));
         assertEquals(singleMessageCaptor.getValue().getPayload(), presignedUrlPayload);
@@ -759,7 +772,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> value.size() == 0);
         verify(mpfS3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
     }
 
     @Test
@@ -824,7 +837,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(returnSuccess));
 
         when(mpfS3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
         dnpActivityProcessorRx
@@ -833,7 +846,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
 
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), same(message.getStack()),

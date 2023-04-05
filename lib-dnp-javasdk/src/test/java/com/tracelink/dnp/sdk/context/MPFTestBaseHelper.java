@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -61,7 +62,10 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -131,6 +135,7 @@ public class MPFTestBaseHelper {
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
     protected static MPFKafkaProducer mpfKafkaProducer;
+    protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
     private static final String MSG_SERVICE_AND_TYPE = "app-name:activity-service:v1app-name:activity:v1";
@@ -423,8 +428,17 @@ public class MPFTestBaseHelper {
         Mockito.when(prefixLookupManager.getErrorMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyString())).thenReturn(Single.just(Pair.of("prefix", "ownerId")));
 
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(mock(Vertx.class))
+                .withModuleContext(moduleContext)
+                .withMessenger(new VerticleMessenger())
+                .withFileSystem(mock(CachedFileSystem.class))
+                .withLogger(UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class))
+                .build()
+                .get();
+
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), applicationCoordinator, ContextPoolHelper::getGraalContextPoolForHandler);
 
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
@@ -563,6 +577,7 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withMpfContext(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPolicyVerifier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
+        PowerMockito.when(dnpContextBuilder.withApplicationCoordinator(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withHandlerDisableLinking(anyBoolean())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withMessage(any())).thenReturn(dnpContextBuilder);

@@ -173,6 +173,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(messageHandler))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
 
         return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
@@ -196,6 +197,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         .withLicensePlate("lp")
                         .withJsHandlerInfo(messageHandlerJs)
                         .withScanRecord(createScanRecord(messageHandler))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
 
         return new DnpNotificationProcessorRxV2(messageProcessorBuilder);

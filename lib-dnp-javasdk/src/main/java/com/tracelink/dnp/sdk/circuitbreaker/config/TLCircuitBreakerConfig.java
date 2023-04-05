@@ -100,6 +100,7 @@ public class TLCircuitBreakerConfig {
         setSlidingWindowSize(baseConfig.getInteger("slidingWindowSize"));
         setWaitDurationInOpenStateMs(baseConfig.getInteger("waitDurationInOpenStateMs"));
         setPermittedNumberOfCallsInHalfOpenState(baseConfig.getInteger("permittedNumberOfCallsInHalfOpenState"));
+        setMaxWaitDurationInHalfOpenStateMs(baseConfig.getInteger("maxWaitDurationInHalfOpenStateMs"));
         setRecordExceptions(baseConfig.listAt("recordExceptions", String.class));
         setDependsOn(Sets.newHashSet());
     }

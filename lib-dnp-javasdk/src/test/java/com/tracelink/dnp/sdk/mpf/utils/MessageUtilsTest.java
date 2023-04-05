@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -51,6 +52,10 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+
 import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -72,7 +77,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
@@ -96,6 +100,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -516,7 +522,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testGetPayloadToUpdateForIncomingMessage() {
         String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, PAYLOAD_SCHEMA_NAME)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
@@ -527,7 +533,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testGetUpdatedPayloadForIncomingMessage() {
         String payload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, PAYLOAD_SCHEMA_NAME, updatedPayload)
+        MessageUtils.updateNestedPayloadForMessage(payload, PAYLOAD_SCHEMA_NAME, updatedPayload)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.equals(updatedPayload));
@@ -539,7 +545,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 0;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -553,7 +559,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()
@@ -562,12 +568,96 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
+    public void testGetPayloadToUpdateForIncomingFowardingMessage() {
+        ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
+        forwardingMessagePayload.setData(
+                new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile("s3MessageFile")
+        );
+        Message message = MPFBaseUtil.createMockActivityMessage(contextLogger, new MPFBaseUtil.MessagePayload().withId("forwardingId"));
+        String payload = Json.encode(forwardingMessagePayload);
+        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(payload,
+                        MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
+                        mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getLeft().get("id").equals("forwardingId"))
+                .assertValue(value -> value.getRight().equals("app-name:payload:v1"));
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingForwardingMessage() {
+        Message message = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
+        forwardingMessagePayload.setData(
+                new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(Json.encode(message))
+        );
+        String payload = Json.encode(forwardingMessagePayload);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+        MessageUtils.getUpdatedPayloadForIncomingForwardingMessage(payload,
+                        MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
+                        updatedPayload, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> {
+                    String messageString = Json.decodeValue(value, ForwardingOutboundMpfMessageV1.class)
+                            .getData().getAppS3Message();
+                    String innerPayload = Json.decodeValue(messageString, Message.class).getPayload();
+                    return innerPayload.equals(updatedPayload) ;
+                } );
+    }
+
+    @Test
+    public void testGetUpdatedPayloadForIncomingPresignedForwardingMessage() {
+        Message message = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
+        forwardingMessagePayload.setData(
+                new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile("s3Mpf")
+        );
+        String payload = Json.encode(forwardingMessagePayload);
+        String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
+        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
+        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+        MessageUtils.getUpdatedPayloadForIncomingForwardingMessage(payload,
+                        MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
+                        updatedPayload, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(mpfs3Client, times(1)).putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class));
+    }
+
+    @Test
     public void testGetPayloadToUpdateForIncomingNestedErrorMessage() {
         String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
         int numNestedErrorPayloads = 2;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        MessageUtils.getPayloadToUpdateForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
+        MessageUtils.getNestedPayloadToUpdateForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
@@ -581,7 +671,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MessageUtils.getUpdatedPayloadForIncomingMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
+        MessageUtils.updateNestedPayloadForMessage(payload, MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA,
                         updatedPayload)
                 .test()
                 .assertNoErrors()

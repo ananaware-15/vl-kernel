@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientBase;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -33,7 +34,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
     private ReferencedObject<GraalContext> graalContextRef;
 
     public InstanceCacheClientJS(ModuleContext moduleContext) {
-        super(moduleContext);
+        super(moduleContext, ModuleType.JAVASCRIPT);
     }
 
     public void init(ReferencedObject<GraalContext> graalContextRef) {

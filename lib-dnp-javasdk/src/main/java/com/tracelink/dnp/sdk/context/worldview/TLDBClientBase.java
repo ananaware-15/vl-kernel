@@ -476,7 +476,8 @@ public abstract class TLDBClientBase {
                 .record(() ->
                         getCustomization(effectiveSolutionId,
                                 contextMap.entrySet().stream().flatMap(entry -> entry.getValue().stream()
-                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE) && context.getObjectFromStore().isEmpty()))
+                                        .filter(context -> !(context.getAction().equals(FactGenerator.Action.DELETE)
+                                                && context.getObjectFromStore().isEmpty()))
                                         .map(context -> Pair.of(entry.getKey(), context.getSubType())))
                                         .collect(Collectors.toList()), contextLogger))
                                 .flatMap(customizationMap -> processCustomization(customizationMap,

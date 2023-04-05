@@ -33,6 +33,8 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -87,6 +89,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -96,7 +99,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class})
+        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
@@ -110,6 +113,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        mockStatic(RedisClientHolder.class);
+        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -502,7 +509,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
     }
@@ -536,7 +543,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("400"))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"errorArg\":\"val1\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
     }
@@ -644,7 +651,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
                 .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), anyString(), anyString(), anyBoolean(),
+                anyMap(), anyString(), any(Message.class),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));

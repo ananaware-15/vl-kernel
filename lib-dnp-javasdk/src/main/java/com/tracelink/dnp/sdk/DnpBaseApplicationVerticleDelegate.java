@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -302,9 +304,27 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                //TODO TL-3083 Only register message flow if the application has a relationship to MFService
-                .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
-                .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
+                .andThen(Completable.defer(() -> registerMessageFlowHandlers(config)));
+    }
+
+    /**
+     * Registers message flow handlers if there are message flow services available.
+     *
+     * @param config - config JSON
+     * @return Completable
+     */
+    protected Completable registerMessageFlowHandlers(JsonObject config) {
+        return doesApplicationHaveMessageFlowService(
+                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
+                .flatMapCompletable(doesAppHaveMessageService -> {
+                    if (doesAppHaveMessageService) {
+                        return registerMainMessageFlowRuntimeHandler(config)
+                                .andThen(Completable.defer(() ->
+                                        registerTransitionMessageFlowRuntimeHandler(config)));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
     }
 
     /**
@@ -386,7 +406,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                                RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
@@ -397,9 +418,32 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
-                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                .flatMapCompletable(proc -> proc.register(startupContext,
+                                parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
-                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Main Handler"));
+                .doOnComplete(() -> defaultLogger
+                        .info("Registered MessageFlow Runtime Main Handler"));
+    }
+
+    /**
+     * Checks redis for message flow message services connected to application.
+     *
+     * @param redisClient - redis client
+     * @param applicationName - application name
+     * @return true, if message service found, false otherwise
+     */
+    private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
+        defaultLogger.debug("Checking message services for " + applicationName);
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .map(StringUtils::isNotBlank)
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof KeyNotFoundException)) {
+                        defaultLogger.error("Error encountered retrieving message flow services from redis, "
+                                + "skipping message flow handler registration for application: "
+                                + applicationName, err);
+                    }
+                    return Single.just(false);
+                });
     }
 
     /**

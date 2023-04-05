@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -67,7 +68,6 @@ public class ModuleHealthCheckMonitor {
     }
 
     private static boolean breakerOpen(CircuitBreakerTransitionMessage message) {
-        CircuitBreaker.State currentState = message.getCurrentState();
-        return currentState == CircuitBreaker.State.FORCED_OPEN || currentState == CircuitBreaker.State.OPEN;
+        return CircuitBreakerUtils.isOpenState(message.getCurrentState());
     }
 }

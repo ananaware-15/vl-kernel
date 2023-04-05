@@ -1,8 +1,11 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -11,8 +14,11 @@ import org.apache.commons.lang3.tuple.Pair;
 public class EventClientImpl extends EventClientBase implements EventClient {
 
     public EventClientImpl(DnpContextBuilder builder) {
-
         super(builder);
+    }
+
+    public EventClientImpl(EventClient client, Headers headers, ContextLogger logger) {
+        super((EventClientImpl) client, (HeadersImpl) headers, logger);
     }
 
     /**

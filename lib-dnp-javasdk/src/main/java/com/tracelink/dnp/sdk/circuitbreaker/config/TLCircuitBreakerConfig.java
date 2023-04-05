@@ -82,8 +82,7 @@ public class TLCircuitBreakerConfig {
                             .map(ResourceCircuitBreakerType::name)
                             .collect(Collectors.toSet());
 
-                    return cfg.withDependsOn(dependsOn)
-                            .withMaxWaitDurationInHalfOpenStateMs(0L);
+                    return cfg.withDependsOn(dependsOn);
                 })
                 .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }

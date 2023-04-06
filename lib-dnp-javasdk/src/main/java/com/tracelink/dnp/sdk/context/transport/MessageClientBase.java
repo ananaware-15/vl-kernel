@@ -79,6 +79,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -505,7 +507,9 @@ public class MessageClientBase {
                         requestHolder.getMessageFlowState())))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
-                        .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
+                        .flatMap(s3Client -> isForwardingOutboundMessage(message)
+                                ? Single.just(message)
+                                : RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                 message, mpfs3Helper, s3Client))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "

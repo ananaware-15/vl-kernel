@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildList
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.junit.AfterClass;
@@ -54,9 +53,13 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundAppS3MessagePayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPresignedFilePayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
@@ -510,7 +513,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQFact() {
         Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                new MPFRetryableException("Expected", 500))
+                new MPFRetryableException("Expected"), mpfS3Client)
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
@@ -520,10 +523,28 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQOutboundFact() {
+        Message multiRegionFactMessage =  MPFBaseUtil.createMockNotificationMessage(context.log())
+                .withDestinationTLRegion(OTHER_REGION);
+        Message failedMessage = MPFBaseUtil.createMockNotificationMultiRegionMessage(context.log(),
+               multiRegionFactMessage, createMockOutboundAppS3MessagePayload(multiRegionFactMessage));
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                        new MPFRetryableException("Expected"), mpfS3Client)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
+                .assertValue(message -> message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> FACT_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()));
+    }
+
+    @Test
     public void testCreateErrorMessageForDLQRequestWithNoCaller() {
         Message failedMessage = MPFBaseUtil.createMockDeciderResponseMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                        new MPFException("Expected", 500))
+                        new MPFException("Expected", Map.of()), mpfS3Client)
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
@@ -533,10 +554,28 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testCreateErrorMessageForDLQOutboundRequestWithNoCaller() {
+        Message multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(context.log());
+        multiRegionMessage.getStack().clear();
+        Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
+                createMockOutboundPresignedFilePayload(multiRegionMessage, mpfS3Client), context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                        new MPFException("Expected", Map.of()), mpfS3Client)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> ACTIVITY_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()));
+    }
+
+    @Test
     public void testCreateErrorMessageForDLQErrorResponse() {
         Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
-                        new MPFRetryableException("Expected", 500))
+                        new MPFRetryableException("Expected"), mpfS3Client)
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
@@ -549,5 +588,28 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 })
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()));
+    }
+
+    @Test
+    public void testCreateErrorMessageForDLQOutboundErrorResponse() {
+        Message multiRegionMessage = MPFBaseUtil.createMockErrorMessage(context.log());
+        Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
+                createMockOutboundAppS3MessagePayload(multiRegionMessage), context.log());
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
+                        new MPFRetryableException("Expected"), mpfS3Client)
+                .test()
+                .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> !message.getMessageError().isRetryableError())
+                .assertValue(message -> {
+                    Data errorPayloadData = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                            && errorPayloadData.getExceptionClass().equals(MPFRetryableException.class.getCanonicalName());
+                })
+                .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                .assertValue(message -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
+                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()));
     }
 }

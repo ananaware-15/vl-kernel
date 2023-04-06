@@ -103,6 +103,40 @@ public class MultiRegionMessageUtils {
     }
 
     /**
+     * Determines if the given message is a forwarding outbound message based on the payload schema.
+     *
+     * @param message Message to check if it is a forwarding outbound message.
+     * @return True if message uses a forwarding outbound payload schema, false otherwise.
+     */
+    public static boolean isForwardingOutboundMessage(Message message) {
+        return message.getPayloadSchemaName().startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX);
+    }
+
+    /**
+     * If given message has a forwarding outbound payload, get the message that it wraps.
+     *
+     * @param message     Message to unwrap
+     * @param mpfs3Client MPF S3 client
+     * @param logger      Context logger
+     * @return Message if not outbound or the message that it wraps if it is a forwarding outbound message.
+     */
+    public static Single<Message> unwrapMessageIfOutbound(Message message, MPFS3Client mpfs3Client,
+                                                          ContextLogger logger) {
+        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
+                .flatMap(isOutboundMessage -> isOutboundMessage
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), ForwardingOutboundMpfMessageV1.class)
+                        .toSingle()
+                        .flatMap(outboundPayload ->
+                                StringUtils.isBlank(outboundPayload.getData().getPresignedS3MessageFile())
+                                        ? Single.just(outboundPayload.getData().getAppS3Message())
+                                        : MPFS3Helper.getMPFMessageFromS3Transfer(
+                                                outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
+                                        logger))
+                        .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
+                : Single.just(message));
+    }
+
+    /**
      * Create a forwarding outbound payload that references multi-region message using presignedS3MessageFile
      *
      * @param presignedS3MessageFile Message file URI of message being sent cross-region using this payload.

@@ -47,8 +47,8 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -69,9 +69,9 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -812,6 +812,15 @@ public class MPFBaseUtil {
         return message;
     }
 
+    public static Message createMockActivityMultiRegionResponseMessage(ContextLogger logger,
+                                                                       String messageProcessingId) {
+        Message message = createMockActivityResponseMessage(logger, messageProcessingId)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
     public static Message createMockActivityOutboundMessage(Message requestMessage,
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
@@ -1000,6 +1009,25 @@ public class MPFBaseUtil {
                         "data|doubleNestedFieldArray|nestedFields|macpresignedUrl",
                         "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
+    }
+
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundAppS3MessagePayload(Message multiRegionMessage) {
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(Json.encode(multiRegionMessage).get()));
+    }
+
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundPresignedFilePayload(Message multiRegionMessage,
+                                                                                        MPFS3Client mpfs3Client) {
+        String transferMessageUri = multiRegionMessage.createS3TransferMessageKeyForSelf();
+        when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri)))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().versionId(VERSION_ID).build(),
+                        Json.encode(multiRegionMessage).get().getBytes())));
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile(transferMessageUri));
     }
 
     public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {

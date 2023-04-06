@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegis
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 
@@ -20,6 +21,17 @@ public class ResourceCircuitBreakerMonitor {
     private final AtomicBoolean initialized = new AtomicBoolean();
     private final VerticleMessenger messenger = new VerticleMessenger();
     private final Map<String, Boolean> circuitBreakerOpenMap = Maps.newConcurrentMap();
+
+    /**
+     * Create a ExponentialRetryRx builder for monitoring resource circuit breakers.
+     *
+     * @return Partially configured ExponentialRetryRx.Builder
+     */
+    public static ExponentialRetryRx.Builder retryBuilder() {
+        return ExponentialRetryRx.builder()
+                .withExponentialDelay(500, 1.5)
+                .withMaximumDelayInMilliseconds(4000);
+    }
 
     public static ResourceCircuitBreakerMonitor getInstance() {
         return INSTANCE;

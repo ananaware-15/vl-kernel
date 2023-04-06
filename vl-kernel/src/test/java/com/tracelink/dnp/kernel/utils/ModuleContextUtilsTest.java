@@ -35,14 +35,16 @@ public class ModuleContextUtilsTest {
                 .withAppName("app")
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
+                .withProjectId(uuid())
                 .build();
-
+        var moduleConfigMapAdditionalParams = List.of("appName", "applicationId", "manifestId", "projectId");
         Map<String, Object> moduleConigMap = ModuleContextUtils.getModuleConfigMap(moduleContext);
         assertThat(moduleConigMap, is(notNullValue()));
-        assertThat(moduleConigMap.size(), is(configMap.size() + configs.size() + 3));
+        assertThat(moduleConigMap.size(), is(configMap.size() + configs.size() + moduleConfigMapAdditionalParams.size()));
         assertThat(moduleConigMap.get("appName"), is(moduleContext.getAppName()));
         assertThat(moduleConigMap.get("applicationId"), is(moduleContext.getApplicationId()));
         assertThat(moduleConigMap.get("manifestId"), is(moduleContext.getManifestId()));
+        assertThat(moduleConigMap.get("projectId"), is(moduleContext.getProjectId()));
 
         configMap.forEach((key, value) -> {
             assertTrue(moduleConigMap.containsKey(key));

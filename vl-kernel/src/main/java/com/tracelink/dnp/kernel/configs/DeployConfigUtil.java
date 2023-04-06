@@ -153,7 +153,6 @@ public class DeployConfigUtil {
      * @return - a list of ModuleContext that contains all valid module information
      */
     public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig, String deploymentName) {
-
         List<ModuleContext> moduleContextList = createModuleContextsFromManifests(applicationConfig, deploymentName);
 
         if (moduleContextList.isEmpty()) {
@@ -175,6 +174,7 @@ public class DeployConfigUtil {
                                         .withAppName(applicationConfig.getName())
                                         .withApplicationId(applicationConfig.getApplicationId())
                                         .withManifestId(manifestConfig.getManifestIdentifier())
+                                        .withProjectId(manifestConfig.getProjectIdentifier())
                                         .withModuleName(moduleConfig.getName())
                                         .withModuleType(moduleConfig.getModuleType())
                                         .withBuildName(moduleConfig.getBuildName())

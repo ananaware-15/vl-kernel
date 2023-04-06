@@ -300,6 +300,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Before
     public void beforeEach() throws Exception {
+        System.setProperty("elasticsearch.unit.testing", "true");
         PowerMockito.mockStatic(ElasticsearchCoreClientFactory.class);
         BDDMockito.given(ElasticsearchCoreClientFactory.getElasticsearchEndpoint(Mockito.any(AwsClientConfiguration.class)))
                 .willReturn("http://" + container.getHttpHostAddress());
@@ -1009,6 +1010,127 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         Query query = new Query();
         query.setNestedQuery("dnpUser.hobbies.tag:\"test\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a nested query containing OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithOROperator() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\" OR dnpUser.phones.phoneNumberType:\"cell\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a nested query containing AND operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithANDOperator() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\" AND dnpUser.phones.phoneNumberType:\"home\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a nested query containing both operators, AND & OR.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithBothOperator() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\" OR dnpUser.phones.phoneNumberType:\"cell\" " +
+                "AND dnpUser.phones.phoneNumberType:\"home\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a nested query containing wrong operators,
+     * It's expected to throw a {@link BadRequestException}
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test(expected = BadRequestException.class)
+    public void testSearchWithNestedQueryWithWrongOperator() throws Throwable {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\" ORR dnpUser.phones.phoneNumberType:\"cell\" ");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        try{
+            SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                    .blockingGet();
+        } catch(Exception e){
+            throw e.getCause();
+        }
+
+
+    }
+
+    /**
+     * Tests the search method with a nested query containing duplicate clauses.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithDuplicateClauses() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.hobbies.tag:\"test\" OR dnpUser.hobbies.tag:\"test\" AND " +
+                "dnpUser.phones.phoneNumberType:\"cell\" ");
         QueryObject queryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)
                 .build();

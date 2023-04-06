@@ -1,15 +1,19 @@
 package com.tracelink.dnp.sdk.context.logging.js;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -32,17 +36,27 @@ import static org.junit.Assert.fail;
 public class ContextLoggerJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/logging/contextLogTest.js";
+    private ContextLogger logger;
+    private DnpContextJs dnpContextJs;
 
     public ContextLoggerJsTest() {
         super(scriptLocation);
     }
 
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
+        // Use a dedicated logger and DNP context for this test
+        logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        DnpContextRx dnpContextRx = (DnpContextRx) dnpContextBuilder.withLogger(logger).buildRx().blockingGet();
+        dnpContextJs = new DnpContextJs(dnpContextRx, moduleContext);
+    }
+
     @Test
     public void testTrace() {
         final String funcName = "testTrace";
-        PowerMockito.when(contextLogger.isTraceEnabled()).thenReturn(true);
-
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -54,7 +68,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.times(2)).isTraceEnabled();
+        Mockito.verify(logger, Mockito.times(2)).isTraceEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -63,20 +77,20 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).trace(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.times(2)).trace(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello trace"));
             assertThat(msgCaptor.getAllValues().get(1), is("Hello trace supplier"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.atLeast(2)).trace(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(logger, Mockito.atLeast(2)).trace(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello trace format"));
             assertThat(argCaptor1.getValue(), is("trace"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(3)).trace(msgCaptor.capture(), argCaptor1.capture(),
+            Mockito.verify(logger, Mockito.times(3)).trace(msgCaptor.capture(), argCaptor1.capture(),
                     argCaptor2.capture());
             assertThat(msgCaptor.getAllValues().get(1), is("Hello trace double format"));
             assertThat(argCaptor1.getAllValues().get(1), is("trace1"));
@@ -85,7 +99,7 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("trace1", "trace2", "trace3");
-            Mockito.verify(contextLogger, Mockito.atLeast(1)).trace(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(logger, Mockito.atLeast(1)).trace(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello trace variable format"));
             List<Object[]> allValues = varCaptor.getAllValues().subList(3, 6);
             assertThat(allValues.size(), is(expected.size()));
@@ -93,7 +107,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
-            Mockito.verify(contextLogger).trace(msgCaptor.capture(), exCaptor.capture());
+            Mockito.verify(logger).trace(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello trace exception"));
             assertThat(exCaptor.getValue().getMessage(), is("Bad things for trace"));
         }
@@ -102,9 +116,7 @@ public class ContextLoggerJsTest extends JsTestBase {
     @Test
     public void testDebug() {
         final String funcName = "testDebug";
-        PowerMockito.when(contextLogger.isDebugEnabled()).thenReturn(true);
-
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -116,7 +128,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.atLeast(2)).isDebugEnabled();
+        Mockito.verify(logger, Mockito.times(2)).isDebugEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -125,7 +137,7 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.atLeast(3)).debug(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.atLeast(3)).debug(msgCaptor.capture());
             int captorValuesSize = msgCaptor.getAllValues().size();
             assertThat(msgCaptor.getAllValues().get(captorValuesSize - 3), is("Hello debug"));
             assertThat(msgCaptor.getAllValues().get(captorValuesSize - 2), is("Hello debug supplier"));
@@ -133,7 +145,7 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(logger, Mockito.times(2)).debug(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug format"));
             assertThat(argCaptor1.getValue(), is("debug"));
 
@@ -141,7 +153,7 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(1)).debug(msgCaptor.capture(), argCaptor1.capture(),
+            Mockito.verify(logger).debug(msgCaptor.capture(), argCaptor1.capture(),
                     argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug double format"));
             assertThat(argCaptor1.getValue(), is("debug1"));
@@ -150,14 +162,14 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("debug1", "debug2", "debug3");
-            Mockito.verify(contextLogger, Mockito.times(1)).debug(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(logger, Mockito.times(1)).debug(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello debug variable format"));
             assertThat(varCaptor.getAllValues().size(), is(expected.size()));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
-            Mockito.verify(contextLogger).debug(msgCaptor.capture(), exCaptor.capture());
+            Mockito.verify(logger).debug(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello debug exception"));
             assertThat(exCaptor.getValue().getMessage(), is("Bad things for debug"));
         }
@@ -166,9 +178,7 @@ public class ContextLoggerJsTest extends JsTestBase {
     @Test
     public void testInfo() {
         final String funcName = "testInfo";
-        PowerMockito.when(contextLogger.isInfoEnabled()).thenReturn(true);
-
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -180,7 +190,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.times(2)).isInfoEnabled();
+        Mockito.verify(logger, Mockito.times(2)).isInfoEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -189,7 +199,7 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(4)).info(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.times(4)).info(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello info"));
             assertThat(msgCaptor.getAllValues().get(1), is("Hello info supplier"));
             assertThat(msgCaptor.getAllValues().get(2), is("Console info"));
@@ -197,14 +207,14 @@ public class ContextLoggerJsTest extends JsTestBase {
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.atLeast(1)).info(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(logger, Mockito.atLeast(1)).info(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello info format"));
             assertThat(argCaptor1.getValue(), is("info"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).info(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(logger).info(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello info double format"));
             assertThat(argCaptor1.getValue(), is("info1"));
             assertThat(argCaptor2.getValue(), is("info2"));
@@ -212,14 +222,14 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("info1", "info2", "info3");
-            Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(logger, Mockito.times(1)).info(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello info variable format"));
             assertThat(varCaptor.getAllValues().size(), is(expected.size()));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
-            Mockito.verify(contextLogger).info(msgCaptor.capture(), exCaptor.capture());
+            Mockito.verify(logger).info(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello info exception"));
             assertThat(exCaptor.getValue().getMessage(), is("Bad things for info"));
         }
@@ -228,9 +238,7 @@ public class ContextLoggerJsTest extends JsTestBase {
     @Test
     public void testWarn() {
         final String funcName = "testWarn";
-        PowerMockito.when(contextLogger.isWarnEnabled()).thenReturn(true);
-
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -242,7 +250,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger, Mockito.times(2)).isWarnEnabled();
+        Mockito.verify(logger, Mockito.times(2)).isWarnEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -251,21 +259,21 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(3)).warn(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.times(3)).warn(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello warn"));
             assertThat(msgCaptor.getAllValues().get(1), is("Hello warn supplier"));
             assertThat(msgCaptor.getAllValues().get(2), is("Console warn"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).warn(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(logger).warn(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello warn format"));
             assertThat(argCaptor1.getValue(), is("warn"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).warn(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(logger).warn(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello warn double format"));
             assertThat(argCaptor1.getValue(), is("warn1"));
             assertThat(argCaptor2.getValue(), is("warn2"));
@@ -273,14 +281,14 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("warn1", "warn2", "warn3");
-            Mockito.verify(contextLogger).warn(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(logger).warn(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello warn variable format"));
             assertThat(varCaptor.getAllValues().size(), is(3));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
-            Mockito.verify(contextLogger).warn(msgCaptor.capture(), exCaptor.capture());
+            Mockito.verify(logger).warn(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello warn exception"));
 
             Throwable ex = exCaptor.getValue();
@@ -298,9 +306,7 @@ public class ContextLoggerJsTest extends JsTestBase {
     @Test
     public void testError() {
         final String funcName = "testError";
-        PowerMockito.when(contextLogger.isErrorEnabled()).thenReturn(true);
-
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -312,7 +318,7 @@ public class ContextLoggerJsTest extends JsTestBase {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        Mockito.verify(contextLogger).isErrorEnabled();
+        Mockito.verify(logger).isErrorEnabled();
 
         ArgumentCaptor<String> msgCaptor;
         ArgumentCaptor<String> argCaptor1;
@@ -321,20 +327,20 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).error(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.times(2)).error(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello error"));
             assertThat(msgCaptor.getAllValues().get(1), is("Console error"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).error(msgCaptor.capture(), argCaptor1.capture());
+            Mockito.verify(logger).error(msgCaptor.capture(), argCaptor1.capture());
             assertThat(msgCaptor.getValue(), is("Hello error format"));
             assertThat(argCaptor1.getValue(), is("error"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger).error(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
+            Mockito.verify(logger).error(msgCaptor.capture(), argCaptor1.capture(), argCaptor2.capture());
             assertThat(msgCaptor.getValue(), is("Hello error double format"));
             assertThat(argCaptor1.getValue(), is("error1"));
             assertThat(argCaptor2.getValue(), is("error2"));
@@ -342,14 +348,14 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("error1", "error2", "error3");
-            Mockito.verify(contextLogger).error(msgCaptor.capture(), varCaptor.capture());
+            Mockito.verify(logger).error(msgCaptor.capture(), varCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello error variable format"));
             assertThat(varCaptor.getAllValues().size(), is(3));
             assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
-            Mockito.verify(contextLogger, Mockito.times(2)).error(msgCaptor.capture(), exCaptor.capture());
+            Mockito.verify(logger, Mockito.times(2)).error(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("Hello error exception"));
             assertThat(msgCaptor.getAllValues().get(1), is("Error: Console error exception"));
             assertThat(exCaptor.getAllValues().get(0).getMessage(), is("Bad things for error"));
@@ -361,7 +367,7 @@ public class ContextLoggerJsTest extends JsTestBase {
     @Test
     public void testAddBusinessContext() {
         final String funcName = "testBusinessContext";
-        JsTestEntity jsEntity = createEntity(funcName);
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
         jsEntity.asyncExecute()
                 .doOnSuccess(str -> Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT)
                         .onSuccess(map -> {
@@ -397,8 +403,8 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<String> msgCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.atLeast(12)).getBusinessContext();
-            Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+            Mockito.verify(logger, Mockito.atLeast(12)).getBusinessContext();
+            Mockito.verify(logger, Mockito.times(2)).info(msgCaptor.capture());
             assertThat(msgCaptor.getAllValues().get(0), is("ohh Wow, business context in show!!!"));
             assertThat(msgCaptor.getAllValues().get(1), is("ohh Nooo, business context gone!!!"));
         }

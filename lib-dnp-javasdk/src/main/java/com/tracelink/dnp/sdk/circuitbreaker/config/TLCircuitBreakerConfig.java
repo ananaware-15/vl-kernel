@@ -82,8 +82,7 @@ public class TLCircuitBreakerConfig {
                             .map(ResourceCircuitBreakerType::name)
                             .collect(Collectors.toSet());
 
-                    return cfg.withDependsOn(dependsOn)
-                            .withMaxWaitDurationInHalfOpenStateMs(0L);
+                    return cfg.withDependsOn(dependsOn);
                 })
                 .orElse(new TLCircuitBreakerConfig().withDependsAllResources());
     }
@@ -101,6 +100,7 @@ public class TLCircuitBreakerConfig {
         setSlidingWindowSize(baseConfig.getInteger("slidingWindowSize"));
         setWaitDurationInOpenStateMs(baseConfig.getInteger("waitDurationInOpenStateMs"));
         setPermittedNumberOfCallsInHalfOpenState(baseConfig.getInteger("permittedNumberOfCallsInHalfOpenState"));
+        setMaxWaitDurationInHalfOpenStateMs(baseConfig.getInteger("maxWaitDurationInHalfOpenStateMs"));
         setRecordExceptions(baseConfig.listAt("recordExceptions", String.class));
         setDependsOn(Sets.newHashSet());
     }

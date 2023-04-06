@@ -114,7 +114,7 @@ public class TLCircuitBreakerConfigTest {
         assertThat(config.getPermittedNumberOfCallsInHalfOpenState(), is(permittedNumberOfCallsInHalfOpenState));
         assertThat(config.getSlidingWindowSize(), is(slidingWindowSize));
         assertThat(config.getWaitDurationInOpenStateMs(), is(waitDurationInOpenStateMs));
-        assertThat(config.getMaxWaitDurationInHalfOpenStateMs(), is(0L));
+        assertThat(config.getMaxWaitDurationInHalfOpenStateMs(), is(120000L));
         assertThat(config.getRecordExceptions(), is(TLCircuitBreakerConfig.getDefaultRecordExceptions()));
         assertThat(config.getDependsOn(), is(Sets.newHashSet(ResourceCircuitBreakerType.OPA.name(),
                 ResourceCircuitBreakerType.REDIS.name(),

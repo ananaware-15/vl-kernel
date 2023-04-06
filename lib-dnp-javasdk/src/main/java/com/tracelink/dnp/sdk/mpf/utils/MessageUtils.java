@@ -9,10 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
-import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -22,6 +19,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
@@ -30,7 +28,6 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -68,7 +65,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
-import com.tracelink.wv.common.util.AwsUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -90,6 +86,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -1079,22 +1076,53 @@ public class MessageUtils {
      * @param payloadSchemaName Paylaod schema name for payload.
      * @return Single pair of the payload to update as a generic object and its payloadSchemaName
      */
-    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForIncomingMessage(
+    public static Single<Pair<GenericTLObject, String>> getNestedPayloadToUpdateForMessage(
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                .toSingle()
-                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                errorPayload.getData().getInitiatingMessageType()))
-                        .flatMap(messageType -> getPayloadToUpdateForIncomingMessage(
-                                errorPayload.getData().getInitiatingPayload(),
-                                messageType.getPayloadSchemaName())))
+                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                                .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                        errorPayload.getData().getInitiatingMessageType()))
+                                .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
+                                        errorPayload.getData().getInitiatingPayload(),
+                                        messageType.getPayloadSchemaName())))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of error payload to update for presigned urls.", err)))
                 : Json.IMPL.decodeValueRelaxed(payload, GenericTLObject.class)
-                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName))
-                .toSingle();
+                .map(payloadObject -> Pair.of(payloadObject, payloadSchemaName)).toSingle();
+    }
+
+    /**
+     * Get the payload to update for presigned urls for an incoming message.
+     * This may be a nested/encoded field, such as for error messages.
+     * Nest errors may also contain presignedUrls in the initiating payload to be updated.
+     *
+     * @param payload           Payload to update for presignedUrls.
+     * @param payloadSchemaName Paylaod schema name for payload.
+     * @param mpfs3Client       s3 client to use
+     * @param logger            logger to use
+     * @return Single pair of the payload to update as a generic object and its payloadSchemaName
+     */
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForIncomingForwardingMessage(
+            String payload, String payloadSchemaName, MPFS3Client mpfs3Client, ContextLogger logger) {
+        return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
+                ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
+                        .flatMap(forwardingPayload ->  {
+                            if (null != forwardingPayload.getData().getAppS3Message()) {
+                                return Single.just(forwardingPayload.getData().getAppS3Message());
+                            } else {
+                                // Use presignedUrl to retrieve message file
+                                return MPFS3Helper.getMPFMessageFromS3Transfer(
+                                        forwardingPayload.getData().getPresignedS3MessageFile(),
+                                        mpfs3Client, logger);
+                            }
+                        })
+                        .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class)
+                                .toSingle().flatMap(message ->
+                                        getPayloadToUpdateForIncomingForwardingMessage(message.getPayload(),
+                                                message.getPayloadSchemaName(), mpfs3Client, logger)))
+                // Nested payloads may be errors that need updating.
+                : getNestedPayloadToUpdateForMessage(payload, payloadSchemaName);
     }
 
     /**
@@ -1105,23 +1133,84 @@ public class MessageUtils {
      * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
      * @return Updated message payload.
      */
-    public static Single<String> getUpdatedPayloadForIncomingMessage(String payload, String payloadSchemaName,
-                                                                     String updatedInnerPayload) {
+    public static Single<String> updateNestedPayloadForMessage(String payload,
+                                                               String payloadSchemaName,
+                                                               String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                .toSingle()
-                .flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                errorPayload.getData().getInitiatingMessageType()))
-                        .flatMap(messageType -> getUpdatedPayloadForIncomingMessage(
-                                errorPayload.getData().getInitiatingPayload(),
-                                messageType.getPayloadSchemaName(), updatedInnerPayload))
-                        .flatMap(updatedInitiatingPayload -> {
-                            errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
-                            return Single.just(Json.encode(errorPayload).get());
-                        })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
-                        "Failed to update payload of error payload for presigned urls.", err)))
+                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
+                                .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                        errorPayload.getData().getInitiatingMessageType()))
+                                .flatMap(messageType -> updateNestedPayloadForMessage(
+                                        errorPayload.getData().getInitiatingPayload(),
+                                        messageType.getPayloadSchemaName(), updatedInnerPayload))
+                                .flatMap(updatedInitiatingPayload -> {
+                                    errorPayload.getData().setInitiatingPayload(updatedInitiatingPayload);
+                                    return Single.just(Json.encode(errorPayload).get());
+                                })).onErrorResumeNext(err -> Single.error(new MPFBadRequestException(
+                                "Failed to update payload of error payload for presigned urls.", err)))
                 : Single.just(updatedInnerPayload);
+    }
+
+    /**
+     * Get the full message payload with the payload updated for the presigned urls for an incoming message.
+     *
+     * @param payload             Payload to update for presignedUrls.
+     * @param payloadSchemaName   Paylaod schema name for payload.
+     * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
+     * @param mpfs3Client         s3 client to use
+     * @param contextLogger       logger to use
+     * @return Updated message payload.
+     */
+    public static Single<String> getUpdatedPayloadForIncomingForwardingMessage(String payload,
+                                                                     String payloadSchemaName,
+                                                                     String updatedInnerPayload,
+                                                                     MPFS3Client mpfs3Client,
+                                                                     ContextLogger contextLogger) {
+        return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
+                ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
+                        .flatMap(forwardingPayload -> forwardingPayload.getData().getAppS3Message()
+                                != null ? Single.just(forwardingPayload.getData().getAppS3Message())
+                                .flatMap(messageStr -> getUpdatedForwardingPayload(forwardingPayload,
+                                        messageStr, updatedInnerPayload, mpfs3Client,
+                                        contextLogger, true))
+                                : MPFS3Helper.getMPFMessageFromS3Transfer(forwardingPayload.getData()
+                                .getPresignedS3MessageFile(), mpfs3Client, contextLogger)
+                                .flatMap(messageStr -> getUpdatedForwardingPayload(forwardingPayload,
+                                        messageStr, updatedInnerPayload, mpfs3Client,
+                                        contextLogger, false)))
+                : updateNestedPayloadForMessage(payload, payloadSchemaName, updatedInnerPayload);
+    }
+
+    /**
+     * Updates Payload on Forwarding message with presignedUrls then re-encodes forwarding message.
+     *
+     * @param forwardingPayload     forwarding payload to update
+     * @param messageString         message contained on the forwarding payload
+     * @param updatedInnerPayload   updated payload of message from forwarding payload
+     * @param mpfs3Client           s3 client to use
+     * @param contextLogger         logger to use
+     * @param isAppS3Message        true if message is encoded on Forwarding messaage.
+     * @return  Single of updated encoded fowarding message.
+     */
+    private static Single<String> getUpdatedForwardingPayload(ForwardingOutboundMpfMessageV1 forwardingPayload,
+                                                              String messageString, String updatedInnerPayload,
+                                                              MPFS3Client mpfs3Client, ContextLogger contextLogger,
+                                                              boolean isAppS3Message) {
+        return Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle()
+                .flatMap(message -> getUpdatedPayloadForIncomingForwardingMessage(message.getPayload(),
+                        message.getPayloadSchemaName(), updatedInnerPayload, mpfs3Client, contextLogger)
+                                .flatMap(updatedPayload -> isAppS3Message
+                                        ? Json.encode(message.withPayload(updatedPayload))
+                                        .flatMap(updatedMsg -> Json.encode(forwardingPayload
+                                        .withData(forwardingPayload.getData()
+                                                .withAppS3Message(updatedMsg)))).toSingle()
+                                        : Json.encode(message.withPayload(updatedPayload)).toSingle()
+                                        .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(message
+                                                        .createS3TransferMessageKeyForSelf(),
+                                                messageStr.getBytes(),
+                                                S3TypeEnum.TRANSFER))
+                                        .flatMap(ign -> Json.encode(forwardingPayload).toSingle())));
     }
 
     /**

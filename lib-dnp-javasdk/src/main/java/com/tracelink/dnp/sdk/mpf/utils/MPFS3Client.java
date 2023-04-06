@@ -92,10 +92,6 @@ public class MPFS3Client {
     private final String transferBucketName;
     private final Optional<TLMessagePipelineManager> pipelineManager;
     private final Optional<ContextLogger> contextLogger;
-    private static final String TRANSFER_BUCKET_PREFIX = "transfer";
-    private static final String AWS_HOST = ".amazonaws.com";
-    private static final String RANGE_HEADER_FOR_EXIST_CHECK = "bytes=-1";
-    private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(

@@ -141,8 +141,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));
         Mockito.when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString()))
+                .thenReturn(Single.just("s3_id"));
         when(mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(anyList(), anyMap(), anyString(),
-                any(MPFS3Client.class), any(ContextLogger.class), any(Message.class)))
+                any(ContextLogger.class), any(Message.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture()))
                 .thenAnswer(invocation -> {

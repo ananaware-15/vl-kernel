@@ -159,26 +159,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        //Check below
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class))).thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
-                anyBoolean(), any(S3ClientRx.class)))
-                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
-        when(mpfs3Helper.saveMPFMessageToS3Transfer(any(Message.class), anyString(), anyString(), anyLong(), anyString(),
-                anyBoolean(), any(S3ClientRx.class)))
-                .thenAnswer(invocation -> Single.just(((Message) invocation.getArgument(0)).getS3MessageKey()));
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
-                .thenReturn(Single.just(Json.encode(messageInternal)));
-        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
-                .thenReturn(Single.just(s3ClientRx));
-
-        when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
-                any(S3ClientRx.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1))));
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -696,11 +676,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
-        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class))).thenReturn(Single.just(encodedPresignedUrlPayload));
+        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
+                .thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
-                        anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(mpfS3Payload));
+                        anyMap(), anyString(), any(Message.class), any(ContextLogger.class)))
+                .thenReturn(Completable.complete());
         int numNestedErrorPayloads = 3;
         Message message = createMockErrorMessage(contextLogger);
         message.setPayload(MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads,
@@ -711,12 +691,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
+                s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
-        assertEquals(mpfS3Payload,
-                MPFBaseUtil.getNestedInitiatingPayload(numNestedErrorPayloads, outgoingMessage.getPayload()));
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test

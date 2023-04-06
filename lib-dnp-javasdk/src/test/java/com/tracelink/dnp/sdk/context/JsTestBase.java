@@ -11,9 +11,8 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
-import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
@@ -122,7 +121,7 @@ public class JsTestBase extends ContextTestHelper {
 
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true);
+                httpsTestHelper.mockHttpsClientForPost(true, vertx);
         httpsClientRx = clientTriple.getLeft();
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

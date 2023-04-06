@@ -53,10 +53,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -350,11 +346,10 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
-        Mockito.when(mpfS3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(Single.just(
-                PutObjectResponse.builder().build()));
-        Mockito.when(mpfS3Client.readV2MessageFromS3Transfer(anyString()))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        Json.encode(message).getBytes())));
+        Mockito.when(mpfS3Helper.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Completable.complete());
+        Mockito.when(mpfS3Helper.getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(message)));
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessageOutbound, mpfS3Helper)

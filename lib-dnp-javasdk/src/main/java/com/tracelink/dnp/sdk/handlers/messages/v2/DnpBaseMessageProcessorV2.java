@@ -325,10 +325,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, MPFS3Helper mpfs3Helper) {
         Message incomingMessage = mpfIntermediateMessageV2.getMessage();
         if (incomingMessage.getPayloadSchemaName().startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)) {
-            return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage);
+            return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage, mpfs3Helper);
         } else {
             return generatePresignedUrlsForForwardingMessagePayload(mpfIntermediateMessageV2,
-                    incomingMessage);
+                    incomingMessage, mpfs3Helper);
         }
     }
 
@@ -337,10 +337,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
+     * @param mpfs3Helper               Helper for s3 ops
      * @return  Single of encoded error message.
      */
     private Single<String> generatePresignedUrlsForErrorMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage, MPFS3Helper mpfs3Helper) {
         return MessageUtils.getNestedPayloadToUpdateForMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
@@ -360,22 +361,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
+     * @param mpfs3Helper               Helper for s3 ops
      * @return  Single of encoded forwarding message.
      */
     private Single<String> generatePresignedUrlsForForwardingMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage, MPFS3Helper mpfs3Helper) {
         return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),
-                        incomingMessage.getPayloadSchemaName(), mpfS3Client,
-                        mpfIntermediateMessageV2.getContextLogger())
+                        incomingMessage.getPayloadSchemaName(),
+                        mpfIntermediateMessageV2.getContextLogger(), mpfs3Helper)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, mpfs3Helper))
                         .flatMap(updatedInnerPayload -> MessageUtils
                                 .getUpdatedPayloadForIncomingForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
-                                        mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
+                                        mpfIntermediateMessageV2.getContextLogger(), mpfs3Helper)))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
     }

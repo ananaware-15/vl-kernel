@@ -53,10 +53,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -412,14 +408,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<SingleMessage<TLObject>> argumentCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         String presignedS3MessageFile = "presignedS3MessageFile";
         Mockito.when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
-        Mockito.when(mpfs3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
-        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(Single.just(
-                PutObjectResponse.builder().build()));
+        Mockito.when(mpfS3Helper.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Completable.complete());
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        messageAsStringWithAdditionalFields.getBytes())));
+        Mockito.when(mpfS3Helper.getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageAsStringWithAdditionalFields));
         Mockito.when(activityMessageHandlerRx.processMessage(any(), argumentCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 

@@ -101,6 +101,18 @@ public class MPFS3Helper {
     }
 
     /**
+     * Writes a v2 message object to S3
+     *
+     * @param fullKey    Full key of object
+     * @param bytes      the object in bytes
+     * @param s3TypeEnum S3 bucket type where message object should be written
+     * @return the result of the PutObject operation
+     */
+    public Completable putObjectAsBytes(String fullKey, byte[] bytes, S3TypeEnum s3TypeEnum) {
+        return mpfS3Client.putObjectAsBytes(fullKey, bytes, s3TypeEnum).ignoreElement();
+    }
+
+    /**
      * Retrieves the MPF V2 Message from s3.
      *
      * @param s3ObjectId                   s3 id of object to get
@@ -216,14 +228,12 @@ public class MPFS3Helper {
      * Retrieves the latest version of an MPF V2 Message from s3 transfer bucket
      *
      * @param s3MessageKey  full s3 key of object to get
-     * @param mpfs3Client   the mpf s3 client
      * @param messageLogger logger from the message being processed
      * @return json string of object retrieved from s3
      */
-    public static Single<String> getMPFMessageFromS3Transfer(String s3MessageKey,
-                                                             MPFS3Client mpfs3Client,
+    public Single<String> getMPFMessageFromS3Transfer(String s3MessageKey,
                                                              ContextLogger messageLogger) {
-        return mpfs3Client.readV2MessageFromS3Transfer(s3MessageKey)
+        return mpfS3Client.readV2MessageFromS3Transfer(s3MessageKey)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
@@ -405,7 +415,6 @@ public class MPFS3Helper {
      * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
      * @param payload                      Message payload to update with destination MPF S3 locations
      * @param payloadSchemaName            Payload schema name of payload to update
-     * @param mpfS3Client                  MPF S3 client
      * @param logger                       ContextLogger
      * @param originalMessage              original message in error
      * @return Completable
@@ -413,7 +422,6 @@ public class MPFS3Helper {
     public Completable copyPresignedUrlsToMPFS3TransferLocation(List<String> sourcePresignedUrlFieldNames,
                                                         Map<String, Object> payload,
                                                         String payloadSchemaName,
-                                                        MPFS3Client mpfS3Client,
                                                         ContextLogger logger, Message originalMessage) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
             Timer.Sample sample = Timer.start();

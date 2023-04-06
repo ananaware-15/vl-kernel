@@ -399,15 +399,13 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext         module context to use
      * @param disableTranslate      true is translate is disabled
      * @param mpfS3Helper           s3 helper to use
-     * @param mpfS3Client           s3 client to use
      * @return  Single of the updated message.
      */
     private static Single<MPFPayloadBase> handleErrorPayloadUpdate(MPFIntermediateMessageV2 messageV2,
                                                             Message errorResponseMessage,
                                                             ModuleContext moduleContext,
                                                             boolean disableTranslate,
-                                                            MPFS3Helper mpfS3Helper,
-                                                            MPFS3Client mpfS3Client) {
+                                                            MPFS3Helper mpfS3Helper) {
         return MessageUtils.getNestedPayloadToUpdateForMessage(errorResponseMessage
                         .getPayload(), errorResponseMessage.getPayloadSchemaName())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
@@ -420,7 +418,7 @@ public class MPFErrorHandlingUtil {
                             return mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(urlFields,
                                             payloadToUpdateAndSchemaName.getLeft(),
                                             payloadToUpdateAndSchemaName.getRight(),
-                                            mpfS3Client, messageV2.getContextLogger(),
+                                            messageV2.getContextLogger(),
                                             errorResponseMessage)
                                     .toSingleDefault(MessageUtils
                                             .updateNestedPayloadForMessage(
@@ -433,9 +431,9 @@ public class MPFErrorHandlingUtil {
                 .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                        mpfS3Helper, mpfS3Client))
+                        mpfS3Helper))
                 .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
-                                errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client,
+                                errorResponseMessage, outboundMessage, mpfS3Helper,
                                 messageV2.getContextLogger())
                         .toSingleDefault(outboundMessage));
     }

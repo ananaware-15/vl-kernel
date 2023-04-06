@@ -662,8 +662,7 @@ public class MPFS3Helper {
             boolean isResponse = message.getMessageClass().isResponse
                     || message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
             return copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            message, mpfS3Client, logger, message.getMessageClass().isResponse
-                            || message.getMessageClass().equals(MPFMessageClass.ERROR_RESPONSE))
+                            message, mpfS3Client, logger, isResponse)
                     .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer));
         });
     }
@@ -987,7 +986,8 @@ public class MPFS3Helper {
                                                                   MPFS3Client mpfs3Client) {
         return Single.fromCallable(() -> String.valueOf(currentFieldValue)).flatMapMaybe(presSignedUrl ->
                 (isUri ? Single.just(presSignedUrl) : getURIFromURL(presSignedUrl).toSingle()).flatMapMaybe(uri -> {
-                    if ((isUri && isStaticMPFS3Location(uri)) || (!isUri && !isStaticMPFS3Location(uri))) {
+                    boolean isStaticMpfS3 = isStaticMPFS3Location(uri);
+                    if ((isUri && isStaticMpfS3) || (!isUri && !isStaticMpfS3)) {
                         String fileName = index > -1
                                 ? fieldPathKey + "[" + index + "]"
                                 : fieldPathKey;
@@ -1002,7 +1002,7 @@ public class MPFS3Helper {
                                 + "] is already in MPF's s3. Replacing with URI: " + uri);
                         payload.put(fieldNames.get(0), uri);
                         if (message.isPresent()) {
-                            return Maybe.fromCallable(() -> Timer.start())
+                            return Maybe.fromCallable(Timer::start)
                                     .flatMap(sample -> mpfs3Client.getObjectAttributes(uri)
                                             .flatMapMaybe(attrResp -> {
                                                 message.get().increaseTotalMessageSize(
@@ -1183,7 +1183,7 @@ public class MPFS3Helper {
      * @param uri         URI to check
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Boolean isStaticMPFS3Location(String uri) {
+    public Boolean isStaticMPFS3Location(String uri) {
         return MPFS3STATICPATHPATTERN.matcher(uri).find();
     }
 

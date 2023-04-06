@@ -138,9 +138,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .andThen(Single.defer(() ->
                         RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
                 .flatMap(updatedMessageStack ->
-                        //Check for message flow data, if it exists, send the timer message payload to
-                        //the v3 submit timer handler.
+                        // Check for message flow data and destination region,
+                        // if either exist, send the timer message payload to the v3 submit timer handler.
                         Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow())
+                                && Objects.isNull(mpfIntermediateMessage.getMessage().getDestinationTLRegion())
                                 ? createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
                                 payload, messageType, messageService, timerName, msUntilExecute, translateClient,
                                 disableTranslate, defaultLogger, recurInterval, recurIntervalType,
@@ -206,6 +207,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
                                 .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                .withRegion(message.getDestinationTLRegion())
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds)

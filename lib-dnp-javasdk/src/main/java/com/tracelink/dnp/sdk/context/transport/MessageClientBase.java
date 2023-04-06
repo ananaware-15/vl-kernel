@@ -740,9 +740,12 @@ public class MessageClientBase {
      * @param holder        Event Client Holder Class
      * @return Single of updated Message
      */
-    private Single<Message> updateMessagePayloadForUpload(Message message, MPFS3Helper mpfS3Helper,
-                                                          EventClientHolder holder) {
-        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+    private Single<Message> updateMessagePayloadForUpload(Message message,
+                                                          MPFS3Helper mpfS3Helper, EventClientHolder holder) {
+        return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
+                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
+                message.getPayloadSchemaName())
+                : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
@@ -759,9 +762,12 @@ public class MessageClientBase {
                                     .andThen(Single.defer(() -> Json.encode(map).toSingle()));
                         }))
                 .flatMap(updatedInnerPayload ->
-                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .map(message::withPayload)
-                                .toSingle());
+                        (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
+                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
+                                message.getPayloadSchemaName(), updatedInnerPayload)
+                                : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
+                                .toSingle())
+                                .map(message::withPayload));
     }
 
     /**

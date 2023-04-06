@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
@@ -70,11 +69,6 @@ public class MockDnpContextRx implements DnpContextRx {
 
     @Override
     public TranslateClient translate() {
-        return null;
-    }
-
-    @Override
-    public HttpsClientRx https() {
         return null;
     }
 

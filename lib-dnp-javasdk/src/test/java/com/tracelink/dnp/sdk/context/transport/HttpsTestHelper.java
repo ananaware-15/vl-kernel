@@ -1,13 +1,14 @@
-package com.tracelink.dnp.sdk.context.https;
+package com.tracelink.dnp.sdk.context.transport;
 
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.https.rx.HttpsClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.VertxException;
 import io.vertx.core.http.RequestOptions;
@@ -66,7 +67,7 @@ public class HttpsTestHelper {
      * @param success - Should mocked POST return success or not
      * @return Triple containing HttpsClientRx, HttpClient and HttpClientRequest
      */
-    public Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success) {
+    public Triple<HttpsClientRx, HttpClient, HttpClientRequest> mockHttpsClientForPost(boolean success, Vertx mockedVertx) {
         HttpClientResponse mockedVertxHttpClientResponse = Mockito.mock(HttpClientResponse.class);
         MultiMap mockedVertxHeaders = Mockito.mock(MultiMap.class);
         Map.Entry<String, String> headerEntry = new AbstractMap.SimpleEntry<String, String>("foo", "bar");
@@ -77,6 +78,7 @@ public class HttpsTestHelper {
         Mockito.when(mockedVertxHttpClientResponse.getHeader(Mockito.isA(String.class))).thenReturn(RESP_HEADER_VALUE);
         Mockito.when(mockedVertxHttpClientResponse.statusCode()).thenReturn(RESPONSE_CODE);
         Mockito.when(mockedVertxHttpClientResponse.statusMessage()).thenReturn(REASON_PHRASE);
+        Mockito.when(mockedVertxHttpClientResponse.rxEnd()).thenReturn(Completable.complete());
 
         Buffer mockedBuffer = Mockito.mock(Buffer.class);
         Mockito.when(mockedBuffer.toString()).thenReturn(RAW_JSON_RESPONSE_BODY);
@@ -85,17 +87,16 @@ public class HttpsTestHelper {
         HttpClientRequest mockedVertxHttpClientRequest = Mockito.mock(HttpClientRequest.class);
 
         if (success) {
-            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.anyString()))
                     .thenReturn(Single.just(mockedVertxHttpClientResponse));
         } else {
-            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.isA(String.class)))
+            Mockito.when(mockedVertxHttpClientRequest.rxSend(Mockito.anyString()))
                     .thenReturn(Single.error(new VertxException(VERTX_EXCEPTION_MESSAGE)));
         }
         HttpClient mockedVertxHttpClient = Mockito.mock(HttpClient.class);
         Mockito.when(mockedVertxHttpClient.rxRequest(Mockito.any(RequestOptions.class)))
                 .thenReturn(Single.just(mockedVertxHttpClientRequest));
 
-        Vertx mockedVertx = Mockito.mock(Vertx.class);
         Mockito.when(mockedVertx.createHttpClient()).thenReturn(mockedVertxHttpClient);
 
         List<String> whitelist = new ArrayList<>();

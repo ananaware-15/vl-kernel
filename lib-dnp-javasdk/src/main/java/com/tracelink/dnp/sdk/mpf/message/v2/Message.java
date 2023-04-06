@@ -476,6 +476,17 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     }
 
     /**
+     * Creates and returns the s3 message key where this message will be stored.
+     *
+     * @return The s3 key where this message will be stored based on current message values.
+     */
+    public String createS3TransferMessageKeyForSelf() {
+        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
+                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
+    }
+
+    /**
      * Populates the s3 message key where this message will be stored and returns this message object.
      *
      * @return This message, with s3MessageKey populated.

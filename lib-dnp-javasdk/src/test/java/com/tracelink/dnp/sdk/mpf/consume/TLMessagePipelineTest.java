@@ -24,7 +24,9 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
@@ -33,6 +35,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -254,7 +257,13 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
-        ModuleCollection.addItems(moduleContext, messenger, moduleHealthCheckMonitor);
+        TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);
+        when(breaker.getState()).thenReturn(CircuitBreaker.State.CLOSED);
+        ModuleCircuitBreakerRegistry registry = mock(ModuleCircuitBreakerRegistry.class);
+        when(registry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenReturn(breaker);
+        ModuleStartupMonitor moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, registry);
+
+        ModuleCollection.addItems(moduleContext, messenger, moduleHealthCheckMonitor, moduleStartupMonitor);
 
         pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
         pipelineManager.setContextReqs(contextReqs);

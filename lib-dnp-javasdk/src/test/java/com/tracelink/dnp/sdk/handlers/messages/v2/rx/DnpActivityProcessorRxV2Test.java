@@ -53,6 +53,10 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -347,11 +351,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     public void activityPositiveTest_forwardingOutboundTest_withEncodedMessage() throws Exception {
         Class clazz = ForwardingOutboundMpfMessageV1.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        Message forwardingMessage = MPFBaseUtil.createMockDeciderMessage(logger);
         ForwardingOutboundMpfMessageV1 forwardingMessagePayload = new ForwardingOutboundMpfMessageV1();
         forwardingMessagePayload.setData(
                 new Data()
                     .withDestinationTLRegion(OTHER_REGION)
-                    .withAppS3Message("messageFileContents")
+                    .withAppS3Message(Json.encode(forwardingMessage).get())
         );
 
         Message outboundMessage = MPFBaseUtil.createMockActivityOutboundMessage(
@@ -378,8 +383,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, never()).generatePresignedUrlTransfer(anyString());
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
-        assertEquals("messageFileContents", ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
-                .getData().getAppS3Message());
+        assertEquals(forwardingMessage.getMessageProcessingId(),
+                ((Message) Json.decodeValue(((ForwardingOutboundMpfMessageV1) processedMessage
+                        .getPayload()).getData().getAppS3Message(), Message.class).get()).getMessageProcessingId());
     }
 
     @Test
@@ -406,6 +412,14 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<SingleMessage<TLObject>> argumentCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         String presignedS3MessageFile = "presignedS3MessageFile";
         Mockito.when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        Mockito.when(mpfs3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(Single.just(
+                PutObjectResponse.builder().build()));
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(activityMessageHandlerRx.processMessage(any(), argumentCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
 

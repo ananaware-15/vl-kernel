@@ -142,6 +142,7 @@ public class HandlerConfigurationHelperTest {
         assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
         assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
         assertThat(breakerConfig.getDependsOn(), is(defaultConfig.getDependsOn()));
+        assertThat(breakerConfig.getMaxWaitDurationInHalfOpenStateMs(), is(defaultConfig.getMaxWaitDurationInHalfOpenStateMs()));
     }
 
     @Test

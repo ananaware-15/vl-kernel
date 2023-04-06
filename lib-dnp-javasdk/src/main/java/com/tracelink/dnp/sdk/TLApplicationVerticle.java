@@ -213,6 +213,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public Completable registerConsumers() {
         policyVerifier = new PolicyVerifier(vertx);
         moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, getCircuitBreakerRegistry());
+        ModuleCollection.addItems(moduleContext, moduleStartupMonitor);
 
         baseLogger.info("Creating ContextPoolConductor");
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);

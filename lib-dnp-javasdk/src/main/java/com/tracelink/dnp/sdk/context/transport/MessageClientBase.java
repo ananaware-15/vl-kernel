@@ -901,7 +901,10 @@ public class MessageClientBase {
      */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
-        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+        return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
+                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
+                message.getPayloadSchemaName())
+                : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
@@ -913,17 +916,15 @@ public class MessageClientBase {
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                     map,
                                     payloadToUpdate.getRight(),
-                                    message.getMessageProcessingId(),
-                                    message.getContext().getHeaders().getContext().getOwnerId(),
-                                    message.getMessageProcessingStartedTime(),
-                                    message.getContext().getHeaders().getDataspace(),
-                                    clientRx,
-                                    logger);
+                                    message, clientRx, logger);
                         }))
                 .flatMap(updatedInnerPayload ->
-                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .map(message::withPayload)
-                                .toSingle());
+                        (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
+                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
+                                message.getPayloadSchemaName(), updatedInnerPayload)
+                                : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
+                                .toSingle())
+                                .map(message::withPayload));
     }
 
     /**

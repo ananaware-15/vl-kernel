@@ -49,10 +49,11 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
-import org.apache.commons.lang3.tuple.MutablePair;
-import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.MutableTriple;
+import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -67,7 +68,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -160,11 +161,12 @@ public class TLDBProcessChainTest {
     }
 
     private void mockTLCustomizationCache(
-            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap) {
+            Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap) {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(client, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(customizationMap))
-                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
+                .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
+                any(TLRedisClient.class),
                 any(ContextLogger.class));
     }
 
@@ -201,14 +203,14 @@ public class TLDBProcessChainTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
@@ -244,15 +246,15 @@ public class TLDBProcessChainTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
@@ -307,14 +309,14 @@ public class TLDBProcessChainTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -354,15 +356,15 @@ public class TLDBProcessChainTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -423,17 +425,17 @@ public class TLDBProcessChainTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         var customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         var customization2 = new TLCustomizationCache.Customization();
         customization2.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization2);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization2);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -471,16 +473,16 @@ public class TLDBProcessChainTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema-1"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema-1", null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");

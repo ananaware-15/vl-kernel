@@ -12,13 +12,13 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -29,11 +29,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.http.HttpClient;
-import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -54,6 +51,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -108,8 +106,13 @@ public class JsTestBase extends ContextTestHelper {
 
         mpfs3Helper = mock(MPFS3Helper.class);
         s3ClientRx = mock(S3ClientRx.class);
+        Single<Message> message = Single.just(MPFBaseUtil.createMockNotificationMessage(contextLogger));
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
-                .thenCallRealMethod();
+                .thenReturn(message);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(message);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
+                any(ContextLogger.class))).thenReturn(message);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
@@ -119,10 +122,10 @@ public class JsTestBase extends ContextTestHelper {
         when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 
-        HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
-        Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true, vertx);
-        httpsClientRx = clientTriple.getLeft();
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
+
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString()))
+                .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 

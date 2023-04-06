@@ -24,8 +24,6 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -91,7 +89,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class, MessageUtils.class, RedisClientHolder.class})
+        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";

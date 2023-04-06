@@ -18,6 +18,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Optional;
@@ -206,14 +207,17 @@ public abstract class BaseWorldviewClient {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
-        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
+        //  when subType support for s3 is added in the future
+        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
-                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
+                tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIdsAndSubTypes, tlRedisClient,
+                        contextLogger)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(
                                         String.format("Redis did not return any customization for solutionId: %s "
-                                                + "and schemaIds: %s", solutionId, schemaIds));
+                                                + "and schemaIds and subTypes: %s", solutionId, schemaIdsAndSubTypes));
                             } else {
                                 schemaValidator.loadSchema(customizationMap.values().stream()
                                         .filter(customization -> !customization.isBaseSchema())
@@ -221,11 +225,11 @@ public abstract class BaseWorldviewClient {
                                         .collect(Collectors.toList()),
                                         contextLogger);
                             }
-                            return Optional.ofNullable(customizationMap.get(Pair.of(solutionId, schemaId)));
+                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, null)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId
-                                        + " and schemaIds: " + schemaIds, ex)));
+                                        + " and schemaIds and subTypes: " + schemaIdsAndSubTypes, ex)));
     }
 
     /**

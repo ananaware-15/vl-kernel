@@ -43,18 +43,6 @@ public class EmMpfMetadataInitializer {
     static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
 
     // EM startup MPF data to initialize in Redis
-    static final String STARTUP_MESSAGE_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v1";
-    static final String STARTUP_MESSAGE_TYPE_VALUE = new JsonObject()
-            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v1")
-            .put("applicationName", "environment-manager")
-            .put("messageTypeVersion", 1)
-            .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
-            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
-            .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
-            .put("readAccess", "public")
-            .put("writeAccess", "public")
-            .put("isDeleted", false).toString();
-
     static final String STARTUP_MESSAGE_2_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v2";
     static final String STARTUP_MESSAGE_2_TYPE_VALUE = new JsonObject()
             .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v2")
@@ -183,11 +171,10 @@ public class EmMpfMetadataInitializer {
      * @return Completable
      */
     private Completable createEMStartupRedisMetadata() {
-        return createRedisMetadata(MESSAGE_TYPE_CONFIG_TABLE, STARTUP_MESSAGE_TYPE_KEY, STARTUP_MESSAGE_TYPE_VALUE)
-                .andThen(Completable.defer(() -> createRedisMetadata(
+        return createRedisMetadata(
                         MESSAGE_TYPE_CONFIG_TABLE,
                         STARTUP_MESSAGE_2_TYPE_KEY,
-                        STARTUP_MESSAGE_2_TYPE_VALUE)));
+                        STARTUP_MESSAGE_2_TYPE_VALUE);
     }
 
     /**

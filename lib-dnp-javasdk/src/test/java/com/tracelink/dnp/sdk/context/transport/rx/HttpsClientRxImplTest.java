@@ -1,9 +1,10 @@
-package com.tracelink.dnp.sdk.context.https.rx;
+package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.api.context.https.HttpResponseEntity;
-import com.tracelink.dnp.api.context.https.rx.HttpsClientRx;
+import com.tracelink.dnp.api.context.transport.HttpResponseEntity;
+import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
-import com.tracelink.dnp.sdk.context.https.HttpsTestHelper;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.transport.HttpsTestHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
@@ -12,7 +13,6 @@ import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
-import junit.framework.TestCase;
 import org.apache.commons.lang3.tuple.Triple;
 import org.hamcrest.Matchers;
 import org.junit.Assert;
@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "sun.security.ssl.*"})
 @PrepareForTest({DefaultMetricRegistry.class, Timer.class})
-public class HttpsClientRxImplTest extends TestCase {
+public class HttpsClientRxImplTest extends ContextTestHelper {
 
     private static final int RESPONSE_CODE = 200;
     private static final String HOST = "hooks.slack.com";
@@ -51,7 +51,7 @@ public class HttpsClientRxImplTest extends TestCase {
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         httpsTestHelper.mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true);
+                httpsTestHelper.mockHttpsClientForPost(true, vertx);
         HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
         httpsClientRx.post(HOST, PATH, DATA)
@@ -104,7 +104,7 @@ public class HttpsClientRxImplTest extends TestCase {
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         httpsTestHelper.mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true);
+                httpsTestHelper.mockHttpsClientForPost(true, vertx);
         HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
         Map<String, Object> customHeaders = new HashMap<>();
@@ -163,7 +163,7 @@ public class HttpsClientRxImplTest extends TestCase {
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         httpsTestHelper.mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(false);
+                httpsTestHelper.mockHttpsClientForPost(false, vertx);
         HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
         httpsClientRx.post(HOST, PATH, DATA)
@@ -190,7 +190,7 @@ public class HttpsClientRxImplTest extends TestCase {
         HttpsTestHelper httpsTestHelper = new HttpsTestHelper();
         httpsTestHelper.mockMetrics();
         Triple<HttpsClientRx, HttpClient, HttpClientRequest> clientTriple =
-                httpsTestHelper.mockHttpsClientForPost(true);
+                httpsTestHelper.mockHttpsClientForPost(true, vertx);
         HttpsClientRx httpsClientRx = clientTriple.getLeft();
 
         httpsClientRx.post(NON_WHITELISTED_HOST, PATH, DATA)

@@ -38,6 +38,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
@@ -85,6 +87,7 @@ public class MPFS3Client {
     private final Map<String, S3BucketConfiguration> bucketMap;
     private final String dynamicBucketName;
     private final String staticBucketName;
+    private final String transferBucketName;
     private final TLMessagePipelineManager pipelineManager;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
@@ -112,6 +115,7 @@ public class MPFS3Client {
         this.s3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Client);
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
+        this.transferBucketName = getBucketName(TransferS3.class);
     }
 
     /**
@@ -315,15 +319,16 @@ public class MPFS3Client {
      * @param contentLength length of content in inputStream
      * @param contentType   type of content in inputStream
      * @param metadata      metadata to put with object
+     * @param isMultiregion true if multiregion message
      * @return the result of the PutObject operation
      */
     private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
                                                             long contentLength, String contentType,
-                                                            Map<String, String> metadata) {
+                                                            Map<String, String> metadata, boolean isMultiregion) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(staticBucketName)
+                .bucket(isMultiregion ? transferBucketName : staticBucketName)
                 .key(fullKey)
                 .contentLength(contentLength)
                 .contentEncoding(contentType);
@@ -350,10 +355,11 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
+     * @param isMultiregion      true is copying for a multiregion message
      * @return the contentLength of the copied file.
      */
     public Single<Long> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId) {
+                                                      String ownerId, boolean isMultiregion) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
@@ -378,8 +384,32 @@ public class MPFS3Client {
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata).map(ign -> contentLength).toSingle();
+                    contentType.orElse(""), metadata, isMultiregion).map(ign -> contentLength).toSingle();
         });
+    }
+
+    /**
+     * Copy s3 object from a source URI to a destination URI
+     *
+     * @param sourceS3Type          source bucket type
+     * @param sourceKey             source URI
+     * @param destinationS3Type     destination bucket type
+     * @param destinationKey        destination URI
+     * @return                      CopyObjectResponse
+     */
+    public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
+                                                        S3TypeEnum destinationS3Type,
+                                                        String destinationKey) {
+        CopyObjectRequest request = CopyObjectRequest.builder()
+                .sourceBucket(getBucketName(sourceS3Type))
+                .sourceKey(sourceKey)
+                .destinationBucket(getBucketName(destinationS3Type))
+                .destinationKey(destinationKey).build();
+
+        CompletableFuture<CopyObjectResponse> completableFuture =
+                s3AsyncClient.copyObject(request);
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     /**
@@ -540,6 +570,27 @@ public class MPFS3Client {
         if (isNotEmpty(versionId)) {
             builder.versionId(versionId);
         }
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Reads a v2 message file from S3 transfer bucket
+     *
+     * @param fullS3Key full s3 key of object to read from s3
+     * @return Single of GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key) {
+        // handle empty fullS3Key
+        if (isEmpty(fullS3Key)) {
+            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+        }
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(transferBucketName)
+                .key(fullS3Key);
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());

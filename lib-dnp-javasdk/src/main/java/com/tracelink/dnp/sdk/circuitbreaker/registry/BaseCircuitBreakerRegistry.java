@@ -125,8 +125,9 @@ abstract class BaseCircuitBreakerRegistry {
 
     private void initializeMetrics(TLCircuitBreaker breaker) {
         String displayName = formatDisplayName(breaker);
-        metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName));
-        metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName));
+        Pair<String, String> tag = Pair.of("probeType", breaker.getType().getName());
+        metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName), tag);
+        metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName), tag);
         setStateMetric(breaker.getName(), displayName, breaker.getType(), CircuitBreaker.State.CLOSED);
     }
 

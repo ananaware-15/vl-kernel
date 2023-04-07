@@ -141,7 +141,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<List<CommonConditionV1>> evaluateConditionSnippet(WorkflowData workflowData,
                                                                      List<CommonConditionV1> conditions,
                                                                      SingleMessage<? extends TLObject> message,
-                                                                     MessageFlowState mfStatus,
+                                                                     TLMessageFlowState mfStatus,
                                                                      DnpContextRx context) {
         List<CommonConditionV1> successfulConditions = new ArrayList<>();
         if (Objects.nonNull(workflowData.getSubWorkflow())) {
@@ -172,10 +172,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<Boolean> invokeConditionSnippet(DnpContextRx context,
                                                    CommonConditionV1 condition,
                                                    SingleMessage<? extends TLObject> message,
-                                                   MessageFlowState mfStatus) {
+                                                   TLMessageFlowState mfStatus) {
         return WorldviewWorkflowHelper.executeConditionJavaScript(
                         message.getMessageProcessingId(),
-                        Json.encode(message.getPayload()),
+                        Json.encode(message.getPayload()).get(),
                         mfStatus.getWorkflowObjectType(),
                         condition.getData().getToState(),
                         new WorkflowState()

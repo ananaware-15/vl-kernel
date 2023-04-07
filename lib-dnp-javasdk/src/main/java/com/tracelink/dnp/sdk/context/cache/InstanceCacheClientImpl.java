@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -22,7 +23,7 @@ public class InstanceCacheClientImpl extends InstanceCacheClientBase implements 
      * @param moduleContext - Module context
      */
     public InstanceCacheClientImpl(ModuleContext moduleContext) {
-        super(moduleContext);
+        super(moduleContext, ModuleType.JAVA);
     }
 
     @Override

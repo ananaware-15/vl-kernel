@@ -1,29 +1,41 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
-import org.powermock.api.mockito.PowerMockito;
+import org.mockito.Mockito;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class SchemasRepoTest {
-    private final ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+    private final ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class));
     private final String appName = "test";
-    private final Vertx vertx = Vertx.vertx();
+    private final Vertx vertx = Mockito.mock(Vertx.class);
 
     @Before
     public void beforeEach() {
@@ -122,6 +134,29 @@ public class SchemasRepoTest {
         assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
+    @Test
+    public void testNotifyConcurrency() {
+        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
+        List<Integer> versions = IntStream.range(0, 40).boxed().collect(Collectors.toList());
+        Observable.fromIterable(versions)
+                .flatMapCompletable(idx -> Completable.defer(() -> appendSchemas(schemasRepo, idx))
+                        .subscribeOn(Schedulers.io()))
+                .blockingAwait();
+
+        Mockito.verify(logger, Mockito.never()).error(anyString(), any(Throwable.class));
+    }
+
+    private Completable appendSchemas(SchemasRepo schemasRepo, int idx) {
+        Map<String, String> schemasMap = IntStream.range(0, 10)
+                .mapToObj(i -> String.format("%d:%d:test", idx, i))
+                .map(str -> Pair.of(str, uuid()))
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+
+        TestUtils.sleep(RandomUtils.nextInt(10, 500));
+        return schemasRepo.appendSchemasForApp(appName, schemasMap)
+                .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
+    }
+
     private ModuleContext createModuleContext(String moduleName) {
         return ModuleContext.builder()
                 .withApplicationId(uuid())
@@ -129,5 +164,26 @@ public class SchemasRepoTest {
                 .withModuleName(moduleName)
                 .withDeployedAt(JsUtils.JS_DIRECTORY + "/" + moduleName)
                 .build();
+    }
+
+    private static class TestObserver implements SchemaRepoObserver {
+
+        private final ContextLogger logger;
+        private final int idx;
+
+        TestObserver(ContextLogger logger, int idx) {
+            this.logger = logger;
+            this.idx = idx;
+        }
+
+        @Override
+        public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+            logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems.size());
+        }
+
+        @Override
+        public void remove(SchemasRepo repo, String appName) {
+            logger.debug("REMOVE {} for idx {}", appName, idx);
+        }
     }
 }

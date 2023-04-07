@@ -61,10 +61,11 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
-import org.apache.commons.lang3.tuple.MutablePair;
-import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.MutableTriple;
+import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -83,7 +84,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
@@ -194,11 +195,12 @@ public class TLDBProcessChainRxTest {
     }
 
     private void mockTLCustomizationCache(
-            Map<Pair<String, String>, TLCustomizationCache.Customization> customizationMap) {
+            Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap) {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(customizationMap))
-                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
+                .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
+                any(TLRedisClient.class),
                 any(ContextLogger.class));
     }
 
@@ -242,7 +244,7 @@ public class TLDBProcessChainRxTest {
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
@@ -251,7 +253,7 @@ public class TLDBProcessChainRxTest {
         customization.setBaseSchema(true);
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
@@ -281,15 +283,22 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
     }
 
+    /**
+     * Tests insertOne to validate a subType positive case where subType field is present in request payload and also
+     * exist in corresponding requested schema.
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
     @Test
-    public void insertManyProcessorChainTest() throws Exception {
+    public void insertOneProcessorChain_validateSubType_positiveTest_1() throws Exception {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
-        doReturn("ownerId").when(eventHeaders).ownerId();
-        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        mockGetSchema("wv:dnp-user-schema_with-subType:v1");
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
@@ -298,8 +307,135 @@ public class TLDBProcessChainRxTest {
         customization.setBaseSchema(true);
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
+        mockTLCustomizationCache(map);
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+        assertEquals(1, pipelineRequestContextList.size());
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
+    }
+
+    /**
+     * Tests insertOne to validate a subType positive case where subType field is blank in request payload but
+     * doesn't exist in corresponding requested schema
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void insertOneProcessorChain_validateSubType_positiveTest_2() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, ""), customization);
+        mockTLCustomizationCache(map);
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-blank-sub-type.json");
+        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+        assertEquals(1, pipelineRequestContextList.size());
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.CREATE);
+    }
+
+    /**
+     * Tests insertOne to validates subType negative case where subType field is present in request payload but
+     * doesn't exist in corresponding requested schema.
+     * {@link BadRequestException} is expected.
+     *
+     * @throws Throwable : Throws {@link Throwable} in case of any error during execution of test.
+     */
+    @Test(expected = BadRequestException.class)
+    public void insertOneProcessorChain_validateSubType_negativeTest() throws Throwable {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        mockTLCustomizationCache(map);
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        try {
+            WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
+        } catch(Exception e){
+            throw e.getCause();
+        }
+    }
+
+    /**
+     * To mock the behavior of getting a schema
+     *
+     * @param schemaTobeLoaded : A string representing the name of the schema file to be
+     *                         loaded (without the .json extension)
+     */
+    private void mockGetSchema(String schemaTobeLoaded) {
+        TLDatabaseRxPositiveTestImp.MOCKING_GET_SCHEMA = ResourceUtils
+                .loadResource("schemas/tldb/" + schemaTobeLoaded + ".json");
+    }
+
+    @Test
+    public void insertManyProcessorChainTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("ownerId").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
@@ -350,6 +486,102 @@ public class TLDBProcessChainRxTest {
     }
 
     /**
+     * Tests insertMany to validate a subType positive case where subType field is present in request payload and also
+     * exist in corresponding requested schema.
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void insertManyProcessorChain_validateSubType_positiveTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("ownerId").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        mockGetSchema("wv:dnp-user-schema_with-subType:v1");
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", "testSubType"), customization);
+        mockTLCustomizationCache(map);
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
+        data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
+        WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext1 = pipelineRequestContextList.get(0);
+        PipelineRequestContext pipelineRequestContext2 = pipelineRequestContextList.get(1);
+        assertEquals(2, pipelineRequestContextList.size());
+
+        String id1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId1, "ownerId");
+
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getBusinessRuleValidatorManager());
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
+        assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.CREATE);
+
+        String id2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId2, "ownerId");
+
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getPayloadFromStore());
+        assertEquals(pipelineRequestContext2.getAction(), FactGenerator.Action.CREATE);
+    }
+
+    /**
+     * Tests insertMany to validates subType negative case where subType field is present in request payload but
+     * doesn't exist in corresponding requested schema.
+     * {@link BadRequestException} is expected.
+     *
+     * @throws Throwable : Throws {@link Throwable} in case of any error during execution of test.
+     */
+    @Test(expected = BadRequestException.class)
+    public void insertManyProcessorChain_validateSubType_negativeTest() throws Throwable {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("ownerId").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
+        mockTLCustomizationCache(map);
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
+        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
+        data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
+        try{
+            WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
+        } catch(Exception e) {
+            throw e.getCause();
+        }
+    }
+
+    /**
      * Tests saveOne without subType where requested and stored document don't have any subType.
      *
      * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
@@ -361,14 +593,14 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -415,14 +647,14 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withSubType.json");
@@ -469,14 +701,14 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, ""), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withBlankSubType.json");
@@ -485,6 +717,61 @@ public class TLDBProcessChainRxTest {
         JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-blank-sub-type.json");
+        WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
+        PipelineRequestContext pipelineRequestContext = pipelineRequestContextList.get(0);
+
+        String id = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.ID).asText();
+        String ownerId = pipelineRequestContext.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
+        assertEquals(ownerId, "contextualOwner");
+
+        assertEquals(1, pipelineRequestContextList.size());
+        assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
+        assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.UPDATE);
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
+                pipelineRequestContext.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
+                pipelineRequestContext.getPayloadFromRequest());
+        assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
+        assertEquals(pipelineRequestContext.getObjectSchemaVersion(), 1);
+        assertEquals(pipelineRequestContext.getObjectId(), id);
+        assertEquals(pipelineRequestContext.getReasonForChange(), "");
+        assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+    }
+
+    /**
+     * Tests saveOne where requested document is not having subType field and
+     * TLDB stored document is having subType as null
+     *
+     * @throws Exception : Throws {@link Exception} in case of any error during execution of test.
+     */
+    @Test
+    public void saveOneProcessorChain_withNullSubTypeInTLdbAndWithoutSubTypeInReq_positiveTest() throws Exception {
+        doReturn("contextualOwner").when(eventHeaders).contextualOwner();
+        doReturn("contextualOwner").when(eventHeaders).ownerId();
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        BusinessRuleValidatorManager businessRuleValidatorManager
+                = new BusinessRuleValidatorManager(businessRule, contextLogger);
+        customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        customization.setModel(dataModel);
+        customization.setBaseSchema(true);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        mockTLCustomizationCache(map);
+
+        String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB_withNullSubType.json");
+        mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
+
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_without-sub-type.json");
         WriteResult writeResult = clientRx.saveOne(data, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
 
@@ -524,14 +811,14 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -553,15 +840,15 @@ public class TLDBProcessChainRxTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -624,17 +911,17 @@ public class TLDBProcessChainRxTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         var customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         var customization2 = new TLCustomizationCache.Customization();
         customization2.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization2);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization2);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -673,16 +960,16 @@ public class TLDBProcessChainRxTest {
         doReturn("owner").when(eventHeaders).ownerId();
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
         customization.setBaseSchema(true);
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
-        map.put(new MutablePair<>("solutionId", "dnp-user-schema-1"), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", null), customization);
+        map.put(new MutableTriple<>("solutionId", "dnp-user-schema-1", null), customization);
         mockTLCustomizationCache(map);
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
@@ -789,7 +1076,7 @@ public class TLDBProcessChainRxTest {
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
-        Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
+        Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
@@ -798,7 +1085,7 @@ public class TLDBProcessChainRxTest {
         customization.setBaseSchema(true);
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
-        map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
+        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");

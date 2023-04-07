@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -62,11 +64,13 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 
+@SuppressWarnings("UnstableApiUsage")
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
     private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
+    private static final int HANDLER_REGISTER_PARALLELISM = 4;
     private long verifyRegisteredEventHandlersTimerId;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -183,7 +187,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER EVENT HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel(4)
+                .parallel(HANDLER_REGISTER_PARALLELISM)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createEventProcessor(record, config)
                         .doOnSuccess(eventProcessors::add)
@@ -191,9 +195,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 getType(), proc.getInput()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " event handler", ex))
-                        .flatMapCompletable(proc -> proc.register(startupContext)
-                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                        getType(), proc.getInput()))
+                        .flatMapCompletable(proc -> proc.localRegister(startupContext)
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " event handler [" + proc.getInput() + "]", ex))
                                 // Ignore error if handler fails to register
@@ -282,7 +284,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel(4)
+                .parallel(HANDLER_REGISTER_PARALLELISM)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)
@@ -302,9 +304,27 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()))
                 .ignoreElements()
-                //TODO TL-3083 Only register message flow if the application has a relationship to MFService
-                .andThen(Completable.defer(() -> registerMainMessageFlowRuntimeHandler(config)))
-                .andThen(Completable.defer(() -> registerTransitionMessageFlowRuntimeHandler(config)));
+                .andThen(Completable.defer(() -> registerMessageFlowHandlers(config)));
+    }
+
+    /**
+     * Registers message flow handlers if there are message flow services available.
+     *
+     * @param config - config JSON
+     * @return Completable
+     */
+    protected Completable registerMessageFlowHandlers(JsonObject config) {
+        return doesApplicationHaveMessageFlowService(
+                RedisClientHolder.getInstance(getVertex()), parent.moduleContext.getAppName())
+                .flatMapCompletable(doesAppHaveMessageService -> {
+                    if (doesAppHaveMessageService) {
+                        return registerMainMessageFlowRuntimeHandler(config)
+                                .andThen(Completable.defer(() ->
+                                        registerTransitionMessageFlowRuntimeHandler(config)));
+                    } else {
+                        return Completable.complete();
+                    }
+                });
     }
 
     /**
@@ -317,7 +337,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerErrorMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER ERROR MESSAGE HANDLERS: " + scanRecords.size());
         return Flowable.fromIterable(scanRecords)
-                .parallel(4)
+                .parallel(HANDLER_REGISTER_PARALLELISM)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(errorMessageProcessors::add)
@@ -386,7 +406,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                new MessageFlowRuntimeMainHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                                RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
@@ -397,9 +418,32 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withPipelineManager(parent.getPipelineManagerRegistry()
                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
-                .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                .flatMapCompletable(proc -> proc.register(startupContext,
+                                parent.getMessageHandlerRegistry())
                         .doOnComplete(() -> messageProcessors.add(proc)))
-                .doOnComplete(() -> defaultLogger.info("Registered MessageFlow Runtime Main Handler"));
+                .doOnComplete(() -> defaultLogger
+                        .info("Registered MessageFlow Runtime Main Handler"));
+    }
+
+    /**
+     * Checks redis for message flow message services connected to application.
+     *
+     * @param redisClient - redis client
+     * @param applicationName - application name
+     * @return true, if message service found, false otherwise
+     */
+    private Single<Boolean> doesApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName) {
+        defaultLogger.debug("Checking message services for " + applicationName);
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .map(StringUtils::isNotBlank)
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof KeyNotFoundException)) {
+                        defaultLogger.error("Error encountered retrieving message flow services from redis, "
+                                + "skipping message flow handler registration for application: "
+                                + applicationName, err);
+                    }
+                    return Single.just(false);
+                });
     }
 
     /**
@@ -584,6 +628,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStartup() {
+        return startApplicationModules()
+                .andThen(Completable.defer(this::activateEventHandlers));
+    }
+
+    private Completable startApplicationModules() {
         if (CollectionUtils.isEmpty(appModules)) {
             defaultLogger.info("No {} application modules found to start", getType());
             return Completable.complete();
@@ -596,6 +645,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Completable.merge(appStarters)
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
+    }
+
+    private Completable activateEventHandlers() {
+        return Flowable.fromIterable(eventProcessors)
+                .parallel(HANDLER_REGISTER_PARALLELISM)
+                .runOn(Schedulers.io())
+                .flatMap(proc -> proc.register(startupContext)
+                        .toFlowable())
+                .sequential()
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers activated: {}",
+                        getType(), eventProcessors.size()))
+                .ignoreElements();
     }
 
     @Override

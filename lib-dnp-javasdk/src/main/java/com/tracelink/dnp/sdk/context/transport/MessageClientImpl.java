@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -56,6 +58,19 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     }
 
     /**
+     * Copy constructor.
+     *
+     * @param client  - Client to copy
+     * @param headers - Headers to use
+     * @param logger  - Context logger
+     */
+    public MessageClientImpl(MessageClient client, Headers headers, ContextLogger logger) {
+        super((MessageClientImpl) client, (HeadersImpl) headers, logger);
+        this.contextReqs = ((MessageClientImpl) client).contextReqs;
+        this.eventClient = ((MessageClientImpl) client).eventClient;
+    }
+
+    /**
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment.
      *
@@ -74,9 +89,9 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment with message options.
      *
-     * @param messageType       Message Type of payload
-     * @param payload           Payload to publish
-     * @param messageOptions    Message config options
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param messageOptions Message config options
      * @return Try that indicates success or failure of the operation
      */
     @Override
@@ -166,7 +181,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     public Try<Void> sendRequest(String messageType, String messageService, TLObject payload,
                                  MessageOptions messageOptions) {
         return ScheduledRxUtils.tryFromCompletable(sendRequestBase(messageType, messageService, payload,
-                        messageOptions))
+                messageOptions))
                 .onFailure(ex -> logger.error("Fail to send request message", ex));
     }
 

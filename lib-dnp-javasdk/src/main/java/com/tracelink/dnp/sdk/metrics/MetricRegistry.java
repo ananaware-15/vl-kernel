@@ -50,8 +50,10 @@ public class MetricRegistry {
         this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
 
         addDefaultTag("applicationId", moduleContext.getApplicationId());
+        addDefaultTag("applicationName", moduleContext.getAppName());
         addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
+        addDefaultTag("moduleName", moduleContext.getModuleName());
     }
 
     private void addDefaultTag(String tagName, String value) {

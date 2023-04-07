@@ -843,7 +843,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .fromArray(schemaIds)
                 .map((schemaId) -> {
                     if (schemaValidator.getSchema(schemaId) == null) {
-                        throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
+                        throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()
                             .append("(")

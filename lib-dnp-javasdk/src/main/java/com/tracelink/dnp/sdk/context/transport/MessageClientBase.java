@@ -835,7 +835,7 @@ public class MessageClientBase {
          */
         EventClientHolder(EventClientRx eventClientRx) {
             this.eventClient = Optional.empty();
-            this.eventClientRx = Optional.of(eventClientRx);
+            this.eventClientRx = Optional.ofNullable(eventClientRx);
         }
 
         /**

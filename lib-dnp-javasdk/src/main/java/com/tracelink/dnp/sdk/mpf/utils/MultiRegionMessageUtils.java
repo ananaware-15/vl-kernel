@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -25,10 +26,12 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
 
 /**
  * Util class for multi-region messages
@@ -124,6 +127,30 @@ public class MultiRegionMessageUtils {
                                                           ContextLogger logger) {
         return Single.fromCallable(() -> isForwardingOutboundMessage(message))
                 .flatMap(isOutboundMessage -> isOutboundMessage
+                        ? Json.IMPL.decodeValueRelaxed(message.getPayload(), ForwardingOutboundMpfMessageV1.class)
+                        .toSingle()
+                        .flatMap(outboundPayload ->
+                                StringUtils.isBlank(outboundPayload.getData().getPresignedS3MessageFile())
+                                        ? Single.just(outboundPayload.getData().getAppS3Message())
+                                        : MPFS3Helper.getMPFMessageFromS3Transfer(
+                                        outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
+                                        logger))
+                        .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
+                        : Single.just(message));
+    }
+
+    /**
+     * If given message has a forwarding outbound payload, get the message that it wraps.
+     *
+     * @param message     Message to unwrap
+     * @param mpfs3Client MPF S3 client
+     * @param logger      Context logger
+     * @return Message if not outbound or the message that it wraps if it is a forwarding outbound message.
+     */
+    public static Single<Message> unwrapMessageIfOutbound(Message message, TLContext context, MPFS3Helper mpfS3Helper,
+                                                          MPFS3Client mpfs3Client, ContextLogger logger) {
+        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
+                .flatMap(isOutboundMessage -> isOutboundMessage
                 ? Json.IMPL.decodeValueRelaxed(message.getPayload(), ForwardingOutboundMpfMessageV1.class)
                         .toSingle()
                         .flatMap(outboundPayload ->
@@ -133,6 +160,10 @@ public class MultiRegionMessageUtils {
                                                 outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
                                         logger))
                         .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
+                        .flatMap(unwrappedMessage -> Objects.isNull(context)
+                                ? Single.just(unwrappedMessage)
+                                : updateMessagePayloadForOutgoingMessage(unwrappedMessage, context, mpfS3Helper,
+                                mpfs3Client))
                 : Single.just(message));
     }
 

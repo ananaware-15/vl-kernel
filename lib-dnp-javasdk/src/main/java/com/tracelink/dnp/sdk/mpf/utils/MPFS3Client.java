@@ -311,21 +311,22 @@ public class MPFS3Client {
     /**
      * Writes an object to S3 as an inputStream
      *
-     * @param fullKey       Full key of object
-     * @param inputStream   the object as an input stream
-     * @param contentLength length of content in inputStream
-     * @param contentType   type of content in inputStream
-     * @param metadata      metadata to put with object
-     * @param isMultiregion true if multiregion message
+     * @param fullKey               Full key of object
+     * @param inputStream           the object as an input stream
+     * @param contentLength         length of content in inputStream
+     * @param contentType           type of content in inputStream
+     * @param metadata              metadata to put with object
+     * @param destinationS3TypeEnum destination s3 type enum to put the object
      * @return the result of the PutObject operation
      */
     private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
                                                             long contentLength, String contentType,
-                                                            Map<String, String> metadata, boolean isMultiregion) {
+                                                            Map<String, String> metadata,
+                                                            S3TypeEnum destinationS3TypeEnum) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(isMultiregion ? transferBucketName : staticBucketName)
+                .bucket(getBucketName(destinationS3TypeEnum))
                 .key(fullKey)
                 .contentLength(contentLength)
                 .contentEncoding(contentType);
@@ -347,16 +348,16 @@ public class MPFS3Client {
     }
 
     /**
-     * Copy s3 object from given sourcePresignedUrl to target destination s3 location in the static bucket.
+     * Copy s3 object from given sourcePresignedUrl to target destination s3 location in the given bucket type.
      *
-     * @param sourcePresignedUrl PresignedUrl of object to copy
-     * @param destinationFullKey S3 location to copy object
-     * @param ownerId            OwnerId to store in metadata of copied object
-     * @param isMultiregion      true is copying for a multiregion message
+     * @param sourcePresignedUrl    PresignedUrl of object to copy
+     * @param destinationFullKey    S3 location to copy object
+     * @param ownerId               OwnerId to store in metadata of copied object
+     * @param destinationS3TypeEnum destination s3 type enum to put the object
      * @return the result of the PutObject operation to copy the object.
      */
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId, boolean isMultiregion) {
+                                                      String ownerId, S3TypeEnum destinationS3TypeEnum) {
         return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
@@ -382,7 +383,7 @@ public class MPFS3Client {
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata, isMultiregion).toSingle();
+                    contentType.orElse(""), metadata, destinationS3TypeEnum).toSingle();
         });
     }
 

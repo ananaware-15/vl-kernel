@@ -6,11 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
@@ -18,7 +20,9 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -34,6 +38,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -1027,6 +1032,18 @@ public class MessageUtils {
     }
 
     /**
+     * Get Rx Event Client from the context.
+     *
+     * @param context TLContext
+     * @return Event Client Rx
+     */
+    public static EventClientRx getEventClient(TLContext context) {
+        return context instanceof DnpContextRx
+                ? ((DnpContextRx) context).transport().events()
+                : ((DnpContextJs) context).contextRx().transport().events();
+    }
+
+    /**
      * Get the payload to update for presigned urls for an outgoing message.
      * This may be a nested/encoded field, such as for timers.
      *
@@ -1049,6 +1066,35 @@ public class MessageUtils {
                 : Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class)
                 .map(payload -> Pair.of(payload, message.getPayloadSchemaName()))
                 .toSingle();
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payload of an outgoing message.
+     *
+     * @param message Outgoing message with payload to update.
+     * @param context          TL Context
+     * @return Single of updated message.
+     */
+    public static Single<Message> updateMessagePayloadForOutgoingMessage(Message message,
+                                                                         TLContext context,
+                                                                         MPFS3Helper mpfS3Helper,
+                                                                         MPFS3Client mpfS3Client) {
+        return getPayloadToUpdateForOutgoingMessage(message)
+                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
+                        .flatMap(urlFields -> {
+                            context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
+                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                            Map<String, Object> payloadMap = Json.IMPL.getMapper()
+                                    .convertValue(payloadToUpdateAndSchemaName.getLeft(), new TypeReference<>() {});
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
+                                            payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
+                                            mpfS3Client, context.log())
+                                    .andThen(Single.defer(() ->
+                                            Single.just(Json.IMPL.getMapper().writeValueAsString(payloadMap))));
+                        })).flatMap(updatedPayload -> getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                        .map(message::withPayload)
+                        .toSingle());
     }
 
     /**

@@ -53,7 +53,6 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-
 import org.joda.time.DateTime;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -88,7 +87,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -210,7 +208,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(S3TypeEnum.class)))
+                .thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
@@ -346,7 +345,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(S3TypeEnum.class));
     }
 
     @Test
@@ -407,7 +406,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(74)).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+        verify(mpfs3Client, times(74)).copyPresignedUrl(anyString(), anyString(), anyString(), any(S3TypeEnum.class));
     }
 
     @Test
@@ -611,7 +610,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(S3TypeEnum.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
                 .thenReturn(getMockSinglePutObjectResponse());
 

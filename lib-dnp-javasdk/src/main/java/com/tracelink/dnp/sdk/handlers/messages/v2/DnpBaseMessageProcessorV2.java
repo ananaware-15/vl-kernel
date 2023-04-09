@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
@@ -82,6 +81,8 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getEventClient;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -386,18 +387,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    private EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
-    }
-
-    /**
      * Convert payload into map, and generate pre-signed URLs for fields populated with URIs.
      *
      * @param payloadToUpdate   Payload object to update
@@ -670,34 +659,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<List<Message>> updateMessagePayloadsForOutgoingMessages(
             List<Message> outgoingMessages, TLContext context) {
         return Observable.fromIterable(outgoingMessages)
-                .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage(outgoingMessage, context)).toList();
-    }
-
-    /**
-     * Update any non-blank presigned url fields for the payload of an outgoing message.
-     *
-     * @param message Outgoing message with payload to update.
-     * @param context          TL Context
-     * @return Single of updated message.
-     */
-    protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
-        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
-                        .flatMap(urlFields -> {
-                            context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
-                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                            Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
-                                            new TypeReference<>() {});
-                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
-                                            mpfS3Client, context.log())
-                                    .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
-                        })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
-                                updatedPayload)
-                        .map(message::withPayload)
-                        .toSingle());
+                .flatMapSingle(outgoingMessage -> updateMessagePayloadForOutgoingMessage(outgoingMessage, context,
+                        mpfS3Helper, mpfS3Client)).toList();
     }
 
     /**

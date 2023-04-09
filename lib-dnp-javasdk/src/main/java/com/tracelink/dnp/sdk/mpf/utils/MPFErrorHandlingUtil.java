@@ -376,7 +376,8 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger().info("Handling error from message with id: {}",
                     messageV2.getMessage().getMessageProcessingId(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
-        }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Client, messageV2.getContextLogger()))
+        }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, messageV2.getContext(), mpfS3Helper,
+                        mpfS3Client, messageV2.getContextLogger()))
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, mpfS3Client);
@@ -530,7 +531,8 @@ public class MPFErrorHandlingUtil {
                             + ". Will submit an MPF timer to replay the outbound request message for retry number "
                             + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
                     // Create timer message for replay
-                    return createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs, disableTranslate);
+                    return mpfS3Helper.saveMPFMessageToTransferS3(message, mpfS3Client).flatMap(ign ->
+                            createTimerMessageForOutboundRequestReplay(messageV2, waitIntervalSecs, disableTranslate));
                 }
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);

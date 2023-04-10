@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 
 import java.util.concurrent.TimeUnit;
 
@@ -30,11 +31,20 @@ public class ModuleStartupMonitor {
                 "moduleStart");
 
         this.breaker = registry.getCustomCircuitBreaker(name, TLCircuitBreakerType.MODULE_START,
-                TLToggleCircuitBreaker.class, true);
+                TLToggleCircuitBreaker.class, false);
         this.startTime = System.currentTimeMillis();
 
         // Initialize to open state
         this.breaker.onError(0, TimeUnit.MILLISECONDS, new InternalServerErrorException("Initializing open"));
+    }
+
+    /**
+     * Returns true if the startup breaker is healthy; false otherwise.
+     *
+     * @return true if the startup breaker is healthy; false otherwise
+     */
+    public boolean isHealthy() {
+        return breaker.getState() == CircuitBreaker.State.CLOSED;
     }
 
     /**

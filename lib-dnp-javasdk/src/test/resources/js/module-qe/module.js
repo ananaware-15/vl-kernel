@@ -16,7 +16,7 @@ function onStart(context) {
  * @param {*} context - DNP context
  */
 function onConfigChange(context) {
-    console.log('***** New config for module1 key1=' + context.configuration().getString('key1'));
+    console.warn('***** New config for module1 key1=' + context.configuration().getString('key1'));
 }
 
 /**

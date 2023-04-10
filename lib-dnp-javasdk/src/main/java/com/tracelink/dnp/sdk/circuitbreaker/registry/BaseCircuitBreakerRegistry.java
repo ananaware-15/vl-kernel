@@ -12,25 +12,15 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.reactivex.Completable;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 abstract class BaseCircuitBreakerRegistry {
 
-    private static final String METRIC_NAME_STATE = "circuitBreaker.%s.state";
-    private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
-    private static final String METRIC_NAME_TOTAL_OPEN = "circuitBreaker.%s.totalOpen";
-
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
-    private final ConcurrentMap<String, AtomicInteger> states = Maps.newConcurrentMap();
-    private final ConcurrentMap<String, Long> openStarts = Maps.newConcurrentMap();
     private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
     private final MetricRegistry metricRegistry;
 
@@ -103,59 +93,10 @@ abstract class BaseCircuitBreakerRegistry {
                         transition.getToState());
         publishMessage(changeMessage);
 
-        String displayName = formatDisplayName(breaker);
-        if ((transition.getToState() == CircuitBreaker.State.OPEN)
-                && (transition.getFromState() == CircuitBreaker.State.CLOSED)) {
-            // Circuit breaker opened
-            openStarts.put(breakerName, System.currentTimeMillis());
-
-        } else if (transition.getToState() == CircuitBreaker.State.CLOSED) {
-            // Circuit breaker has returned to closed state, increment count and record time
-            Optional.ofNullable(openStarts.get(breakerName)).ifPresent(startTime -> {
-                long duration = System.currentTimeMillis() - startTime;
-                metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName)).record(duration);
-                metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName))
-                        .record(duration, TimeUnit.MILLISECONDS);
-                openStarts.remove(breakerName);
-            });
-        }
-
-        setStateMetric(breakerName, displayName, breaker.getType(), transition.getToState());
+        breaker.getMetrics().recordStateTransition(transition.getFromState(), transition.getToState());
     }
 
     private void initializeMetrics(TLCircuitBreaker breaker) {
-        String displayName = formatDisplayName(breaker);
-        Pair<String, String> tag = Pair.of("probeType", breaker.getType().getName());
-        metricRegistry.summary(String.format(METRIC_NAME_OPEN, displayName), tag);
-        metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName), tag);
-        setStateMetric(breaker.getName(), displayName, breaker.getType(), CircuitBreaker.State.CLOSED);
-    }
-
-    private void setStateMetric(String breakerName,
-                                String displayName,
-                                TLCircuitBreakerType circuitBreakerType,
-                                CircuitBreaker.State cbState) {
-        Pair<String, String> tag = Pair.of("probeType", circuitBreakerType.getName());
-        AtomicInteger state = states.computeIfAbsent(breakerName, ign ->
-                metricRegistry.gauge(String.format(METRIC_NAME_STATE, displayName),
-                        new AtomicInteger(), AtomicInteger::doubleValue, tag));
-
-        switch (cbState) {
-            case OPEN:
-            case FORCED_OPEN:
-                state.set(2);
-                break;
-            case HALF_OPEN:
-                state.set(1);
-                break;
-            default:
-                state.set(0);
-                break;
-        }
-    }
-
-    private String formatDisplayName(TLCircuitBreaker breaker) {
-        // Display name might be a topic name, so convert all ":" to "_"
-        return breaker.getDisplayName().replaceAll(":", "_");
+        breaker.getMetrics().recordStateTransition(CircuitBreaker.State.CLOSED, CircuitBreaker.State.CLOSED);
     }
 }

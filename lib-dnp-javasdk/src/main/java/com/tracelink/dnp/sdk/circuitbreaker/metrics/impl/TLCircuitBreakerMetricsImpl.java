@@ -104,23 +104,23 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
                 METRIC_NAME_TOTAL_AVG_DURATION);
 
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_CALLS, displayName),
-                windowMetrics, m -> m.getSnapshot().getTotalNumberOfCalls());
+                windowMetrics, m -> m.getSnapshot().getTotalNumberOfCalls(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SUCCESS, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSuccessfulCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSuccessfulCalls(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_SUCCESS, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSlowSuccessfulCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowSuccessfulCalls(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILED, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfFailedCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfFailedCalls(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_FAILED, displayName),
-                windowMetrics, m -> m.getSnapshot().getNumberOfSlowFailedCalls());
+                windowMetrics, m -> m.getSnapshot().getNumberOfSlowFailedCalls(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_FAILURE_RATE, displayName),
-                windowMetrics, m -> m.getSnapshot().getFailureRate());
+                windowMetrics, m -> m.getSnapshot().getFailureRate(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_SLOW_RATE, displayName),
-                windowMetrics, m -> m.getSnapshot().getSlowCallRate());
+                windowMetrics, m -> m.getSnapshot().getSlowCallRate(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_DURATION, displayName),
-                windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis());
+                windowMetrics, m -> m.getSnapshot().getTotalDuration().toMillis(), probeTypeTag);
         metricRegistry.gauge(String.format(METRIC_NAME_WINDOW_AVG_DURATION, displayName),
-                windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis());
+                windowMetrics, m -> m.getSnapshot().getAverageDuration().toMillis(), probeTypeTag);
 
         this.startupTimer = metricRegistry.timer(String.format(METRIC_NAME_STARTUP, displayName), probeTypeTag);
         this.totalOpenTimer = metricRegistry.timer(String.format(METRIC_NAME_TOTAL_OPEN, displayName), probeTypeTag);

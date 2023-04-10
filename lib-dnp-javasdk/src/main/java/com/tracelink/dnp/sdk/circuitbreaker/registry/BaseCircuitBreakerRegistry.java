@@ -70,8 +70,10 @@ abstract class BaseCircuitBreakerRegistry {
     protected Completable onBreakerTransition(JsonObject data) {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
-            transitionMessages.put(message.getCircuitBreakerName(), message);
-            getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+            synchronized (transitionMessages) {
+                transitionMessages.put(message.getCircuitBreakerName(), message);
+                getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+            }
         });
     }
 
@@ -82,10 +84,12 @@ abstract class BaseCircuitBreakerRegistry {
         breaker.getEventPublisher().onStateTransition(event -> handleStateTransition(breaker, event));
 
         Set<String> dependsOn = breaker.getDependsOn();
-        transitionMessages.entrySet().stream()
-                .filter(entry -> dependsOn.contains(entry.getKey()))
-                .map(Map.Entry::getValue)
-                .forEach(breaker::notifyStateChange);
+        synchronized (transitionMessages) {
+            transitionMessages.entrySet().stream()
+                    .filter(entry -> dependsOn.contains(entry.getKey()))
+                    .map(Map.Entry::getValue)
+                    .forEach(breaker::notifyStateChange);
+        }
         return breaker;
     }
 

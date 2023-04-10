@@ -252,23 +252,16 @@ public class ModuleCircuitBreakerRegistryTest {
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(3)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = getMetricNameForTopic(topic1, "open");
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(2), is(expected));
-
-        expected = getMetricNameForTopic(topic2, "open");
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        Mockito.verify(meterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
+        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic1, "open")));
+        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic2, "open")));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(5)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = getMetricNameForTopic(topic1, "totalOpen");
+        Mockito.verify(meterRegistry, Mockito.times(4)).timer(nameCaptor.capture(), tagsCaptor.capture());
         assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic1, "startup")));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
-        assertThat(nameCaptor.getAllValues().get(4), is(expected));
-
+        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic1, "totalOpen")));
         assertThat(nameCaptor.getAllValues().get(2), is(getMetricNameForTopic(topic2, "startup")));
         assertThat(nameCaptor.getAllValues().get(3), is(getMetricNameForTopic(topic2, "totalOpen")));
     }
@@ -368,36 +361,28 @@ public class ModuleCircuitBreakerRegistryTest {
         // Should be 1 summary for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = getMetricNameForTopic(topic, "open");
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        Mockito.verify(meterRegistry, Mockito.times(1)).summary(nameCaptor.capture(), tagsCaptor.capture());
+        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic, "open")));
 
         // Should be 1 summary for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.tldb.open";
-        assertThat(nameCaptor.getAllValues().get(0), is(expected));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
+        Mockito.verify(resourceMeterRegistry, Mockito.times(1)).summary(nameCaptor.capture(), tagsCaptor.capture());
+        assertThat(nameCaptor.getAllValues().get(0), is( "opus.runtime.circuitBreaker.tldb.open"));
 
         // Should be 1 timer created for the topic breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = getMetricNameForTopic(topic, "totalOpen");
+        Mockito.verify(meterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
         assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic, "startup")));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
-        assertThat(nameCaptor.getAllValues().get(2), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic, "totalOpen")));
 
         // Should be 1 timer created for the resource breaker
         nameCaptor = ArgumentCaptor.forClass(String.class);
         tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(3)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        expected = "opus.runtime.circuitBreaker.tldb.totalOpen";
+        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
         assertThat(nameCaptor.getAllValues().get(0), is("opus.runtime.circuitBreaker.tldb.startup"));
-        assertThat(nameCaptor.getAllValues().get(1), is(expected));
-        assertThat(nameCaptor.getAllValues().get(2), is(expected));
+        assertThat(nameCaptor.getAllValues().get(1), is("opus.runtime.circuitBreaker.tldb.totalOpen"));
     }
 
     @Test

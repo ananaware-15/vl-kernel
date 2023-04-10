@@ -65,8 +65,8 @@ public class SolutionClientImpl implements SolutionClient {
             returnType = @JsReturnType(type = String.class, description = "Solution ID"))
     @HostAccess.Export
     public String id(String serviceId) {
-        return ScheduledRxUtils.tryFromSingle(
-                SolutionIdResolver.getSolutionId(serviceId, dataspace, logger, ignoreSolutionIdLookupException))
+        SolutionIdResolver solutionIdResolver = new SolutionIdResolver(logger, ignoreSolutionIdLookupException);
+        return ScheduledRxUtils.tryFromSingle(solutionIdResolver.getSolutionId(serviceId, dataspace))
                 .orElse(StringUtils.EMPTY);
     }
 }

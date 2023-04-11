@@ -122,7 +122,9 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                 .flatMap(updatedStateMap -> evaluateTransitionConditions(context, message, mfStatus,
                                         updatedStateMap)
                                         .flatMap(conditions -> {
-                                            if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())) {
+                                            if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
+                                                    || StringUtils.equals(BEGIN_STATE,
+                                                    mfStatus.getCurrentBaseState())) {
                                                 return createSubConditions(context, conditions, message, mfStatus,
                                                         updatedStateMap)
                                                         .flatMap(nextStateConditionList ->
@@ -167,11 +169,11 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
 
         context.log().info("SNIPPET_STORY: The list of conditions: ");
         conditions.forEach(condition -> {
-            context.log().info("SNIPPET_STORY: id" + condition.getId());
-            context.log().info("SNIPPET_STORY: from base state" + condition.getData().getFromState().getBaseState());
-            context.log().info("SNIPPET_STORY: from sub state" + condition.getData().getFromState().getSubState());
-            context.log().info("SNIPPET_STORY: to base state" + condition.getData().getToState().getBaseState());
-            context.log().info("SNIPPET_STORY: to sub state" + condition.getData().getToState().getBaseState());
+            context.log().info("SNIPPET_STORY: id " + condition.getId());
+            context.log().info("SNIPPET_STORY: from base state " + condition.getData().getFromState().getBaseState());
+            context.log().info("SNIPPET_STORY: from sub state " + condition.getData().getFromState().getSubState());
+            context.log().info("SNIPPET_STORY: to base state " + condition.getData().getToState().getBaseState());
+            context.log().info("SNIPPET_STORY: to sub state " + condition.getData().getToState().getSubState());
         });
 
         context.log().info("SNIPPET_STORY: Message processing id: " + message.getMessageProcessingId());

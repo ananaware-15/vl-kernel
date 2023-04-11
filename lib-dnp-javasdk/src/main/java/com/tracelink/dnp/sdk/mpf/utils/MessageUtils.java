@@ -806,7 +806,8 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return new Message()
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .map(currentRegion -> new Message()
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
                 .withStack(stack)
@@ -827,12 +828,13 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
+                .withOriginatingTLRegion(currentRegion.orElse(null))
                 .withDestinationTLRegion(timerHolder.getRegion())
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+                .populateS3MessageKeyForSelf());
     }
 
     /**

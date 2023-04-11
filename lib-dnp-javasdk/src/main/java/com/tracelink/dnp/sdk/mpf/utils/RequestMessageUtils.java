@@ -7,16 +7,14 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
@@ -48,9 +46,9 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -473,17 +471,14 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, TLMessageFlowState messageFlow) {
-        return TLRedisClientRegistry.getProvider().getClient()
-                .map(redisClient -> new RegionUtils(redisClient, logger))
-                .flatMap(regionUtils -> regionUtils.getTlRegions()
-                        .onErrorReturn(err -> List.of())
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .flatMapCompletable(availableTlRegions ->
                                 Completable.fromAction(() -> {
                                     validateMessageOptions(messageOptions, availableTlRegions, logger);
                                     populateRetrialDefaultsIfNeeded(messageOptions);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
                                 })).andThen(Single.defer(() ->
-                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                MultiRegionMessageUtils.getCurrentTLRegion(logger)))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)

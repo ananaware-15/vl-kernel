@@ -6,8 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -34,7 +32,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
-import org.elasticsearch.common.collect.List;
 
 import java.util.ArrayList;
 import java.util.Optional;
@@ -212,16 +209,13 @@ public class NotificationMessageUtils {
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
                                                     MessageOptions messageOptions) {
-        return TLRedisClientRegistry.getProvider().getClient()
-                .map(redisClient -> new RegionUtils(redisClient, logger))
-                .flatMap(regionUtils -> regionUtils.getTlRegions()
-                        .onErrorReturn(err -> List.of())
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .flatMapCompletable(availableTLRegions ->
                                 Completable.fromAction(() -> {
                                     validateMessageOptions(messageOptions, availableTLRegions, logger);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
                                 })).andThen(Single.defer(() ->
-                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                MultiRegionMessageUtils.getCurrentTLRegion(logger)))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,

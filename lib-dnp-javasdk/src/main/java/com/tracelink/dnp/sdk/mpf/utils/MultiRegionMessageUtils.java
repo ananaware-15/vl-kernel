@@ -40,6 +40,19 @@ public class MultiRegionMessageUtils {
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
 
     /**
+     * Get available TL Regions
+     *
+     * @param logger logger
+     * @return available TL regions
+     */
+    public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, logger))
+                .flatMap(regionUtils -> regionUtils.getTlRegions()
+                        .onErrorReturn(err -> List.of()));
+    }
+
+    /**
      * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
      *
      * @param stack Message stack to get originating TL region from.

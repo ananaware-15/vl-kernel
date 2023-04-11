@@ -156,7 +156,7 @@ public class MetricRegistryTest {
 
     private void assertTags(Tags tags) {
         assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(7L));
+        assertThat(tags.stream().count(), is(8L));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -185,5 +185,8 @@ public class MetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("moduleName")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MODULE_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("sdkVersion")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
     }
 }

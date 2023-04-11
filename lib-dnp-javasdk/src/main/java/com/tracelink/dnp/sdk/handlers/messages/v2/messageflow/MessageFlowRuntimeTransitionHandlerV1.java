@@ -148,7 +148,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * of the base state that passed its condition evaluation.
      *
      *
-     * @param context
+     * @param context           context
      * @param conditions        list of evaluated base conditions
      * @param message           message being processed
      * @param mfStatus          message flow status
@@ -156,10 +156,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return Single list of substate transition conditions
      */
     private Single<List<CommonConditionV1>> createSubConditions(DnpContextRx context,
-                                                                List<CommonConditionV1> conditions,
-                                                                SingleMessage<? extends TLObject> message,
-                                                                TLMessageFlowState mfStatus,
-                                                                Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+                                                    List<CommonConditionV1> conditions,
+                                                    SingleMessage<? extends TLObject> message,
+                                                    TLMessageFlowState mfStatus,
+                                                    Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         //TODO Need more null checking here
         context.log().info("SNIPPET_STORY: The updated state map: " + updatedStateMap);
 

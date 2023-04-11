@@ -241,7 +241,6 @@ public class ModuleCircuitBreakerRegistryTest {
         // Check metrics
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        String expected;
 
         // Should be 20 gauges for each topic breaker
         Mockito.verify(meterRegistry, Mockito.times(40)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());

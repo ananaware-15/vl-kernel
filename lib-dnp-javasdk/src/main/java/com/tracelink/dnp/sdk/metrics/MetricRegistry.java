@@ -39,25 +39,7 @@ public class MetricRegistry {
         this.registry = BackendRegistries.getDefaultNow();
         this.namePrefix = String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME) + ".";
 
-        String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
-        if (isNullOrEmpty(sdkVersion)) {
-            // Try reading the manifest directly
-            sdkVersion = Try.success(new Properties())
-                    .mapTry(props -> {
-                        props.load(TLBaseVerticle.class.getResourceAsStream("/META-INF/MANIFEST.MF"));
-                        return props;
-                    })
-                    .map(props -> {
-                        String version = props.getProperty("Implementation-Version");
-                        if (isNullOrEmpty(version)) {
-                            version = props.getProperty("Version");
-                        }
-                        return StringUtils.defaultIfEmpty(version, DEFAULT_SDK_VERSION);
-                    })
-                    .getOrElseGet(ex -> DEFAULT_SDK_VERSION);
-        }
-
-        addDefaultTag("sdkVersion", sdkVersion);
+        addDefaultTag("sdkVersion", getSdkVersion());
     }
 
     /**
@@ -69,6 +51,7 @@ public class MetricRegistry {
         this.registry = BackendRegistries.getDefaultNow();
         this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
 
+        addDefaultTag("sdkVersion", getSdkVersion());
         addDefaultTag("applicationId", moduleContext.getApplicationId());
         addDefaultTag("applicationName", moduleContext.getAppName());
         addDefaultTag("buildName", moduleContext.getBuildName());
@@ -291,6 +274,27 @@ public class MetricRegistry {
         }
 
         return theTags;
+    }
+
+    private static String getSdkVersion() {
+        String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
+        if (isNullOrEmpty(sdkVersion)) {
+            // Try reading the manifest directly
+            sdkVersion = Try.success(new Properties())
+                    .mapTry(props -> {
+                        props.load(TLBaseVerticle.class.getResourceAsStream("/META-INF/MANIFEST.MF"));
+                        return props;
+                    })
+                    .map(props -> {
+                        String version = props.getProperty("Implementation-Version");
+                        if (isNullOrEmpty(version)) {
+                            version = props.getProperty("Version");
+                        }
+                        return StringUtils.defaultIfEmpty(version, DEFAULT_SDK_VERSION);
+                    })
+                    .getOrElseGet(ex -> DEFAULT_SDK_VERSION);
+        }
+        return sdkVersion;
     }
 
     private static boolean isNullOrEmpty(String version) {

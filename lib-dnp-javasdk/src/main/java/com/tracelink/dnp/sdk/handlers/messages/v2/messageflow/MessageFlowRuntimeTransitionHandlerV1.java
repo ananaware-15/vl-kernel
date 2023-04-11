@@ -123,7 +123,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                         updatedStateMap)
                                         .flatMap(conditions -> {
                                             if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())) {
-                                                return createSubConditions(conditions, message, mfStatus,
+                                                return createSubConditions(context, conditions, message, mfStatus,
                                                         updatedStateMap)
                                                         .flatMap(nextStateConditionList ->
                                                                 0 == conditions.size()
@@ -146,16 +146,38 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * For each condition, construct new conditions for each state
      * of the base state that passed its condition evaluation.
-     *  @param conditions        list of evaluated base conditions
+     *
+     *
+     * @param context
+     * @param conditions        list of evaluated base conditions
      * @param message           message being processed
      * @param mfStatus          message flow status
      * @param updatedStateMap   maps base states to all state transitions from that state
      * @return Single list of substate transition conditions
      */
-    private Single<List<CommonConditionV1>> createSubConditions(List<CommonConditionV1> conditions,
-                                                    SingleMessage<? extends TLObject> message,
-                                                    TLMessageFlowState mfStatus,
-                                                    Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+    private Single<List<CommonConditionV1>> createSubConditions(DnpContextRx context,
+                                                                List<CommonConditionV1> conditions,
+                                                                SingleMessage<? extends TLObject> message,
+                                                                TLMessageFlowState mfStatus,
+                                                                Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+        //TODO Need more null checking here
+        context.log().info("SNIPPET_STORY: The updated state map: " + updatedStateMap);
+
+        context.log().info("SNIPPET_STORY: The list of conditions has length: " + conditions.size());
+
+        context.log().info("SNIPPET_STORY: The list of conditions: ");
+        conditions.forEach(condition -> {
+            context.log().info("SNIPPET_STORY: id" + condition.getId());
+            context.log().info("SNIPPET_STORY: from base state" + condition.getData().getFromState().getBaseState());
+            context.log().info("SNIPPET_STORY: from sub state" + condition.getData().getFromState().getSubState());
+            context.log().info("SNIPPET_STORY: to base state" + condition.getData().getToState().getBaseState());
+            context.log().info("SNIPPET_STORY: to sub state" + condition.getData().getToState().getBaseState());
+        });
+
+        context.log().info("SNIPPET_STORY: Message processing id: " + message.getMessageProcessingId());
+        context.log().info("SNIPPET_STORY: mf status object type: " + mfStatus.getWorkflowObjectType());
+
+
         return Observable.fromIterable(conditions)
                 .map(condition -> updatedStateMap.get(
                                 condition.getData().getFromState().getBaseState())

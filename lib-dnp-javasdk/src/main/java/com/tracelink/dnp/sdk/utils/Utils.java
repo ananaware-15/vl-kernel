@@ -188,6 +188,7 @@ public class Utils {
                 logBuilder.withModuleName(c.getModuleName())
                         .withApplication(c.getAppName())
                         .withProviderId(c.getProvider())
+                        .withManifestId(c.getManifestId())
                         .withModuleVersion(c.getBuildName()));
 
         return logBuilder;

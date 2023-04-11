@@ -113,7 +113,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(false));
+                .thenReturn(mockWorkflowBlob(false, false));
         when(WorldviewWorkflowHelper.startTransition(any(), any(), any())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
@@ -189,7 +189,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(
-                Completable.error(new BadRequestException(INVALID_TRANSITION)), Completable.complete(),
+                Completable.complete(),
+                Completable.error(new BadRequestException(INVALID_TRANSITION)),
                 Completable.error(new BadRequestException(INVALID_TRANSITION)));
 
         SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
@@ -239,7 +240,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
     @Test
     public void testBasicTransitionUseBstpa() {
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
-                .thenReturn(mockWorkflowBlob(true));
+                .thenReturn(mockWorkflowBlob(true, false));
         SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
         handler.processMessage(context, payload)
                 .test()
@@ -310,12 +311,14 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
 
     @Test
     public void testConditionSnippet() {
-        WorkflowUtils.WorkflowState firstState = new WorkflowUtils.WorkflowState("next", "whoIsOnFirst");
-        WorkflowUtils.WorkflowState secondState = new WorkflowUtils.WorkflowState("secondNext", "chickenNext?");
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(false, true));
+        WorkflowUtils.WorkflowState subFirstState = new WorkflowUtils.WorkflowState("whatever", "subNext", "whoIsOnFirst", "subOnFirst");
+        WorkflowUtils.WorkflowState subSecondState = new WorkflowUtils.WorkflowState("whatever", "subNextNext", "chickenNext?", "chickenNextNext?");
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
-                .thenReturn(Single.just(List.of(firstState, secondState)));
+                .thenReturn(Single.just(List.of(subFirstState, subSecondState)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
-                .thenReturn(Completable.complete());
+                .thenReturn(Completable.complete(), Completable.error(new BadRequestException(INVALID_TRANSITION)));
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete(),
                 Completable.error(new BadRequestException(INVALID_TRANSITION)));
@@ -329,7 +332,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .assertValue(response -> StringUtils.equals(
                         response.getRequestList().get(0).getMessageType(), "workflow-manager:generic-message-flow-response:v1"));
 
-        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(2));
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(2));
         WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(),
@@ -364,7 +367,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 any(), any(), any(), any());
     }
 
-    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition) {
+    private Single<WorkflowData> mockWorkflowBlob(boolean addMpfToTransition, boolean includeSubWorkflow) {
         WorkflowData workflowData = new WorkflowData();
         workflowData.setBaseStates(new ArrayList<>());
         workflowData.setObjectTypeId("mockObjectTypeId");
@@ -377,7 +380,9 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
             transitionList.get(0).messageService = "IBetThisServiceDoesn'tEvenWork";
             transitionList.get(0).messageTypeFqn = "NotMYType";
         }
-        workflowData.setSubWorkflow(mockSubworkflowBlob());
+        if(includeSubWorkflow) {
+            workflowData.setSubWorkflow(mockSubworkflowBlob());
+        }
         workflowData.setTransitions(transitionList);
         workflowData.setDescription("mockTransition");
         return Single.just(workflowData);
@@ -393,9 +398,13 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         subWorkflowData.setObjectTypeFqn("mockApp:mockObjectTypeId:v1");
         subWorkflowData.setConnectedSolution("mockConnectedSolution");
         customTransitionList.add(
-                new SubWorkflowData.CustomTransition("subWhatever", "subNext",
+                new SubWorkflowData.CustomTransition(null, "subNext",
                         "nosegddf", "who", "subHelp", "whatever",
-                        "next", conditionCodeSnippet, transitionSnippet, "mockOwnerId"));
+                        "whatever", conditionCodeSnippet, transitionSnippet, "mockOwnerId"));
+        customTransitionList.add(
+                new SubWorkflowData.CustomTransition("subWhatever", "subNextNext",
+                        "nosegddf", "who", "subHelp", "whatever",
+                        "whatever", conditionCodeSnippet, transitionSnippet, "mockOwnerId"));
         subWorkflowData.setCustomTransitions(customTransitionList);
         return subWorkflowData;
     }

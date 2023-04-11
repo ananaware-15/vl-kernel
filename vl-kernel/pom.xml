@@ -257,6 +257,23 @@
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>${checkstyle.maven.version}</version>
             </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.0.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+                        </manifest>
+                        <manifestEntries>
+                            <Version>${project.version}</Version>
+                            <BuildNumber>${tracelink.buildnum}</BuildNumber>
+                            <GitHash>${buildNumber}</GitHash>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
         </plugins>
 
         <pluginManagement>

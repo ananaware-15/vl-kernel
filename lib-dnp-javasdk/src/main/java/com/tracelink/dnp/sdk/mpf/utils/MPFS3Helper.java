@@ -498,7 +498,7 @@ public class MPFS3Helper {
                     if (!isEmpty) {
                         Object currentFieldValue = payload.get(fieldNames.get(0));
                         if (currentFieldValue instanceof String) {
-                            return generateUrlAndCopyFileIfNeeded(fieldNames, fieldPathKey, payload, messageKey, index,
+                            return updateToUriAndCopyFileIfNeeded(fieldNames, fieldPathKey, payload, messageKey, index,
                                     logger, isUri, currentFieldValue, message);
                         } else {
                             return traverseToFindUrl(fieldNames, fieldPathKey, messageKey, index, logger, isUri,
@@ -604,7 +604,7 @@ public class MPFS3Helper {
      * @param currentFieldValue Object representing current field which is an array
      * @return List of pairs of File Name and its pre-signed URL
      */
-    private Completable generateUrlAndCopyFileIfNeeded(List<String> fieldNames, String fieldPathKey,
+    private Completable updateToUriAndCopyFileIfNeeded(List<String> fieldNames, String fieldPathKey,
                                                        Map<String, Object> payload, String messageKey,
                                                        int index, ContextLogger logger, boolean isUri,
                                                        Object currentFieldValue,
@@ -623,7 +623,8 @@ public class MPFS3Helper {
                                             + "] is already in MPF's STATIC s3, but the message is multi region, so the"
                                             + " file will be copied into the TRANSFER bucket");
                                     return copyMultiRegionFileFromUrlAndUpdateMessageSize(fieldPathKey, logger,
-                                            message, presSignedUrl, getFileName(fieldPathKey, index));
+                                            message, presSignedUrl, getFileName(fieldPathKey, index), fieldNames.get(0),
+                                            payload);
                                 } else {
                                     return replaceUrlWithUri(fieldNames, payload, logger, message, uri);
                                 }
@@ -684,7 +685,7 @@ public class MPFS3Helper {
         return mpfS3Client.copyPresignedUrl(presSignedUrl, localKey,
                         message.getContext().getPublishingOwnerId(), false)
                 .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, logger);
+                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKey, logger);
                     message.increaseTotalMessageSize(contentLength);
                 })
                 .flatMapCompletable(contentLength -> {
@@ -724,13 +725,18 @@ public class MPFS3Helper {
      */
     private Completable copyMultiRegionFileFromUrlAndUpdateMessageSize(String fieldPathKey, ContextLogger logger,
                                                                        Message message, String presSignedUrl,
-                                                                       String fileName) {
-        return copyMultiRegionFileFromUrl(message, presSignedUrl, generateDestinationS3KeyForPresignedUrl(fileName,
-                message.createS3TransferMessageKeyForSelf(), message))
-                .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, logger);
-                    message.increaseTotalMessageSize(contentLength);
-                }).ignoreElement();
+                                                                       String fileName, String fieldName,
+                                                                       Map<String, Object> payload) {
+        return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(fileName,
+                        message.createS3TransferMessageKeyForSelf(), message))
+                .flatMapCompletable(finalKey -> copyMultiRegionFileFromUrl(message, presSignedUrl, finalKey)
+                        .flatMapCompletable(contentLength -> {
+                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true,
+                                    finalKey, logger);
+                            message.increaseTotalMessageSize(contentLength);
+                            payload.put(fieldName, finalKey);
+                            return Completable.complete();
+                        }));
     }
 
     /**
@@ -752,12 +758,14 @@ public class MPFS3Helper {
      * @param fieldPath             Path to the field in the payload
      * @param messageProcessingId   Message processing ID
      * @param isMultiRegion         indicate if the copy was to the static or transfer bucket
+     * @param uri                   URI file was saved at
      * @param logger                Context Logger
      */
-    private void logCopySuccess(String fieldPath, String messageProcessingId, boolean isMultiRegion,
+    private void logCopySuccess(String fieldPath, String messageProcessingId, boolean isMultiRegion, String uri,
                                 ContextLogger logger) {
         logger.debug(() -> String.format("Successfully copied file at path %s for message with messageProcessingId %s "
-                + "to the %s bucket", fieldPath, messageProcessingId, isMultiRegion ? "TRANSFER" : "STATIC"));
+                + " and URI: %s to the %s bucket",
+                fieldPath, messageProcessingId, uri, isMultiRegion ? "TRANSFER" : "STATIC"));
     }
 
     /**

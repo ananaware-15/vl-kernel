@@ -123,7 +123,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                         updatedStateMap)
                                         .flatMap(conditions -> {
                                             if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
-                                                    || StringUtils.equals(BEGIN_STATE,
+                                                    || !StringUtils.equals(BEGIN_STATE,
                                                     mfStatus.getCurrentBaseState())) {
                                                 return createSubConditions(context, conditions, message, mfStatus,
                                                         updatedStateMap)

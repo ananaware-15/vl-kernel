@@ -142,10 +142,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return single list of successful conditions
      */
     private Single<List<CommonConditionV1>> evaluateSubTransitionConditions(DnpContextRx context,
-                                                Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
-                                                TLMessageFlowState mfStatus, List<CommonConditionV1> conditions,
-                                                SingleMessage<? extends TLObject> message,
-                                                Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+                                        Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
+                                        TLMessageFlowState mfStatus, List<CommonConditionV1> conditions,
+                                        SingleMessage<? extends TLObject> message,
+                                        Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
                 && !StringUtils.equals(BEGIN_STATE,
                 mfStatus.getCurrentBaseState())) {
@@ -340,7 +340,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             TLMessageFlowState mfStatus) {
         if (Objects.isNull(workflow.getSubWorkflow())) {
             return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
-                                    StringUtils.equals(condition.getData().getFromState().getBaseState(), transition.fromBaseState)
+                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                            transition.fromBaseState)
                                             && StringUtils.equals(
                                             condition.getData().getToState().getBaseState(), transition.toBaseState))
                             .findAny().get())

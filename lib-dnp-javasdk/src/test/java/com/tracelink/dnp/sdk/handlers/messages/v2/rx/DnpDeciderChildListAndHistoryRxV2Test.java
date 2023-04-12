@@ -272,7 +272,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             S3TypeEnum.TRANSFER));
                 });
-        System.out.println("Targeting key: " + message.getS3MessageKey());
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(message.getS3MessageKey())))
                 .thenReturn(Single.just(message.getS3MessageKey()));
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(parentDeciderMessage.getS3MessageKey())))

@@ -182,8 +182,7 @@ public class MPFS3Helper {
     private Single<String> getMPFMessageFromS3(String s3MessageKey,
                                               String s3VersionId,
                                               ContextLogger messageLogger) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> mpfS3Client.readV2MessageFromS3(s3MessageKey, s3VersionId))
+        return mpfS3Client.readV2MessageFromS3(s3MessageKey, s3VersionId)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils

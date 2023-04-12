@@ -409,7 +409,7 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
+    private String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(sourceS3Key)

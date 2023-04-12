@@ -347,34 +347,6 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishV2SameRegionFactSuccessTest() {
-        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
-                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
-        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
-                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        Message outgoingMessage = s3MessageCaptor.getValue();
-        assertEquals(FACT_MESSAGE_TYPE, outgoingMessage.getMessageType());
-        assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
-        assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
-    }
-
-    @Test
-    public void publishV2FactWithInvalidDestinationRegionTest() {
-        try {
-            spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
-                    new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
-                    .orElseThrow(e -> e);
-            fail("Error scenario did not produce an error");
-        } catch (IllegalArgumentException exception) {
-            assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
-        } catch (Throwable throwable) {
-            fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
-        }
-        Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture(),
-                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-    }
-
-    @Test
     public void publishV2MultiRegionFactWithProcessNetworkIdSuccessTest() {
         String pnwId = "testPnwId";
         spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new HelloRequest(),
@@ -429,6 +401,34 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         assertNull(savedOutboundMessage.getDestinationTLRegion());
         assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+    }
+
+    @Test
+    public void publishV2SameRegionFactSuccessTest() {
+        spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
+                new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
+        Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        assertEquals(FACT_MESSAGE_TYPE, outgoingMessage.getMessageType());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
+        assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
+    }
+
+    @Test
+    public void publishV2FactWithInvalidDestinationRegionTest() {
+        try {
+            spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
+                    new AdminMessageOptions().withDestinationRegion(CURRENT_AWS_REGION))
+                    .orElseThrow(e -> e);
+            fail("Error scenario did not produce an error");
+        } catch (IllegalArgumentException exception) {
+            assertEquals(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION), exception.getMessage());
+        } catch (Throwable throwable) {
+            fail("Error scenario produced different error than expected. Error has message " + throwable.getMessage());
+        }
+        Mockito.verify(adapter, never()).uploadMessageToS3(s3MessageCaptor.capture(),
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test

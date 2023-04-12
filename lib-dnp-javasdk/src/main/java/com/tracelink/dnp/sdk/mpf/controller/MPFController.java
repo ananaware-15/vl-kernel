@@ -359,8 +359,8 @@ public class MPFController {
             } else {
                 // For facts, it could also have a destination service if it's a retry instead of the first time publish
                 messageServices = Optional.ofNullable(messageAdapter.getMessageService())
-                       .map(Set::of)
-                       .orElseGet(Set::of);
+                        .map(Set::of)
+                        .orElseGet(Set::of);
             }
             return Observable.fromIterable(messageServices)
                     .flatMapSingle(messageService -> includePrefixForFQN(messageAdapter, messageService))

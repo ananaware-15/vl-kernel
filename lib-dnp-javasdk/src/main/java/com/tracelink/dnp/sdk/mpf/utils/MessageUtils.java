@@ -105,8 +105,6 @@ public class MessageUtils {
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
     public static final String TIMER_MESSAGE_PAYLOAD_SCHEMA = "message-service-manager:timerMessagePayload:";
     public static final String ERROR_MESSAGE_PAYLOAD_SCHEMA = "environment-manager:mpfErrorPayload:";
-    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
-    public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
 
     private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
     private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";

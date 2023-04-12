@@ -975,6 +975,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
             disableTranslation = true
     )
     public static class DisableTranslateActivity implements TLActivityMessageHandlerRxV2<TLObject> {
+
         @Override
         public Single<TLActivityReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;

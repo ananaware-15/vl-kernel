@@ -13,11 +13,19 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -78,10 +86,37 @@ public class VerticleMessengerTest {
         assertThat(unsub, is(false));
     }
 
+    @Test
+    public void testMultiThreadUnsubscribe() throws InterruptedException {
+        int count = 10000;
+        ExecutorService executor = Executors.newFixedThreadPool(1024);
+
+        // Create a bunch of subscriptions at the same time
+        List<String> subs = IntStream.range(0, count)
+                .mapToObj(i -> CompletableFuture.supplyAsync(() -> multiSubscribe(i), executor))
+                .map(CompletableFuture::join)
+                .collect(Collectors.toList());
+
+        // Unsubscribe at the same time
+        subs.forEach(sub -> executor.submit(() -> messenger.unsubscribe(sub)));
+        executor.shutdown();
+        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+    }
+
+    private String multiSubscribe(int idx) {
+        return idx % 2 == 0
+                ? messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback)
+                : messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::callback2);
+    }
+
     private Completable callback(JsonObject data) {
         return Completable.fromAction(() -> {
             subCount.incrementAndGet();
             subData.set(data);
         });
+    }
+
+    private Completable callback2(JsonObject data) {
+        return Completable.fromAction(subCount::incrementAndGet);
     }
 }

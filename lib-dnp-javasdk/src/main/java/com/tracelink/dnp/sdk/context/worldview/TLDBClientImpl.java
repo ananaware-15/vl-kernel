@@ -37,6 +37,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Map;
@@ -374,12 +375,13 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
-    protected Single<Map<Pair<String, String>, TLCustomizationCache.Customization>>
-                            getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
+    protected Single<Map<Triple<String, String, String>, TLCustomizationCache.Customization>>
+                            getCustomization(String solutionId, List<Pair<String, String>> schemaIds,
+                                             ContextLogger contextLogger) {
         return redisClient
             .init()
-            .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
-                contextLogger))
+            .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIds,
+                    client, contextLogger))
             .onErrorResumeNext(Single::error);
     }
 

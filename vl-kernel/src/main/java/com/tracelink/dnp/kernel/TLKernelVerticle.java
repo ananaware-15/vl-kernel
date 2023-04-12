@@ -7,17 +7,16 @@ import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
-import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleManifestTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.EnvironmentManagerRuntimeDeploymentDefinitionV2;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeApplicationDefinitionTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeModuleInformationTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.RuntimeModuleManifestTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
@@ -567,7 +566,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .stream()
                         .flatMap(Collection::stream)
                         .filter(DeployConfigUtil::isAppConfigValid)
-                        .map(DeployConfigUtil::createModuleContexts)
+                        .map(applicationConfig -> DeployConfigUtil.createModuleContexts(applicationConfig,
+                                deploymentConfig.getDeploymentName()))
                         .flatMap(Collection::stream)
                         .collect(Collectors.toList());
 
@@ -669,29 +669,34 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageClientRegistry.getProvider().getClient()
                 .flatMapCompletable(client ->
                         Completable.defer(() -> {
-                            messageType.set(client.getMpfVersion() == MPFVersion.V2
-                                    ? "environment-manager:msg-runtime-startup-complete:v2"
-                                    : "environment-manager:msg-runtime-startup-complete:v1");
+                            List<String> runtimeStartupMsgTypes = List.of(
+                                    "environment-manager:msg-runtime-startup-complete:v2",
+                                    "environment-manager:msg-runtime-startup-complete:v3");
+                            return Flowable.fromIterable(runtimeStartupMsgTypes)
+                                    .serialize()
+                                    .flatMapCompletable(startupMsgType -> {
+                                        HeaderContextV2 headerContext = new HeaderContextV2()
+                                                .withTimestamp(utcNow())
+                                                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                                .withAuthzToken("");
 
-                            HeaderContextV2 headerContext = new HeaderContextV2()
-                                    .withTimestamp(utcNow())
-                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                                    .withAuthzToken("");
-
-                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                                    .withEventName(StringUtils.EMPTY)
-                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
-                                    .withDataspace("default")
-                                    .withContext(headerContext);
-
-                            kernelLogger.info("Runtime startup message [{}] ({}) : {}",
-                                    messageType.get(),
-                                    client.getMpfVersion(),
-                                    payload);
-                            return client.publishFactUnsafe(header, messageType.get(), payload);
+                                        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                                                .withEventName(StringUtils.EMPTY)
+                                                .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                                                .withDataspace("default")
+                                                .withContext(headerContext);
+                                        messageType.set(startupMsgType);
+                                        kernelLogger.info("Runtime startup message [{}] ({}) : {}",
+                                                messageType.get(),
+                                                client.getMpfVersion(),
+                                                payload);
+                                        return client.publishFactUnsafe(header, messageType.get(), payload)
+                                                .doOnComplete(() -> kernelLogger
+                                                        .info("Published startup message [{}]", messageType.get()))
+                                                .retryWhen(retry);
+                                    });
                         })
-                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
-                        .retryWhen(retry))
+                )
                 .subscribeOn(Schedulers.io())
                 .subscribe();
     }
@@ -735,11 +740,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath + "]", ex));
     }
 
-    private EnvironmentManagerRuntimeDeploymentDefinitionV1 buildRuntimeDeploymentMessage(
+    private EnvironmentManagerRuntimeDeploymentDefinitionV2 buildRuntimeDeploymentMessage(
             List<DeploymentData> deploymentDataList) {
 
-        EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
-                new EnvironmentManagerRuntimeDeploymentDefinitionV1()
+        EnvironmentManagerRuntimeDeploymentDefinitionV2 runtimeDeploymentDefinition =
+                new EnvironmentManagerRuntimeDeploymentDefinitionV2()
                         .withData(new Data()
                                 .withDeploymentName(deploymentConfig.getDeploymentName())
                                 .withDeploymentTag(deploymentConfig.getDeploymentTag()));
@@ -749,7 +754,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         deploymentDataList.forEach(dd -> {
             var moduleContext = dd.getModuleContext();
-
             var appDefOpt = applications.stream()
                     .filter(app -> app.getApplicationIdentifier().equals(moduleContext.getApplicationId()))
                     .findFirst();
@@ -771,7 +775,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 moduleInformationList = modManifestOpt.get().getModuleInformation();
             } else {
                 RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
-                            .withManifestIdentifier(moduleContext.getManifestId());
+                        .withManifestIdentifier(moduleContext.getManifestId())
+                        .withProjectIdentifier(moduleContext.getProjectId());
                 appDef.getManifests().add(moduleManifest);
                 moduleInformationList = moduleManifest.getModuleInformation();
             }

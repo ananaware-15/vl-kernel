@@ -135,7 +135,7 @@ public class CircuitBreakerProxyTest {
         Mockito.verify(logger).trace(msgCaptor.capture(), arg0Captor.capture(), arg1Captor.capture());
 
         assertThat(msgCaptor.getValue(), is("Invoking {} proxy for method {}"));
-        assertThat(arg0Captor.getValue(), is("TLDB"));
+        assertThat(arg0Captor.getValue(), is("tldb"));
         assertThat(arg1Captor.getValue(), is("getOne"));
 
         // Verify proxy can operate as pass-through
@@ -166,7 +166,7 @@ public class CircuitBreakerProxyTest {
         Mockito.verify(logger).trace(msgCaptor.capture(), arg0Captor.capture(), arg1Captor.capture());
 
         assertThat(msgCaptor.getValue(), is("Invoking {} proxy for method {}"));
-        assertThat(arg0Captor.getValue(), is("TLDB"));
+        assertThat(arg0Captor.getValue(), is("tldb"));
         assertThat(arg1Captor.getValue(), is("getOneLatest"));
     }
 
@@ -179,6 +179,6 @@ public class CircuitBreakerProxyTest {
 
     private static void checkDisplayName(Object target) {
         TLCircuitBreaker circuitBreaker = getCircuitBreaker(target);
-        assertThat(circuitBreaker.getDisplayName(), is("TLDB"));
+        assertThat(circuitBreaker.getDisplayName(), is("tldb"));
     }
 }

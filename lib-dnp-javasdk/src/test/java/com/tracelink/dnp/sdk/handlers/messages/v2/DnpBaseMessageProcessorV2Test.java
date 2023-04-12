@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
@@ -27,7 +33,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -38,8 +43,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-
-import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -64,6 +67,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message);
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;
+    private DnpNotificationProcessorRxV2 processor;
 
     @Before
     public void beforeEach() {
@@ -83,6 +87,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
+        processor = createProcessor(new MessageHandlerV2());
     }
 
     @Test
@@ -93,7 +98,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         String name = "testDecodePayloadPojo";
         String payload = String.format("{\"name\":\"%s\"}", name);
 
-        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
         processor.decodeAndValidatePayload(intermediateMessageV2, payload)
                 .doOnSuccess(msg -> {
                     assertThat(msg.getDecodedPayload(), is(instanceOf(TestMpfMessageV2.class)));
@@ -113,7 +117,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         String name = "testDecodePayloadJson";
         String payload = String.format("{\"name\":\"%s\"}", name);
 
-        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
         processor.decodeAndValidatePayload(intermediateMessageV2, payload)
                 .doOnSuccess(msg -> {
                     assertThat(msg.getDecodedPayload(), is(instanceOf(TLJsonObject.class)));
@@ -129,7 +132,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     public void testPopulateLogger() {
         PowerMockito.mockStatic(PojoSchemaUtils.class);
         PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
-        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)
                 .doOnSuccess(msg -> {
                     assertThat(msg.getContextLogger().getName(),

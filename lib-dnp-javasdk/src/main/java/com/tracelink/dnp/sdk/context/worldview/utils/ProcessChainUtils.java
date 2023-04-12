@@ -66,7 +66,7 @@ public class ProcessChainUtils {
     public static String extractSubType(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SUB_TYPE);
-            if (node != null) {
+            if (node != null && !node.isNull()) {
                 return jsonNode.get(JsonAttributes.SUB_TYPE).asText();
             }
             return null;
@@ -290,7 +290,6 @@ public class ProcessChainUtils {
 
         return Try.of(() -> {
             WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-
             Map<FactGenerator.Action, List<String>> map = tldbWriteBatch.getJsonMap();
             for (FactGenerator.Action action : map.keySet()) {
                 if (action.equals(FactGenerator.Action.DELETE)) {

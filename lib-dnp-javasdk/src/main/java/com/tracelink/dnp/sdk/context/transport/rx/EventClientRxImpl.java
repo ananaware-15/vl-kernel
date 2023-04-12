@@ -3,9 +3,11 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -18,8 +20,8 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
         super(builder);
     }
 
-    public EventClientRxImpl(EventClientRx client, ContextLogger logger) {
-        super((EventClientRxImpl) client, logger);
+    public EventClientRxImpl(EventClientRx client, Headers headers, ContextLogger logger) {
+        super((EventClientRxImpl) client, (HeadersImpl) headers, logger);
     }
 
     /**

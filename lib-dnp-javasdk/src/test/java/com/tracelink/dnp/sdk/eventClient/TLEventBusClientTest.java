@@ -33,14 +33,16 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.spi.cluster.ClusterManager;
@@ -60,6 +62,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
@@ -75,7 +78,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -88,6 +90,8 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -108,6 +112,7 @@ public class TLEventBusClientTest {
     private ContextLogger contextLogger;
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private String deploymentId;
+    private static RedisClient redisClient;
 
     @BeforeClass
     public static void before() throws IOException {
@@ -136,7 +141,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions)
-                .doOnEvent((ign, ex) -> System.out.println("***** " + ign + " : " + ex))
+                .doOnError(Throwable::printStackTrace)
                 .blockingGet();
 
         // Force this new Vertx instance to be used
@@ -145,6 +150,9 @@ public class TLEventBusClientTest {
 
         Try.run(() -> FieldUtils.writeDeclaredStaticField(TLDBDelegatorsCache.class, "initialized", false, true));
         TLDBDelegatorsCache.getInstance().init(vertx);
+
+        redisClient = mock(RedisClient.class);
+        RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
     }
 
     @AfterClass
@@ -232,10 +240,14 @@ public class TLEventBusClientTest {
                         .filter(entry -> entry.getKey().startsWith("events/demo:")
                                 || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
-                .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger)
                         .appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
+
+        doReturn(Single.just(redisClient))
+                .when(redisClient).init();
+        Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     @After
@@ -288,6 +300,8 @@ public class TLEventBusClientTest {
      */
     @Test
     public void testExceptionInSend() {
+        System.out.println(">>> testExceptionInSend");
+
         HelloSchema req = new HelloSchema().withMessage("I am sent using RX");
 
         String topic = "demo:npe-request:v1";
@@ -297,6 +311,8 @@ public class TLEventBusClientTest {
 
     @Test
     public void testCircuitBreakerSlowHandler() {
+        System.out.println(">>> testCircuitBreakerSlowHandler");
+
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
         HelloSchema req;
@@ -332,6 +348,8 @@ public class TLEventBusClientTest {
 
     @Test
     public void testCircuitBreakerHandlerErrors() {
+        System.out.println(">>> testCircuitBreakerHandlerErrors");
+
         String topic = "demo:error-request:v1";
         DnpContextRx context = getContext(topic);
         HelloSchema req;
@@ -374,7 +392,7 @@ public class TLEventBusClientTest {
                 .doOnSuccess(doOnSuccess::accept)
                 .doOnError(Throwable::printStackTrace)
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -392,7 +410,7 @@ public class TLEventBusClientTest {
                     }
                 })
                 .test()
-                .awaitDone(30, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertError(ex -> {
                     assertThat(ex.getMessage(), not(containsString(exceptionClass.getName())));
                     return exceptionClass.isInstance(ex);

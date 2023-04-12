@@ -50,6 +50,8 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -156,7 +158,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PrepareForTest({MPFKafkaConsumer.class, WorldviewClientRxImpl.class, ClassLoader.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaConsumer.class, SMClientRxFactory.class, JsonSchemaManager.class,
         MPFController.class, MPFKafkaProducer.class, TLAuthzTokenFactory.class, LivenessManager.class,
-        TLLauncher.class})
+        TLLauncher.class, RedisClientHolder.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -419,6 +421,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mpfKafkaConsumer = new MPFKafkaConsumer(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry),
                 consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
+
+        mockStatic(RedisClientHolder.class);
+        redisClient = PowerMockito.mock(RedisClient.class);
+        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
+                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
     }
 
     @Test

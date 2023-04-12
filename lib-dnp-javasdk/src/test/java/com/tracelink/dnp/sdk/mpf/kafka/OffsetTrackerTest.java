@@ -197,7 +197,7 @@ public class OffsetTrackerTest {
     public static List<Triple<KafkaConsumerRecord<String, String>, String, String>> getMockKafkaConsumerRecordsV2(int initialOffset, int numberOfRecords) {
         var consumerRecords = LongStream.rangeClosed(initialOffset, initialOffset + numberOfRecords - 1).mapToObj(offset -> {
             String messageProcessingId = Guid.type1();
-            return Triple.of(MPFControllerTest.getMockKafkaConsumerRecordV2(Json.encode(createMockV2Message(messageProcessingId, contextLogger)),
+            return Triple.of(MPFControllerTest.getMockKafkaConsumerRecordV2(Json.encode(createMockV2Message(contextLogger)),
                     offset).recordAt(0), messageProcessingId, DECIDER_MESSAGE_TYPE);
 
         }).collect(Collectors.toList());

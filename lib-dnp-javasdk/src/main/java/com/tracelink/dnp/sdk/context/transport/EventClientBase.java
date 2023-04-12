@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.prefixlookup.exception.PrefixNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.Netwo
 import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -59,6 +61,9 @@ public class EventClientBase {
     private static final String HEADER_VERSION_FIELD = "headerVersion";
     public static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     public static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    public static final String MESSAGEFLOW_MAIN_HANDLER_MESSAGE = "*:workflow-manager:generic-message-flow:v1";
+    public static final String MESSAGEFLOW_TRANSITION_HANDLER_MESSAGE =
+            "workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
@@ -87,9 +92,9 @@ public class EventClientBase {
         this.moduleContext = builder.getModuleContext();
     }
 
-    protected EventClientBase(EventClientBase client, ContextLogger logger) {
+    protected EventClientBase(EventClientBase client, HeadersImpl headers, ContextLogger logger) {
         this.vertx = client.vertx;
-        this.header = client.header;
+        this.header = headers.getRequestHeader();
         this.logger = logger;
         this.utils = new EventUtils(client.utils, logger);
         this.prefixLookupManager = client.prefixLookupManager;

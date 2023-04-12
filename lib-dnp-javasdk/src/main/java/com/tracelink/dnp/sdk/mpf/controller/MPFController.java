@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.controller;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -20,8 +21,8 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
@@ -33,10 +34,16 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
-
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -47,12 +54,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-import io.micrometer.core.instrument.Counter;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
@@ -70,6 +71,7 @@ public class MPFController {
     private final MPFKafkaConfig config;
     private final MPFS3Client mpfs3Client;
     private final TLMessagePipelineManager pipelineManager;
+    private final String appName;
 
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
@@ -86,6 +88,7 @@ public class MPFController {
     public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
         this.pipelineManager = pipelineManager;
+        this.appName = pipelineManager.getModuleContext().getAppName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
         this.mpfs3Client = mpfs3Client;
@@ -137,7 +140,9 @@ public class MPFController {
                 .flatMap(MessageAdapter::captureKafkaThrottleMetric)
                 .flatMap(messageAdapter -> updateRecordWithMessageId(messageAdapter, consumerRecord, offsetTracker))
                 .observeOn(Schedulers.io())
-                .map(this::checkIfNeedToBeSkipped)
+                .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
+                        .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
+                        .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
                         // skip the record
@@ -239,7 +244,7 @@ public class MPFController {
             //Only need to check the first message type because if there is an error there
             //will only be one message in the list.
             String messageType = messageAdapter.getMessageType();
-            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, pipelineManager.getModuleContext().getAppName())
+            if (MPFErrorHandlingUtil.isErrorMessageType(messageType, appName)
                     && StringUtils.isEmpty(outputMessages.get(0).getTopicName())) {
                 messageAdapter.getMessageLogger()
                         .warn("No dead letter has been configured, the message will be just committed");
@@ -257,18 +262,20 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
+     * @param messageFlowServicesArray string of message services array for message flows
      * @return message adapter to continue rx java processing
      */
-    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter) {
+    private MessageAdapter checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
         String messageService = messageAdapter.getMessageService();
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)) {
-            //TODO TL-3083 Add logic to skip message if service isn't linked to application via
-            // applicationProvidesWorkflowMessageService
-            // For now, never skip message flow messages and try to process them.
+        if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))
+                && !StringUtils.contains(messageFlowServicesArray, messageService)) {
+            messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
+                    messageService);
+            messageAdapter.setSkipMessage(true);
         } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
@@ -484,7 +491,6 @@ public class MPFController {
     private Single<Pair<String, String>> includePrefixForFQN(MessageAdapter messageAdapter,
                                                              String messageServiceName) {
         String messageType = messageAdapter.getMessageType();
-        String appName = pipelineManager.getModuleContext().getAppName();
         String owner = messageAdapter.getContextualOwner();
 
         return PropertiesUtils.disableRouting()
@@ -523,7 +529,7 @@ public class MPFController {
 
         return PropertiesUtils.disableRouting()
                 ? Single.just(Pair.of(messageAdapter.getMessageService(), owner))
-                : prefixLookupManager.getErrorMsgHandlerPrefix(pipelineManager.getModuleContext().getAppName(), owner,
+                : prefixLookupManager.getErrorMsgHandlerPrefix(appName, owner,
                         messageAdapter.getMessageService(), pipelineManager.getModuleContext().getPrefix(),
                         messageAdapter.getDefaultMessageHandlerOwner())
                 .map(pair -> Pair.of(pair.getLeft()
@@ -547,5 +553,26 @@ public class MPFController {
             return Maybe.just(Pair.of(message.getMessageProcessingId(), message.getMessageType()));
         }
         return Maybe.empty();
+    }
+
+    /**
+     * Checks redis for message flow message services connected to application.
+     *
+     * @param redisClient - redis client
+     * @param applicationName - application name
+     * @param logger - logger
+     * @return String of message services array
+     */
+    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
+                                                                ContextLogger logger) {
+        logger.debug("Checking message services for " + applicationName);
+        return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
+                .onErrorResumeNext(err -> {
+                    if (!(err instanceof KeyNotFoundException)) {
+                        logger.error("Error encountered retrieving message flow services from redis "
+                                + "for application: " + applicationName, err);
+                    }
+                    return Single.just("");
+                });
     }
 }

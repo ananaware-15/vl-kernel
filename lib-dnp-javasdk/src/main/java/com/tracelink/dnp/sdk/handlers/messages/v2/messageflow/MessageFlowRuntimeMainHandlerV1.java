@@ -3,21 +3,18 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 import com.github.jknack.handlebars.internal.lang3.StringUtils;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageFlowState;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.Json;
 
-import java.util.List;
 import java.util.Objects;
 
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.Pair;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
@@ -48,7 +45,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
         context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
-        MessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
+        TLMessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         boolean startingMessageFlow = Objects.isNull(messageFlow);
         TLDeciderReturnV2 response = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
@@ -73,7 +70,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
      * @return Response body that will get sent out. Can be empty
      */
     private Single<TLRequestMessageV2> handleMessageFlowDelegation(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, MessageFlowState messageFlow,
+            DnpContextRx context, SingleMessage<? extends TLObject> message, TLMessageFlowState messageFlow,
             boolean startingMessageFlow, TLDeciderReturnV2 response) {
         //DEFAULT BEHAVIOR: Received Decider response from Runtime Transition Handler or BSTPA.
         // Forward to Runtime Transition Handler to continue the message flow until END_OF_WORKFLOW returns.
@@ -109,7 +106,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
      * @param deciderMessage    TLRequestMessage To Be Returned
      * @return Single TLRequestMessage
      */
-    private Single<TLRequestMessageV2> checkEndOfWorkflow(DnpContextRx context, MessageFlowState messageFlowState,
+    private Single<TLRequestMessageV2> checkEndOfWorkflow(DnpContextRx context, TLMessageFlowState messageFlowState,
                                                           TLRequestMessageV2 deciderMessage) {
         return workflowVersionExistsInRedis(context, redisClient, messageFlowState.getWorkflowObjectType())
                 .flatMap(workflowVersionId -> getBaseWorkflowData(context, workflowVersionId, redisClient))
@@ -126,7 +123,8 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
      * @param message Message being processed
      * @return Begin state for messageFlow
      */
-    private static MessageFlowState beginMessageFlow(DnpContextRx context, SingleMessage<? extends TLObject> message) {
+    private static TLMessageFlowState beginMessageFlow(DnpContextRx context,
+                                                       SingleMessage<? extends TLObject> message) {
         String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
         context.log().debug("MF Payload schema name: {}", payloadSchemaName);
         //Chop off the ':v1.json' in a safe way
@@ -136,7 +134,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
                 : payloadSchemaName;
         context.log().debug("MF Object type name: {}", objectType);
         //This is not a response, but first request to this handler. Initialize Begin state for the MessageFlow.
-        return new MessageFlowState().withCurrentBaseState(BEGIN_STATE)
+        return new TLMessageFlowState().withCurrentBaseState(BEGIN_STATE)
                 .withWorkflowObjectType(objectType);
     }
 }

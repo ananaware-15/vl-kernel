@@ -215,29 +215,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testRetrieveAndDecodeMessageVersionFromS3() {
-        Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
-        MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
-        Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
-        when(mpfs3Client.readV2MessageFromS3(anyString(), isNull()))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        Json.encode(message).get().getBytes())));
-
-        spiedMpfs3Helper
-                .getAndDecodeS3File(parentEntry, requestMessage.getContext().getHeaders(), true, contextLogger)
-                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
-                .doOnError(e -> System.out.println("error encountered: " + e))
-                .test()
-                .assertNoErrors()
-                .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
-        String key = MPFS3Helper.generateKey(parentEntry.getMessageProcessingId(),
-                parentEntry.getOwnerId(),
-                parentEntry.getMessageProcessingStartedTime(),
-                parentEntry.getDataspace(), S3TypeEnum.STATIC);
-        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(key), isNull());
-    }
-
-    @Test
     public void testRetrieveAndDecodeVersionedMessageFromS3() {
         Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
         MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);

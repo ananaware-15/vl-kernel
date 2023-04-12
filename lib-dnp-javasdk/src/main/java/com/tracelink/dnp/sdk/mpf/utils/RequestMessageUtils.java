@@ -315,8 +315,7 @@ public class RequestMessageUtils {
                     return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
                             parentMessageStackEntry.getMessageProcessingStartedTime(),
                             parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                    .getContextualOwner()), parentMessageStackEntry.getDataspace(),
-                            parentMessageStackEntry.getS3VersionId(), logger)
+                                    .getContextualOwner()), parentMessageStackEntry.getDataspace(), null, logger)
                     .flatMap(parentMessage -> {
                         parentMessage.getS3Details().getChildList()
                                 .add(MessageChildListEntry.convertToChildListEntry(requestMessage));

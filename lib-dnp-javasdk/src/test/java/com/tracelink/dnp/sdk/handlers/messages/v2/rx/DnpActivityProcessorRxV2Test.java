@@ -128,8 +128,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static ContextLogger logger;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfS3Helper;
-    private TransportClientRx transportClient;
-    private EventClientRx eventClient;
 
     private List<Message> capturedStaticMessages;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;

@@ -8,6 +8,9 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
+import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -15,8 +18,6 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
-
-import io.vertx.reactivex.core.Vertx;
 
 /**
  * The test class for TLActivityHandlersRepo
@@ -52,10 +53,10 @@ public class TLActivityHandlersRepoTest {
 
     @Test
     public void addRemoveAndGetTest() {
-        /*DnpActivityProcessorNonRxV1 activityProcessor = Mockito.mock(DnpActivityProcessorNonRxV1.class);
-        Mockito.when(activityProcessor.getFQN()).thenReturn("activity-processor");
+        DnpActivityProcessorJsV2 activityProcessor = Mockito.mock(DnpActivityProcessorJsV2.class);
+        Mockito.when(activityProcessor.getFQN()).thenReturn("activity-processor-js");
 
-        DnpActivityProcessorRxV1 activityProcessorRx = Mockito.mock(DnpActivityProcessorRxV1.class);
+        DnpActivityProcessorRxV2 activityProcessorRx = Mockito.mock(DnpActivityProcessorRxV2.class);
         Mockito.when(activityProcessorRx.getFQN()).thenReturn("activity-processor-rx");
 
         // Add and Get
@@ -63,16 +64,16 @@ public class TLActivityHandlersRepoTest {
         activityHandlersRepo.addMessageHandler(activityProcessorRx);
 
         Assert.assertEquals(activityHandlersRepo.getSize(), 2);
-        Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor").get(), activityProcessor);
+        Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-js").get(), activityProcessor);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-rx").get(), activityProcessorRx);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor").get() instanceof DnpActivityProcessorNonRxV1);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRxV1);
+        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-js").get() instanceof DnpActivityProcessorJsV2);
+        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRxV2);
         Assert.assertTrue(activityHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove
         activityHandlersRepo.removeMessageHandler(activityProcessorRx);
         Assert.assertEquals(activityHandlersRepo.getSize(), 1);
-        Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor").get(), activityProcessor);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").isEmpty());*/
+        Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-js").get(), activityProcessor);
+        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").isEmpty());
     }
 }

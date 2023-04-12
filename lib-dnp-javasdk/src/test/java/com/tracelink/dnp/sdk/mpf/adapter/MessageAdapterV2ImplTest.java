@@ -66,6 +66,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
@@ -89,6 +90,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -315,7 +317,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
-//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong());
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
@@ -440,7 +442,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong());
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString());
     }
 
@@ -453,7 +455,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-//        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(), anyLong());
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -482,29 +484,29 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testInitFromS3WithAdditionalFields() {
-//        Message messageWithAdditionalFields =
-//                Json.decodeValue(MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage), Message.class);
-//        incomingMessage.setPayload(null);
-//        incomingMessage.setS3Details(null);
-//        incomingMessage.setS3VersionId(null);
-//        when(mpfs3HelperImpl.getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class)))
-//                .thenReturn(Single.just(messageWithAdditionalFields));
-//        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
-//                .createAdapter(incomingMessage, pipelineManager).blockingGet());
-//        try {
-//            whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
-//        } catch (Exception ex) {
-//            fail();
-//        }
-//
-//        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
-//                .test()
-//                .awaitCount(1)
-//                .assertNoErrors()
-//                .assertResult(spiedMessageAdapter)
-//                .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
-//
-//        verify(mpfs3HelperImpl, atLeastOnce()).getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class));
+        Message messageWithAdditionalFields =
+                com.tracelink.dnp.utils.parser.Json.decodeValueRelaxed(MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage), Message.class).get();
+        incomingMessage.setPayload(null);
+        incomingMessage.setS3Details(null);
+        incomingMessage.setS3VersionId(null);
+        when(mpfs3HelperImpl.getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageWithAdditionalFields));
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage, pipelineManager).blockingGet());
+        try {
+            whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
+        } catch (Exception ex) {
+            fail();
+        }
+
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(spiedMessageAdapter)
+                .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
+
+        verify(mpfs3HelperImpl, atLeastOnce()).getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class));
     }
 
     @Test

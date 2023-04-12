@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
@@ -23,8 +24,10 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -92,6 +95,8 @@ public class MPFS3Client {
     private final String staticBucketName;
     private final String transferBucketName;
     private final ContextLogger contextLogger;
+    private final Timer getObjectAttributesTimer;
+    private final Timer s3ReadMetricTimer;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -120,6 +125,10 @@ public class MPFS3Client {
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
+        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
     }
 
     /**
@@ -421,21 +430,25 @@ public class MPFS3Client {
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullS3Key);
-        if (isNotEmpty(versionId)) {
-            builder.versionId(versionId);
-        }
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    // handle empty fullS3Key
+                    if (isEmpty(fullS3Key)) {
+                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+                    }
+                    GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                            .bucket(staticBucketName)
+                            .key(fullS3Key);
+                    if (isNotEmpty(versionId)) {
+                        builder.versionId(versionId);
+                    }
 
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+                    CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                            s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(s3ReadMetricTimer));
+                });
     }
 
     /**
@@ -445,18 +458,22 @@ public class MPFS3Client {
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(transferBucketName)
-                .key(fullS3Key);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    // handle empty fullS3Key
+                    if (isEmpty(fullS3Key)) {
+                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+                    }
+                    GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                            .bucket(transferBucketName)
+                            .key(fullS3Key);
 
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+                    CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                            s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(s3ReadMetricTimer));
+                });
     }
 
 
@@ -467,11 +484,14 @@ public class MPFS3Client {
      * @return      Single getObjectAttributesResponse
      */
     public Single<GetObjectAttributesResponse> getObjectAttributes(String key) {
-        GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
-                .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
-        CompletableFuture<GetObjectAttributesResponse> completableFuture =
-                s3AsyncClient.getObjectAttributes(request);
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
+                            .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
+                    CompletableFuture<GetObjectAttributesResponse> completableFuture =
+                            s3AsyncClient.getObjectAttributes(request);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(getObjectAttributesTimer));
+                });
     }
 }

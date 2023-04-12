@@ -515,7 +515,7 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
-     * @return Single List of a single error response message
+     * @return Single error response message
      */
     private static Single<Message> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
                                                                           Throwable err, boolean disableTranslate,

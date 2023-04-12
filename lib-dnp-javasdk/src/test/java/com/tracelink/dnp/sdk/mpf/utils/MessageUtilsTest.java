@@ -11,7 +11,6 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -28,7 +27,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -93,17 +91,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
-
-    private static final String MESSAGE_TYPE_1 = "messageType1";
-    private static final String MESSAGE_TYPE_2 = "messageType2";
-    private static final String MESSAGE_SERVICE = "messageService";
-    private static final String KEY_ID = "keyID";
-    private static final String TEST_SCHEMA = "testSchema";
-    private static final String MPF_ID_1 = "mpfId1";
-    private static final long CONSUMED_TIME = 1L;
-    private static final long PROCESS_TIME = 10L;
-    private static final long PUBLISH_TIME = 11L;
-    private static final int SEQUENCE_NUMBER = 1;
     private static DnpContextRx context;
 
     @BeforeClass
@@ -579,22 +566,5 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
             fail();
         } catch (Exception ignored) {
         }
-    }
-
-    private MPFHeaderInternal getHeader() {
-        var header = new MPFHeaderInternal();
-        header.setDestinationMessageService(MESSAGE_SERVICE);
-        header.setInputMessageType(MESSAGE_TYPE_1);
-        header.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
-        header.setMessageKeyId(KEY_ID);
-        header.setNeedSkip(false);
-        header.setPayloadSchemaName(TEST_SCHEMA);
-        return header;
-    }
-
-    private DNPMessageHeaderInternal getMessageHeader() {
-        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
-        messageHeader.setPublishingAppName("test-app");
-        return messageHeader;
     }
 }

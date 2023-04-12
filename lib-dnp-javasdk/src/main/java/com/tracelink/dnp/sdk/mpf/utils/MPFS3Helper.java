@@ -56,11 +56,9 @@ public class MPFS3Helper {
     public static final String UTC_TIMEZONE_ID = "Etc/UTC";
     public static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
-    private final Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
-    private final Timer getObjectAttributesTimer;
     private final MPFS3Client mpfS3Client;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Failed to copy presignedUrl for field [%s] of payload with schema name %s";
@@ -86,11 +84,9 @@ public class MPFS3Helper {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
-        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
     }
 
     /**
@@ -136,10 +132,19 @@ public class MPFS3Helper {
                                                                         String dataspace,
                                                                         long messageProcessingStartedTime,
                                                                          String s3VersionId) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> readV2MessageFromS3(s3ObjectId, ownerId, messageProcessingStartedTime,
-                        dataspace, s3VersionId)
-                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)));
+        return Single.fromCallable(() -> {
+            // handle empty relativeKey, ownerId, or processingStartedTime
+            if (isEmpty(s3ObjectId)) {
+                return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+            }
+            if (isEmpty(ownerId)) {
+                return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
+            }
+            if (messageProcessingStartedTime < 1) {
+                return Single.error(new IllegalArgumentException("processingStartedTime cannot be empty"));
+            }
+            return generateKey(s3ObjectId, ownerId, messageProcessingStartedTime, dataspace, S3TypeEnum.STATIC);
+        }).flatMap(key -> mpfS3Client.readV2MessageFromS3((String) key, s3VersionId));
     }
 
     /**
@@ -180,41 +185,13 @@ public class MPFS3Helper {
                                               String s3VersionId,
                                               ContextLogger messageLogger) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample -> mpfS3Client.readV2MessageFromS3(s3MessageKey, s3VersionId)
-                        .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
+                .flatMap(sample -> mpfS3Client.readV2MessageFromS3(s3MessageKey, s3VersionId))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return responseString;
                 });
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedTime the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @param versionId             the version id of the message object in s3 to read
-     * @return Single of GetObjectResponse
-     */
-    private Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        long processingStartedTime, String dataspace,
-                                                                        String versionId) {
-        // handle empty relativeKey, ownerId, or processingStartedTime
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (processingStartedTime < 1) {
-            return Single.error(new IllegalArgumentException("processingStartedTime cannot be empty"));
-        }
-        String fullKey = generateKey(keyRelative, ownerId, processingStartedTime, dataspace, S3TypeEnum.STATIC);
-        return mpfS3Client.readV2MessageFromS3(fullKey, versionId);
     }
 
 
@@ -648,12 +625,11 @@ public class MPFS3Helper {
         logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
-        return Single.fromCallable(Timer::start)
-                .flatMapCompletable(sample -> mpfS3Client.getObjectAttributes(uri)
-                        .flatMapCompletable(attrResp -> {
-                            message.increaseTotalMessageSize(attrResp.objectSize());
-                            return Completable.complete();
-                        }).doOnEvent((err) -> sample.stop(getObjectAttributesTimer)));
+        return mpfS3Client.getObjectAttributes(uri)
+                .flatMapCompletable(attrResp -> {
+                    message.increaseTotalMessageSize(attrResp.objectSize());
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -736,19 +712,15 @@ public class MPFS3Helper {
                                                                        String uri) {
         return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(fileName,
                         message.createS3TransferMessageKeyForSelf(), message))
-                .flatMapCompletable(key -> {
-                    Timer.Sample sameple = Timer.start();
-                    return mpfS3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri,
-                                    S3TypeEnum.TRANSFER, key)
-                            .flatMapCompletable(contentLength -> {
-                                logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
-                                        contentLength, logger);
-                                message.increaseTotalMessageSize(contentLength);
-                                payload.put(fieldName, key);
-                                return Completable.complete();
-                            })
-                            .doOnEvent(err -> sameple.stop(getObjectAttributesTimer));
-                });
+                .flatMapCompletable(key -> mpfS3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri,
+                                S3TypeEnum.TRANSFER, key)
+                        .flatMapCompletable(contentLength -> {
+                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
+                                    contentLength, logger);
+                            message.increaseTotalMessageSize(contentLength);
+                            payload.put(fieldName, key);
+                            return Completable.complete();
+                        }));
     }
 
     /**

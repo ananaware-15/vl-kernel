@@ -695,7 +695,7 @@ public class MPFS3Helper {
                         return mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
                                 finalKey)
                                 .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getMessageProcessingId(),
-                                        true, finalKey, cl, logger)).ignoreElement();
+                                        true, finalKey, contentLength, logger)).ignoreElement();
                     } else {
                         return Completable.complete();
                     }
@@ -735,8 +735,8 @@ public class MPFS3Helper {
                                                                        String uri) {
         return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(fileName,
                         message.createS3TransferMessageKeyForSelf(), message))
-                .flatMapCompletable(key -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, uri, S3TypeEnum.TRANSFER,
-                        key)
+                .flatMapCompletable(key -> mpfS3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri,
+                                S3TypeEnum.TRANSFER, key)
                         .flatMapCompletable(contentLength -> {
                             logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
                                     contentLength, logger);

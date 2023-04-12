@@ -338,7 +338,7 @@ public class MPFS3Client {
      * @param destinationKey        destination URI
      * @return Single of contentLength
      */
-    public Single<Long> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
+    public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey) {
         CopyObjectRequest request = CopyObjectRequest.builder()
@@ -350,9 +350,24 @@ public class MPFS3Client {
         CompletableFuture<CopyObjectResponse> completableFuture =
                 s3AsyncClient.copyObject(request);
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture)
-                .flatMap(copyObjResp -> Single.just(Long.parseLong(copyObjResp.sdkHttpResponse()
-                        .firstMatchingHeader(CONTENT_LENGTH).orElse("0"))));
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Copy a file from a URI and then retrieve the copied file's size.
+     *
+     * @param sourceS3Type      Source S3 bucket type
+     * @param sourceKey         Source key
+     * @param destinationS3Type Destination S3 bucket type
+     * @param destinationKey    Destination key
+     * @return Single of contentLength
+     */
+    public Single<Long> copyObjectFromUriAndGetContentLength(S3TypeEnum sourceS3Type, String sourceKey,
+                                                             S3TypeEnum destinationS3Type,
+                                                             String destinationKey) {
+        return copyObjectFromUri(sourceS3Type, sourceKey, destinationS3Type, destinationKey)
+                .flatMap(response -> getObjectAttributes(destinationKey))
+                .flatMap(attrResp -> Single.just(attrResp.objectSize()));
     }
 
     /**

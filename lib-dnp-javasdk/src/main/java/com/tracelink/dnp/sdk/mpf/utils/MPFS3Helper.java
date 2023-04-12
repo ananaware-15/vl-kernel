@@ -622,7 +622,7 @@ public class MPFS3Helper {
                                     logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                                             + "] is already in MPF's STATIC s3, but the message is multi region, so the"
                                             + " file will be copied into the TRANSFER bucket");
-                                    return copyMultiRegionFileFromUrlAndUpdateMessageSize(fieldPathKey, logger,
+                                    return copyMultiRegionFileFromUriAndUpdateMessageSize(fieldPathKey, logger,
                                             message, getFileName(fieldPathKey, index), fieldNames.get(0),
                                             payload, uri);
                                 } else {
@@ -729,7 +729,7 @@ public class MPFS3Helper {
      * @param uri           Current URI of file
      * @return Completable
      */
-    private Completable copyMultiRegionFileFromUrlAndUpdateMessageSize(String fieldPathKey, ContextLogger logger,
+    private Completable copyMultiRegionFileFromUriAndUpdateMessageSize(String fieldPathKey, ContextLogger logger,
                                                                        Message message, String fileName,
                                                                        String fieldName, Map<String, Object> payload,
                                                                        String uri) {

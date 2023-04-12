@@ -406,7 +406,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void publishV2SameRegionFactSuccessTest() {
         spiedMessageClient.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
-                new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
+                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION));
         Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
                 any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();

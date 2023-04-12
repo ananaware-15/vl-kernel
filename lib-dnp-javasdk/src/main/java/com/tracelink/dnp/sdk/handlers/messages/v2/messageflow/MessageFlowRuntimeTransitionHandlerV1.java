@@ -200,7 +200,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
 
         return Observable.fromIterable(conditions)
                 .map(condition -> updatedStateMap.get(
-                                condition.getData().getFromState().getBaseState())
+                                condition.getData().getToState().getBaseState())
                         .stream()
                         .map(nextState -> new CommonConditionV1()
                                 .withId(message.getMessageProcessingId())

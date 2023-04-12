@@ -98,6 +98,59 @@ public class MetricRegistry {
     }
 
     /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    @SafeVarargs
+    public final <T> T counter(String name,
+                               T obj,
+                               ToDoubleFunction<T> countFunction,
+                               Pair<String, String>... tags) {
+        return counter(name, obj, countFunction, toMap(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    public <T> T counter(String name,
+                         T obj,
+                         ToDoubleFunction<T> countFunction,
+                         List<Pair<String, String>> tags) {
+        return counter(name, obj, countFunction, toMap(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    public <T> T counter(String name,
+                         T obj,
+                         ToDoubleFunction<T> countFunction,
+                         Map<String, String> tags) {
+        registry.more().counter(makeName(name), makeTags(tags), obj, countFunction);
+        return obj;
+    }
+
+    /**
      * Register a gauge that reports the value of the object after the function
      * {@code valueFunction} is applied. The registration will keep a weak reference to the object so it will
      * not prevent garbage collection. Applying {@code valueFunction} on the object should be thread safe.

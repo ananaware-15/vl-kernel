@@ -112,7 +112,7 @@ public class MessageClientBase {
                              ModuleContext moduleContext, Vertx vertx, MPFContextReqsCarrier contextReqs) {
         this.logger = logger;
         this.header = header;
-        this.mpfs3Helper = new MPFS3Helper(logger, moduleContext, vertx);
+        this.mpfs3Helper = new MPFS3Helper(logger, moduleContext);
         this.moduleContext = moduleContext;
         this.vertx = vertx;
         this.contextReqs = contextReqs;
@@ -127,7 +127,7 @@ public class MessageClientBase {
     protected MessageClientBase(MessageClientBase client, HeadersImpl headers, ContextLogger logger) {
         this.logger = logger;
         this.header = headers.getRequestHeader();
-        this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext, client.vertx);
+        this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext);
         this.moduleContext = client.moduleContext;
         this.vertx = client.vertx;
         this.contextReqs = client.contextReqs;

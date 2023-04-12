@@ -76,7 +76,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
-        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
+        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext);
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;

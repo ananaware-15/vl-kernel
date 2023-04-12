@@ -24,7 +24,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
@@ -76,9 +75,8 @@ public class MPFS3Helper {
      *
      * @param contextLogger the context logger.
      * @param moduleContext the moduleContext.
-     * @param vertx         the vertx instance
      */
-    public MPFS3Helper(ContextLogger contextLogger, ModuleContext moduleContext, Vertx vertx) {
+    public MPFS3Helper(ContextLogger contextLogger, ModuleContext moduleContext) {
         this.contextLogger = contextLogger;
         this.mpfS3Client = new MPFS3Client(contextLogger, moduleContext);
 

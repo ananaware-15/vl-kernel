@@ -336,7 +336,7 @@ public class MPFS3Helper {
      *
      * @param message      message to store in s3
      * @param s3MessageKey file key where message will be stored in s3
-     * @return full s3 key and version id of the object that was stored
+     * @return full s3 key
      */
     public Single<String> saveMPFMessageToS3(Message message, String s3MessageKey) {
         return saveMPFMessageToS3(message, s3MessageKey, S3TypeEnum.STATIC);
@@ -348,7 +348,7 @@ public class MPFS3Helper {
      * @param message      message to store in s3
      * @param s3MessageKey file key where message will be stored in s3
      * @param s3TypeEnum   S3 bucket to save messsage to
-     * @return full s3 key and version id of the object that was stored
+     * @return full s3 key
      */
     private Single<String> saveMPFMessageToS3(Message message, String s3MessageKey,
                                              S3TypeEnum s3TypeEnum) {
@@ -409,7 +409,7 @@ public class MPFS3Helper {
      * @param payloadSchemaName           Payload schema name of payload to update
      * @param message                     message to update
      * @param logger                      ContextLogger
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     * @return Completable
      */
     private Completable copyPresignedUrlToMPFS3LocationIfNeeded(String sourcePresignedUrlFieldPath,
                                                                 Map<String, Object> payload,
@@ -623,8 +623,8 @@ public class MPFS3Helper {
                                             + "] is already in MPF's STATIC s3, but the message is multi region, so the"
                                             + " file will be copied into the TRANSFER bucket");
                                     return copyMultiRegionFileFromUrlAndUpdateMessageSize(fieldPathKey, logger,
-                                            message, presSignedUrl, getFileName(fieldPathKey, index), fieldNames.get(0),
-                                            payload);
+                                            message, getFileName(fieldPathKey, index), fieldNames.get(0),
+                                            payload, uri);
                                 } else {
                                     return replaceUrlWithUri(fieldNames, payload, logger, message, uri);
                                 }
@@ -657,7 +657,8 @@ public class MPFS3Helper {
 
     /**
      * Copy pre-signed URL file referenced on payload to MPF's static s3 location, and if the message is multi-region,
-     * also copy to MPF's transfer s3 location. Also, update the
+     * also copy to MPF's transfer s3 location. Also, update the totalMessage size based on the content length of the
+     * copied file.
      *
      * @param fieldNames    List of field hierarchy to pre-signed URL field
      * @param fieldPathKey  String field path key to pre-signed URL field
@@ -714,42 +715,31 @@ public class MPFS3Helper {
 
     /**
      * Copy a file to the transfer bucket from a pre-signed URL and increase the total message size based on content
-     * length.
+     * length, and update the URI to point to transfer bucket location.
      *
      * @param fieldPathKey  Path to the field in the payload
      * @param logger        Context Logger
      * @param message       Message to copy files for
-     * @param presSignedUrl Pre-signed URL extracted from payload field
      * @param fileName      File name to suffix URI with
+     * @param fieldName     Name of field on payload containing URL to be replaced with URI
+     * @param payload       Message Payload
+     * @param uri           Current URI of file
      * @return Completable
      */
     private Completable copyMultiRegionFileFromUrlAndUpdateMessageSize(String fieldPathKey, ContextLogger logger,
-                                                                       Message message, String presSignedUrl,
-                                                                       String fileName, String fieldName,
-                                                                       Map<String, Object> payload) {
+                                                                       Message message, String fileName,
+                                                                       String fieldName, Map<String, Object> payload,
+                                                                       String uri) {
         return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(fileName,
                         message.createS3TransferMessageKeyForSelf(), message))
-                .flatMapCompletable(finalKey -> copyMultiRegionFileFromUrl(message, presSignedUrl, finalKey)
+                .flatMapCompletable(key -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, uri, S3TypeEnum.TRANSFER,
+                        key)
                         .flatMapCompletable(contentLength -> {
-                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true,
-                                    finalKey, logger);
+                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key, logger);
                             message.increaseTotalMessageSize(contentLength);
-                            payload.put(fieldName, finalKey);
+                            payload.put(fieldName, key);
                             return Completable.complete();
                         }));
-    }
-
-    /**
-     * Copy a file to the transfer bucket for a multi-region message.
-     *
-     * @param message       Message
-     * @param presSignedUrl Pre-signed URL referencing file to copy
-     * @param s3FinalKey    s3 URI to copy file to
-     * @return Single of long content length
-     */
-    private Single<Long> copyMultiRegionFileFromUrl(Message message, String presSignedUrl, String s3FinalKey) {
-        return mpfS3Client.copyPresignedUrl(presSignedUrl, s3FinalKey,
-                message.getContext().getPublishingOwnerId(), true);
     }
 
     /**

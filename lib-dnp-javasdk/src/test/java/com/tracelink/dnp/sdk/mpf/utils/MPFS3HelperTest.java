@@ -48,7 +48,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -185,7 +184,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
-                .thenReturn(getMockSingleCopyObjectResponse());
+                .thenReturn(Single.just(1L));
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -479,8 +478,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
-        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), eq(false));
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), eq(true));
+        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+        verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
+                eq(S3TypeEnum.TRANSFER), anyString());
     }
 
     @Test
@@ -795,13 +795,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     .objectSize(5L).build();
             return Single.just(response);
         }
-
-    private static Single<CopyObjectResponse> getMockSingleCopyObjectResponse() {
-        CopyObjectResponse copyObjectResponse = CopyObjectResponse.builder()
-                .versionId(VERSION_ID)
-                .build();
-        return Single.just(copyObjectResponse);
-    }
 
     private static Maybe<byte[]> getMockMaybeBytes() {
         return Maybe.just(messageInternalAsString.getBytes());

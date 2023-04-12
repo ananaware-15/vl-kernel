@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.channel.ChannelOption;
@@ -38,10 +37,10 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
@@ -82,6 +81,8 @@ public class MPFS3Client {
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Presigner> PRESIGNER_MAP = Maps.newConcurrentMap();
+    public static final String CONTENT_LENGTH = "Content-Length";
+    public static final String CONTENT_TYPE = "Content-Type";
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -90,8 +91,7 @@ public class MPFS3Client {
     private final String dynamicBucketName;
     private final String staticBucketName;
     private final String transferBucketName;
-    private final Optional<TLMessagePipelineManager> pipelineManager;
-    private final Optional<ContextLogger> contextLogger;
+    private final ContextLogger contextLogger;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -108,8 +108,7 @@ public class MPFS3Client {
      * @param moduleContext ModuleContext
      */
     public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext) {
-        this.pipelineManager = Optional.empty();
-        this.contextLogger = Optional.of(contextLogger);
+        this.contextLogger = contextLogger;
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
                 .getConfig(contextLogger, moduleContext);
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
@@ -130,7 +129,7 @@ public class MPFS3Client {
      * @return S3AsyncClient
      */
     private synchronized S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
-        getLogger().info("Creating S3 Async Client");
+        contextLogger.info("Creating S3 Async Client");
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
@@ -151,7 +150,7 @@ public class MPFS3Client {
      * @return S3Client
      */
     private synchronized S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
-        getLogger().info("Creating S3 Client");
+        contextLogger.info("Creating S3 Client");
         return S3Client.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
@@ -166,7 +165,7 @@ public class MPFS3Client {
      * @return S3Presigner
      */
     private synchronized S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
-        getLogger().info("Creating S3 Pre-signed Client");
+        contextLogger.info("Creating S3 Pre-signed Client");
         return S3Presigner.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .region(awsClientConfiguration.getRegion())
@@ -318,9 +317,9 @@ public class MPFS3Client {
             }
 
             // get the content length and type from the response header
-            Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
+            Optional<String> contentLengthInStr = httpResponse.headers().firstValue(CONTENT_LENGTH);
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-            Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
+            Optional<String> contentType = httpResponse.headers().firstValue(CONTENT_TYPE);
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);
@@ -337,9 +336,9 @@ public class MPFS3Client {
      * @param sourceKey             source URI
      * @param destinationS3Type     destination bucket type
      * @param destinationKey        destination URI
-     * @return                      CopyObjectResponse
+     * @return Single of contentLength
      */
-    public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
+    public Single<Long> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey) {
         CopyObjectRequest request = CopyObjectRequest.builder()
@@ -351,7 +350,9 @@ public class MPFS3Client {
         CompletableFuture<CopyObjectResponse> completableFuture =
                 s3AsyncClient.copyObject(request);
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .flatMap(copyObjResp -> Single.just(Long.parseLong(copyObjResp.sdkHttpResponse()
+                        .firstMatchingHeader(CONTENT_LENGTH).orElse("0"))));
     }
 
     /**
@@ -457,9 +458,5 @@ public class MPFS3Client {
                 s3AsyncClient.getObjectAttributes(request);
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    private ContextLogger getLogger() {
-        return pipelineManager.isPresent() ? pipelineManager.get().getContextLogger() : contextLogger.get();
     }
 }

@@ -48,8 +48,7 @@ public class MultiRegionMessageUtils {
     public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
         return TLRedisClientRegistry.getProvider().getClient()
                 .map(redisClient -> new RegionUtils(redisClient, logger))
-                .flatMap(regionUtils -> regionUtils.getTlRegions()
-                        .onErrorReturn(err -> List.of()));
+                .flatMap(RegionUtils::getTlRegions);
     }
 
     /**

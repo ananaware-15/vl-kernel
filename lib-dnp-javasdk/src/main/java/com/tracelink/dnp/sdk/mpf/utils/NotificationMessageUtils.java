@@ -34,6 +34,7 @@ import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -210,12 +211,13 @@ public class NotificationMessageUtils {
                                                     Optional<TranslateClient> translateClient,
                                                     MessageOptions messageOptions) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
-                        .flatMapCompletable(availableTLRegions ->
-                                Completable.fromAction(() -> {
-                                    validateMessageOptions(messageOptions, availableTLRegions, logger);
-                                    updateProcessNetworkIdIfNeeded(header, messageOptions);
-                                })).andThen(Single.defer(() ->
-                                MultiRegionMessageUtils.getCurrentTLRegion(logger)))
+                .onErrorReturn(err -> List.of())
+                .flatMapCompletable(availableTLRegions ->
+                        Completable.fromAction(() -> {
+                            validateMessageOptions(messageOptions, availableTLRegions, logger);
+                            updateProcessNetworkIdIfNeeded(header, messageOptions);
+                        })).andThen(Single.defer(() ->
+                        MultiRegionMessageUtils.getCurrentTLRegion(logger)))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,

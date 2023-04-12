@@ -280,7 +280,7 @@ public class RequestMessageUtils {
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
                 .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
         return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
+                .flatMap(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createTimerRequestMessage(logger, messageType,
@@ -289,7 +289,7 @@ public class RequestMessageUtils {
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder, messageFlowState)
-                                    .withRetrialConfiguration(retrialConfig);
+                                    .flatMap(message -> Single.just(message.withRetrialConfiguration(retrialConfig)));
                         }
                 );
     }
@@ -472,6 +472,7 @@ public class RequestMessageUtils {
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, TLMessageFlowState messageFlow) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                        .onErrorReturn(err -> List.of())
                         .flatMapCompletable(availableTlRegions ->
                                 Completable.fromAction(() -> {
                                     validateMessageOptions(messageOptions, availableTlRegions, logger);

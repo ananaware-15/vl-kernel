@@ -406,7 +406,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 nullable(MPFKafkaConfig.class));
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
-//        assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
+        assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message savedOutboundFactMessage = s3MessageCaptor.getValue();
@@ -429,7 +429,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 nullable(MPFKafkaConfig.class));
         Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
-//        assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
+        assertEquals(FACT_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message savedOutboundFactMessage = s3MessageCaptor.getValue();
@@ -538,15 +538,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         ArgumentCaptor<Message> kafkaMessageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 nullable(MPFKafkaConfig.class));
-//        Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
-//        assertEquals(DECIDER_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
-//        assertEquals(DECIDER_MESSAGE_SERVICE, capturedKafkaMessage.getMessageService());
+        Message capturedKafkaMessage = kafkaMessageCaptor.getValue();
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedKafkaMessage.getMessageType());
+        assertEquals(DECIDER_MESSAGE_SERVICE, capturedKafkaMessage.getMessageService());
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message savedOutboundRequestMessage = s3MessageCaptor.getValue();
         assertEquals(DECIDER_MESSAGE_TYPE, savedOutboundRequestMessage.getMessageType());
         assertEquals(DECIDER_MESSAGE_SERVICE, savedOutboundRequestMessage.getMessageService());
-//        assertEquals(savedOutboundRequestMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
+        assertEquals(savedOutboundRequestMessage.getMessageProcessingId(), capturedKafkaMessage.getMessageProcessingId());
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class),
@@ -561,7 +561,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertFailureAndMessage(IllegalArgumentException.class, "messageOptions cannot be null");
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
-        verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
     }
 

@@ -18,7 +18,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.Me
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
@@ -29,7 +28,6 @@ import org.elasticsearch.common.collect.List;
 import java.util.ArrayList;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -43,26 +41,6 @@ public class NotificationMessageUtils {
 
     private static String generateFactMessageId(String messageType, String guid) {
         return String.format("%s-%s-%s", messageType, "FACT", guid);
-    }
-
-    /**
-     * Creates an MPFHeaderInternal for a fact.
-     *
-     * @param messageType   type of the fact
-     * @return              header for a fact
-     */
-    public static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
-        return Single.just(messageType)
-                .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)
-                .map(payloadSchemaName -> {
-                    MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-                    mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
-                    mpfHeaderInternal.setInputMessageType(messageType);
-                    mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType, Guid.type1()));
-                    mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
-                    mpfHeaderInternal.setPublishTime(getTimeNow());
-                    return mpfHeaderInternal;
-                });
     }
 
     /**

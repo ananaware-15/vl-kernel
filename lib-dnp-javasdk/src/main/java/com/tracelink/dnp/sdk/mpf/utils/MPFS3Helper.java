@@ -128,6 +128,7 @@ public class MPFS3Helper {
      * @param ownerId                      owner id of the message
      * @param dataspace                    dataspace of the message
      * @param messageProcessingStartedTime UTC time that message processing was started
+     * @param s3VersionId                  s3 version id of object to get
      * @return Single of get object response containing json string of object retrieved from s3
      */
     private Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3ObjectId,
@@ -456,7 +457,7 @@ public class MPFS3Helper {
      * @param message                     message to update
      * @param logger                      ContextLogger
      *
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     * @return Completable
      */
     private Completable copyPresignedUrlToMPFS3TransferLocation(String sourcePresignedUrlFieldPath,
                                                                 Map<String, Object> payload,
@@ -559,7 +560,7 @@ public class MPFS3Helper {
      * @param isUri             Indicate whether this message contains URIs (true) or URLs (false) to copy
      * @param currentFieldValue Object representing current field which is an array
      * @param arrayFieldName    Name of field which is an array
-     * @return List of pairs of File Name and its pre-signed URL
+     * @return Completable
      */
     private Completable handleArrayField(List<String> fieldNames, String fieldPathKey, String messageKey, int index,
                                          ContextLogger logger, boolean isUri, ArrayList<Object> currentFieldValue,
@@ -602,7 +603,7 @@ public class MPFS3Helper {
      * @param logger            ContextLogger
      * @param isUri             Indicate whether this message contains URIs (true) or URLs (false) to copy
      * @param currentFieldValue Object representing current field which is an array
-     * @return List of pairs of File Name and its pre-signed URL
+     * @return Completable
      */
     private Completable updateToUriAndCopyFileIfNeeded(List<String> fieldNames, String fieldPathKey,
                                                        Map<String, Object> payload, String messageKey,
@@ -735,15 +736,19 @@ public class MPFS3Helper {
                                                                        String uri) {
         return Single.fromCallable(() -> generateDestinationS3KeyForPresignedUrl(fileName,
                         message.createS3TransferMessageKeyForSelf(), message))
-                .flatMapCompletable(key -> mpfS3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri,
-                                S3TypeEnum.TRANSFER, key)
-                        .flatMapCompletable(contentLength -> {
-                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
-                                    contentLength, logger);
-                            message.increaseTotalMessageSize(contentLength);
-                            payload.put(fieldName, key);
-                            return Completable.complete();
-                        }));
+                .flatMapCompletable(key -> {
+                    Timer.Sample sameple = Timer.start();
+                    return mpfS3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri,
+                                    S3TypeEnum.TRANSFER, key)
+                            .flatMapCompletable(contentLength -> {
+                                logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
+                                        contentLength, logger);
+                                message.increaseTotalMessageSize(contentLength);
+                                payload.put(fieldName, key);
+                                return Completable.complete();
+                            })
+                            .doOnEvent(err -> sameple.stop(getObjectAttributesTimer));
+                });
     }
 
     /**
@@ -773,7 +778,7 @@ public class MPFS3Helper {
      * @param messageKey        S3 Message Key
      * @param logger            ContextLogger
      * @param isUri             Indicate whether this message contains URIs (true) or URLs (false) to copy
-     * @return List of pairs of File Name and its pre-signed URL
+     * @return Completable
      */
     private Completable traverseArrayToReplaceWithUri(List<String> fieldNames,
                                                                             String fieldPathKey,
@@ -981,7 +986,7 @@ public class MPFS3Helper {
      * @param payload                     Message payload to update with destination MPF S3 location
      * @param payloadSchemaName           Payload schema name of payload to update
      * @param mpfS3Client                 MPF S3 client
-     * @return Json encoded payload string updated with the destination s3 keys where each presigned url was copied.
+     * @return Completable
      */
     private Completable generatePresignedUrlFromMPFS3Location(String sourcePresignedUrlFieldPath,
                                                               Map<String, Object> payload, String payloadSchemaName,
@@ -1015,8 +1020,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Create policy client for MPF, this method is temporary before AnthZ support will be enabled for MPF in SDK 2.7
-     * // TODO (TLNK-22453): create policy client by using token once MPF Authz support is available
+     * Generate an s3 key
      *
      * @param messageProcessingId   Message processing ID
      * @param ownerId               the ownerId of the message

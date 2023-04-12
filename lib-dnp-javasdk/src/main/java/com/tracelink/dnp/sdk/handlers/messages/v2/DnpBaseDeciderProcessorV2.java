@@ -436,6 +436,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param messageProcessingStartedTime Message processing start time for response message.
      * @param s3MessageKey                 S3 message key for response message.
      * @param translateClient              Translate client.
+     * @param mpfS3Helper                  Helper for s3 ops
      * @return Message object created for the outgoing request/response message.
      */
     protected Single<Message> createOutgoingDeciderResponseMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -541,6 +542,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * Update the history and child list for the parent of the input response message.
      *
      * @param mpfIntermediateMessage Input response message
+     * @param latestParentS3         Latest version of parent message
+     * @param mpfS3Helper            Helper for s3 ops
      * @return Single of input response message
      */
     private Single<MPFIntermediateMessageV2> updateHistoryForParentMessage(
@@ -568,6 +571,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage Input response message
      * @param latestParentS3         Latest version of parent s3 file
      * @param parentStackEntry       Message stack entry for parent decider
+     * @param mpfS3Helper            Helper for s3 ops
      * @return Single of input response message, updated with its parent's context variables.
      */
     private Single<MPFIntermediateMessageV2> updateContextVariablesAndProcessNetworkId(
@@ -943,6 +947,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * and appended to history.The response payload gets appended to the same.
      *
      * @param mpfIntermediateMessage mpfIntermediateMessage
+     * @param parentS3               Parent Message
+     * @param mpfs3Helper            Helper for s3 ops
      * @return Single of MPFIntermediateMessageV2
      */
     private Single<MPFIntermediateMessageV2> moveActivityFromChildListToHistory(
@@ -977,6 +983,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param mpfIntermediateMessage Intermediate message
      * @param parentS3               Parent S3 object
      * @param childList              Child List
+     * @param mpfS3Helper            Helper for s3 ops
      * @return Single of intermediate message
      */
     private Single<MPFIntermediateMessageV2> updateAndSaveParentS3Obj(MPFIntermediateMessageV2 mpfIntermediateMessage,
@@ -1022,6 +1029,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param outgoingResponse   Outgoing response message
      * @param requestS3VersionId S3 version id of request message corresponding
      * @param logger             Context logger
+     * @param mpfS3Helper        Helper for s3 ops
      * @return Single Message
      */
     private Single<Message> updateLatestChildAndHistory(Message outgoingResponse, String requestS3VersionId,

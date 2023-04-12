@@ -243,11 +243,9 @@ public class TLCircuitBreaker implements Closeable {
      * @return Supplier result
      */
     public Completable executeCompletable(Supplier<Completable> supplier) {
-        logger.info("SJK executeCompletable");
         return Completable.fromAction(circuitBreaker::acquirePermission)
                 .doOnError(this::onAcquirePermissionFailure)
                 .andThen(Single.fromCallable(circuitBreaker::getCurrentTimestamp))
-                .doOnSuccess(start -> logger.info("SJK executeCompletable start " + start))
                 .flatMapCompletable(start -> supplier.get()
                         .doOnEvent(ex -> onExecuteEvent(start, null, ex)));
     }
@@ -383,18 +381,17 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     private void onExecuteEvent(long start, Object result, Throwable error) {
-        logger.info("SJK onExecuteEvent start:{} isError:{}", start, error != null);
         long duration = circuitBreaker.getCurrentTimestamp() - start;
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
             circuitBreaker.onResult(duration, durationUnit, result);
             circuitBreakerMetrics.recordSuccess(duration, durationUnit);
-            logger.info("SJK onExecuteEvent recordSuccess {} {}", duration, durationUnit);
         } else {
             circuitBreaker.onError(duration, durationUnit, error);
             circuitBreakerMetrics.recordError(duration, durationUnit);
-            logger.info("SJK onExecuteEvent recordError {} {}", duration, durationUnit);
         }
+
+        logger.info("SJK {} {}", displayName, circuitBreakerMetrics.toString());
     }
 
     private void onAcquirePermissionFailure(Throwable ex) {

@@ -686,13 +686,16 @@ public class MPFS3Helper {
         return mpfS3Client.copyPresignedUrl(presSignedUrl, localKey,
                         message.getContext().getPublishingOwnerId(), false)
                 .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKey, logger);
+                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKey,
+                            contentLength, logger);
                     message.increaseTotalMessageSize(contentLength);
                 })
                 .flatMapCompletable(contentLength -> {
                     if (isMultiRegion) {
                         return mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
-                                finalKey).ignoreElement();
+                                finalKey)
+                                .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getMessageProcessingId(),
+                                        true, finalKey, cl, logger)).ignoreElement();
                     } else {
                         return Completable.complete();
                     }
@@ -735,7 +738,8 @@ public class MPFS3Helper {
                 .flatMapCompletable(key -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, uri, S3TypeEnum.TRANSFER,
                         key)
                         .flatMapCompletable(contentLength -> {
-                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key, logger);
+                            logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, key,
+                                    contentLength, logger);
                             message.increaseTotalMessageSize(contentLength);
                             payload.put(fieldName, key);
                             return Completable.complete();
@@ -749,13 +753,14 @@ public class MPFS3Helper {
      * @param messageProcessingId   Message processing ID
      * @param isMultiRegion         indicate if the copy was to the static or transfer bucket
      * @param uri                   URI file was saved at
+     * @param contentLength         Content length of file
      * @param logger                Context Logger
      */
     private void logCopySuccess(String fieldPath, String messageProcessingId, boolean isMultiRegion, String uri,
-                                ContextLogger logger) {
+                                long contentLength, ContextLogger logger) {
         logger.debug(() -> String.format("Successfully copied file at path %s for message with messageProcessingId %s "
-                + " and URI: %s to the %s bucket",
-                fieldPath, messageProcessingId, uri, isMultiRegion ? "TRANSFER" : "STATIC"));
+                + " and URI: %s and contentLength: %s to the %s bucket",
+                fieldPath, messageProcessingId, uri, contentLength, isMultiRegion ? "TRANSFER" : "STATIC"));
     }
 
     /**

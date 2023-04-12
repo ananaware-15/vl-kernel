@@ -28,7 +28,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -36,7 +35,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -62,8 +60,6 @@ import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -188,52 +184,6 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param inputMessageType         - input message type
-     * @param moduleContext            - module context
-     * @param messageService           - handler service
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
-            DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            String inputMessageType,
-            ModuleContext moduleContext,
-            String messageService) {
-        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);
-
-        HeaderContextV2 contextV2 = new HeaderContextV2()
-                .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
-                .withEventId(uuid())
-                .withOwnerId(dnpMessageHeaderInternal.getOwnerId())
-                .withAppName(moduleContext.getAppName())
-                .withPublisher(uuid())
-                .withTimestamp(utcNow());
-
-        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
-
-        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
-        return new HeadersInternalRequestHeaderV2()
-                .withEventName(messageServiceAndType)
-                .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
-                .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
-                .withDataspace(dnpMessageHeaderInternal.getDataSpace())
-                .withFromMethod(StringUtils.EMPTY)
-                .withStack(dnpMessageHeaderInternal.getStack())
-                .withSpanId(dnpMessageHeaderInternal.getSpanId())
-                .withTraceId(dnpMessageHeaderInternal.getTraceId())
-                .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
-                .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
-                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
-                .withContext(contextV2)
-                .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, inputMessageType);
-    }
-
-    /**
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
      *
      * @param headerV2 - HeadersInternalRequestHeaderV2
@@ -343,17 +293,6 @@ public class MessageUtils {
      */
     public static long getTimeNow() {
         return Instant.now().toEpochMilli();
-    }
-
-    /**
-     * Generates the s3 object id.
-     *
-     * @param messageProcessingId message processing ID
-     * @param version             object version
-     * @return s3 object id
-     */
-    public static String generateS3ObjectId(String messageProcessingId, int version) {
-        return String.format("%s-%s", messageProcessingId, version);
     }
 
     /**

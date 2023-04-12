@@ -73,11 +73,11 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
 /**
- * Test class for MPFS3Helper.
+ * Test class for MPFS3Client.
  * <p>
- * Create 10JUN2020
+ * Create 12APR2023
  *
- * @author jlaske
+ * @author Alex STucki
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

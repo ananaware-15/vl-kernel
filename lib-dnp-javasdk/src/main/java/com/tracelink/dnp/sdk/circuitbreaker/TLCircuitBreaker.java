@@ -372,12 +372,10 @@ public class TLCircuitBreaker implements Closeable {
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
             circuitBreaker.onResult(duration, durationUnit, result);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordSuccess(duration, durationUnit));
+            circuitBreakerMetrics.recordSuccess(duration, durationUnit);
         } else {
             circuitBreaker.onError(duration, durationUnit, error);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordError(duration, durationUnit));
+            circuitBreakerMetrics.recordError(duration, durationUnit);
         }
     }
 

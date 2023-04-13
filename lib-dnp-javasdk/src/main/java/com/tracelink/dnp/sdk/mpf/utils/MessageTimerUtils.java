@@ -133,7 +133,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             processNetworkId = messageOptions.getHeadersOverride().getProcessNetworkId();
         }
         String finalProcessNetworkId = processNetworkId;
-        return
+        return MultiRegionMessageUtils.getAvailableTLRegions(defaultLogger)
+                .flatMapCompletable(availableRegions ->
+                        Completable.fromAction(() -> {
+                            MessageUtils.validateMessageOptions(messageOptions, availableRegions, defaultLogger);
+                        })).andThen(Single.defer(() ->
+                        Single.just(MultiRegionMessageUtils.getDestinationTLRegion(messageOptions))
+                ))
+                .flatMap(destinationRegion ->
                         MessageTimerUtils.validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
                                 .andThen(Single.defer(() ->
                                         RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
@@ -153,7 +160,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 recurIntervalType, finalProcessNetworkId, maxRetryCount,
                                                 parkBackOffInSeconds, updatedMessageStack,
                                                 mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                                messageOptions));
+                                                destinationRegion.orElse(null))));
     }
 
     /**
@@ -188,8 +195,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack,
             TLMessageFlowState messageFlowState,
-            MessageOptions messageOptions) {
-        MessageServiceManagerTimerMessagePayloadV2 timerMessagePayloadV2 =
+            String destinationRegion) {
+        return NotificationMessageUtils.createFactMessage(
+                defaultLogger,
+                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                 new MessageServiceManagerTimerMessagePayloadV2()
                         .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Data()
                                 .withTimerName(PAUSE_TIMER_NAME + timerName)
@@ -209,30 +218,16 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
                                 .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
-                                .withRegion(MultiRegionMessageUtils.getDestinationTLRegion(messageOptions).orElse(null))
+                                .withRegion(destinationRegion)
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds)
                                 .withMessageFlowStatus(Json.convertValue(messageFlowState,
-                                                MessageFlowStatusTypeDefinition.class)
+                                        MessageFlowStatusTypeDefinition.class)
                                         .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
-                );
-
-        return messageOptions == null ?
-                NotificationMessageUtils.createFactMessage(
-                        defaultLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        timerMessagePayloadV2,
-                        mpfIntermediateMessage.getUpdatedHeader(),
-                        disableTranslate ? Optional.empty() : Optional.of(translateClient)) :
-                NotificationMessageUtils.createFactMessage(
-                        defaultLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        timerMessagePayloadV2,
-                        mpfIntermediateMessage.getUpdatedHeader(),
-                        disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                        messageOptions
-                );
+                        ),
+                mpfIntermediateMessage.getUpdatedHeader(),
+                disableTranslate ? Optional.empty() : Optional.of(translateClient));
 
     }
 

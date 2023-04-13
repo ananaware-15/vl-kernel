@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -61,6 +62,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.LinkedHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -858,4 +860,74 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .toList());
     }
 
+    /**
+     * @param absoluteFieldPath absoluteFieldPath
+     * @return fieldType
+     */
+    protected static String getFieldType(String absoluteFieldPath) {
+        String fieldToSearch = absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 2];
+        Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
+        List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
+
+        String fieldType = null;
+        for (String key : keysToSearch) {
+            fieldType = fetchFieldTypeFromESMapping(key, esMapping, fieldToSearch);
+            if (fieldType != null) {
+                break;
+            }
+        }
+        return fieldType;
+    }
+
+    /**
+     * Fetches field type from ES mapping
+     *
+     * @param keyToSearch key to search from
+     * @param map ESMapping
+     * @param fieldToSearch fieldToSearch
+     * @return String fieldType
+     */
+    protected static String fetchFieldTypeFromESMapping(String keyToSearch,
+                                                        Map<String, Object> map,
+                                                        String fieldToSearch) {
+        if (keyToSearch.equals(fieldToSearch)) {
+            map = (LinkedHashMap<String, Object>) map.get(fieldToSearch);
+            if (map.containsKey("type")) {
+                return map.get("type").toString();
+            } else {
+                return null;
+            }
+        } else {
+            HashMap<String, Object> newMap = (LinkedHashMap<String, Object>) map.get(keyToSearch);
+            if (newMap.containsKey("properties")) {
+                newMap = (LinkedHashMap<String, Object>) newMap.get("properties");
+                if (newMap.containsKey(fieldToSearch)) {
+                    return fetchFieldTypeFromESMapping(fieldToSearch, newMap, fieldToSearch);
+                } else {
+                    return null;
+                }
+            } else {
+                return null;
+            }
+        }
+    }
+
+
+    /**
+     * Gets a schema mapping from schema repo
+     * @param absoluteFieldPath absoluteFieldPath
+     * @return map
+     */
+    protected static Map<String, Object> getEsMappingForSchemaId(String absoluteFieldPath) {
+        String appName = absoluteFieldPath.split("[.]")[0].split(":")[0];
+        String schemaId = absoluteFieldPath.split("[.]")[0];
+        List<String> esMappings = SchemasRepo.getInstance(null, null).getESMappingsForApp(appName);
+
+        return esMappings
+                .stream()
+                .map((esMapping) -> JsonObject.fromJson(esMapping).get())
+                .filter((esMapping) -> esMapping.getJsonObject("properties").containsKey(schemaId))
+                .map(mapping -> mapping.getJsonObject("properties").getJsonObject(schemaId)
+                        .getJsonObject("properties").getMap()).limit(1).findFirst().orElse(new HashMap<>());
+    }
 }

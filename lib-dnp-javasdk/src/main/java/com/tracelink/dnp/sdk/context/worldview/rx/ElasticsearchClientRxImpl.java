@@ -593,10 +593,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return boolean : boolean result
      */
     private static boolean isNestedField(String absoluteFieldPath) {
-        // If absolute path is having more than 2 dots then need to verify further by looking into ES mapping
-        // by checking the nested path type
-        // If it's "nested" then only treat it as nested object otherwise regular field (Top level)
-        return absoluteFieldPath.split("[.]", 0).length > 2;
+        if (absoluteFieldPath.split("[.]", 0).length > 2) {
+            String type = getFieldType(absoluteFieldPath);
+            return type.equals("nested");
+        }
+        return false;
     }
 
     /**

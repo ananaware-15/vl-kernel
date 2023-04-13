@@ -11,6 +11,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
@@ -37,11 +39,15 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V2;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V3;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -102,7 +108,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, contextLogger)
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> "message-service-manager:submit-message-timer:v2".equals(val.getMessageType()))
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.getMessageType()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
     }
 
@@ -113,11 +119,26 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .withParkBackOffInSeconds(80000));
         MessageTimerUtils.createTimerForReplay(mpfIntermediateMessage, Json.encode(new HelloRequest()).get(), DECIDER_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, "timer-1", 60000L, null, true,
-                        contextLogger, 120000, TimeUnit.MICROSECONDS, new MessageOptions()
+                        contextLogger, 120000, TimeUnit.MINUTES, new MessageOptions()
                                 .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> "message-service-manager:submit-message-timer:v2".equals(val.getMessageType()))
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
+    }
+
+    @Test
+    public void createTimerForReplayWithMessageFlowTest() {
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState()
+                .withCurrentBaseState("base")
+                .withCurrentSubState("sub"));
+        MessageTimerUtils.createTimerForReplay(mpfIntermediateMessage, Json.encode(new HelloRequest()).get(), DECIDER_MESSAGE_TYPE,
+                        DECIDER_MESSAGE_SERVICE, "timer-1", 60000L, null, true,
+                        contextLogger, 120000, TimeUnit.MINUTES, new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId")))
+                .test().awaitCount(1).assertNoErrors()
+                .assertValue(val -> null == val.getMessageService())
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.getMessageType()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
     }
 
@@ -132,7 +153,48 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                         Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.get(0).getMessageService())
-                .assertValue(val -> "message-service-manager:submit-message-timer:v2".equals(val.get(0).getMessageType()))
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.get(0).getMessageType()))
                 .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.get(0).getPayloadSchemaName()));
+    }
+
+    @Test
+    public void validateTimerBlankNameTest() {
+        MessageTimerUtils.validateTimer("", 60000)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, "Timer name cannot be empty");
+    }
+
+    @Test
+    public void validateTimerInvalidNameTest() {
+        MessageTimerUtils.validateTimer("illegal<>Name", 60000)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, "Timer name has invalid characters, "
+                        + "contains a character other than ASCII alphanumerics, '_' and '-'");
+    }
+
+    @Test
+    public void validateTimerInvalidMsToExecuteTest() {
+        MessageTimerUtils.validateTimer("timer-1", 0)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, "msUntilExecute must be greater than 0");
+    }
+
+    @Test
+    public void validateTimerCompleteInvalidTimeUnitTest() {
+        Set<String> names = new HashSet<>();
+        names.add("timer-1");
+        MessageTimerUtils.validateTimerComplete(60000, TimeUnit.MILLISECONDS, true, "timer-1", contextLogger, names)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, "Message Timer recur interval type"
+                        + " only supports days, hours and minutes.");
+    }
+
+    @Test
+    public void validateTimerCompleteInvalidMsToExecuteTest() {
+        Set<String> names = new HashSet<>();
+        names.add("timer-1");
+        MessageTimerUtils.validateTimerComplete(0, TimeUnit.MINUTES, true, "timer-1", contextLogger, names)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(MPFBadRequestException.class, "Message Timer recur interval cannot be less than 1.");
     }
 }

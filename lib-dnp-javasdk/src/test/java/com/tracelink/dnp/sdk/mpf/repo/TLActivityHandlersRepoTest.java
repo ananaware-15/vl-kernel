@@ -19,6 +19,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
+import static org.junit.Assert.assertTrue;
+
 /**
  * The test class for TLActivityHandlersRepo
  *
@@ -60,20 +64,26 @@ public class TLActivityHandlersRepoTest {
         Mockito.when(activityProcessorRx.getFQN()).thenReturn("activity-processor-rx");
 
         // Add and Get
-        activityHandlersRepo.addMessageHandler(activityProcessor);
+        activityHandlersRepo.addActivityHandler(activityProcessor);
         activityHandlersRepo.addMessageHandler(activityProcessorRx);
 
         Assert.assertEquals(activityHandlersRepo.getSize(), 2);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-js").get(), activityProcessor);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-rx").get(), activityProcessorRx);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-js").get() instanceof DnpActivityProcessorJsV2);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRxV2);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("notExist").isEmpty());
+        assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-js").get() instanceof DnpActivityProcessorJsV2);
+        assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").get() instanceof DnpActivityProcessorRxV2);
+        assertTrue(activityHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove
-        activityHandlersRepo.removeMessageHandler(activityProcessorRx);
+        activityHandlersRepo.removeActivityHandler(activityProcessorRx);
         Assert.assertEquals(activityHandlersRepo.getSize(), 1);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor-js").get(), activityProcessor);
-        Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").isEmpty());
+        assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").isEmpty());
+    }
+
+    @Test
+    public void addActivityMessageServiceTest() {
+        activityHandlersRepo.addActivityMessageService(ACTIVITY_MESSAGE_SERVICE, ACTIVITY_MESSAGE_TYPE);
+        assertTrue(activityHandlersRepo.getAllMessageServices().contains(ACTIVITY_MESSAGE_SERVICE));
     }
 }

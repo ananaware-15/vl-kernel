@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -18,7 +19,11 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
-import io.vertx.reactivex.core.Vertx;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * The test class for TLNotificationHandlersRepo
@@ -61,8 +66,8 @@ public class TLNotificationHandlersRepoTest {
         Mockito.when(notificationProcessorRx.getFQN()).thenReturn("notification-processor-rx");
 
         // Add and Get
-        notificationHandlersRepo.addMessageHandler(notificationProcessorJs);
-        notificationHandlersRepo.addMessageHandler(notificationProcessorRx);
+        notificationHandlersRepo.addNotificationHandler(notificationProcessorJs);
+        notificationHandlersRepo.addNotificationHandler(notificationProcessorRx);
 
         Assert.assertEquals(notificationHandlersRepo.getSize(), 2);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor-js").get(), notificationProcessorJs);
@@ -72,9 +77,35 @@ public class TLNotificationHandlersRepoTest {
         Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove
-        notificationHandlersRepo.removeMessageHandler(notificationProcessorRx);
+        notificationHandlersRepo.removeNotificationHandler(notificationProcessorRx);
         Assert.assertEquals(notificationHandlersRepo.getSize(), 1);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor-js").get(), notificationProcessorJs);
         Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor-rx").isEmpty());
+    }
+
+    @Test
+    public void addMessageServiceTest() {
+        try {
+            notificationHandlersRepo.addMessageService("", FACT_MESSAGE_TYPE);
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertTrue(notificationHandlersRepo.getAllMessageServices().isEmpty());
+        }
+
+        try {
+            notificationHandlersRepo.addMessageService(FACT_MESSAGE_SERVICE, "");
+            fail();
+        } catch(IllegalArgumentException e) {
+            assertTrue(notificationHandlersRepo.getAllMessageServices().isEmpty());
+        }
+
+        notificationHandlersRepo.addNotificationMessageService(FACT_MESSAGE_SERVICE, FACT_MESSAGE_TYPE);
+        try {
+            notificationHandlersRepo.doesMessageServiceExist("");
+            fail();
+        } catch (IllegalArgumentException e) {}
+        assertFalse(notificationHandlersRepo.getAllMessageServices().isEmpty());
+        assertTrue(notificationHandlersRepo.doesMessageServiceExist(FACT_MESSAGE_SERVICE));
+        assertFalse(notificationHandlersRepo.getNotificationMessageServicesForMessageType(FACT_MESSAGE_TYPE).isEmpty());
     }
 }

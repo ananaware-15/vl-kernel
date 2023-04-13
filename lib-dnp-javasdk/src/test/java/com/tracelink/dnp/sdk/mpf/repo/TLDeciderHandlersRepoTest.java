@@ -19,6 +19,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static org.junit.Assert.assertTrue;
+
 /**
  * The test class for TLDecidersRepo
  *
@@ -60,20 +64,26 @@ public class TLDeciderHandlersRepoTest {
         Mockito.when(deciderJs.getFQN()).thenReturn("decider-processor-js");
 
         // Add and Get
-        tlDeciderHandlersRepo.addMessageHandler(deciderRx);
-        tlDeciderHandlersRepo.addMessageHandler(deciderJs);
+        tlDeciderHandlersRepo.addDeciderHandler(deciderRx);
+        tlDeciderHandlersRepo.addDeciderHandler(deciderJs);
 
         Assert.assertEquals(tlDeciderHandlersRepo.getSize(), 2);
         Assert.assertEquals(tlDeciderHandlersRepo.getMessageHandler("decider-processor-rx").get(), deciderRx);
         Assert.assertEquals(tlDeciderHandlersRepo.getMessageHandler("decider-processor-js").get(), deciderJs);
-        Assert.assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-rx").get() instanceof DnpDeciderProcessorRxV2);
-        Assert.assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-js").get() instanceof DnpDeciderProcessorJsV2);
-        Assert.assertTrue(tlDeciderHandlersRepo.getMessageHandler("notExist").isEmpty());
+        assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-rx").get() instanceof DnpDeciderProcessorRxV2);
+        assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-js").get() instanceof DnpDeciderProcessorJsV2);
+        assertTrue(tlDeciderHandlersRepo.getMessageHandler("notExist").isEmpty());
 
         // Remove
-        tlDeciderHandlersRepo.removeMessageHandler(deciderRx);
+        tlDeciderHandlersRepo.removeDeciderHandler(deciderRx);
         Assert.assertEquals(tlDeciderHandlersRepo.getSize(), 1);
         Assert.assertEquals(tlDeciderHandlersRepo.getMessageHandler("decider-processor-js").get(), deciderJs);
-        Assert.assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-rx").isEmpty());
+        assertTrue(tlDeciderHandlersRepo.getMessageHandler("decider-processor-rx").isEmpty());
+    }
+
+    @Test
+    public void addDeciderMessageServiceTest() {
+        tlDeciderHandlersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
+        assertTrue(tlDeciderHandlersRepo.doesMessageServiceExist(DECIDER_MESSAGE_SERVICE));
     }
 }

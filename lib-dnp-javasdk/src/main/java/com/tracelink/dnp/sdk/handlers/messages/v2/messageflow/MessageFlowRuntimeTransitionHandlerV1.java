@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
+import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -338,34 +339,46 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findPerformedTransition(
             CommonConditionV1 condition, WorkflowData workflow,
             TLMessageFlowState mfStatus) {
-        if (Objects.isNull(workflow.getSubWorkflow())) {
-            return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
-                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
-                                            transition.fromBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getBaseState(), transition.toBaseState))
-                            .findAny().get())
-                    .map(transition -> Pair.of(transition,
-                            mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
-        } else {
-            return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
-                            .filter(transition ->
-                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
-                                            transition.fromBaseState)
-                                            && StringUtils.equals(
-                                            condition.getData().getToState().getBaseState(), transition.toBaseState)
-                                            && StringUtils.equals(condition.getData().getFromState().getSubState(),
-                                            transition.fromSubState)
-                                            && StringUtils.equals(condition.getData().getToState().getSubState(),
-                                            transition.toSubState)
-                            )
-                            .findAny().get())
-                    .map(transition -> Pair.of(transition,
-                            mfStatus.withExecutionCompleteForSstpa(transition.fromBaseState + ","
-                                    + transition.fromSubState + ":"
-                                    + transition.toBaseState + ","
-                                    + transition.toSubState)));
-        }
+
+        return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
+                                StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                        transition.fromBaseState)
+                                        && StringUtils.equals(
+                                        condition.getData().getToState().getBaseState(), transition.toBaseState))
+                        .findAny().get())
+                .flatMap(transition -> {
+                    if (Objects.isNull(workflow.getSubWorkflow())) {
+                        return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
+                                        .filter(substateTransition ->
+                                                StringUtils.equals(transition.fromBaseState,
+                                                        substateTransition.fromBaseState)
+                                                        && StringUtils.equals(
+                                                        transition.toBaseState, substateTransition.toBaseState)
+                                                        && StringUtils.equals(
+                                                        condition.getData().getFromState().getSubState(),
+                                                        substateTransition.fromSubState)
+                                                        && StringUtils.equals(
+                                                        condition.getData().getToState().getSubState(),
+                                                        substateTransition.toSubState))
+                                        .findAny())
+                                .flatMap(optionalCustomTransition -> {
+                                    if (optionalCustomTransition.isPresent()) {
+                                        return Single.just(Pair.of(optionalCustomTransition.get(),
+                                                mfStatus.withExecutionCompleteForSstpa(
+                                                        optionalCustomTransition.get().fromBaseState + ","
+                                                                + optionalCustomTransition.get().fromSubState + ":"
+                                                                + optionalCustomTransition.get().toBaseState + ","
+                                                                + optionalCustomTransition.get().toSubState)));
+                                    } else {
+                                        return Single.just(Pair.of(transition,
+                                                mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+                                    }
+                                });
+                    } else {
+                        return Single.just(Pair.of(transition,
+                                mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+                    }
+                });
     }
 
     /**

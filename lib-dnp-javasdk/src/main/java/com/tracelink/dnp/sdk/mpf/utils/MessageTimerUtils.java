@@ -218,14 +218,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
                 );
 
-        return messageOptions == null
-                ? NotificationMessageUtils.createFactMessage(
+        return messageOptions == null ?
+                NotificationMessageUtils.createFactMessage(
                         defaultLogger,
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         timerMessagePayloadV2,
                         mpfIntermediateMessage.getUpdatedHeader(),
-                        disableTranslate ? Optional.empty() : Optional.of(translateClient))
-                : NotificationMessageUtils.createFactMessage(
+                        disableTranslate ? Optional.empty() : Optional.of(translateClient)) :
+                NotificationMessageUtils.createFactMessage(
                         defaultLogger,
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         timerMessagePayloadV2,

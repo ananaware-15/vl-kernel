@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
-import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -37,6 +36,7 @@ import java.util.stream.Collectors;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.SingleSource;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -296,7 +296,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         context.log().debug("List of condition results: {}", conditions.toString());
         return 1 != conditions.size() ? pauseMessageFlow(context, mfStatus, workflowNextStatesPair, conditions)
                 : performTransition(context, mfStatus, conditions.get(0))
-                .flatMap(result -> findPerformedTransition(conditions.get(0), workflowNextStatesPair.getLeft(),
+                .flatMap(result -> findPerformedTransition(context, conditions.get(0), workflowNextStatesPair.getLeft(),
                         mfStatus));
     }
 
@@ -331,52 +331,93 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Take the transition that was made for the object and find the whole transition object in the workflow.
      *
+     *
+     * @param context   context
      * @param condition From and To state
      * @param workflow  Whole workflow
      * @param mfStatus  message flow status
      * @return Transition object for the workflow
      */
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findPerformedTransition(
-            CommonConditionV1 condition, WorkflowData workflow,
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow,
             TLMessageFlowState mfStatus) {
 
+        return findBaseStateTransition(context, condition, workflow)
+                .flatMap(transition -> findSubStateTransition(condition, workflow, mfStatus, transition));
+    }
+
+    /**
+     * Take the transition that was made for the object and try to find the whole substate transition
+     * object in the sub workflow if it exists.
+     *
+     * @param condition     From and To state
+     * @param workflow      Whole workflow
+     * @param mfStatus      message flow status
+     * @param transition    transition
+     * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
+     */
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findSubStateTransition(
+                                                                                CommonConditionV1 condition,
+                                                                                WorkflowData workflow,
+                                                                                TLMessageFlowState mfStatus,
+                                                                                WorkflowData.Transition transition) {
+        if (!Objects.isNull(workflow.getSubWorkflow()) || Objects.isNull(transition)) {
+            return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
+                            .filter(substateTransition ->
+                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                            substateTransition.fromBaseState)
+                                            && StringUtils.equals(
+                                            condition.getData().getToState().getBaseState(),
+                                            substateTransition.toBaseState)
+                                            && StringUtils.equals(
+                                            condition.getData().getFromState().getSubState(),
+                                            substateTransition.fromSubState)
+                                            && StringUtils.equals(
+                                            condition.getData().getToState().getSubState(),
+                                            substateTransition.toSubState))
+                            .findAny())
+                    .flatMap(optionalCustomTransition -> {
+                        if (optionalCustomTransition.isPresent()) {
+                            return Single.just(Pair.of(optionalCustomTransition.get(),
+                                    mfStatus.withExecutionCompleteForSstpa(
+                                            optionalCustomTransition.get().fromBaseState + ","
+                                                    + optionalCustomTransition.get().fromSubState + ":"
+                                                    + optionalCustomTransition.get().toBaseState + ","
+                                                    + optionalCustomTransition.get().toSubState)));
+                        } else {
+                            return Single.just(Pair.of(transition,
+                                    mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+                        }
+                    });
+        } else {
+            return Single.just(Pair.of(transition,
+                    mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+        }
+    }
+
+
+    /**
+     * Take the transition that was made for the object and find the whole transition object in the base workflow.
+     *
+     * @param context   context
+     * @param condition From and To state
+     * @param workflow  Whole workflow
+     * @return Single transition object. Returns a new object if a matching one was not found.
+     */
+    private Single<WorkflowData.Transition> findBaseStateTransition(DnpContextRx context, CommonConditionV1 condition,
+                                                                    WorkflowData workflow) {
         return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
                                 StringUtils.equals(condition.getData().getFromState().getBaseState(),
                                         transition.fromBaseState)
                                         && StringUtils.equals(
                                         condition.getData().getToState().getBaseState(), transition.toBaseState))
-                        .findAny().get())
-                .flatMap(transition -> {
-                    if (Objects.isNull(workflow.getSubWorkflow())) {
-                        return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
-                                        .filter(substateTransition ->
-                                                StringUtils.equals(transition.fromBaseState,
-                                                        substateTransition.fromBaseState)
-                                                        && StringUtils.equals(
-                                                        transition.toBaseState, substateTransition.toBaseState)
-                                                        && StringUtils.equals(
-                                                        condition.getData().getFromState().getSubState(),
-                                                        substateTransition.fromSubState)
-                                                        && StringUtils.equals(
-                                                        condition.getData().getToState().getSubState(),
-                                                        substateTransition.toSubState))
-                                        .findAny())
-                                .flatMap(optionalCustomTransition -> {
-                                    if (optionalCustomTransition.isPresent()) {
-                                        return Single.just(Pair.of(optionalCustomTransition.get(),
-                                                mfStatus.withExecutionCompleteForSstpa(
-                                                        optionalCustomTransition.get().fromBaseState + ","
-                                                                + optionalCustomTransition.get().fromSubState + ":"
-                                                                + optionalCustomTransition.get().toBaseState + ","
-                                                                + optionalCustomTransition.get().toSubState)));
-                                    } else {
-                                        return Single.just(Pair.of(transition,
-                                                mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
-                                    }
-                                });
+                        .findAny())
+                .map(transition -> {
+                    if (!transition.isPresent()) {
+                        context.log().warn("No base state transition found. Checking for sub state transition");
+                        return new WorkflowData.Transition();
                     } else {
-                        return Single.just(Pair.of(transition,
-                                mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+                        return transition.get();
                     }
                 });
     }

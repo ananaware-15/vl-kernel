@@ -400,6 +400,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     defaultLogger.info("Registered {}event handler [{}] @ [{}]",
                             isLocal ? "local " : "", eventTopic, address);
 
+                    if (!isLocal) {
+                        // Prime the circuit breaker
+                        circuitBreakerRegistry.getCircuitBreaker(eventTopic);
+                    }
+
                     return messageConsumer;
                 })
                 .recoverWith(ex -> {

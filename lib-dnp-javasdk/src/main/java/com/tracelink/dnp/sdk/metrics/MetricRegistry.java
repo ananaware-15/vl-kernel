@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -223,7 +224,11 @@ public class MetricRegistry {
                        T obj,
                        ToDoubleFunction<T> valueFunction,
                        Map<String, String> tags) {
-        return registry.gauge(makeName(name), makeTags(tags), obj, valueFunction);
+        Gauge.builder(makeName(name), obj, valueFunction)
+                .strongReference(true)
+                .tags(makeTags(tags))
+                .register(registry);
+        return obj;
     }
 
     /**

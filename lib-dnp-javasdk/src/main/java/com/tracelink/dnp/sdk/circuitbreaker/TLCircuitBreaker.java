@@ -76,8 +76,8 @@ public class TLCircuitBreaker implements Closeable {
         // Setup metrics
         String metricDisplayName = getMetricsDisplayName();
         logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getMetricRegistry(),
-                builder.getType(), metricDisplayName);
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
+                builder.getMetricRegistry(), metricDisplayName);
 
         setupEventPublisherLogs(builder.getName());
 

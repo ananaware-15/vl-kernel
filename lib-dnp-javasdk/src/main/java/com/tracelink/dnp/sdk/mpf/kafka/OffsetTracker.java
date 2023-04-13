@@ -182,34 +182,40 @@ public class OffsetTracker {
                 var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
-                while (commitCounter < batchMaxSize) {
-                    var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
-                    var isSkipped = tracker.get(currentMessage).isSkipped();
-                    // check for null value for handlers since it's possible that exception is thrown
-                    // when getting handlers for a given message
-                    if (tracker.get(currentMessage).getHandlers() != null) {
-                        tracker.get(currentMessage).getHandlers().forEach(handler -> {
-                            messageHandlers.putIfAbsent(handler, new ArrayList<>());
-                            if (!isSkipped) {
-                                messageHandlers.get(handler).add(messageProcessingIdTypePair);
-                            }
-                        });
+                moveCommitPointerLock.lock();
+                try {
+                    while (commitCounter < batchMaxSize) {
+                        var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
+                        var isSkipped = tracker.get(currentMessage).isSkipped();
+                        // check for null value for handlers since it's possible that exception is thrown
+                        // when getting handlers for a given message
+                        if (tracker.get(currentMessage).getHandlers() != null) {
+                            tracker.get(currentMessage).getHandlers().forEach(handler -> {
+                                messageHandlers.putIfAbsent(handler, new ArrayList<>());
+                                if (!isSkipped) {
+                                    messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                                }
+                            });
+                        }
+                        consumerRecords.add(currentMessage);
+                        contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}, "
+                                        + "commitCounter: {}",
+                                currentMessage.equals(commitPointer), commitCounter);
+                        if (currentMessage.equals(commitPointer)) {
+                            tracker.remove(currentMessage);
+                            commitPointer = null;
+                            batchSizeCounter.decrementAndGet();
+                            break;
+                        } else {
+                            var prevMessage = currentMessage;
+                            currentMessage = tracker.nextKey(currentMessage);
+                            tracker.remove(prevMessage);
+                            batchSizeCounter.decrementAndGet();
+                        }
+                        commitCounter++;
                     }
-                    consumerRecords.add(currentMessage);
-                    contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}, commitCounter: {}",
-                            currentMessage.equals(commitPointer), commitCounter);
-                    if (currentMessage.equals(commitPointer)) {
-                        tracker.remove(currentMessage);
-                        commitPointer = null;
-                        batchSizeCounter.decrementAndGet();
-                        break;
-                    } else {
-                        var prevMessage = currentMessage;
-                        currentMessage = tracker.nextKey(currentMessage);
-                        tracker.remove(prevMessage);
-                        batchSizeCounter.decrementAndGet();
-                    }
-                    commitCounter++;
+                } finally {
+                    moveCommitPointerLock.unlock();
                 }
                 contextLogger.info("MPF_BATCH: Number of message handlers: {}, records: {}",
                         messageHandlers.size(), consumerRecords.size());

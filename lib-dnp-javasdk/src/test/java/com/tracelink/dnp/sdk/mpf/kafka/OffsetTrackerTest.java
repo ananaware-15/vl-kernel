@@ -9,9 +9,12 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -41,7 +44,7 @@ import static org.mockito.Mockito.*;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({MPFConfigRetriever.class})
+@PrepareForTest({MessageUtils.class})
 @PowerMockIgnore({"javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class OffsetTrackerTest {
 
@@ -54,13 +57,10 @@ public class OffsetTrackerTest {
     public void beforeEach() throws Exception {
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
-        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
         MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
-        ModuleContext moduleContext = mock(ModuleContext.class);
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
-        mockStatic(MPFConfigRetriever.class);
-        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
+        mockStatic(MessageUtils.class);
+        when(MessageUtils.getPayloadSchemaNameForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType().getPayloadSchemaName()));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         kafkaConsumerRecord = MPFControllerTest.getMockKafkaConsumerRecordV2();

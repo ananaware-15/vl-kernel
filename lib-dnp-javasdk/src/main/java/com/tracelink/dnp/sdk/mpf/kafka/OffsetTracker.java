@@ -170,7 +170,10 @@ public class OffsetTracker {
         if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
             return Completable.complete();
         }
-        if (preCommitHookLock.tryLock()) {
+        boolean lockAcquired = preCommitHookLock.tryLock();
+        contextLogger.info("MPF_BATCH: acquiring preCommitHook lock by Thread {}: {}",
+                Thread.currentThread().getName(), lockAcquired);
+        if (lockAcquired) {
             return Single.fromCallable(() -> {
                 contextLogger.info("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
@@ -183,6 +186,8 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
+                contextLogger.info("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
+                        Thread.currentThread().getName());
                 try {
                     while (commitCounter < batchMaxSize) {
                         var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
@@ -216,6 +221,8 @@ public class OffsetTracker {
                     }
                 } finally {
                     moveCommitPointerLock.unlock();
+                    contextLogger.info("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
+                            Thread.currentThread().getName());
                 }
                 contextLogger.info("MPF_BATCH: Number of message handlers: {}, records: {}",
                         messageHandlers.size(), consumerRecords.size());
@@ -262,7 +269,11 @@ public class OffsetTracker {
                             }
                     ))
             ).doOnError(e -> contextLogger.error(e.getMessage(), e))
-                    .doFinally(preCommitHookLock::unlock);
+                    .doFinally(() -> {
+                        preCommitHookLock.unlock();
+                        contextLogger.info("MPF_BATCH: releasing preCommitHook lock by Thread {}",
+                                Thread.currentThread().getName());
+                    });
 
         }
         return Completable.complete();

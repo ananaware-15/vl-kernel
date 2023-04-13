@@ -143,6 +143,8 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
         totalSuccessfulCalls.incrementAndGet();
         recordCommon(duration, durationUnit);
+
+        System.out.println("SJK recordSuccess " + this);
     }
 
     /**
@@ -162,6 +164,8 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
         totalFailedCalls.incrementAndGet();
         recordCommon(duration, durationUnit);
+
+        System.out.println("SJK recordError " + this);
     }
 
     /**

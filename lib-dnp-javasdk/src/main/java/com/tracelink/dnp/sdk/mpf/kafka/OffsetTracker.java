@@ -259,10 +259,12 @@ public class OffsetTracker {
                     }).doOnEvent(err -> contextLogger.info("MPF_BATCH: Completed preCommitHook execution"))
                     .andThen(Single.just(ret.getRight()))
             ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
-                    .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} records",
-                            consumerRecords.size()))
+                    .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} "
+                                    + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
                     .andThen(Completable.fromCallable(() -> {
                                 if (batchSizeCounter.get() >= batchMaxSize) {
+                                    contextLogger.info("MPF_BATCH: Recursive call on Thread {},"
+                                            + Thread.currentThread().getName());
                                     return executePreCommitHookAndCommitRecords();
                                 }
                                 return Completable.complete();

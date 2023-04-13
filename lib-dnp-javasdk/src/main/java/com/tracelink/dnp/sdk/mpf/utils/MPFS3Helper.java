@@ -589,7 +589,7 @@ public class MPFS3Helper {
                         : getURIFromURL(presSignedUrl).toSingle())
                         .flatMapCompletable(uri -> {
                             boolean isStaticMpfS3 = isStaticMPFS3Location(uri);
-                            if ((isUri && isStaticMpfS3) || (!isUri && !isStaticMpfS3)) {
+                            if (!isUri && !isStaticMpfS3) {
                                 return copyPreSignedUrlFile(fieldNames, fieldPathKey, payload, messageKey, index,
                                         logger, message, presSignedUrl);
                             } else {

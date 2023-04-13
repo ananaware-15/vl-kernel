@@ -350,7 +350,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(37)).copyObjectFromUri(any(S3TypeEnum.class), anyString(),
+        verify(mpfs3Client, times(37)).copyObjectFromUriAndGetContentLength(any(S3TypeEnum.class), anyString(),
                 any(S3TypeEnum.class), anyString());
     }
 

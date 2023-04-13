@@ -150,7 +150,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
                 && !StringUtils.equals(BEGIN_STATE,
                 mfStatus.getCurrentBaseState())) {
-            return createSubConditions(context, conditions, message, mfStatus,
+            return createSubConditions(conditions, message, mfStatus,
                     updatedStateMap)
                     .flatMap(nextStateConditionList ->
                             0 == conditions.size()

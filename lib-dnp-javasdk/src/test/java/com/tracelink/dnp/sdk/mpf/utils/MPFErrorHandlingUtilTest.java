@@ -92,7 +92,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFIntermediateMessageV2 responseIntermediateMessageV2;
     Message parentDeciderMessage;
     private MPFS3Helper mpfS3Helper;
-    private MPFS3Client mpfS3Client;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
 
@@ -135,22 +134,21 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         initTLBuilderMock(context, intermediateMessageV2);
         initTLBuilderMock(context, responseIntermediateMessageV2);
 
-        mpfS3Client = mock(MPFS3Client.class);
         mpfS3Helper = mock(MPFS3Helper.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
-        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));
+        Mockito.when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString()))
+                .thenReturn(Single.just("s3_id"));
         when(mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(anyList(), anyMap(), anyString(),
-                any(MPFS3Client.class), any(ContextLogger.class), any(Message.class)))
+                any(ContextLogger.class), any(Message.class)))
                 .thenReturn(Completable.complete());
-        Mockito.when(mpfS3Helper.saveMPFMessageToS3(s3StaticMessageCaptor.capture(), anyString(), any(MPFS3Client.class)))
-                .thenAnswer(invocation -> Single.just(invocation.getArgument(1)));
-        Mockito.when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
+        Mockito.when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture()))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
-                    return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
+                    return Single.fromCallable(() -> MPFS3Helper.generateKey(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(),
                             message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
                             S3TypeEnum.TRANSFER));
@@ -169,7 +167,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -217,7 +215,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key2", "val2");
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -272,9 +270,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime());
                 });
-        verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(message.getS3MessageKey()),
-                any(MPFS3Client.class));
-        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
+        verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(message.getS3MessageKey()));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         Message savedMessageWithHistory = s3StaticMessageCaptor.getAllValues().get(1);
         assertEquals(1, savedMessageWithHistory.getS3Details().getHistory().size());
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(0).getMessageType());
@@ -289,7 +286,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         args.put("key1", "a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT));
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -309,9 +306,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(value -> parentDeciderMessage.getS3MessageKey().replace("static", "transfer")
                         .equals(MPFBaseUtil.decodeOutboundPayload(
                                 ((Message) value.get(0)).getPayload()).getData().getPresignedS3MessageFile()));
-        verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(parentDeciderMessage.getS3MessageKey()),
-                any(MPFS3Client.class));
-        verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class), any(MPFS3Client.class));
+        verify(mpfS3Helper, times(2)).saveMPFMessageToS3(any(Message.class), eq(parentDeciderMessage.getS3MessageKey()));
+        verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
         Message savedMessageWithHistory = s3StaticMessageCaptor.getAllValues().get(1);
         assertEquals(1, savedMessageWithHistory.getS3Details().getHistory().size());
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, savedMessageWithHistory.getS3Details().getHistory().get(0).getMessageType());
@@ -329,11 +325,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Message updatedRequestMessage = message.clone().withMessageClass(MessageType.MessageClass.DECIDER_RESPONSE);
         updatedRequestMessage.getS3Details().getChildList()
                 .add(MessageChildListEntry.convertToChildListEntry(MPFBaseUtil.createMockDeciderMessage(context.log())));
-        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedRequestMessage));
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -357,11 +353,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Map<String, String> args = Maps.newHashMap();
         args.put("key1", "val1");
         args.put("key2", "val2");
-        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.error(new RuntimeException("Failed to read latest message from s3.")));
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("app.resource.err", args, 500), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -388,7 +384,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
-                        new MPFRetryableException("Expected", args, 503), mpfS3Helper, mpfS3Client)
+                        new MPFRetryableException("Expected", args, 503), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -437,7 +433,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, originalStack,
                         moduleContext, true,
                         new IllegalArgumentException("messageType on outgoing response is empty"),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -481,7 +477,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new MPFRetryableException("Expected", 500),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -490,7 +486,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleResponseNullStackError() {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
                         moduleContext, true, new MPFRetryableException("Expected", 500),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }
@@ -501,7 +497,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
                         moduleContext, true, new MPFRetryableException("Expected", 500),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper)
                 .test()
                 .assertFailure(MPFRetryableException.class);
     }

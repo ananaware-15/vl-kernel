@@ -14,23 +14,19 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -54,6 +50,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -67,7 +64,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_S
 public class MPFController {
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final MPFKafkaConfig config;
-    private final MPFS3Client mpfs3Client;
     private final TLMessagePipelineManager pipelineManager;
     private final String appName;
 
@@ -81,15 +77,12 @@ public class MPFController {
      *
      * @param pipelineManager        Pipeline Manager for the app
      * @param config                 kafka configuration
-     * @param mpfs3Client            the mpf s3 client
      */
-    public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
-                         MPFS3Client mpfs3Client) {
+    public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config) {
         this.pipelineManager = pipelineManager;
         this.appName = pipelineManager.getModuleContext().getAppName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
         this.config = config;
-        this.mpfs3Client = mpfs3Client;
 
         buildControllerMetrics();
     }
@@ -304,19 +297,10 @@ public class MPFController {
      * @return message adapter to continue rx java processing
      */
     private Single<MessageAdapter> decodeInputKafkaMessage(String recordValue) {
-        return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class).toMaybe()
-                .flatMapSingle(decodedMessage -> MessageAdapterV1Impl.createAdapter(pipelineManager.getVertx(),
-                        decodedMessage, pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                        pipelineManager.getContextReqs(), mpfs3Client))
-                .onErrorResumeNext(ign -> {
-                    getLogger().debug("Kafka message failed decode for version 1 MPFKafkaMessageInternal class."
-                            + " Trying to decode for version 2 Message class.");
-                    return Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
-                            .flatMapSingle(decodedMessage ->
-                                    MessageAdapterV2Impl.createAdapter(pipelineManager.getVertx(), decodedMessage,
-                                            pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                                            pipelineManager.getContextReqs(), mpfs3Client));
-                })
+
+        return Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
+                .flatMapSingle(decodedMessage ->
+                        MessageAdapterV2Impl.createAdapter(decodedMessage, pipelineManager))
                 .doOnError(err -> getLogger().error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
@@ -331,7 +315,7 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (DeciderMessageUtils.isMessageFlowClass(messageClass)) {
+        if (isMessageFlowClass(messageClass)) {
             return includePrefixForFqnForMessageFlow(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();

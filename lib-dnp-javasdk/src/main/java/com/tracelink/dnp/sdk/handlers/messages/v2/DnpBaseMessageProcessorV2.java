@@ -41,12 +41,10 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
@@ -62,7 +60,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
-import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -98,8 +95,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
-    protected final MPFS3Helper mpfS3Helper;
-    protected final MPFS3Client mpfS3Client;
     protected final TLMessageHandlerRxV2 messageHandlerRx;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
@@ -126,8 +121,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
-        this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
-        this.mpfS3Client = new MPFS3Client(builder.getPipelineManager());
         this.messageHandlerRx = builder.getMessageHandlerRx();
         this.messageHandlerType = builder.getMessageHandlerType();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
@@ -292,12 +285,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * If the decoded payload of the message has format of the forwarding outbound message and has the presigned
      * S3 message file in it, update it from its URI to presigned url.
      *
-     * @param imMessage message that is being validated
+     * @param imMessage   message that is being validated
+     * @param mpfs3Helper Helper for s3 ops
      * @return message with updated presignedS3MessageFile if present.
      * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
      */
     protected MPFIntermediateMessageV2 validateAndUpdatePresignedS3MessageFile(
-            MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
+            MPFIntermediateMessageV2 imMessage, MPFS3Helper mpfs3Helper) throws URISyntaxException {
         boolean isOutboundMessageWithPresignedS3 =
                 imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
                         && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
@@ -308,7 +302,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             return imMessage.withDecodedPayload(
                     outboundMessagePayload.withData(
                             outboundMessagePayload.getData().withPresignedS3MessageFile(
-                                    mpfS3Client.generatePresignedUrlTransfer(
+                                    mpfs3Helper.generatePresignedUrlTransfer(
                                             outboundMessagePayload.getData().getPresignedS3MessageFile()
                                     )
                             )
@@ -324,16 +318,17 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Incoming error or forwarding messages need nested payloads updated, otherwise updated payload is returned.
      *
      * @param mpfIntermediateMessageV2 Intermediate message with incoming message to generate pre-signed urls for.
+     * @param mpfs3Helper              Helper for s3 ops
      * @return Message payload updated with generated pre-signed urls
      */
     protected Single<String> generatePresignedUrlsForIncomingMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, MPFS3Helper mpfs3Helper) {
         Message incomingMessage = mpfIntermediateMessageV2.getMessage();
         if (incomingMessage.getPayloadSchemaName().startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)) {
-            return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage);
+            return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage, mpfs3Helper);
         } else {
             return generatePresignedUrlsForForwardingMessagePayload(mpfIntermediateMessageV2,
-                    incomingMessage);
+                    incomingMessage, mpfs3Helper);
         }
     }
 
@@ -342,17 +337,18 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
+     * @param mpfs3Helper               Helper for s3 ops
      * @return  Single of encoded error message.
      */
     private Single<String> generatePresignedUrlsForErrorMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage, MPFS3Helper mpfs3Helper) {
         return MessageUtils.getNestedPayloadToUpdateForMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, mpfs3Helper))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.updateNestedPayloadForMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
@@ -365,22 +361,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
+     * @param mpfs3Helper               Helper for s3 ops
      * @return  Single of encoded forwarding message.
      */
     private Single<String> generatePresignedUrlsForForwardingMessagePayload(
-            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
+            MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage, MPFS3Helper mpfs3Helper) {
         return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),
-                        incomingMessage.getPayloadSchemaName(), mpfS3Client,
-                        mpfIntermediateMessageV2.getContextLogger())
+                        incomingMessage.getPayloadSchemaName(),
+                        mpfIntermediateMessageV2.getContextLogger(), mpfs3Helper)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, mpfs3Helper))
                         .flatMap(updatedInnerPayload -> MessageUtils
                                 .getUpdatedPayloadForIncomingForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
-                                        mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
+                                        mpfIntermediateMessageV2.getContextLogger(), mpfs3Helper)))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
     }
@@ -406,9 +403,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of updated payload String
      */
     private Single<String> mapAndUpdatePayloadWithUrls(GenericTLObject payloadToUpdate, String payloadSchemaName,
-                                                       List<String> urlFields) {
+                                                       List<String> urlFields, MPFS3Helper mpfS3Helper) {
         Map<String, Object> payload = mapper.convertValue(payloadToUpdate, new TypeReference<>() {});
-        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, mpfS3Client);
+        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName);
     }
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
@@ -645,43 +642,30 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Validates an incoming message is not a V1 message.
-     * Throws a graceful error that explains the problem if it is V1.
-     *
-     * @param message generic incoming MPF payload
-     * @return Incoming payload
-     */
-    public Completable validateIntermediateMessage(MPFPayloadBase message) {
-        return message instanceof MessageInternal
-                ? Completable.error(new MPFBadRequestException("V2 Message handler invoked with a non-V2 message."
-                + " Message handler FQN is " + getFQN()
-                + ", incoming message type is " + ((MessageInternal) message).getMpfHeaderInternal()
-                .getInputMessageType()))
-                : Completable.complete();
-    }
-
-    /**
      * Update any non-blank presigned url fields for the payloads of outgoing messages.
      *
      * @param outgoingMessages Outgoing messages to update
      * @param context          TL Context
+     * @param mpfS3Helper      Helper for s3 ops
      * @return Single of outgoing messages with payloads updated for copied presignedUrl MPF s3 locations
      */
     protected Single<List<Message>> updateMessagePayloadsForOutgoingMessages(
-            List<Message> outgoingMessages, TLContext context) {
+            List<Message> outgoingMessages, TLContext context, MPFS3Helper mpfS3Helper) {
         return Observable.fromIterable(outgoingMessages)
                 .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage(outgoingMessage, context)).toList();
+                        updateMessagePayloadForOutgoingMessage(outgoingMessage, context, mpfS3Helper)).toList();
     }
 
     /**
      * Update any non-blank presigned url fields for the payload of an outgoing message.
      *
-     * @param message Outgoing message with payload to update.
-     * @param context          TL Context
+     * @param message       Outgoing message with payload to update.
+     * @param context       TL Context
+     * @param mpfS3Helper   Helper for s3 ops
      * @return Single of updated message.
      */
-    protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
+    protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context,
+                                                                   MPFS3Helper mpfS3Helper) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
@@ -689,10 +673,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
                             Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
-                                            new TypeReference<>() {});
+                                    new TypeReference<>() {});
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
-                                            mpfS3Client, context.log())
+                                            payloadMap,
+                                            payloadToUpdateAndSchemaName.getRight(),
+                                            message, context.log())
                                     .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
                         })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
                                 updatedPayload)
@@ -712,11 +697,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param outgoingMessages         Outgoing messages
      * @param mpfIntermediateMessageV2 Incoming intermediate message
+     * @param mpfS3helper              Helper for s3 ops
      * @return Single list of outgoing messages with outbound message for each multi-region message.
      */
     protected Single<List<Message>> addAllOutgoingOutboundMessages(List<Message> outgoingMessages,
-                                                                   MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
-        return createAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessageV2)
+                                                                   MPFIntermediateMessageV2 mpfIntermediateMessageV2,
+                                                                   MPFS3Helper mpfS3helper) {
+        return createAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessageV2, mpfS3helper)
                 .map(outboundMessages -> {
                     outgoingMessages.addAll(outboundMessages);
                     return outgoingMessages;
@@ -728,17 +715,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param outgoingMessages         Outgoing messages
      * @param mpfIntermediateMessageV2 Incoming intermediate message
+     * @param mpfS3helper              Helper for s3 ops
      * @return Single list of outgoing outbound messages.
      */
     protected Single<List<Message>> createAllOutgoingOutboundMessages(
-            List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+            List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2,
+                MPFS3Helper mpfS3helper) {
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
                                 moduleContext, mpfIntermediateMessageV2.getContextLogger(),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper, mpfS3Client))
+                                mpfS3helper))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

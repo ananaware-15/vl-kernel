@@ -165,7 +165,8 @@ public class TLDBProcessChainTest {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(client, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(customizationMap))
-                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anyList(), any(TLRedisClient.class),
+                .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
+                any(TLRedisClient.class),
                 any(ContextLogger.class));
     }
 

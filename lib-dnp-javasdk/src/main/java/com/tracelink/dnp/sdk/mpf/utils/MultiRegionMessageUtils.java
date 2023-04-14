@@ -139,16 +139,14 @@ public class MultiRegionMessageUtils {
      * @param logger             Logger to create message with
      * @param translateClient    Translate client to create message with
      * @param mpfS3Helper        MPF s3 helper
-     * @param mpfS3Client        MPF s3 client
      * @return Forwarding outbound message wrapping the given multi-region message
      */
     public static Single<Message> createOutboundMessage(Message multiRegionMessage,
                                                          ModuleContext moduleContext,
                                                          ContextLogger logger,
                                                          Optional<TranslateClient> translateClient,
-                                                         MPFS3Helper mpfS3Helper,
-                                                         MPFS3Client mpfS3Client) {
-        return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
+                                                         MPFS3Helper mpfS3Helper) {
+        return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
@@ -166,20 +164,18 @@ public class MultiRegionMessageUtils {
      * @param multiRegionMessage Multi-region message to save
      * @param moduleContext      Module context
      * @param mpfS3Helper        MPF s3 helper
-     * @param mpfS3Client        MPF s3 client
      * @return Forwarding outbound message payload containing either the message itself or the URI for its message file
      */
     private static  Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(
-            Message multiRegionMessage, ModuleContext moduleContext, MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
-        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
-                        mpfS3Client)
+            Message multiRegionMessage, ModuleContext moduleContext, MPFS3Helper mpfS3Helper) {
+        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey())
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
                 // TODO TL-1282 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
                 .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
                         multiRegionMessage.getDestinationTLRegion()))
-                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage, mpfS3Client)
+                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage)
                         .map(transferS3Key -> createOutboundPayloadWithMessageFile(transferS3Key,
                                 multiRegionMessage.getDestinationTLRegion())));
     }

@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -15,22 +14,16 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
@@ -55,7 +48,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockFactMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
@@ -118,8 +110,8 @@ public class MessageClientJsTest extends JsTestBase {
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.just(Pair.of("s3_id", new Message())));
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class), anyBoolean())).thenReturn(Single.just(Pair.of("s3_id", new Message())));
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
+                .thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
@@ -241,46 +233,12 @@ public class MessageClientJsTest extends JsTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testPublishFactV1Failure() {
-        String type = "publishFact";
-        Hello hello = new Hello();
-        String exceptionMessage = "App is configured for MPF V2 but is attempting to publish a V1 message";
-
-        MPFKafkaMessageInternal kafkaMessageInternal = createMockFactMPFKafkaMessageInternal(contextLogger);
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFS3Client.class)))
-                .thenReturn(Single.just(kafkaMessageInternal));
-
-        when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(Single.error(new Exception(exceptionMessage)));
-        when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
-
-        asyncExecuteV1(type, hello)
-                .doOnSuccess(resp -> {
-                    assertThat(resp, is(not(emptyOrNullString())));
-
-                    Map<String, Object> map =
-                            Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    assertThat(map.get("type"), is(type));
-                    assertThat(map.get("success"), is(false));
-                    assertThat(map.get("error"), is(not(nullValue())));
-
-                    Map<String, Object> error = (Map<String, Object>) map.get("error");
-                    assertThat(error.get("message"), is(exceptionMessage));
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    @Test(timeout = TIMEOUT)
     public void testPublishFactV2Failure() {
         String type = "publishFact";
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class), anyBoolean()))
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecuteV2(type, hello)
@@ -300,11 +258,10 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -328,11 +285,10 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -357,11 +313,10 @@ public class MessageClientJsTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
-        verify(adapter, times(1)).uploadMessageToS3(
-                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
-                anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
+                anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test(timeout = TIMEOUT)
@@ -370,8 +325,7 @@ public class MessageClientJsTest extends JsTestBase {
         Hello hello = new Hello();
         String exceptionMessage = "Test exception";
 
-        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
-                any(MPFS3Helper.class), anyBoolean()))
+        when(adapter.uploadMessageToS3(any(MPFPayloadBase.class)))
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(exceptionMessage).build()));
 
         asyncExecute(type, DECIDER_MESSAGE_TYPE, hello, DECIDER_MESSAGE_SERVICE)

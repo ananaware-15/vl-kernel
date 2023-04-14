@@ -8,11 +8,14 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
@@ -21,13 +24,14 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -36,10 +40,10 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ObjectAttributes;
@@ -80,6 +84,8 @@ public class MPFS3Client {
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Presigner> PRESIGNER_MAP = Maps.newConcurrentMap();
+    public static final String CONTENT_LENGTH = "Content-Length";
+    public static final String CONTENT_TYPE = "Content-Type";
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -88,7 +94,9 @@ public class MPFS3Client {
     private final String dynamicBucketName;
     private final String staticBucketName;
     private final String transferBucketName;
-    private final TLMessagePipelineManager pipelineManager;
+    private final ContextLogger contextLogger;
+    private final Timer getObjectAttributesTimer;
+    private final Timer s3ReadMetricTimer;
 
     public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -101,12 +109,13 @@ public class MPFS3Client {
     /**
      * Constructor for MPFS3Client
      *
-     * @param pipelineManager   Pipeline Manager for app
+     * @param contextLogger Logger
+     * @param moduleContext ModuleContext
      */
-    public MPFS3Client(TLMessagePipelineManager pipelineManager) {
-        this.pipelineManager = pipelineManager;
+    public MPFS3Client(ContextLogger contextLogger, ModuleContext moduleContext) {
+        this.contextLogger = contextLogger;
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry
-                .getConfig(pipelineManager.getContextLogger(), pipelineManager.getModuleContext());
+                .getConfig(contextLogger, moduleContext);
         this.s3Configuration = awsClientConfiguration.getS3Configuration();
         this.bucketMap = s3Configuration.getConfiguredBuckets().stream()
                 .collect(Collectors.toMap(S3BucketConfiguration::getBucketName, Function.identity()));
@@ -116,6 +125,10 @@ public class MPFS3Client {
         this.s3Presigner = PRESIGNER_MAP.computeIfAbsent(awsClientConfiguration, this::createS3Presigner);
         this.staticBucketName = getBucketName(StaticS3.class);
         this.transferBucketName = getBucketName(TransferS3.class);
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
+        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
     }
 
     /**
@@ -124,7 +137,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3AsyncClient
      */
-    private S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3AsyncClient createS3AsyncClient(AwsClientConfiguration awsClientConfiguration) {
+        contextLogger.info("Creating S3 Async Client");
         return S3AsyncClient.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .httpClientBuilder(NettyNioAsyncHttpClient.builder()
@@ -144,7 +158,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3Client
      */
-    private S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3Client createS3Client(AwsClientConfiguration awsClientConfiguration) {
+        contextLogger.info("Creating S3 Client");
         return S3Client.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
@@ -158,7 +173,8 @@ public class MPFS3Client {
      * @param awsClientConfiguration AWS related configuration
      * @return S3Presigner
      */
-    private S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
+    private synchronized S3Presigner createS3Presigner(AwsClientConfiguration awsClientConfiguration) {
+        contextLogger.info("Creating S3 Pre-signed Client");
         return S3Presigner.builder()
                 .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
                 .region(awsClientConfiguration.getRegion())
@@ -224,72 +240,6 @@ public class MPFS3Client {
     }
 
     /**
-     * Generate an MPF V1 S3 Key.
-     *
-     * @param keyRelative Key relative
-     * @param dataspace   Data space
-     * @return String key
-     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String, S3TypeEnum)}
-     */
-    @Deprecated
-    protected String generateKeyV1(String keyRelative, String dataspace) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                S3TypeEnum.DYNAMIC.toString().toLowerCase(),
-                dataspace,
-                GlobalConstants.MPF_SYSTEM_NAME,
-                keyRelative
-        );
-    }
-
-    /**
-     * Generates a s3 key for a v2 message.
-     *
-     * @param keyRelative   Message processing ID
-     * @param ownerId       the ownerId of the message
-     * @param publishedDate date message was published
-     * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
-     * @return String key
-     */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                s3TypeEnum.toString().toLowerCase(),
-                dataspace,
-                GlobalConstants.MPF_SYSTEM_NAME,
-                publishedDate,
-                ownerId,
-                keyRelative
-        );
-    }
-
-    /**
-     * Writes an v1 message object to S3
-     *
-     * @param keyRelative the key
-     * @param bytes       the object in bytes
-     * @param dataspace   the dataspace
-     * @return the result of the PutObject operation
-     */
-    public Single<PutObjectResponse> putObjectAsBytes(String keyRelative, byte[] bytes, String dataspace) {
-        String fullKey = generateKeyV1(keyRelative, dataspace);
-        PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(dynamicBucketName)
-                .key(fullKey)
-                .contentLength((long) bytes.length)
-                .contentEncoding("application/octet-stream");
-
-        // build and execute the request
-        PutObjectRequest request = builderRequest.build();
-        CompletableFuture<PutObjectResponse> response =
-                s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(response);
-    }
-
-    /**
      * Writes a v2 message object to S3
      *
      * @param fullKey    Full key of object
@@ -340,7 +290,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        return pipelineManager.getVertx().rxExecuteBlocking(promise ->
+        return Vertx.vertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
                                 .onSuccess(putObjectResponse -> Try.run(inputStream::close)
@@ -376,9 +326,9 @@ public class MPFS3Client {
             }
 
             // get the content length and type from the response header
-            Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
+            Optional<String> contentLengthInStr = httpResponse.headers().firstValue(CONTENT_LENGTH);
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-            Optional<String> contentType = httpResponse.headers().firstValue("Content-Type");
+            Optional<String> contentType = httpResponse.headers().firstValue(CONTENT_TYPE);
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);
@@ -395,7 +345,7 @@ public class MPFS3Client {
      * @param sourceKey             source URI
      * @param destinationS3Type     destination bucket type
      * @param destinationKey        destination URI
-     * @return                      CopyObjectResponse
+     * @return Single of contentLength
      */
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
@@ -410,6 +360,23 @@ public class MPFS3Client {
                 s3AsyncClient.copyObject(request);
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
+    }
+
+    /**
+     * Copy a file from a URI and then retrieve the copied file's size.
+     *
+     * @param sourceS3Type      Source S3 bucket type
+     * @param sourceKey         Source key
+     * @param destinationS3Type Destination S3 bucket type
+     * @param destinationKey    Destination key
+     * @return Single of contentLength
+     */
+    public Single<Long> copyObjectFromUriAndGetContentLength(S3TypeEnum sourceS3Type, String sourceKey,
+                                                             S3TypeEnum destinationS3Type,
+                                                             String destinationKey) {
+        return copyObjectFromUri(sourceS3Type, sourceKey, destinationS3Type, destinationKey)
+                .flatMap(response -> getObjectAttributes(destinationKey))
+                .flatMap(attrResp -> Single.just(attrResp.objectSize()));
     }
 
     /**
@@ -442,7 +409,7 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
+    private String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(sourceS3Key)
@@ -456,103 +423,6 @@ public class MPFS3Client {
     }
 
     /**
-     * Reads a v1 message file from S3
-     *
-     * @param keyRelative the key
-     * @param dataspace   the dataspace
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String dataspace) {
-        // handle empty relativeKey
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        String fullKey = generateKeyV1(keyRelative, dataspace);
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(dynamicBucketName)
-                .key(fullKey);
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate,
-                                                                        String dataspace) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return readV2MessageFromS3(fullKey);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @param versionId             the version id of the message object in s3 to read
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate, String dataspace,
-                                                                        String versionId) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return readV2MessageFromS3(fullKey, versionId);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param fullS3Key full s3 key of object to read from s3
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullS3Key);
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
      * Reads a v2 message file from S3
      *
      * @param fullS3Key full s3 key of object to read from s3
@@ -560,21 +430,25 @@ public class MPFS3Client {
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullS3Key);
-        if (isNotEmpty(versionId)) {
-            builder.versionId(versionId);
-        }
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    // handle empty fullS3Key
+                    if (isEmpty(fullS3Key)) {
+                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+                    }
+                    GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                            .bucket(staticBucketName)
+                            .key(fullS3Key);
+                    if (isNotEmpty(versionId)) {
+                        builder.versionId(versionId);
+                    }
 
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+                    CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                            s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(s3ReadMetricTimer));
+                });
     }
 
     /**
@@ -584,19 +458,24 @@ public class MPFS3Client {
      * @return Single of GetObjectResponse
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(transferBucketName)
-                .key(fullS3Key);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    // handle empty fullS3Key
+                    if (isEmpty(fullS3Key)) {
+                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
+                    }
+                    GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                            .bucket(transferBucketName)
+                            .key(fullS3Key);
 
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+                    CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                            s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(s3ReadMetricTimer));
+                });
     }
+
 
     /**
      * Get attributes of s3 object
@@ -605,11 +484,14 @@ public class MPFS3Client {
      * @return      Single getObjectAttributesResponse
      */
     public Single<GetObjectAttributesResponse> getObjectAttributes(String key) {
-        GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
-                .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
-        CompletableFuture<GetObjectAttributesResponse> completableFuture =
-                s3AsyncClient.getObjectAttributes(request);
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> {
+                    GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
+                            .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
+                    CompletableFuture<GetObjectAttributesResponse> completableFuture =
+                            s3AsyncClient.getObjectAttributes(request);
+                    return ScheduledRxUtils.singleFromFuture(completableFuture)
+                            .doOnEvent((resp, err) -> sample.stop(getObjectAttributesTimer));
+                });
     }
 }

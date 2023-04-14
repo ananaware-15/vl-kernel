@@ -13,10 +13,6 @@ package com.tracelink.dnp.sdk.handlers.messages;
  */
 public enum MessageHandlerType {
     /**
-     * Represents for TLDeciderMessageHandler
-     */
-    DECIDER_NONRX,
-    /**
      * Represents for TLDeciderMessageHandlerRx
      */
     DECIDER_RX,
@@ -25,10 +21,6 @@ public enum MessageHandlerType {
      */
     DECIDER_JS,
     /**
-     * Represents for TLActivityMessageHandler
-     */
-    ACTIVITY_NONRX,
-    /**
      * Represents for TLActivityMessageHandlerRx
      */
     ACTIVITY_RX,
@@ -36,10 +28,6 @@ public enum MessageHandlerType {
      * Represents for TLActivityMessageHandlerJs
      */
     ACTIVITY_JS,
-    /**
-     * TLNotificationMessageHandler
-     */
-    NOTIFICATION_NONRX,
     /**
      * TLNotificationMessageHandlerRx
      */

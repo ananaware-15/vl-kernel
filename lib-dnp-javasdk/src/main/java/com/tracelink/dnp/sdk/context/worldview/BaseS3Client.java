@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -17,7 +18,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv2.DatameshPipelineManagerDataMeshFactV2;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv3.DatameshPipelineManagerDataMeshFactV3;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -40,10 +41,10 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
-import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -1724,16 +1725,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         // get model from customization
         String modelInString = customization.getModel();
         JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
-
-        // get business rule validator from customization
-        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
-
+        //create map with pathToAttribute:isDatameshfact value
+        Map<String,Boolean> attributeMap = generateAttributeMap(model);
+        attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));
         // populate the required fields
         String schemaId = null;
-        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
-                ? application
-                : "";
-        String reasonForChange = "";
         Boolean isAudited = ProcessChainUtils.isAudited(model);
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
         int schemaVersion = 0;
@@ -1778,6 +1774,23 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     : ProcessChainUtils.createEmptyNode();
         }
 
+        //Checking isLargePayload
+        Boolean isLargeObject;
+        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        contextLogger.info("objectFromRequestJson:{}", objectFromRequestJson);
+        contextLogger.info("payloadSize:{}", payloadSize);
+        if (payloadSize >= 512000) {
+            isLargeObject = true;
+        } else {
+            isLargeObject = false;
+        }
+
+        // get business rule validator from customization
+        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
+        String reasonForChange = "";
+        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
+                ? application
+                : "";
         PipelineRequestContext context = PipelineRequestContext.builder()
                 .setDataModel(model)
                 .setBusinessRuleValidatorManager(businessRuleValidatorManager)
@@ -1791,7 +1804,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setPayloadFromStore(payloadFromStoreJson)
                 .setAction(action)
                 .setReasonForChange(reasonForChange)
+                .setAttributeMap(attributeMap)
                 .setIsAudited(isAudited)
+                .setIsLargeObject(isLargeObject)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
@@ -1805,6 +1820,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 });
 
         return wrapInMetricsSingle(contextPackSingle, S3MetricsEnum.HANDLE_PROCESSOR_CHAIN);
+    }
+
+    private Map<String, Boolean> generateAttributeMap(JsonNode model) {
+        Map<String,Boolean> map = new HashMap<>();
+        contextLogger.debug("generateAttributeMap::model" + model);
+        if (null != model) {
+            JsonNode dataNode = model.get("data");
+            ArrayNode attributes = (ArrayNode) dataNode.get("objectTypeContainsAttribute");
+            for (JsonNode attribute : attributes) {
+                if (attribute.get("dataMesh") != null) {
+                    boolean isDatameshFact = attribute.get("dataMesh").get("isDataMeshFact").booleanValue();
+                    String path = attribute.get("objectType").asText();
+                    contextLogger.info("Adding key to attribute map:" + path);
+                    map.put(path,isDatameshFact);
+                }
+            }
+        }
+        return map;
     }
 
     /**
@@ -1907,20 +1940,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV2 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV3 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
             contextLogger.info(message);
             throw new WvClientException(message);
         }
-
+        contextLogger.info("Publishing factMessage:{}", factMessage);
         String factId = factMessage.getId();
         var messageType = ProcessChainUtils.getDatameshFactMessageType(messageClientRx);
         Completable publishFactCompletable = this.messageClientRx.publishFact(messageType, factMessage)
                 .doOnComplete(() -> {
                     contextLogger.info("DATA_MESH_PUBLISH: BaseS3Client: Successfully published fact message, "
-                            + "factId: " + factId);
+                            + "factId: " + factId + " and messageType:" + messageType);
                 })
                 .doOnError(e -> {
                     contextLogger.error("DATA_MESH_PUBLISH: BaseS3Client: Failed to publish fact message, "

@@ -1843,7 +1843,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     /**
      * Generates Attribute map of the model
-     * @param attributesWithDef
+     * @param attributesWithDef model node with attribute
      * @param map map of attribute path to data-mesh value
      * @param path current attribute path
      */
@@ -1862,7 +1862,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 boolean isDatameshFact = attribute.get(IS_DATA_MESH_FACT).booleanValue();
                 map.put(path.toString(), isDatameshFact);
             }
-            path.setLength(path.length() - attribute.get(NAME).asText().length() -1);
+            path.setLength(path.length() - attribute.get(NAME).asText().length() - 1);
         }
     }
 

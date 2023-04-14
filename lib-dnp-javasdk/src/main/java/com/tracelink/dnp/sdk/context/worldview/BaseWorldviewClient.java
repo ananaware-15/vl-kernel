@@ -47,6 +47,10 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
+    public static final String NAME = "name";
+    public static final String ATTRIBUTES = "attributes";
+    public static final String TYPE_DEF = "typedef";
+    public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,

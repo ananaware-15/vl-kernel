@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
@@ -29,8 +32,8 @@ public class OffsetTracker {
 
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
-    private final Lock preCommitHookLock = new ReentrantLock();
     private final Lock moveCommitPointerLock = new ReentrantLock();
+    private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
@@ -53,7 +56,7 @@ public class OffsetTracker {
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
-                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords())
+                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1()))
                 .subscribe();
     }
 
@@ -155,7 +158,7 @@ public class OffsetTracker {
         }
 
         if (batchSizeCounter.get() >= batchMaxSize) {
-            return executePreCommitHookAndCommitRecords();
+            return executePreCommitHookAndCommitRecords(Guid.type1());
         }
         return Completable.complete();
     }
@@ -166,11 +169,12 @@ public class OffsetTracker {
      * 1. Execute preCommitHook(s) across handlers
      * 2. Commit records through MPFKafkaConsumer
      */
-    private Completable executePreCommitHookAndCommitRecords() {
+    private Completable executePreCommitHookAndCommitRecords(String lockGuid) {
         if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
             return Completable.complete();
         }
-        boolean lockAcquired = preCommitHookLock.tryLock();
+
+        boolean lockAcquired = acquireLock(lockGuid);
         contextLogger.info("MPF_BATCH: acquiring preCommitHook lock by Thread {}: {}",
                 Thread.currentThread().getName(), lockAcquired);
         if (lockAcquired) {
@@ -263,16 +267,16 @@ public class OffsetTracker {
                                     + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
                     .andThen(Completable.fromCallable(() -> {
                                 if (batchSizeCounter.get() >= batchMaxSize) {
-                                    contextLogger.info("MPF_BATCH: Recursive call on Thread {},"
-                                            + Thread.currentThread().getName());
-                                    return executePreCommitHookAndCommitRecords();
+                                    contextLogger.info("MPF_BATCH: Recursive call on Thread {}",
+                                            Thread.currentThread().getName());
+                                    return executePreCommitHookAndCommitRecords(lockGuid);
                                 }
                                 return Completable.complete();
                             }
                     ))
             ).doOnError(e -> contextLogger.error(e.getMessage(), e))
                     .doFinally(() -> {
-                        preCommitHookLock.unlock();
+                        releaseLock(lockGuid);
                         contextLogger.info("MPF_BATCH: releasing preCommitHook lock by Thread {}",
                                 Thread.currentThread().getName());
                     });
@@ -301,5 +305,19 @@ public class OffsetTracker {
 
     protected int getBatchSizeCounter() {
         return batchSizeCounter.get();
+    }
+
+    private boolean acquireLock(String lockGuid) {
+        synchronized (this) {
+            if (PRE_COMMIT_HOOK_LOCK.size() > 0) {
+                return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
+            } else {
+                return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
+            }
+        }
+    }
+
+    private boolean releaseLock(String lockGuid) {
+        return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
     }
 }

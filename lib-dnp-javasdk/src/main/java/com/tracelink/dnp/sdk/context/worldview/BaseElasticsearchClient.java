@@ -876,7 +876,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 break;
             }
         }
-        return fieldType;
+        return fieldType != null ? fieldType : "";
     }
 
     /**

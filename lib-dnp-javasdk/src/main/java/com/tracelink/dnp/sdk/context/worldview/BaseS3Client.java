@@ -1822,22 +1822,48 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return wrapInMetricsSingle(contextPackSingle, S3MetricsEnum.HANDLE_PROCESSOR_CHAIN);
     }
 
-    private Map<String, Boolean> generateAttributeMap(JsonNode model) {
-        Map<String,Boolean> map = new HashMap<>();
-        contextLogger.debug("generateAttributeMap::model" + model);
-        if (null != model) {
-            JsonNode dataNode = model.get("data");
-            ArrayNode attributes = (ArrayNode) dataNode.get("objectTypeContainsAttribute");
-            for (JsonNode attribute : attributes) {
-                if (attribute.get("dataMesh") != null) {
-                    boolean isDatameshFact = attribute.get("dataMesh").get("isDataMeshFact").booleanValue();
-                    String path = attribute.get("objectType").asText();
-                    contextLogger.info("Adding key to attribute map:" + path);
-                    map.put(path,isDatameshFact);
-                }
+    /**
+     * Generates Attribute map of the model
+     * @param model json model with attribute details
+     * @return map of attribute path to data-mesh value
+     */
+    private static Map<String, Boolean> generateAttributeMap(JsonNode model) {
+        Map<String, Boolean> map = new HashMap<>();
+        ArrayNode attributes = (ArrayNode) model.get(ATTRIBUTES);
+        for (JsonNode attribute : attributes) {
+            if (DATA_NODE.equals(attribute.get(NAME).asText())) {
+                ArrayNode attributesWithDef = (ArrayNode) attribute.get(TYPE_DEF)
+                        .get(ATTRIBUTES);
+                generateAttributeMapHelper(attributesWithDef, map, new StringBuilder());
+                break;
             }
         }
         return map;
+    }
+
+    /**
+     * Generates Attribute map of the model
+     * @param attributesWithDef
+     * @param map map of attribute path to data-mesh value
+     * @param path current attribute path
+     */
+    private static void generateAttributeMapHelper(ArrayNode attributesWithDef,
+                                                   Map<String, Boolean> map,
+                                                   StringBuilder path) {
+        if (attributesWithDef == null) {
+            return;
+        }
+        for (JsonNode attribute : attributesWithDef) {
+            path.append("/").append(attribute.get(NAME).asText());
+            if (attribute.get(TYPE_DEF) != null) {
+                generateAttributeMapHelper((ArrayNode) attribute.get(TYPE_DEF).get(ATTRIBUTES),
+                        map, path);
+            } else {
+                boolean isDatameshFact = attribute.get(IS_DATA_MESH_FACT).booleanValue();
+                map.put(path.toString(), isDatameshFact);
+            }
+            path.setLength(path.length() - attribute.get(NAME).asText().length() -1);
+        }
     }
 
     /**

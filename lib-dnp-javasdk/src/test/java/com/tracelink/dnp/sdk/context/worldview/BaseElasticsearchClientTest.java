@@ -393,6 +393,6 @@ public class BaseElasticsearchClientTest {
                 .thenReturn(mockedSchemaRepo);
         Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
         String absoluteFieldPath = "tlqe:dnpHike.notes.height.conversion";
-        Assert.assertEquals(null, BaseElasticsearchClient.getFieldType(absoluteFieldPath));
+        Assert.assertEquals("", BaseElasticsearchClient.getFieldType(absoluteFieldPath));
     }
 }

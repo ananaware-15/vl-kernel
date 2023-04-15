@@ -174,7 +174,7 @@ public class OffsetTracker {
             return Completable.complete();
         }
 
-        boolean lockAcquired = acquireLock(lockGuid);
+        boolean lockAcquired = !Thread.currentThread().getName().contains("eventloop") && acquireLock(lockGuid);
         contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
                 lockGuid, Thread.currentThread().getName(), lockAcquired);
         if (lockAcquired) {
@@ -277,7 +277,7 @@ public class OffsetTracker {
             ).doOnError(e -> contextLogger.error(e.getMessage(), e))
                     .doFinally(() -> {
                         boolean lockReleased = releaseLock(lockGuid);
-                        contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: ",
+                        contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
                                 lockGuid, Thread.currentThread().getName(), lockReleased);
                     });
 

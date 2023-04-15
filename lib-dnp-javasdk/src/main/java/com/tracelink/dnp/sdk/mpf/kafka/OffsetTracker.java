@@ -174,7 +174,7 @@ public class OffsetTracker {
             return Completable.complete();
         }
 
-        return Single.fromCallable(() -> {
+        return Single.just(lockGuid).map(guid -> {
             boolean lockAcquired = acquireLock(lockGuid);
             contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
                     lockGuid, Thread.currentThread().getName(), lockAcquired);

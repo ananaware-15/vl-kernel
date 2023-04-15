@@ -174,20 +174,21 @@ public class OffsetTracker {
             return Completable.complete();
         }
 
-        boolean lockAcquired = Thread.currentThread().getName().contains("eventloop") && acquireLock(lockGuid);
-        contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
-                lockGuid, Thread.currentThread().getName(), lockAcquired);
-        if (lockAcquired) {
-            contextLogger.info("MPF_BATCH: Can I get here? Thread {}", Thread.currentThread().getName());
-            return Single.fromCallable(() -> {
+        return Single.fromCallable(() -> {
+            boolean lockAcquired = acquireLock(lockGuid);
+            contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
+                    lockGuid, Thread.currentThread().getName(), lockAcquired);
+            var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
+            var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
+            if (lockAcquired) {
+                contextLogger.info("MPF_BATCH: Can I get here? Thread {}", Thread.currentThread().getName());
                 contextLogger.info("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
                                 tracker.firstKey().offset()),
                         String.format("%s:%s:%d", commitPointer.topic(), commitPointer.partition(),
                                 commitPointer.offset()));
-                var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
-                var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
+
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
@@ -231,59 +232,58 @@ public class OffsetTracker {
                 }
                 contextLogger.info("MPF_BATCH: Number of message handlers: {}, records: {}",
                         messageHandlers.size(), consumerRecords.size());
-                return Pair.of(messageHandlers, consumerRecords);
-            }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
-                    .flatMapCompletable(handlerAndRecords -> {
-                        contextLogger.info("MPF_BATCH: About to call preCommitHook on handler: {}",
-                                handlerAndRecords.getKey().getName());
-                        var messageHandler = handlerAndRecords.getKey();
-                        var messageIdTypePairs = handlerAndRecords.getValue();
-                        if (messageHandler instanceof DnpBaseMessageProcessorV2) {
-                            var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
-                            return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
-                                    contextLogger)
-                                    .flatMapCompletable(context -> {
-                                        if (context instanceof DnpContextRx) {
-                                            contextLogger.info("MPF_BATCH: About to call preCommitHook on messages: {}",
-                                                    messageIdTypePairs.toString());
-                                            var dnpContextRx = (DnpContextRx) context;
-                                            return handler.preCommitHook(dnpContextRx,
-                                                    messageIdTypePairs)
-                                                    .retryWhen(errors -> {
-                                                        var backoff = ExponentialRetryRx.builder().withExponentialDelay(
-                                                                EnvironmentUtils.getMessageBackoffMs(), 1.5)
-                                                                .build();
-                                                        return backoff.apply(errors);
-                                                    });
 
-                                        }
-                                        return Completable.complete();
-                                    });
-                        }
-                        return Completable.complete();
-                    }).doOnEvent(err -> contextLogger.info("MPF_BATCH: Completed preCommitHook execution"))
-                    .andThen(Single.just(ret.getRight()))
-            ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
-                    .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} "
-                                    + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
-                    .andThen(Completable.fromCallable(() -> {
-                                if (batchSizeCounter.get() >= batchMaxSize) {
-                                    contextLogger.info("MPF_BATCH: Recursive call on Thread {}",
-                                            Thread.currentThread().getName());
-                                    return executePreCommitHookAndCommitRecords(lockGuid);
-                                }
-                                return Completable.complete();
+            }
+            return Pair.of(messageHandlers, consumerRecords);
+        }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
+                .flatMapCompletable(handlerAndRecords -> {
+                    contextLogger.info("MPF_BATCH: About to call preCommitHook on handler: {}",
+                            handlerAndRecords.getKey().getName());
+                    var messageHandler = handlerAndRecords.getKey();
+                    var messageIdTypePairs = handlerAndRecords.getValue();
+                    if (messageHandler instanceof DnpBaseMessageProcessorV2) {
+                        var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
+                        return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
+                                contextLogger)
+                                .flatMapCompletable(context -> {
+                                    if (context instanceof DnpContextRx) {
+                                        contextLogger.info("MPF_BATCH: About to call preCommitHook on messages: {}",
+                                                messageIdTypePairs.toString());
+                                        var dnpContextRx = (DnpContextRx) context;
+                                        return handler.preCommitHook(dnpContextRx,
+                                                messageIdTypePairs)
+                                                .retryWhen(errors -> {
+                                                    var backoff = ExponentialRetryRx.builder().withExponentialDelay(
+                                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                                            .build();
+                                                    return backoff.apply(errors);
+                                                });
+
+                                    }
+                                    return Completable.complete();
+                                });
+                    }
+                    return Completable.complete();
+                }).doOnEvent(err -> contextLogger.info("MPF_BATCH: Completed preCommitHook execution"))
+                .andThen(Single.just(ret.getRight()))
+        ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
+                .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} "
+                        + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
+                .andThen(Completable.fromCallable(() -> {
+                            if (batchSizeCounter.get() >= batchMaxSize) {
+                                contextLogger.info("MPF_BATCH: Recursive call on Thread {}",
+                                        Thread.currentThread().getName());
+                                return executePreCommitHookAndCommitRecords(lockGuid);
                             }
-                    ))
-            ).doOnError(e -> contextLogger.error(e.getMessage(), e))
-                    .doFinally(() -> {
-                        boolean lockReleased = releaseLock(lockGuid);
-                        contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
-                                lockGuid, Thread.currentThread().getName(), lockReleased);
-                    });
-
-        }
-        return Completable.complete();
+                            return Completable.complete();
+                        }
+                ))
+        ).doOnError(e -> contextLogger.error(e.getMessage(), e))
+                .doFinally(() -> {
+                    boolean lockReleased = releaseLock(lockGuid);
+                    contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
+                            lockGuid, Thread.currentThread().getName(), lockReleased);
+                });
     }
 
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {

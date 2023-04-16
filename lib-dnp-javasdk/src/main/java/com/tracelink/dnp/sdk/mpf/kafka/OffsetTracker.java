@@ -69,7 +69,7 @@ public class OffsetTracker {
     public Single<KafkaConsumerRecord<String, String>> appendRecord(
             KafkaConsumerRecord<String, String> consumerRecord) {
         return Single.fromCallable(() -> {
-            contextLogger.info("MPF_BATCH: Append record to tracker {}",
+            contextLogger.debug("MPF_BATCH: Append record to tracker {}",
                     String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
                     consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
@@ -86,7 +86,7 @@ public class OffsetTracker {
     public Completable updateRecordWithMessageId(KafkaConsumerRecord<String, String> consumerRecord,
                                                  Pair<String, String> messageProcessingIdTypePair) {
         return Completable.fromRunnable(() -> {
-            contextLogger.info("MPF_BATCH: Update record {} with value {}" , String.format("%s:%s:%d",
+            contextLogger.debug("MPF_BATCH: Update record {} with value {}" , String.format("%s:%s:%d",
                     consumerRecord.topic(), consumerRecord.partition(), consumerRecord.offset()),
                     messageProcessingIdTypePair.toString());
             tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
@@ -105,7 +105,7 @@ public class OffsetTracker {
             Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
         return Single.fromCallable(() -> {
             var messageProcessors = messageProcessorsPayloadMap.keySet();
-            contextLogger.info("MPF_BATCH: Set handlers for consumerRecord {}: {}",
+            contextLogger.debug("MPF_BATCH: Set handlers for consumerRecord {}: {}",
                     String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
                             consumerRecord.offset()),
                     messageProcessors.stream()
@@ -134,7 +134,7 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
-        contextLogger.info("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}, "
+        contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}, "
                         + " Commit Pointer: {}, Previous Key: {}",
                 tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
                 batchSizeCounter,
@@ -176,13 +176,12 @@ public class OffsetTracker {
 
         return Single.just(lockGuid).map(guid -> {
             boolean lockAcquired = acquireLock(lockGuid);
-            contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
+            contextLogger.debug("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
                     lockGuid, Thread.currentThread().getName(), lockAcquired);
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
             if (lockAcquired) {
-                contextLogger.info("MPF_BATCH: Can I get here? Thread {}", Thread.currentThread().getName());
-                contextLogger.info("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
+                contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
                                 tracker.firstKey().offset()),
@@ -192,7 +191,7 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
-                contextLogger.info("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
+                contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
                 try {
                     while (commitCounter < batchMaxSize) {
@@ -209,7 +208,7 @@ public class OffsetTracker {
                             });
                         }
                         consumerRecords.add(currentMessage);
-                        contextLogger.info("MPF_BATCH: commitPointer equals currentMessage value: {}, "
+                        contextLogger.debug("MPF_BATCH: commitPointer equals currentMessage value: {}, "
                                         + "commitCounter: {}",
                                 currentMessage.equals(commitPointer), commitCounter);
                         if (currentMessage.equals(commitPointer)) {
@@ -227,17 +226,17 @@ public class OffsetTracker {
                     }
                 } finally {
                     moveCommitPointerLock.unlock();
-                    contextLogger.info("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
+                    contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());
                 }
-                contextLogger.info("MPF_BATCH: Number of message handlers: {}, records: {}",
+                contextLogger.debug("MPF_BATCH: Number of message handlers: {}, records: {}",
                         messageHandlers.size(), consumerRecords.size());
 
             }
             return Pair.of(messageHandlers, consumerRecords);
         }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
                 .flatMapCompletable(handlerAndRecords -> {
-                    contextLogger.info("MPF_BATCH: About to call preCommitHook on handler: {}",
+                    contextLogger.debug("MPF_BATCH: About to call preCommitHook on handler: {}",
                             handlerAndRecords.getKey().getName());
                     var messageHandler = handlerAndRecords.getKey();
                     var messageIdTypePairs = handlerAndRecords.getValue();
@@ -247,7 +246,7 @@ public class OffsetTracker {
                                 contextLogger)
                                 .flatMapCompletable(context -> {
                                     if (context instanceof DnpContextRx) {
-                                        contextLogger.info("MPF_BATCH: About to call preCommitHook on messages: {}",
+                                        contextLogger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
                                         return handler.preCommitHook(dnpContextRx,
@@ -264,14 +263,14 @@ public class OffsetTracker {
                                 });
                     }
                     return Completable.complete();
-                }).doOnEvent(err -> contextLogger.info("MPF_BATCH: Completed preCommitHook execution"))
+                }).doOnEvent(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution"))
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
-                .doOnComplete(() -> contextLogger.info("MPF_BATCH: Successfully processed and committed {} "
+                .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
                 .andThen(Completable.fromCallable(() -> {
                             if (batchSizeCounter.get() >= batchMaxSize) {
-                                contextLogger.info("MPF_BATCH: Recursive call on Thread {}",
+                                contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                         Thread.currentThread().getName());
                                 return executePreCommitHookAndCommitRecords(lockGuid);
                             }
@@ -281,7 +280,7 @@ public class OffsetTracker {
         ).doOnError(e -> contextLogger.error(e.getMessage(), e))
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);
-                    contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
+                    contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
                             lockGuid, Thread.currentThread().getName(), lockReleased);
                 });
     }
@@ -290,7 +289,7 @@ public class OffsetTracker {
         if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
             commitPointer = consumerRecord;
             batchSizeCounter.incrementAndGet();
-            contextLogger.info("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
+            contextLogger.debug("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
                     String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
                             consumerRecord.offset()),
                     batchSizeCounter.get());

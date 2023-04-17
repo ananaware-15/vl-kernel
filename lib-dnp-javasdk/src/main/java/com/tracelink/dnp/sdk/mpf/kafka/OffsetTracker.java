@@ -272,7 +272,7 @@ public class OffsetTracker {
                             if (batchSizeCounter.get() >= batchMaxSize) {
                                 contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                         Thread.currentThread().getName());
-                                return executePreCommitHookAndCommitRecords(lockGuid);
+                                return executePreCommitHookAndCommitRecords(lockGuid).subscribe();
                             }
                             return Completable.complete();
                         }

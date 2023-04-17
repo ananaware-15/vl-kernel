@@ -246,6 +246,7 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     @Override
     public String toString() {
         return new JsonObject()
+                .put("state", state.longValue())
                 .put("totalsSnapshot", getTotalsSnapshot().toString())
                 .put("windowSnapshot", getWindowSnapshot().toString())
                 .put("totalNotPermittedCalls", getTotalNotPermittedCalls())

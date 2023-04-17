@@ -36,7 +36,6 @@ import java.util.stream.Collectors;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.SingleSource;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -330,18 +329,16 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * Take the transition that was made for the object and try to find the whole substate transition
      * object in the sub workflow if it exists.
      *
-     * @param condition     From and To state
-     * @param workflow      Whole workflow
-     * @param mfStatus      message flow status
-     * @param transition    transition
+     * @param condition           From and To state
+     * @param workflow            Whole workflow
+     * @param mfStatus            message flow status
+     * @param baseStateTransition base state transition
      * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
      */
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findSubStateTransition(
-                                                                                CommonConditionV1 condition,
-                                                                                WorkflowData workflow,
-                                                                                TLMessageFlowState mfStatus,
-                                                                                WorkflowData.Transition transition) {
-        if (!Objects.isNull(workflow.getSubWorkflow()) || Objects.isNull(transition)) {
+            CommonConditionV1 condition, WorkflowData workflow, TLMessageFlowState mfStatus,
+            WorkflowData.Transition baseStateTransition) {
+        if (!Objects.isNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(substateTransition ->
                                     StringUtils.equals(condition.getData().getFromState().getBaseState(),
@@ -358,20 +355,24 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
                         if (optionalCustomTransition.isPresent()) {
-                            return Single.just(Pair.of(optionalCustomTransition.get(),
-                                    mfStatus.withExecutionCompleteForSstpa(
-                                            optionalCustomTransition.get().fromBaseState + ","
-                                                    + optionalCustomTransition.get().fromSubState + ":"
-                                                    + optionalCustomTransition.get().toBaseState + ","
-                                                    + optionalCustomTransition.get().toSubState)));
+                            return Single.just(Pair.of(
+                                    optionalCustomTransition.get()
+                                            .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
+                                            .withMessageService(baseStateTransition.messageService),
+                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)
+                                            .withExecutionCompleteForSstpa(
+                                                    optionalCustomTransition.get().fromBaseState + ","
+                                                            + optionalCustomTransition.get().fromSubState + ":"
+                                                            + optionalCustomTransition.get().toBaseState + ","
+                                                            + optionalCustomTransition.get().toSubState)));
                         } else {
-                            return Single.just(Pair.of(transition,
-                                    mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+                            return Single.just(Pair.of(baseStateTransition,
+                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
                         }
                     });
         } else {
-            return Single.just(Pair.of(transition,
-                    mfStatus.withMessageSentForBstpa(transition.messageTypeFqn)));
+            return Single.just(Pair.of(baseStateTransition,
+                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
         }
     }
 

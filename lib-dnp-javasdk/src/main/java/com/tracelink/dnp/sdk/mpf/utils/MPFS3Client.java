@@ -337,6 +337,8 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
+        System.out.println(String.format("Putting object in s3 at key %s to the %s bucket", fullKey,
+                isMultiregion ? transferBucketName : staticBucketName));
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -358,6 +360,7 @@ public class MPFS3Client {
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
                                                       String ownerId, boolean isMultiregion) {
         return Single.fromCallable(() -> {
+            System.out.println(String.format("Copying src pre-signed URL: %s ", sourcePresignedUrl));
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -398,6 +401,8 @@ public class MPFS3Client {
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey) {
+        System.out.println("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " " + sourceKey
+                + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
                 .sourceKey(sourceKey)

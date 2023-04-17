@@ -340,7 +340,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        contextLogger.info("Putting object in s3 at key %s to the %s bucket", fullKey,
+        contextLogger.info("Putting object in s3 at key {} to the {} bucket", fullKey,
                 isMultiregion ? transferBucketName : staticBucketName);
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
@@ -365,7 +365,7 @@ public class MPFS3Client {
                                                       String ownerId, boolean isMultiregion,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.info("Copying src pre-signed URL: %s ", sourcePresignedUrl);
+            contextLogger.info("Copying src pre-signed URL: {} ", sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());

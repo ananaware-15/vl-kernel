@@ -385,8 +385,8 @@ public class MPFErrorHandlingUtil {
         }).map(errorResponseMessage -> {
             Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
                     messageV2.getMessage().getDestinationTLRegion());
-            messageV2.getContextLogger().info("handleMessageError() message has originatingRegion %s and "
-                    + "destination region %s", message.getOriginatingTLRegion(),
+            messageV2.getContextLogger().info("handleMessageError() message has originatingRegion {} and "
+                    + "destination region {}", message.getOriginatingTLRegion(),
                     message.getDestinationTLRegion());
             return message;
         })

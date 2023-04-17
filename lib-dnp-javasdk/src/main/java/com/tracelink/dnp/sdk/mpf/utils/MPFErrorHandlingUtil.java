@@ -374,19 +374,33 @@ public class MPFErrorHandlingUtil {
                     messageV2.getMessage().getMessageProcessingId(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> {
-            if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-                return handleRequestError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
-            } else if (DeciderMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
-                return handleResponseError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
-            } else {
-                return Single.error(err);
-            }
-        }).map(errorResponseMessage -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                        messageV2.getMessage().getDestinationTLRegion()))
-                .flatMap(errorResponseMessage -> MultiRegionMessageUtils
-                        .isOutgoingMessageMultiRegion(errorResponseMessage) ? handleErrorPayloadUpdate(messageV2,
-                        errorResponseMessage, moduleContext, disableTranslate, mpfS3Helper, mpfS3Client)
-                        : Single.just(errorResponseMessage))
+                    if (messageInError.getMessageClass().isRequest
+                            && CollectionUtils.isNotEmpty(messageInError.getStack())) {
+                        return handleRequestError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
+                    } else if (DeciderMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
+                        return handleResponseError(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
+                    } else {
+                        return Single.error(err);
+                    }
+                }).map(errorResponseMessage -> {
+                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                            messageV2.getMessage().getDestinationTLRegion());
+                    messageV2.getContextLogger().info("handleMessageError() message has originatingRegion %s and "
+                            + "destination region %s", message.getOriginatingTLRegion(),
+                            message.getDestinationTLRegion());
+                    return message;
+                })
+                .flatMap(errorResponseMessage -> {
+                    if (MultiRegionMessageUtils
+                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                        messageV2.getContextLogger().info("Message is MR, calling handleErrorPayloadUpdate()");
+                        return handleErrorPayloadUpdate(messageV2, errorResponseMessage, moduleContext,
+                                disableTranslate, mpfS3Helper, mpfS3Client);
+                    } else {
+                        messageV2.getContextLogger().info("Message is not MR. Payload will not be updated");
+                        return Single.just(errorResponseMessage);
+                    }
+                })
                 .map(message -> message)
                 .map(List::of);
     }

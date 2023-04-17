@@ -767,13 +767,13 @@ public class MPFS3Helper {
                         .flatMapCompletable(pair -> mpfS3Client.copyPresignedUrl(pair.getRight(),
                                 generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
                                         message.getS3MessageKey(), isResponse),
-                                message.getContext().getPublishingOwnerId(), false)
+                                message.getContext().getPublishingOwnerId(), false, logger)
                                 .flatMap(putObjectResponse
                                         -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
                                 ? mpfS3Client.copyPresignedUrl(pair.getRight(),
                                 generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
                                         message.createS3TransferMessageKeyForSelf(), isResponse),
-                                message.getContext().getPublishingOwnerId(), true)
+                                message.getContext().getPublishingOwnerId(), true, logger)
                                 : Single.just(putObjectResponse)).ignoreElement()))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),

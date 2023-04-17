@@ -16,7 +16,7 @@ import java.util.Set;
 public class MPFKafkaConfig {
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
-    private int batchMaxSize = 20;
+    private int batchMaxSize = 100;
     private int batchIntervalMs = 10000;
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;

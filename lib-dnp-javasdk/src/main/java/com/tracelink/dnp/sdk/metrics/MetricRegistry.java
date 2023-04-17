@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.metrics;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
@@ -25,6 +27,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAM
 
 public class MetricRegistry {
 
+    private static final String DEFAULT_SDK_VERSION = "unknown";
     private final Map<String, String> defaultTags = Maps.newHashMap();
     private final MeterRegistry registry;
     private final String namePrefix;
@@ -36,8 +39,7 @@ public class MetricRegistry {
         this.registry = BackendRegistries.getDefaultNow();
         this.namePrefix = String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME) + ".";
 
-        String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
-        addDefaultTag("sdkVersion", sdkVersion);
+        addDefaultTag("sdkVersion", getSdkVersion());
     }
 
     /**
@@ -49,9 +51,12 @@ public class MetricRegistry {
         this.registry = BackendRegistries.getDefaultNow();
         this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
 
+        addDefaultTag("sdkVersion", getSdkVersion());
         addDefaultTag("applicationId", moduleContext.getApplicationId());
+        addDefaultTag("applicationName", moduleContext.getAppName());
         addDefaultTag("buildName", moduleContext.getBuildName());
         addDefaultTag("manifestId", moduleContext.getManifestId());
+        addDefaultTag("moduleName", moduleContext.getModuleName());
     }
 
     private void addDefaultTag(String tagName, String value) {
@@ -269,5 +274,30 @@ public class MetricRegistry {
         }
 
         return theTags;
+    }
+
+    private static String getSdkVersion() {
+        String sdkVersion = TLBaseVerticle.class.getPackage().getImplementationVersion();
+        if (isNullOrEmpty(sdkVersion)) {
+            // Try reading the manifest directly
+            sdkVersion = Try.success(new Properties())
+                    .mapTry(props -> {
+                        props.load(TLBaseVerticle.class.getResourceAsStream("/META-INF/MANIFEST.MF"));
+                        return props;
+                    })
+                    .map(props -> {
+                        String version = props.getProperty("Implementation-Version");
+                        if (isNullOrEmpty(version)) {
+                            version = props.getProperty("Version");
+                        }
+                        return StringUtils.defaultIfEmpty(version, DEFAULT_SDK_VERSION);
+                    })
+                    .getOrElseGet(ex -> DEFAULT_SDK_VERSION);
+        }
+        return sdkVersion;
+    }
+
+    private static boolean isNullOrEmpty(String version) {
+        return StringUtils.isEmpty(version) || "null".equals(version);
     }
 }

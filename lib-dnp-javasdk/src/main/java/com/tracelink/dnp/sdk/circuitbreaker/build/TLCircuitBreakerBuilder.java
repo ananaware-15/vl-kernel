@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 
 import java.util.Set;
 import java.util.function.Consumer;
@@ -15,6 +16,7 @@ public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
     private TLCircuitBreakerType type;
     private Set<String> dependsOn;
     private ContextLogger logger;
+    private MetricRegistry metricRegistry;
     private Consumer<TLCircuitBreaker> closeCallback;
 
     public TLCircuitBreakerBuilder() {
@@ -62,6 +64,15 @@ public class TLCircuitBreakerBuilder<B extends TLCircuitBreakerBuilder<B>> {
 
     public B withLogger(ContextLogger logger) {
         this.logger = logger;
+        return self();
+    }
+
+    public MetricRegistry getMetricRegistry() {
+        return metricRegistry;
+    }
+
+    public B withMetricRegistry(MetricRegistry metricRegistry) {
+        this.metricRegistry = metricRegistry;
         return self();
     }
 

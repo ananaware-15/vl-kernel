@@ -805,7 +805,8 @@ public class MPFS3Helper {
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                         .flatMapCompletable(pair -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, pair.getRight(),
                                         S3TypeEnum.TRANSFER, generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
-                                                message.getS3MessageKey(), isResponse)).ignoreElement()))
+                                                message.createS3TransferMessageKeyForSelf(), isResponse))
+                                .ignoreElement()))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
                         err)));

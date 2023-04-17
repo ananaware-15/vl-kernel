@@ -34,8 +34,12 @@ public class SolutionClientImpl implements SolutionClient {
         this.logger = logger;
     }
 
-    public boolean isIgnoreSolutionIdLookupException() {
+    public boolean getIgnoreSolutionIdLookupException() {
         return ignoreSolutionIdLookupException;
+    }
+
+    public String getDataspace() {
+        return dataspace;
     }
 
     /**

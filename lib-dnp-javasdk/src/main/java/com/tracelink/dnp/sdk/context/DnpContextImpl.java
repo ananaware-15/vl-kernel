@@ -158,8 +158,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
-                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
-                            this.headers.event().dataSpace(), solutionClient.isIgnoreSolutionIdLookupException(),
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient,
                             tokenClient.getLocale(), tokenClient.getLanguage());
                     return this;
                 })

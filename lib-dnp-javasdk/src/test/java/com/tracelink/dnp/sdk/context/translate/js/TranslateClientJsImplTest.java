@@ -9,6 +9,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -22,7 +23,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -65,6 +65,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
     private static final String USER_TOKEN_LOCALE_DE = "de";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
+    private static SolutionClientImpl solutionClient;
 
     @Before
     public void beforeEach()
@@ -73,9 +74,10 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException,
-                EN_LANG, EN_LANG);
+        solutionClient = new SolutionClientImpl("xyz", DATASPACE,
+                contextLogger, ignoreSolutionIdLookupException);
+        TranslateClient translateClient = new TranslateClientImpl(redisClient, solutionClient,
+                contextLogger, EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
@@ -247,8 +249,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testEmptyLanguageKey_TranslateWithTokenLanguage() {
-        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException,
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
@@ -334,8 +335,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testInvalidIETFLanguageKeyV2() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -806,8 +807,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testInvalidIETFLanguageKey() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);

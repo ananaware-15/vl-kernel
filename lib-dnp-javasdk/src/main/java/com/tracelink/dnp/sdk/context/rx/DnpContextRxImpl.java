@@ -227,17 +227,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMapMaybe(ctx -> {
-                    return createSolutionClient(builder, metricRegistry, logger);
-                })
+                .flatMapMaybe(ctx -> createSolutionClient(builder, metricRegistry, logger))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     policyClientInitTimer.record(() -> this.policyClient =
                             new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
                     translateClientInitTimer.record(() ->
-                            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
-                                    this.headers.event().dataSpace(),
-                                    solutionClient.isIgnoreSolutionIdLookupException(),
+                            this.translateClient = new TranslateClientImpl(builder, solutionClient,
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
                     return this;
                 })

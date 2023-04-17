@@ -6,6 +6,7 @@ import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -47,55 +49,45 @@ public class TranslateClientImpl implements TranslateClient {
     private static final String APP_KEY_FORMAT = "i18n.app.%s.";
     private static final String APP_KEY_FORMAT_START = "i18n.app.";
     private final RedisClient redisClient;
+    private final SolutionClient solutionClient;
     private final ContextLogger logger;
-    private final String solutionId;
-    private final String dataspace;
-    private boolean ignoreSolutionIdLookupException;
     private final String locale;
     private final String language;
 
     /**
      * TranslateClientImpl
      *  @param dnpContextBuilder                dnpContextBuilder
-     * @param solutionId                        solutionId
-     * @param dataspace                         dataspace
-     * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
+     * @param solutionClient                    solutionClient
      * @param locale                            locale decoded from the auth token
      * @param language                          language decoded from the auth token
      */
-    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
-                               String dataspace, boolean ignoreSolutionIdLookupException,
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder,
+                               SolutionClient solutionClient,
                                String locale, String language) {
-        this.dataspace = dataspace;
-        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
         this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
         this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = dnpContextBuilder.getRedisClient();
-        this.solutionId = solutionId;
+        this.solutionClient = solutionClient;
         this.logger = dnpContextBuilder.getLogger();
     }
 
     /**
      * TranslateClientImpl
      *  @param redisClient                      redisClient
-     * @param solutionId                        solutionId
-     * @param dataspace                         dataspace
-     * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
+     * @param solutionClient                    solutionClient
      * @param contextLogger                     logger
      * @param locale                            locale decoded from the auth token
      * @param language                          language decoded from the auth token
      */
     public TranslateClientImpl(RedisClient redisClient,
-                               String solutionId,
-                               String dataspace,
-                               boolean ignoreSolutionIdLookupException, ContextLogger contextLogger,
+                               SolutionClient solutionClient,
+                               ContextLogger contextLogger,
                                String locale, String language) {
-        this.dataspace = dataspace;
-        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
+
         this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
         this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
         this.redisClient = redisClient;
-        this.solutionId = solutionId;
+        this.solutionClient = solutionClient;
         this.logger = contextLogger;
     }
 
@@ -121,7 +113,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
-        return applyTranslation(keys, this.language, this.solutionId, this.locale, Collections.emptyMap());
+        return applyTranslation(keys, this.language, solutionClient.id(), this.locale, Collections.emptyMap());
     }
 
     @Override
@@ -141,7 +133,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, this.language, this.solutionId, this.locale, payload);
+        return applyTranslation(keys, this.language, solutionClient.id(), this.locale, payload);
     }
 
     @Override
@@ -161,7 +153,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String... keys) {
-        return applyTranslation(keys, language, this.solutionId, this.locale, Collections.emptyMap());
+        return applyTranslation(keys, language, solutionClient.id(), this.locale, Collections.emptyMap());
     }
 
     @Override
@@ -191,7 +183,7 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
-        return applyTranslation(keys, language, this.solutionId, locale, payload);
+        return applyTranslation(keys, language, solutionClient.id(), locale, payload);
     }
 
     @Override
@@ -315,9 +307,12 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private Pair<String, String> getRootSolutions(String applicationName) {
-        SolutionIdResolver solutionIdResolver = new SolutionIdResolver(logger, ignoreSolutionIdLookupException);
-        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(solutionIdResolver.getSolutionId(applicationName,
-                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, dataspace))
+        SolutionClientImpl temp = ((SolutionClientImpl)solutionClient);
+        SolutionIdResolver solutionIdResolver = 
+                new SolutionIdResolver(logger, temp.getIgnoreSolutionIdLookupException());
+        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(
+                solutionIdResolver.getSolutionId(applicationName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                        GlobalConstants.PROMETHEUS_OWNER_ID, temp.getDataspace()))
                 .onFailure(error -> logger.error("No Root solution found using default value", error))
                 .orElse("rootDefault"));
     }

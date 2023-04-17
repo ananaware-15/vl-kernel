@@ -4,6 +4,7 @@ import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.context.cache.CacheExpirationPolicy;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 
 import java.util.concurrent.TimeUnit;
@@ -17,12 +18,14 @@ public class InstanceCacheClientBase {
      * Construct InstanceCacheClientBase.
      *
      * @param moduleContext - Module context
+     * @param moduleType    - Module type
      */
-    public InstanceCacheClientBase(ModuleContext moduleContext) {
+    public InstanceCacheClientBase(ModuleContext moduleContext, ModuleType moduleType) {
         cacheRepo = ModuleCollection.getItem(moduleContext, ContextCacheRepo.class);
         cacheName = String.join("_",
                 moduleContext.getModuleName(),
-                moduleContext.getManifestId());
+                moduleContext.getManifestId(),
+                moduleType.name());
     }
 
     protected boolean isCacheCreated() {

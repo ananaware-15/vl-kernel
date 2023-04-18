@@ -501,7 +501,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
-                .toSingle()
                 .test()
                 .assertNoErrors()
                 .assertResult(updatedPayload);
@@ -513,7 +512,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .createMockTlObjectWithPresignedUrls("pre-signed url"));
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
-                .toSingle()
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV1.class)
@@ -584,7 +582,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
-        MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(payload,
+        MessageUtils.getPayloadToUpdateForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
                         mpfs3Client, contextLogger)
                 .test()
@@ -612,7 +610,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
                 .thenReturn(Single.just(PutObjectResponse.builder().build()));
-        MessageUtils.getUpdatedPayloadForIncomingForwardingMessage(payload,
+        MessageUtils.getUpdatedPayloadForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
                         updatedPayload, mpfs3Client, contextLogger)
                 .test()
@@ -644,7 +642,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
                 .thenReturn(Single.just(PutObjectResponse.builder().build()));
-        MessageUtils.getUpdatedPayloadForIncomingForwardingMessage(payload,
+        MessageUtils.getUpdatedPayloadForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
                         updatedPayload, mpfs3Client, contextLogger)
                 .test()

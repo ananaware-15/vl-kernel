@@ -317,18 +317,18 @@ public class MPFS3Client {
      * @param contentLength length of content in inputStream
      * @param contentType   type of content in inputStream
      * @param metadata      metadata to put with object
-     * @param isMultiregion true if multiregion message
+     * @param isMultiRegion true if multi-region message
      * @param contextLogger Context Logger
      * @return the result of the PutObject operation
      */
     private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
                                                             long contentLength, String contentType,
-                                                            Map<String, String> metadata, boolean isMultiregion,
+                                                            Map<String, String> metadata, boolean isMultiRegion,
                                                             ContextLogger contextLogger) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(isMultiregion ? transferBucketName : staticBucketName)
+                .bucket(staticBucketName)
                 .key(fullKey)
                 .contentLength(contentLength)
                 .contentEncoding(contentType);
@@ -341,7 +341,7 @@ public class MPFS3Client {
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
         contextLogger.info("Putting object in s3 at key {} to the {} bucket", fullKey,
-                isMultiregion ? transferBucketName : staticBucketName);
+                isMultiRegion ? transferBucketName : staticBucketName);
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -357,12 +357,12 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
-     * @param isMultiregion      true is copying for a multiregion message
+     * @param isMultiRegion      true is copying for a multir-egion message
      * @param contextLogger      Context Logger
      * @return the result of the PutObject operation to copy the object.
      */
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId, boolean isMultiregion,
+                                                      String ownerId, boolean isMultiRegion,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
             contextLogger.info("Copying src pre-signed URL: {} ", sourcePresignedUrl);
@@ -390,7 +390,7 @@ public class MPFS3Client {
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata, isMultiregion, contextLogger).toSingle();
+                    contentType.orElse(""), metadata, isMultiRegion, contextLogger).toSingle();
         });
     }
 

@@ -79,6 +79,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -909,10 +911,7 @@ public class MessageClientBase {
      */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
-        return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
-                message.getPayloadSchemaName())
-                : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
@@ -927,12 +926,8 @@ public class MessageClientBase {
                                     message, clientRx, logger);
                         }))
                 .flatMap(updatedInnerPayload ->
-                        (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
-                                message.getPayloadSchemaName(), updatedInnerPayload)
-                                : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .toSingle())
-                                .map(message::withPayload));
+                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))
+                .map(message::withPayload);
     }
 
     /**

@@ -21,6 +21,8 @@ import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
@@ -48,6 +50,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -104,15 +107,20 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.messageProcessingId;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
@@ -1085,6 +1093,39 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void timerPublishRequestSuccessTest_outboundRequest() {
+        Message parentMessage = createMockDeciderMessage(contextLogger);
+        String multiRegionMessage = Json.encode(createMockActivityMultiRegionResponseMessage(contextLogger,
+                Guid.type1()));
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+        requestHolder.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
+        requestHolder.setMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
+        requestHolder.setPayload(new ForwardingOutboundMpfMessageV1()
+                .withData(new Data().withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(multiRegionMessage)));
+        ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
+
+        spiedMessageClientRx.timerPublishRequest(requestHolder)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
+                anyString(), anyBoolean(), any(S3ClientRx.class));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
+                any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
+
+        ForwardingOutboundMpfMessageV1 capturedOutgoingPayload =
+                decodeOutboundPayload(outgoingMessageCaptor.getValue().getPayload());
+        assertEquals(OTHER_REGION, capturedOutgoingPayload.getData().getDestinationTLRegion());
+        assertEquals(multiRegionMessage, capturedOutgoingPayload.getData().getAppS3Message());
     }
 
     @Test

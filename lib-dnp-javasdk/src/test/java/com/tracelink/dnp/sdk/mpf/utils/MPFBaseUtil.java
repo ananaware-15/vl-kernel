@@ -47,8 +47,8 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -71,6 +71,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -150,36 +151,15 @@ public class MPFBaseUtil {
     public static final String OBJECT_TYPE_ID = "objectTypeId";
     public static final String PUBLIC = "public";
     public static final int MESSAGE_TYPE_VERSION = 1;
-    public static final String MESSAGE_SERVICE_TYPE = "messageServiceType";
-    public static final String AWS_SERVICE_EXCEPTION = "AwsServiceException thrown";
     public static final String CONSUMER_GROUP_NAME = "ConsumerGroupName";
     public static final int PARTITION = 0;
     public static final String KEY = "key";
     public static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
-    public static final long CONSUMED_TIME = 1L;
-    public static final long PROCESS_TIME = 1L;
-    public static final long PUBLISH_TIME = 1L;
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
     public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
-    public static int historySize = 2;
-
-    public static final String PAYLOAD = "{\n"
-            + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
-            + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
-            + "  \"type\" : \"object\",\n"
-            + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
-            + "  \"properties\" : {\n"
-            + "    \"result\" : {\n"
-            + "      \"title\" : \"Result\",\n"
-            + "      \"description\" : \"String result\",\n"
-            + "      \"type\" : \"string\"\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"required\" : [ \"result\" ]\n"
-            + "}";
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
@@ -818,6 +798,15 @@ public class MPFBaseUtil {
         return message;
     }
 
+    public static Message createMockActivityMultiRegionResponseMessage(ContextLogger logger,
+                                                                       String messageProcessingId) {
+        Message message = createMockActivityResponseMessage(logger, messageProcessingId)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
     public static Message createMockActivityOutboundMessage(Message requestMessage,
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
@@ -865,6 +854,12 @@ public class MPFBaseUtil {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
                 payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
         ).blockingGet();
+    }
+
+    public static Message createMockMultiRegionResponseMessage(Message responseMessage) {
+        responseMessage.withDestinationTLRegion(OTHER_REGION).withOriginatingTLRegion(CURRENT_TL_REGION);
+        MessageUtils.getLatestMessageStackEntry(responseMessage).setOriginatingTLRegion(OTHER_REGION);
+        return responseMessage;
     }
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
@@ -1006,6 +1001,25 @@ public class MPFBaseUtil {
                         "data|doubleNestedFieldArray|nestedFields|macpresignedUrl",
                         "data|doubleNestedFieldArray|nestedFields|us_presignedurl")
                 .collect(Collectors.toList());
+    }
+
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundAppS3MessagePayload(Message multiRegionMessage) {
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(Json.encode(multiRegionMessage).get()));
+    }
+
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundPresignedFilePayload(Message multiRegionMessage,
+                                                                                        MPFS3Client mpfs3Client) {
+        String transferMessageUri = multiRegionMessage.createS3TransferMessageKeyForSelf();
+        when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri)))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().versionId(VERSION_ID).build(),
+                        Json.encode(multiRegionMessage).get().getBytes())));
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile(transferMessageUri));
     }
 
     public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {

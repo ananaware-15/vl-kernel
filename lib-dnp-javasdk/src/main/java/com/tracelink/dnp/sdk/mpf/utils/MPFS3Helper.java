@@ -801,15 +801,24 @@ public class MPFS3Helper {
                                                                 String payloadSchemaName, Message message,
                                                                 MPFS3Client mpfS3Client,
                                                                 ContextLogger logger, boolean isResponse) {
+        logger.info("In copyPresignedUrlToMPFS3TransferLocation()");
         return Single.fromCallable(() -> Arrays.stream(sourcePresignedUrlFieldPath
                         .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
                 .flatMapMaybe(fields -> getUrlValueAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload,
                         message.createS3TransferMessageKeyForSelf(), -1, logger, isResponse, true))
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
-                        .flatMapCompletable(pair -> mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, pair.getRight(),
-                                        S3TypeEnum.TRANSFER, generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
-                                                message.createS3TransferMessageKeyForSelf(), isResponse), logger)
-                                .ignoreElement()))
+                        .flatMapCompletable(pair -> {
+                            logger.info("Trying to copyObjectFromUri with pairRight: {} and pairLeft: {}");
+                            return mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, pair.getRight(),
+                                            S3TypeEnum.TRANSFER, generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
+                                                    message.createS3TransferMessageKeyForSelf(), isResponse), logger)
+                                    .doOnError(err -> logger
+                                            .error("copyObjectFromUri() copy error", err))
+                                    .doOnSuccess(msg -> logger
+                                            .info("copyObjectFromUri() copy success"))
+                                    .doOnSubscribe(disp -> logger
+                                            .info("copyObjectFromUri() copy subscribed")).ignoreElement();
+                        }))
                 .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
                         PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
                         err)));
@@ -845,11 +854,14 @@ public class MPFS3Helper {
         return Single.fromCallable(fieldNames::isEmpty)
                 .flatMapMaybe(isEmpty -> {
                     if (!isEmpty) {
+                        logger.info("fieldNames are not empty!");
                         Object currentFieldValue = payload.get(fieldNames.get(0));
                         if (currentFieldValue instanceof String) {
+                            logger.info("currentFiledValue is a string: {}", currentFieldValue);
                             return generateUrlIfNeeded(fieldNames, fieldPathKey, payload, messageKey, index, logger,
                                     isResponse, isUri, currentFieldValue);
                         } else {
+                            logger.info("currentFiledValue is not a string: {}", currentFieldValue);
                             return traverseToFindUrl(fieldNames, fieldPathKey, messageKey, index, logger, isResponse,
                                     isUri, currentFieldValue);
                         }
@@ -884,7 +896,7 @@ public class MPFS3Helper {
                 return handleArrayField(fieldNames, fieldPathKey, messageKey, index, logger, isResponse, isUri,
                         (ArrayList<Object>) currentFieldValue, previousField);
             } else {
-                logger.debug(() -> "URL not found at level [" + previousField
+                logger.info(() -> "URL not found at level [" + previousField
                         + "] Traversing to next level [" + fieldNames.get(0) + "]");
                 return getUrlValueAndReplaceWithUri(fieldNames, fieldPathKey,
                         (Map<String, Object>) currentFieldValue, messageKey, -1,
@@ -892,7 +904,7 @@ public class MPFS3Helper {
             }
         } else {
             // field was null, return empty
-            logger.debug(() -> "Field: [" + fieldPathKey + "] is null, ignoring");
+            logger.info(() -> "Field: [" + fieldPathKey + "] is null, ignoring");
             return Maybe.empty();
         }
     }
@@ -917,7 +929,7 @@ public class MPFS3Helper {
                                                                boolean isResponse, boolean isUri,
                                                                ArrayList<Object> currentFieldValue,
                                                                String arrayFieldName) {
-        logger.debug(() -> "Found array at field: " + arrayFieldName);
+        logger.info(() -> "Found array at field: " + arrayFieldName);
         String updatedFieldPath = index > -1
                 ? updateFieldPathForIndex(fieldNames, fieldPathKey, index)
                 : fieldPathKey;
@@ -969,13 +981,13 @@ public class MPFS3Helper {
                                 ? fieldPathKey + "[" + index + "]"
                                 : fieldPathKey;
                         String finalKey = generateDestinationS3KeyForPresignedUrl(fileName, messageKey, isResponse);
-                        logger.debug(() -> "Replacing pre-signed URL for field: ["
+                        logger.info(() -> "Replacing pre-signed URL for field: ["
                                 + fieldNames.get(0) + "] with URI: " + finalKey);
                         payload.put(fieldNames.get(0), finalKey);
 
                         return Maybe.just(Arrays.asList(Pair.of(fileName, presSignedUrl)));
                     } else {
-                        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+                        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                                 + "] is already in MPF's s3. Replacing with URI: " + uri);
                         payload.put(fieldNames.get(0), uri);
                         return Maybe.empty();

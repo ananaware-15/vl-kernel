@@ -370,7 +370,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     private Single<String> generatePresignedUrlsForForwardingMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
-        return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),
+        return MessageUtils.getPayloadToUpdateForForwardingMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName(), mpfS3Client,
                         mpfIntermediateMessageV2.getContextLogger())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
@@ -379,7 +379,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
                                 payloadToUpdateAndSchemaName.getRight(), urlFields))
                         .flatMap(updatedInnerPayload -> MessageUtils
-                                .getUpdatedPayloadForIncomingForwardingMessage(incomingMessage.getPayload(),
+                                .getUpdatedPayloadForForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
                                         mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "

@@ -95,14 +95,25 @@ public class MultiRegionMessageUtils {
     }
 
     /**
-     * Determine if the given outgoing message will be sent cross-region.
+     * Determine if the given outgoing message will be sent cross-region. Originating region will be considered current
      *
      * @param outgoingMessage Outgoing message
      * @return True if message will be sent as a multi-region message. False if message will be sent to current region
      */
     public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage) {
+        return isOutgoingMessageMultiRegion(outgoingMessage, outgoingMessage.getOriginatingTLRegion());
+    }
+
+    /**
+     * Determine if the given outgoing message will be sent cross-region.
+     *
+     * @param outgoingMessage Outgoing message
+     * @param currentRegion   Current region
+     * @return True if message will be sent as a multi-region message. False if message will be sent to current region
+     */
+    public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage, String currentRegion) {
         return StringUtils.isNotBlank(outgoingMessage.getDestinationTLRegion())
-                && !outgoingMessage.getDestinationTLRegion().equals(outgoingMessage.getOriginatingTLRegion());
+                && !outgoingMessage.getDestinationTLRegion().equals(currentRegion);
     }
 
     /**
@@ -137,34 +148,6 @@ public class MultiRegionMessageUtils {
                                         logger))
                         .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
                         : Single.just(message));
-    }
-
-    /**
-     * If given message has a forwarding outbound payload, get the message that it wraps.
-     *
-     * @param message     Message to unwrap
-     * @param mpfs3Client MPF S3 client
-     * @param logger      Context logger
-     * @return Message if not outbound or the message that it wraps if it is a forwarding outbound message.
-     */
-    public static Single<Message> unwrapMessageIfOutbound(Message message, TLContext context, MPFS3Helper mpfS3Helper,
-                                                          MPFS3Client mpfs3Client, ContextLogger logger) {
-        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
-                .flatMap(isOutboundMessage -> isOutboundMessage
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), ForwardingOutboundMpfMessageV1.class)
-                        .toSingle()
-                        .flatMap(outboundPayload ->
-                                StringUtils.isBlank(outboundPayload.getData().getPresignedS3MessageFile())
-                                        ? Single.just(outboundPayload.getData().getAppS3Message())
-                                        : MPFS3Helper.getMPFMessageFromS3Transfer(
-                                                outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
-                                        logger))
-                        .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
-                        .flatMap(unwrappedMessage -> Objects.isNull(context)
-                                ? Single.just(unwrappedMessage)
-                                : updateMessagePayloadForOutgoingMessage(unwrappedMessage, context, mpfS3Helper,
-                                mpfs3Client))
-                : Single.just(message));
     }
 
     /**

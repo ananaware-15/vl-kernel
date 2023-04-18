@@ -905,10 +905,7 @@ public class MessageClientBase {
      */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
-        return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
-                message.getPayloadSchemaName())
-                : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
@@ -923,12 +920,8 @@ public class MessageClientBase {
                                     message, clientRx, logger);
                         }))
                 .flatMap(updatedInnerPayload ->
-                        (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
-                                message.getPayloadSchemaName(), updatedInnerPayload)
-                                : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .toSingle())
-                                .map(message::withPayload));
+                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))
+                .map(message::withPayload);
     }
 
     /**

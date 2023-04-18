@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -61,6 +62,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -109,6 +112,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
+    protected final Counter multiRegionMessageCounter;
 
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
@@ -138,7 +142,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.mapper = new ObjectMapper();
-
+        MetricRegistry metricRegistry = new MetricRegistry();
+        this.multiRegionMessageCounter = metricRegistry.counter("multiregion.processor.message.count");
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -728,10 +733,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
-                        .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper, mpfS3Client))
+                        .flatMapSingle(message -> {
+                            multiRegionMessageCounter.increment();
+                            return MultiRegionMessageUtils.createOutboundMessage(message,
+                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                    mpfS3Helper, mpfS3Client);
+                        })
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

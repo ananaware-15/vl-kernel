@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -38,39 +40,48 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class})
+@PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Mock
     private Vertx vertx;
 
     private final Message message = new Message();
-    private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message);
+    private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;
     private DnpNotificationProcessorRxV2 processor;
+    private final DnpContextRx context = Mockito.mock(DnpContextRx.class);
+    private static TranslateClient translate;
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         message.setPayloadSchemaName(TestMpfMessageV2.class.getName());
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -88,6 +99,11 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(contextLogger);
         processor = createProcessor(new MessageHandlerV2());
+        initTLBuilderMock(context, intermediateMessageV2);
+        translate = mock(TranslateClient.class);
+        when(context.translate()).thenReturn(translate);
+        PowerMockito.mockStatic(MultiRegionMessageUtils.class, CALLS_REAL_METHODS);
+        PowerMockito.doReturn(Single.just(message)).when(MultiRegionMessageUtils.class, "createOutboundMessage", any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -154,6 +170,27 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateAllOutboundMessages() {
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
+        Message message = intermediateMessageV2.getMessage();
+        List<Message> outboundMessages = new ArrayList<>();
+        outboundMessages.add(message);
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+                .test()
+                .assertNoErrors();
+        assertEquals(0.0, processor.multiRegionMessageCounter.count(), 0.0);
+        outboundMessages.get(0).setDestinationTLRegion(OTHER_REGION);
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+                .test()
+                .assertNoErrors();
+        assertEquals(1.0, processor.multiRegionMessageCounter.count(), 0.0);
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+                .test()
+                .assertNoErrors();
+        assertEquals(2.0, processor.multiRegionMessageCounter.count(), 0.0);
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

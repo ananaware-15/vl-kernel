@@ -127,6 +127,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static Message savedInnerMessage;
     private static Message capturedKafkaMessage;
     private static Message savedOutboundMessage;
+    private static double multiRegionMessageCount = 0.0;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
 
     @Captor
@@ -395,6 +396,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
+        multiRegionMessageCount += 1.0;
+        assertEquals(multiRegionMessageCount, spiedMessageClientBase.multiRegionMessageCounter.count(), 0.0);
     }
 
     /**

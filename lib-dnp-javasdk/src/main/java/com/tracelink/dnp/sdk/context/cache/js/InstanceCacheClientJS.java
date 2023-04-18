@@ -49,7 +49,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
      */
     @JsFunction(description = "Create a general cache where entries do not expire.",
             parameters = {},
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K> ContextCacheJS<K> createCache() {
         if (isCacheCreated()) {
@@ -78,7 +78,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
                             name = "loadFunction",
                             description = "Function to call to load a value for a key")
             },
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K, V> ContextCacheJS<K> createCache(Function<K, V> loadFunction) {
         if (isCacheCreated()) {
@@ -120,7 +120,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
                             name = "durationUnit",
                             description = "The unit that 'duration' is expressed in")
             },
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K> ContextCacheJS<K> createCache(long size, long duration, String durationUnit) {
         return createCache(size, CacheExpirationPolicy.TIME_AFTER_LAST_WRITE.name(), duration, durationUnit);
@@ -157,7 +157,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
                             name = "loadFunction",
                             description = "Function to call to load a value for a key")
             },
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K, V> ContextCacheJS<K> createCache(long size,
                                                 long duration,
@@ -196,7 +196,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
                             name = "durationUnit",
                             description = "The unit that 'duration' is expressed in")
             },
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K> ContextCacheJS<K> createCache(long size,
                                              String cacheExpirationPolicy,
@@ -252,7 +252,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
                             name = "loadFunction",
                             description = "Function to call to load a value for a key")
             },
-            returnType = @JsReturnType(type = ContextCacheImpl.class, description = "Context cache"))
+            returnType = @JsReturnType(type = ContextCacheJS.class, description = "Context cache"))
     @HostAccess.Export
     public <K, V> ContextCacheJS<K> createCache(long size,
                                                 String cacheExpirationPolicy,
@@ -285,7 +285,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
     @SuppressWarnings("unchecked")
     @JsFunction(description = "Return the cache instance for the module.",
             parameters = {},
-            returnType = @JsReturnType(type = ContextCacheImpl.class))
+            returnType = @JsReturnType(type = ContextCacheJS.class))
     @HostAccess.Export
     public <K> ContextCacheJS<K> getCache() throws NoSuchElementException {
         return (ContextCacheJS<K>) Optional.ofNullable(cacheRepo.getCache(cacheName))

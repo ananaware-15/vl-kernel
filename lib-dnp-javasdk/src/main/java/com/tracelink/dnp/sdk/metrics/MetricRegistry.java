@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -21,7 +20,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -308,29 +306,6 @@ public class MetricRegistry implements Closeable {
     }
 
     /**
-     * Remove the metric from the registry.
-     *
-     * @param name - Name of metric to remove
-     */
-    public void remove(String name) {
-        System.out.println("SJK remove metric " + makeName(name));
-        Search search = registry.find(makeName(name));
-        Optional.ofNullable(search.meter()).ifPresent(meter -> {
-            System.out.println("SJK remove meter " + meter.getId());
-            registry.remove(meter);
-        });
-    }
-
-    /**
-     * Remove the metric from the registry.
-     *
-     * @param meter - Meter to remove
-     */
-    public void remove(Meter meter) {
-        registry.remove(meter);
-    }
-
-    /**
      * Remove the metrics from the registry.
      *
      * @param namePrefix - Prefix of the metrics to remove
@@ -338,11 +313,15 @@ public class MetricRegistry implements Closeable {
     public void removeAll(String namePrefix) {
         String startsWith = makeName(namePrefix);
         System.out.println("SJK remove metrics " + startsWith);
+        if (startsWith.equals("opus.runtime.circuitBreaker.redis.")) {
+            try {
+                throw new IllegalStateException("SJK No deleting redis breaker stats");
+            } catch (Throwable th) {
+                th.printStackTrace();
+            }
+        }
         Search search = Search.in(registry).name(name -> name.startsWith(startsWith));
-        search.meters().forEach(meter -> {
-            System.out.println("SJK remove meter " + meter.getId());
-            registry.remove(meter);
-        });
+        search.meters().forEach(registry::remove);
     }
 
     private String makeName(String name) {

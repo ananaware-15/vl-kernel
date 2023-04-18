@@ -17,7 +17,6 @@ import io.micrometer.core.instrument.Timer;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.time.Clock;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.ToDoubleFunction;
@@ -25,42 +24,32 @@ import java.util.function.ToDoubleFunction;
 public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
     private static final String METRIC_NAME_PREFIX = "circuitBreaker.%s.";
-    private static final String METRIC_NAME_STATE = "circuitBreaker.%s.state";
-    private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
-    private static final String METRIC_NAME_TOTAL_OPEN = "circuitBreaker.%s.totalOpen";
+    private static final String METRIC_NAME_STATE = METRIC_NAME_PREFIX + "state";
+    private static final String METRIC_NAME_OPEN = METRIC_NAME_PREFIX + "open";
+    private static final String METRIC_NAME_TOTAL_OPEN = METRIC_NAME_PREFIX + "totalOpen";
 
-    private static final String METRIC_NAME_TOTAL_CALLS = "circuitBreaker.%s.totalNumberCalls";
-    private static final String METRIC_NAME_TOTAL_SUCCESS = "circuitBreaker.%s.totalSuccessfulCalls";
-    private static final String METRIC_NAME_TOTAL_SLOW_SUCCESS = "circuitBreaker.%s.totalSlowSuccessfulCalls";
-    private static final String METRIC_NAME_TOTAL_FAILED = "circuitBreaker.%s.totalFailedCalls";
-    private static final String METRIC_NAME_TOTAL_SLOW_FAILED = "circuitBreaker.%s.totalSlowFailedCalls";
-    private static final String METRIC_NAME_TOTAL_FAILURE_RATE = "circuitBreaker.%s.totalFailureRate";
-    private static final String METRIC_NAME_TOTAL_SLOW_RATE = "circuitBreaker.%s.totalSlowCallRate";
-    private static final String METRIC_NAME_TOTAL_DURATION = "circuitBreaker.%s.totalDuration";
-    private static final String METRIC_NAME_TOTAL_AVG_DURATION = "circuitBreaker.%s.totalAverageDuration";
-    private static final String METRIC_NAME_TOTAL_NOT_PERMITTED = "circuitBreaker.%s.totalNotPermittedCalls";
+    private static final String METRIC_NAME_TOTAL_CALLS = METRIC_NAME_PREFIX + "totalNumberCalls";
+    private static final String METRIC_NAME_TOTAL_SUCCESS = METRIC_NAME_PREFIX + "totalSuccessfulCalls";
+    private static final String METRIC_NAME_TOTAL_SLOW_SUCCESS = METRIC_NAME_PREFIX + "totalSlowSuccessfulCalls";
+    private static final String METRIC_NAME_TOTAL_FAILED = METRIC_NAME_PREFIX + "totalFailedCalls";
+    private static final String METRIC_NAME_TOTAL_SLOW_FAILED = METRIC_NAME_PREFIX + "totalSlowFailedCalls";
+    private static final String METRIC_NAME_TOTAL_FAILURE_RATE = METRIC_NAME_PREFIX + "totalFailureRate";
+    private static final String METRIC_NAME_TOTAL_SLOW_RATE = METRIC_NAME_PREFIX + "totalSlowCallRate";
+    private static final String METRIC_NAME_TOTAL_DURATION = METRIC_NAME_PREFIX + "totalDuration";
+    private static final String METRIC_NAME_TOTAL_AVG_DURATION = METRIC_NAME_PREFIX + "totalAverageDuration";
+    private static final String METRIC_NAME_TOTAL_NOT_PERMITTED = METRIC_NAME_PREFIX + "totalNotPermittedCalls";
 
-    private static final String METRIC_NAME_WINDOW_CALLS = "circuitBreaker.%s.windowNumberCalls";
-    private static final String METRIC_NAME_WINDOW_SUCCESS = "circuitBreaker.%s.windowSuccessfulCalls";
-    private static final String METRIC_NAME_WINDOW_SLOW_SUCCESS = "circuitBreaker.%s.windowSlowSuccessfulCalls";
-    private static final String METRIC_NAME_WINDOW_FAILED = "circuitBreaker.%s.windowFailedCalls";
-    private static final String METRIC_NAME_WINDOW_SLOW_FAILED = "circuitBreaker.%s.windowSlowFailedCalls";
-    private static final String METRIC_NAME_WINDOW_FAILURE_RATE = "circuitBreaker.%s.windowFailureRate";
-    private static final String METRIC_NAME_WINDOW_SLOW_RATE = "circuitBreaker.%s.windowSlowCallRate";
-    private static final String METRIC_NAME_WINDOW_DURATION = "circuitBreaker.%s.windowDuration";
-    private static final String METRIC_NAME_WINDOW_AVG_DURATION = "circuitBreaker.%s.windowAverageDuration";
+    private static final String METRIC_NAME_WINDOW_CALLS = METRIC_NAME_PREFIX + "windowNumberCalls";
+    private static final String METRIC_NAME_WINDOW_SUCCESS = METRIC_NAME_PREFIX + "windowSuccessfulCalls";
+    private static final String METRIC_NAME_WINDOW_SLOW_SUCCESS = METRIC_NAME_PREFIX + "windowSlowSuccessfulCalls";
+    private static final String METRIC_NAME_WINDOW_FAILED = METRIC_NAME_PREFIX + "windowFailedCalls";
+    private static final String METRIC_NAME_WINDOW_SLOW_FAILED = METRIC_NAME_PREFIX + "windowSlowFailedCalls";
+    private static final String METRIC_NAME_WINDOW_FAILURE_RATE = METRIC_NAME_PREFIX + "windowFailureRate";
+    private static final String METRIC_NAME_WINDOW_SLOW_RATE = METRIC_NAME_PREFIX + "windowSlowCallRate";
+    private static final String METRIC_NAME_WINDOW_DURATION = METRIC_NAME_PREFIX + "windowDuration";
+    private static final String METRIC_NAME_WINDOW_AVG_DURATION = METRIC_NAME_PREFIX + "windowAverageDuration";
 
-    private static final String METRIC_NAME_STARTUP = "circuitBreaker.%s.startup";
-
-    private static final List<String> ALL_METRICS = List.of(METRIC_NAME_STATE, METRIC_NAME_OPEN, METRIC_NAME_TOTAL_OPEN,
-            METRIC_NAME_TOTAL_CALLS, METRIC_NAME_TOTAL_SUCCESS, METRIC_NAME_TOTAL_SLOW_SUCCESS,
-            METRIC_NAME_TOTAL_FAILED, METRIC_NAME_TOTAL_SLOW_FAILED, METRIC_NAME_TOTAL_FAILURE_RATE,
-            METRIC_NAME_TOTAL_SLOW_RATE, METRIC_NAME_TOTAL_DURATION, METRIC_NAME_TOTAL_AVG_DURATION,
-            METRIC_NAME_TOTAL_NOT_PERMITTED, METRIC_NAME_WINDOW_CALLS, METRIC_NAME_WINDOW_SUCCESS,
-            METRIC_NAME_WINDOW_SLOW_SUCCESS, METRIC_NAME_WINDOW_FAILED, METRIC_NAME_WINDOW_SLOW_FAILED,
-            METRIC_NAME_WINDOW_FAILURE_RATE, METRIC_NAME_WINDOW_SLOW_RATE, METRIC_NAME_WINDOW_DURATION,
-            METRIC_NAME_WINDOW_AVG_DURATION, METRIC_NAME_STARTUP
-    );
+    private static final String METRIC_NAME_STARTUP = METRIC_NAME_PREFIX + "startup";
 
     private final String name;
     private final MetricRegistry registry;
@@ -268,7 +257,6 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
     @Override
     public void close() {
         registry.removeAll(String.format(METRIC_NAME_PREFIX, name));
-        //ALL_METRICS.stream().map(metric -> String.format(metric, name)).forEach(registry::remove);
     }
 
     private void recordCommon(long duration, TimeUnit durationUnit) {

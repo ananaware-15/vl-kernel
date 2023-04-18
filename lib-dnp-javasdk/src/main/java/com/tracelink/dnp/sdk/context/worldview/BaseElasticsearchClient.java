@@ -869,12 +869,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Boolean isImmediateParentFieldNested(String absoluteFieldPath) {
         String fieldToSearch = absoluteFieldPath.replace("."
                 + absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 1], "");
-        Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
-        List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
+
         Map<String, Boolean> map = new HashMap<>();
         if (responseMap.containsKey(fieldToSearch)) {
             return responseMap.get(fieldToSearch);
         } else {
+            Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
+            List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
             for (String key : keysToSearch) {
                 responseMap = requestLevelMap(esMapping, key, map, absoluteFieldPath.split("[.]")[0]);
             }

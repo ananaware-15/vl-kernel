@@ -397,6 +397,17 @@ public class BaseElasticsearchClientTest {
     }
 
     @Test
+    public void testGetFieldTypeScenario4(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested("tlqe:dnpSample.name.local"));
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested("tlqe:dnpSample.name.value"));
+    }
+
+    @Test
     public void testGetFieldTypeWithFieldHavingNoType(){
         PowerMockito.mockStatic(SchemasRepo.class);
         var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);

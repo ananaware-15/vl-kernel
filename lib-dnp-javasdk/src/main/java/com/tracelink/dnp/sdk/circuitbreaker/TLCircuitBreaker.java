@@ -100,6 +100,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void close() {
         circuitBreaker.reset();
+        circuitBreakerMetrics.close();
         closeCallback.accept(this);
     }
 

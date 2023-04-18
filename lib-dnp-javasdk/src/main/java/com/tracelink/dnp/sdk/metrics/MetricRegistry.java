@@ -6,18 +6,22 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.search.Search;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.Closeable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -25,7 +29,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
-public class MetricRegistry {
+public class MetricRegistry implements Closeable {
 
     private static final String DEFAULT_SDK_VERSION = "unknown";
     private final Map<String, String> defaultTags = Maps.newHashMap();
@@ -61,6 +65,15 @@ public class MetricRegistry {
 
     private void addDefaultTag(String tagName, String value) {
         defaultTags.put(tagName, StringUtils.defaultString(value));
+    }
+
+    /**
+     * Close the MetricRegistry, removing all of the metrics that were registered.
+     */
+    @Override
+    public void close() {
+        Search search = Search.in(registry).name(name -> name.startsWith(namePrefix));
+        search.meters().forEach(registry::remove);
     }
 
     /**
@@ -292,6 +305,25 @@ public class MetricRegistry {
      */
     public Timer timer(String name, Map<String, String> tags) {
         return registry.timer(makeName(name), makeTags(tags));
+    }
+
+    /**
+     * Remove the metric from the registry.
+     *
+     * @param name - Name of metric to remove
+     */
+    public void remove(String name) {
+        Search search = registry.find(makeName(name));
+        Optional.ofNullable(search.meter()).ifPresent(registry::remove);
+    }
+
+    /**
+     * Remove the metric from the registry.
+     *
+     * @param meter - Meter to remove
+     */
+    public void remove(Meter meter) {
+        registry.remove(meter);
     }
 
     private String makeName(String name) {

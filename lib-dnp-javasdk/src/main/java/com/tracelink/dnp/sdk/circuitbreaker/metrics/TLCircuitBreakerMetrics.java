@@ -71,4 +71,9 @@ public interface TLCircuitBreakerMetrics {
      * @param toState   - To state
      */
     void recordStateTransition(CircuitBreaker.State fromState, CircuitBreaker.State toState);
+
+    /**
+     * Close the metrics.
+     */
+    void close();
 }

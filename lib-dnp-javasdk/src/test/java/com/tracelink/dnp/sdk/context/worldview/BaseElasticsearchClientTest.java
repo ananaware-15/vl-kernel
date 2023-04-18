@@ -371,7 +371,7 @@ public class BaseElasticsearchClientTest {
                 .thenReturn(mockedSchemaRepo);
         Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
         String absoluteFieldPath = "tlqe:dnpHike.name.translations.language";
-        Assert.assertEquals("nested", BaseElasticsearchClient.getFieldType(absoluteFieldPath));
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
     }
 
     @Test
@@ -382,7 +382,18 @@ public class BaseElasticsearchClientTest {
                 .thenReturn(mockedSchemaRepo);
         Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
         String absoluteFieldPath = "tlqe:dnpSample.name.local";
-        Assert.assertEquals("nested", BaseElasticsearchClient.getFieldType(absoluteFieldPath));
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
+    }
+
+    @Test
+    public void testGetFieldTypeScenario3(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        String absoluteFieldPath = "tlqe:dnpSample.xyz.local.abc.language";
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
     }
 
     @Test
@@ -393,6 +404,6 @@ public class BaseElasticsearchClientTest {
                 .thenReturn(mockedSchemaRepo);
         Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
         String absoluteFieldPath = "tlqe:dnpHike.notes.height.conversion";
-        Assert.assertEquals("", BaseElasticsearchClient.getFieldType(absoluteFieldPath));
+        Assert.assertFalse(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
     }
 }

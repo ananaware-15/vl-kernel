@@ -200,6 +200,29 @@
               "store": true
             }
           }
+        },
+        "xyz": {
+          "properties": {
+            "local": {
+              "properties": {
+                "abc": {
+                  "type": "nested",
+                  "properties": {
+                    "language": {
+                      "type": "text",
+                      "index": true,
+                      "store": true
+                    }
+                  }
+                }
+              }
+            },
+            "value": {
+              "type": "text",
+              "index": true,
+              "store": true
+            }
+          }
         }
       }
     }

@@ -372,7 +372,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             // & nested field (dnpUser.phones.phoneNumberType)
             Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays
                     .stream(queryObject.getTypeAheadQuery().getFields())
-                    .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
+                    .collect(Collectors.groupingBy(this::isNestedField));
             for (var entry : isNestedVsFieldListMap.entrySet()) {
                 // To process the nested fields
                 if (entry.getKey()) {
@@ -592,10 +592,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param absoluteFieldPath : Path to be checked (E.g. dnpUser.phones.phoneNumberType, dnpUser.college)
      * @return boolean : boolean result
      */
-    private static boolean isNestedField(String absoluteFieldPath) {
+    private boolean isNestedField(String absoluteFieldPath) {
         if (absoluteFieldPath.split("[.]", 0).length > 2) {
-            String type = getFieldType(absoluteFieldPath);
-            return type.equals("nested");
+            return isImmediateParentFieldNested(absoluteFieldPath);
         }
         return false;
     }

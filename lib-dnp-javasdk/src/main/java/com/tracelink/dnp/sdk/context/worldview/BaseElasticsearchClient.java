@@ -861,55 +861,61 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     /**
+     * Returns true if the immediate parent field type is nested
      * @param absoluteFieldPath absoluteFieldPath
-     * @return fieldType
+     * @return boolean
      */
-    protected static String getFieldType(String absoluteFieldPath) {
-        String fieldToSearch = absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 2];
+    protected Boolean isImmediateParentFieldNested(String absoluteFieldPath) {
+        String fieldToSearch = absoluteFieldPath.replace("."
+                + absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 1], "");
         Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
         List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
+        Map<String, Boolean> map = new HashMap<>();
 
-        String fieldType = null;
+        Map<String, Boolean> responseMap = new HashMap<>();
         for (String key : keysToSearch) {
-            fieldType = fetchFieldTypeFromESMapping(key, esMapping, fieldToSearch);
-            if (fieldType != null) {
-                break;
-            }
+            responseMap = requestLevelMap(esMapping, key, map, absoluteFieldPath.split("[.]")[0]);
         }
-        return fieldType != null ? fieldType : "";
+        return responseMap.getOrDefault(fieldToSearch, false);
     }
 
     /**
-     * Fetches field type from ES mapping
-     *
-     * @param keyToSearch key to search from
-     * @param map ESMapping
-     * @param fieldToSearch fieldToSearch
-     * @return String fieldType
+     * Returns as map with field type and corresponding boolean result if it contains nested field or not
+     * @param esMapping esMapping
+     * @param key key
+     * @param resultMap resultMap
+     * @param parent parent
+     * @return map containing field type and corresponding boolean result
      */
-    protected static String fetchFieldTypeFromESMapping(String keyToSearch,
-                                                        Map<String, Object> map,
-                                                        String fieldToSearch) {
-        if (keyToSearch.equals(fieldToSearch)) {
-            map = (LinkedHashMap<String, Object>) map.get(fieldToSearch);
-            if (map.containsKey("type")) {
-                return map.get("type").toString();
-            } else {
-                return null;
+    protected Map<String, Boolean> requestLevelMap(Map<String, Object> esMapping,
+                                                   String key,
+                                                   Map<String, Boolean> resultMap,
+                                                   String parent) {
+        Map<String, Object> map = new HashMap<>();
+        map = (Map<String, Object>) esMapping.get(key);
+        if (map.containsKey("type") && map.containsKey("properties")) {
+            resultMap.put(parent + "." + key, map.get("type").equals("nested") ? true : false);
+            esMapping = (Map<String, Object>) map.get("properties");
+            parent = parent + "." + key;
+            List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
+            for (String key1 : keysToSearch1) {
+                requestLevelMap(esMapping, key1, resultMap, parent);
             }
+        } else if (map.containsKey("type")) {
+            resultMap.put(parent + "." + key, map.get("type").equals("nested") ? true : false);
+            map.remove(key);
         } else {
-            HashMap<String, Object> newMap = (LinkedHashMap<String, Object>) map.get(keyToSearch);
-            if (newMap.containsKey("properties")) {
-                newMap = (LinkedHashMap<String, Object>) newMap.get("properties");
-                if (newMap.containsKey(fieldToSearch)) {
-                    return fetchFieldTypeFromESMapping(fieldToSearch, newMap, fieldToSearch);
-                } else {
-                    return null;
+            if (map.containsKey("properties")) {
+                resultMap.put(parent + "." + key, false);
+                esMapping = (Map<String, Object>) map.get("properties");
+                List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
+                parent = parent + "." + key;
+                for (String key1 : keysToSearch1) {
+                    requestLevelMap(esMapping, key1, resultMap, parent);
                 }
-            } else {
-                return null;
             }
         }
+        return resultMap;
     }
 
 
@@ -918,10 +924,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param absoluteFieldPath absoluteFieldPath
      * @return map
      */
-    protected static Map<String, Object> getEsMappingForSchemaId(String absoluteFieldPath) {
+    protected Map<String, Object> getEsMappingForSchemaId(String absoluteFieldPath) {
         String appName = absoluteFieldPath.split("[.]")[0].split(":")[0];
         String schemaId = absoluteFieldPath.split("[.]")[0];
-        List<String> esMappings = SchemasRepo.getInstance(null, null).getESMappingsForApp(appName);
+        List<String> esMappings = SchemasRepo.getInstance(null, contextLogger).getESMappingsForApp(appName);
 
         return esMappings
                 .stream()

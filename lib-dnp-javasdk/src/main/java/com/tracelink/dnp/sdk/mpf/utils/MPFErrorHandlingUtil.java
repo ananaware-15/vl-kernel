@@ -423,8 +423,8 @@ public class MPFErrorHandlingUtil {
                                                             boolean disableTranslate,
                                                             MPFS3Helper mpfS3Helper,
                                                             MPFS3Client mpfS3Client) {
-        messageV2.getContextLogger().info("In handleErrorPayloadUpdate()" +
-                " trying to update the error payload with errorMessage class: {}",
+        messageV2.getContextLogger().info("In handleErrorPayloadUpdate()"
+                        + " trying to update the error payload with errorMessage class: {}",
                 errorResponseMessage.getMessageClass());
         return MessageUtils.getNestedPayloadToUpdateForMessage(errorResponseMessage
                         .getPayload(), errorResponseMessage.getPayloadSchemaName())

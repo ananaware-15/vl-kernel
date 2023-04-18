@@ -375,7 +375,7 @@ public class MPFS3Client {
                                                              S3TypeEnum destinationS3Type,
                                                              String destinationKey) {
         return copyObjectFromUri(sourceS3Type, sourceKey, destinationS3Type, destinationKey)
-                .flatMap(response -> getObjectAttributes(destinationKey))
+                .flatMap(response -> getObjectAttributes(destinationKey, destinationS3Type))
                 .flatMap(attrResp -> Single.just(attrResp.objectSize()));
     }
 
@@ -480,14 +480,15 @@ public class MPFS3Client {
     /**
      * Get attributes of s3 object
      *
-     * @param key   key to get
+     * @param key           key to get
+     * @param s3TypeEnum    Type of s3 bucket
      * @return      Single getObjectAttributesResponse
      */
-    public Single<GetObjectAttributesResponse> getObjectAttributes(String key) {
+    public Single<GetObjectAttributesResponse> getObjectAttributes(String key, S3TypeEnum s3TypeEnum) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
                     GetObjectAttributesRequest request = GetObjectAttributesRequest.builder().key(key)
-                            .bucket(staticBucketName).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
+                            .bucket(getBucketName(s3TypeEnum)).objectAttributes(ObjectAttributes.OBJECT_SIZE).build();
                     CompletableFuture<GetObjectAttributesResponse> completableFuture =
                             s3AsyncClient.getObjectAttributes(request);
                     return ScheduledRxUtils.singleFromFuture(completableFuture)

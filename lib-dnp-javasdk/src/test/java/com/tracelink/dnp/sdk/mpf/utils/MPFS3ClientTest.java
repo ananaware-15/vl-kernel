@@ -225,7 +225,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     @Test
     public void testGetObjectAttributes() {
         String key = "key/in/s3/file";
-        mpfs3Client.getObjectAttributes(key)
+        mpfs3Client.getObjectAttributes(key, S3TypeEnum.STATIC)
                 .test().assertNoErrors();
         verify(s3AsyncClient, times(1))
                 .getObjectAttributes(any(GetObjectAttributesRequest.class));

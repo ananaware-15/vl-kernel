@@ -622,7 +622,7 @@ public class MPFS3Helper {
         logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
-        return mpfS3Client.getObjectAttributes(uri)
+        return mpfS3Client.getObjectAttributes(uri, S3TypeEnum.STATIC)
                 .flatMapCompletable(attrResp -> {
                     message.increaseTotalMessageSize(attrResp.objectSize());
                     return Completable.complete();

@@ -313,8 +313,12 @@ public class MetricRegistry implements Closeable {
      * @param name - Name of metric to remove
      */
     public void remove(String name) {
+        System.out.println("SJK remove metric " + makeName(name));
         Search search = registry.find(makeName(name));
-        Optional.ofNullable(search.meter()).ifPresent(registry::remove);
+        Optional.ofNullable(search.meter()).ifPresent(meter -> {
+            System.out.println("SJK remove meter " + meter.getId());
+            registry.remove(meter);
+        });
     }
 
     /**
@@ -324,6 +328,21 @@ public class MetricRegistry implements Closeable {
      */
     public void remove(Meter meter) {
         registry.remove(meter);
+    }
+
+    /**
+     * Remove the metrics from the registry.
+     *
+     * @param namePrefix - Prefix of the metrics to remove
+     */
+    public void removeAll(String namePrefix) {
+        String startsWith = makeName(namePrefix);
+        System.out.println("SJK remove metrics " + startsWith);
+        Search search = Search.in(registry).name(name -> name.startsWith(startsWith));
+        search.meters().forEach(meter -> {
+            System.out.println("SJK remove meter " + meter.getId());
+            registry.remove(meter);
+        });
     }
 
     private String makeName(String name) {

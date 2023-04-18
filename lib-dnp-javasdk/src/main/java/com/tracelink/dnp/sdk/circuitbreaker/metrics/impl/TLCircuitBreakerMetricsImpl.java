@@ -24,6 +24,7 @@ import java.util.function.ToDoubleFunction;
 
 public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
+    private static final String METRIC_NAME_PREFIX = "circuitBreaker.%s.";
     private static final String METRIC_NAME_STATE = "circuitBreaker.%s.state";
     private static final String METRIC_NAME_OPEN = "circuitBreaker.%s.open";
     private static final String METRIC_NAME_TOTAL_OPEN = "circuitBreaker.%s.totalOpen";
@@ -266,7 +267,8 @@ public class TLCircuitBreakerMetricsImpl implements TLCircuitBreakerMetrics {
 
     @Override
     public void close() {
-        ALL_METRICS.stream().map(metric -> String.format(name, metric)).forEach(registry::remove);
+        registry.removeAll(String.format(METRIC_NAME_PREFIX, name));
+        //ALL_METRICS.stream().map(metric -> String.format(metric, name)).forEach(registry::remove);
     }
 
     private void recordCommon(long duration, TimeUnit durationUnit) {

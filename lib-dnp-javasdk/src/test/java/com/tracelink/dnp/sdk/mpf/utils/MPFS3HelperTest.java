@@ -214,7 +214,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
-        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
+        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(),
+                any(ContextLogger.class)))
                 .thenReturn(getMockSingleCopyObjectResponse());
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
@@ -374,7 +375,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyObjectFromUri(any(S3TypeEnum.class), anyString(),
-                any(S3TypeEnum.class), anyString());
+                any(S3TypeEnum.class), anyString(), any(ContextLogger.class));
     }
 
     @Test

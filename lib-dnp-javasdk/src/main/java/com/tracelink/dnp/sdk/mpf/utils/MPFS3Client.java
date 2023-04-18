@@ -401,13 +401,14 @@ public class MPFS3Client {
      * @param sourceKey             source URI
      * @param destinationS3Type     destination bucket type
      * @param destinationKey        destination URI
+     * @param contextLogger         Context Logger
      * @return                      CopyObjectResponse
      */
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
-                                                        String destinationKey) {
-        System.out.println("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " " + sourceKey
-                + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
+                                                        String destinationKey, ContextLogger contextLogger) {
+        contextLogger.info("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+                + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
                 .sourceKey(sourceKey)

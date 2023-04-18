@@ -312,14 +312,6 @@ public class MetricRegistry implements Closeable {
      */
     public void removeAll(String namePrefix) {
         String startsWith = makeName(namePrefix);
-        System.out.println("SJK remove metrics " + startsWith);
-        if (startsWith.equals("opus.runtime.circuitBreaker.redis.")) {
-            try {
-                throw new IllegalStateException("SJK No deleting redis breaker stats");
-            } catch (Throwable th) {
-                th.printStackTrace();
-            }
-        }
         Search search = Search.in(registry).name(name -> name.startsWith(startsWith));
         search.meters().forEach(registry::remove);
     }

@@ -55,6 +55,7 @@ public class TLCircuitBreaker implements Closeable {
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
     private final AtomicReference<ScheduledFuture<?>> autoTransition = new AtomicReference<>();
     private final TLCircuitBreakerMetrics circuitBreakerMetrics;
+    private boolean isClosed = false;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -102,6 +103,16 @@ public class TLCircuitBreaker implements Closeable {
         circuitBreaker.reset();
         circuitBreakerMetrics.close();
         closeCallback.accept(this);
+        isClosed = true;
+    }
+
+    /**
+     * Get whether the circuit breaker has been closed.
+     *
+     * @return True if closed; false otherwise
+     */
+    public boolean isClosed() {
+        return isClosed;
     }
 
     /**
@@ -391,8 +402,6 @@ public class TLCircuitBreaker implements Closeable {
             circuitBreaker.onError(duration, durationUnit, error);
             circuitBreakerMetrics.recordError(duration, durationUnit);
         }
-
-        logger.info("SJK {} {}", displayName, circuitBreakerMetrics.toString());
     }
 
     private void onAcquirePermissionFailure(Throwable ex) {

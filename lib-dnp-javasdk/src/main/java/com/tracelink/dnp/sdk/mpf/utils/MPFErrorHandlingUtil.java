@@ -430,13 +430,13 @@ public class MPFErrorHandlingUtil {
                         .getPayload(), errorResponseMessage.getPayloadSchemaName())
                 .flatMap(payloadToUpdateAndSchemaName -> {
                     messageV2.getContextLogger().info(
-                            "Trying to get pre-signed URL Fields with {} and payloadSchema: {}",
-                            getEventClient(messageV2.getContext()), payloadToUpdateAndSchemaName.getRight());
+                            "Trying to get pre-signed URL Fields with and payloadSchema: {}",
+                            payloadToUpdateAndSchemaName.getRight());
                     return MPFPayloadScanner.getInstance()
                             .getPreSignedUrlFields(getEventClient(messageV2.getContext()),
-                                    payloadToUpdateAndSchemaName.getRight())
+                                    payloadToUpdateAndSchemaName.getRight(), messageV2.getContextLogger())
                             .flatMap(urlFields -> {
-                                messageV2.getContextLogger().debug(() -> "Found presignedUrl fields "
+                                messageV2.getContextLogger().info(() -> "Found presignedUrl fields "
                                         + urlFields + " for " + "payloadSchemaName "
                                         + payloadToUpdateAndSchemaName.getRight());
                                 return mpfS3Helper.copyPresignedUrlsToMPFS3TransferLocation(urlFields,
@@ -449,9 +449,21 @@ public class MPFErrorHandlingUtil {
                                                         errorResponseMessage.getPayload(),
                                                         payloadToUpdateAndSchemaName.getRight(),
                                                         Json.encode(payloadToUpdateAndSchemaName.getLeft()))
-                                                .map(errorResponseMessage::withPayload));
+                                                .map(errorResponseMessage::withPayload))
+                                        .doOnError(err -> messageV2.getContextLogger()
+                                                .error("handleErrorPayloadUpdate() copy error", err))
+                                        .doOnSuccess(msg -> messageV2.getContextLogger()
+                                                .info("handleErrorPayloadUpdate() copy success"))
+                                        .doOnSubscribe(disp -> messageV2.getContextLogger()
+                                                .info("handleErrorPayloadUpdate() copy subscribed"));
                             });
                 })
+                .doOnSubscribe(disp -> messageV2.getContextLogger().info("Subscribed to flatmap in "
+                        + "handleErrorPayloadUpdate()"))
+                .doOnError(err -> messageV2.getContextLogger().error("Error in flatmap of "
+                        + "handleErrorPayloadUpdate()", err))
+                .doOnSuccess(msg -> messageV2.getContextLogger().info("Success notification from flatmap in "
+                        + "handleErrorPayloadUpdate()"))
                 .flatMap(errorMsg -> MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),

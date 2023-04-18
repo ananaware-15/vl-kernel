@@ -679,7 +679,10 @@ public class MPFS3Helper {
                                                         String payloadSchemaName,
                                                         MPFS3Client mpfS3Client,
                                                         ContextLogger logger, Message originalMessage) {
+        logger.info("copyPresignedUrlsToMPFS3TransferLocation() called with fieldNames "
+                + sourcePresignedUrlFieldNames);
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName -> {
+            logger.info("copyPresignedUrlsToMPFS3TransferLocation() fieldName: " + sourcePresignedUrlFieldName);
             Timer.Sample sample = Timer.start();
             return copyPresignedUrlToMPFS3TransferLocation(sourcePresignedUrlFieldName, payload, payloadSchemaName,
                     originalMessage, mpfS3Client, logger, originalMessage.getMessageClass().isResponse

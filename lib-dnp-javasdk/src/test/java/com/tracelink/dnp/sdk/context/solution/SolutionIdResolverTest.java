@@ -154,6 +154,15 @@ public class SolutionIdResolverTest {
     }
 
     @Test
+    public void KeyNotFoundErrorFromRedisRx() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new KeyNotFoundException("ErrorMessage doesn't matter!")));
+        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void redisFoundValidSolutionIdUsingServiceIdNonRx() {
         solutionIdResolver.getSolutionId(SERVICE_ID, DATASPACE)
                 .doOnSuccess(id ->  // retrieved item not yet in cache

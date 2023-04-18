@@ -18,6 +18,11 @@
 
     <!--In modules section, we define what modules to build when building this aggregate pom, making it a multi-module project-->
 
+    <properties>
+        <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
+        <buildNumber>local</buildNumber>
+    </properties>
+
     <modules>
         <module>lib-dnp-javasdk</module>
         <module>vl-kernel</module>

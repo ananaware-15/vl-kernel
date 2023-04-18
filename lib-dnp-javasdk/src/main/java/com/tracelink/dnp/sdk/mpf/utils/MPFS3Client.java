@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -86,8 +87,6 @@ public class MPFS3Client {
     private final String staticBucketName;
     private final String transferBucketName;
     private final TLMessagePipelineManager pipelineManager;
-
-    public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
             StaticS3.class,
@@ -441,13 +440,22 @@ public class MPFS3Client {
      * @throws URISyntaxException If generated a bad presigned url
      */
     public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
+        boolean isStaticBucket = staticBucketName.equals(bucket);
+        if (!isStaticBucket && !transferBucketName.equals(bucket)) {
+            throw new IllegalArgumentException(String.format("Illegal bucket name: [%s] passed to "
+                    + "generatePresignedUrlBucket(). Value must match the name of the static [%s] or transfer [%s] "
+                    + "bucket for the environment", bucket, staticBucketName, transferBucketName));
+        }
+        int urlExpiry = isStaticBucket
+                ? EnvironmentUtils.getMessageStaticUrlExpiryMinutes()
+                : EnvironmentUtils.getMessageTransferUrlExpiryMinutes();
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(sourceS3Key)
                 .build();
         GetObjectPresignRequest getObjectPresignRequest = GetObjectPresignRequest.builder()
                 .getObjectRequest(getObjectRequest)
-                .signatureDuration(Duration.ofMinutes(PRESIGNED_URL_EXPIRATION_IN_MINS))
+                .signatureDuration(Duration.ofMinutes(urlExpiry))
                 .build();
         PresignedGetObjectRequest presignedRequest = s3Presigner.presignGetObject(getObjectPresignRequest);
         return presignedRequest.url().toURI().toString();

@@ -723,7 +723,9 @@ public class MPFS3Helper {
                             .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                                     .flatMapSingle(pair -> {
                                         String fileName = generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
-                                                message.getMessageProcessingId(), false);
+                                                message.getMessageProcessingId(),
+                                                DeciderMessageUtils.isResponseOrErrorMessageClass(message
+                                                        .getMessageClass()));
                                         String destinationKey = generateKeyForS3ClientRx(fileName,
                                                 message.getContext().getHeaders().getContext().getOwnerId(),
                                                 getDateFromEpochTime(message.getMessageProcessingStartedTime()));
@@ -811,7 +813,8 @@ public class MPFS3Helper {
                         MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)))
                 .flatMapCompletable(presignedUrls -> Observable.fromIterable(presignedUrls)
                         .flatMapCompletable(pair -> {
-                            logger.info("Trying to copyObjectFromUri with pairRight: {} and pairLeft: {}");
+                            logger.info("Trying to copyObjectFromUri with pairRight: {} and pairLeft: {}",
+                                    pair.getRight(), pair.getLeft());
                             return mpfS3Client.copyObjectFromUri(S3TypeEnum.STATIC, pair.getRight(),
                                             S3TypeEnum.TRANSFER, generateDestinationS3KeyForPresignedUrl(pair.getLeft(),
                                                     message.createS3TransferMessageKeyForSelf(), isResponse), logger)
@@ -984,7 +987,7 @@ public class MPFS3Helper {
                                                                   boolean isMR) {
         return Single.fromCallable(() -> String.valueOf(currentFieldValue)).flatMapMaybe(presSignedUrl ->
                 (isUri ? Single.just(presSignedUrl) : getURIFromURL(presSignedUrl).toSingle()).flatMapMaybe(uri -> {
-                    if ((isUri && isStaticMPFS3Location(uri)) || (!isUri && !isStaticMPFS3Location(uri)) || isMR) {
+                    if (((isUri || isMR) && isStaticMPFS3Location(uri)) || (!isUri && !isStaticMPFS3Location(uri))) {
                         String fileName = index > -1
                                 ? fieldPathKey + "[" + index + "]"
                                 : fieldPathKey;

@@ -82,6 +82,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
@@ -92,6 +93,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -560,6 +562,29 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testFileInMpfS3ButIsMrMessage_wvClient() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(s3ClientRx, never()).copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString());
+        verify(s3ClientRx, times(37)).copyObject(eq(S3TypeEnum.STATIC),
+                startsWith(MOCK_MPF_PRESIGNED_URL_WV_S3_URI), eq(S3TypeEnum.TRANSFER),
+                startsWith(MPFS3Helper.generateKeyForS3ClientRx(message.getMessageProcessingId(),
+                        message.getContext().getPublishingOwnerId(),
+                        MPFS3Helper.getDateFromEpochTime(message.getMessageProcessingStartedTime()))));
+    }
+
+    @Test
     public void testFileInMpfTransferS3ButIsMrMessage() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL_URI);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
@@ -582,8 +607,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testUrlInMpfTransferS3() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
-        message.setDestinationTLRegion(OTHER_REGION);
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
         Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
@@ -595,6 +620,26 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
         verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
                 eq(S3TypeEnum.TRANSFER), anyString());
+    }
+
+    @Test
+    public void testUrlInMpfTransferS3_publishToTargetRegion() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withOriginatingTLRegion(OTHER_REGION)
+                .withDestinationTLRegion(CURRENT_TL_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(s3ClientRx, times(37)).copyPresignedURLObject(eq(MOCK_MPF_TRANSFER_PRESIGNED_URL),
+                eq(S3TypeEnum.STATIC), anyString());
+        verify(s3ClientRx, never()).copyObject(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString());
     }
 
     private void compareUris(String updatedPayloadString, boolean isResponse, String destinationS3Key) {
@@ -1420,6 +1465,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
             + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
     private static final String MOCK_MPF_PRESIGNED_URL_URI = "static/default/mpf-system/20221130/00000000-0000-0000-"
+            + "0000-000000000000/mpf-test:simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-"
+            + "data-testPresignedUrl";
+    private static final String MOCK_MPF_PRESIGNED_URL_WV_S3_URI = "20221130/00000000-0000-0000-"
             + "0000-000000000000/mpf-test:simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-"
             + "data-testPresignedUrl";
     private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL_URI = "transfer/default/mpf-system/20230331/00000000-0000-0000-"

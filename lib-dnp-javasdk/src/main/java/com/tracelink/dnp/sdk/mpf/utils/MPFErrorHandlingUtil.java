@@ -496,7 +496,8 @@ public class MPFErrorHandlingUtil {
      * Handle Error from Error handler. If there is a parent of the decider service for this handler,
      * sent an error response message upstream to indicate the nested workflow ended in error.
      *
-     * @param messageV2        Message processed by error handler
+     * @param messageV2        Intermediate message processed that failed
+     * @param message          Message that failed or message wrapped by outbound message which failed.
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
@@ -519,33 +520,53 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getMessageProcessingId());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                int currentRetryCount = messageV2.getMessage().getCurrentRetryCount() + 1;
-                int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
-
-                if (currentRetryCount > maxRetryCount) {
-                    messageV2.getContextLogger().error("Outbound request message with messageProcessingId "
-                            + messageV2.getMessage().getMessageProcessingId() + " and multi-region response "
-                            + "messageProcessingId " + message.getMessageProcessingId() + " has encountered an error "
-                            + "and has exceeded the maxRetryCount " + maxRetryCount, err);
-                    return Single.error(err);
-                } else {
-                    messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
-                    long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration().getParkBackOffInSeconds()
-                            * 2 * currentRetryCount;
-                    messageV2.getContextLogger().error("Encountered error while processing forwarding outbound request"
-                            + " message for a multi-region response message with id: "
-                            + message.getMessageProcessingId()
-                            + ". Will submit an MPF timer to replay the outbound request message for retry number "
-                            + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
-                    // Create timer message for replay
-                    return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper, mpfS3Client)
-                            .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
-                                    waitIntervalSecs, disableTranslate));
-                }
+                return handleOutboundErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper,
+                        mpfS3Client);
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
             }
         });
+    }
+
+    /**
+     * Handle error for an outbound message wrapping a response message by submitting timer for retry.
+     *
+     * @param messageV2        Intermediate message processed that failed
+     * @param message          Message that failed or message wrapped by outbound message which failed.
+     * @param err              Encountered error
+     * @param disableTranslate Disable translate for handler
+     * @param mpfS3Helper      MPF s3 helper
+     * @param mpfS3Client      MPF s3 client
+     * @return Single timer message for retry or single error if retries exhausted.
+     */
+    private static Single<Message> handleOutboundErrorForResponse(MPFIntermediateMessageV2 messageV2, Message message,
+                                                                  Throwable err, boolean disableTranslate,
+                                                                  MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+        return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
+                .flatMap(currentRetryCount -> {
+                    int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
+
+                    if (currentRetryCount > maxRetryCount) {
+                        messageV2.getContextLogger().error("Outbound request message with messageProcessingId "
+                                + messageV2.getMessage().getMessageProcessingId() + " and multi-region response "
+                                + "messageProcessingId " + message.getMessageProcessingId()
+                                + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
+                        return Single.error(err);
+                    } else {
+                        messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
+                        long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
+                                .getParkBackOffInSeconds() * 2 * currentRetryCount;
+                        messageV2.getContextLogger().error("Encountered error while processing forwarding outbound "
+                                + "request message for a multi-region response message with id: "
+                                + message.getMessageProcessingId()
+                                + ". Will submit an MPF timer to replay the outbound request message for retry number "
+                                + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
+                        // Create timer message for replay
+                        return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper, mpfS3Client)
+                                .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
+                                        waitIntervalSecs, disableTranslate));
+                    }
+                });
     }
 
     /**

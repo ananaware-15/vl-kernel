@@ -322,6 +322,7 @@ public class ESModuleIO {
      *
      * @param uri - URI to test
      * @return True if the URI exists; false otherwise
+     * @throws URISyntaxException Invalid URI
      */
     @HostAccess.Export
     public boolean exists(String uri) throws URISyntaxException {

@@ -13,6 +13,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
@@ -58,11 +60,15 @@ public class JsQueryObject {
         }
         if (json.containsKey(SCHEMAIDS) && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
             throw new BadRequestException("When using schemaIds, please use "
-                    + "nestedQuery/stringQueryString inside a queryObject.query field");
+                    + "nestedQuery/queryStringQuery inside a queryObject.query field");
         }
         if (json.containsKey(QUERY)
                 && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
             throw new BadRequestException("Either Query OR QueryStringQuery / NestedQueries can be exist.");
+        } else if(json.containsKey(SCHEMAID) && !(json.getValue(SCHEMAID) instanceof String)){
+            throw new BadRequestException("SchemaId is a string");
+        } else if(json.containsKey(SCHEMAIDS) && !(json.getValue(SCHEMAIDS) instanceof String[])){
+            throw new BadRequestException("SchemaIds is a array of string");
         } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString(SCHEMAID),
                     json.getString(QUERYSTRINGQUERY),

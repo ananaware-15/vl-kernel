@@ -776,6 +776,16 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         presignedUrls.get(0), message.getPayloadSchemaName()));
     }
 
+    //TODO TL-5705 This test doesn't really belong here and should be removed and put into MPFS3Client test
+    @Test
+    public void testGenerateUrlForTransfer() throws Exception {
+        String transferBucketName = "transfer-bucket-name";
+        String srcUrl = "sourceUrl";
+        Whitebox.setInternalState(mpfs3Client, "transferBucketName", transferBucketName);
+        String url = mpfs3Client.generatePresignedUrlTransfer(srcUrl);
+        verify(mpfs3Client, times(1)).generatePresignedUrlBucket(eq(srcUrl), eq(transferBucketName));
+    }
+
     private boolean checkPresignedUrlFieldsForUpdatedPayload(PresignedUrlTestClass originalPayload,
                                                              PresignedUrlTestClass updatedPayload,
                                                              String s3MessageKey,

@@ -94,7 +94,7 @@ public class CircuitBreakerProxyTest {
     public void testNewProxyInstance() {
         TLDBClientImpl clientImpl = PowerMockito.mock(TLDBClientImpl.class);
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         assertThat(client, is(instanceOf(TLDBClient.class)));
         breakersToRemove.add(getCircuitBreaker(client));
@@ -115,7 +115,7 @@ public class CircuitBreakerProxyTest {
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenReturn(Single.just(readResult));
         PowerMockito.when(clientImpl.createWriteBatch()).thenReturn(writeBatch);
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         breakersToRemove.add(getCircuitBreaker(client));
 
@@ -150,7 +150,7 @@ public class CircuitBreakerProxyTest {
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOneLatest(anyString(), any(ReadContext.class))).thenReturn(Single.error(ex));
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         breakersToRemove.add(getCircuitBreaker(client));
 

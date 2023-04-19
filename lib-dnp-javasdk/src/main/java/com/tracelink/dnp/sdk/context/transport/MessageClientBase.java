@@ -79,8 +79,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -479,7 +477,7 @@ public class MessageClientBase {
                         .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
                                 .map(currentTLRegion -> msg.withDestinationTLRegion(factHolder.getRegion())
                                         .withOriginatingTLRegion(currentTLRegion.orElse(null))))
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder())));
     }
 
@@ -512,7 +510,10 @@ public class MessageClientBase {
                         .map(currentTLRegion -> msg.withDestinationTLRegion(requestHolder.getRegion())
                                 .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
-                        .flatMap(s3Client -> createOutboundMessageIfNeeded(message, s3Client, false)
+                        .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
+                                        new EventClientHolder())
+                                        .flatMap(intermideateMessage ->
+                                                createOutboundMessageIfNeeded(intermideateMessage, s3Client, false))
                                         .flatMap(outboundMessage ->
                                                 RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                                 message, mpfs3Helper, s3Client, outboundMessage))

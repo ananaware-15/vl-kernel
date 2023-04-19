@@ -892,7 +892,8 @@ public class MPFErrorHandlingUtil {
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
                         messageInError.getContext().getHeaders(), translateClient)
                 .map(message -> message.withMessageError(messageError)
-                        .withStepName(messageInError.getStepName()));
+                        .withStepName(messageInError.getStepName())
+                        .withDestinationTLRegion(messageInError.getDestinationTLRegion()));
     }
 
     /**

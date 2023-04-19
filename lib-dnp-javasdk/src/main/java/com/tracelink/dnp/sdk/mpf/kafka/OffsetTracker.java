@@ -158,7 +158,9 @@ public class OffsetTracker {
         }
 
         if (batchSizeCounter.get() >= batchMaxSize) {
-            return executePreCommitHookAndCommitRecords(Guid.type1());
+            var lock = Guid.type1();
+            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
+            return executePreCommitHookAndCommitRecords(lock);
         }
         return Completable.complete();
     }

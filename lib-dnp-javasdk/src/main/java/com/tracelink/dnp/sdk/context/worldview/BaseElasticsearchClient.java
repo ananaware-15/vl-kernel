@@ -73,7 +73,7 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
-    Map<String, Boolean> responseMap = new HashMap<>();
+    private Map<String, Boolean> responseMap = new HashMap<>();
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -870,14 +870,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         String fieldToSearch = absoluteFieldPath.replace("."
                 + absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 1], "");
 
-        Map<String, Boolean> map = new HashMap<>();
         if (responseMap.containsKey(fieldToSearch)) {
+            contextLogger.debug("Response returned directly from the request level map.");
             return responseMap.get(fieldToSearch);
         } else {
+            contextLogger.debug("Response returned after processing the es mapping.");
             Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
             List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
             for (String key : keysToSearch) {
-                responseMap = requestLevelMap(esMapping, key, map, absoluteFieldPath.split("[.]")[0]);
+                responseMap = requestLevelMap(esMapping, key, responseMap, absoluteFieldPath.split("[.]")[0]);
             }
             return responseMap.getOrDefault(fieldToSearch, false);
         }

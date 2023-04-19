@@ -294,21 +294,23 @@ public class ESModuleIO {
     public String getParent(URI uri) throws IOException {
         String parentStr = "";
 
-        switch (uri.getScheme()) {
-            case "jar":
-                parentStr = Path.of(uri.getPath()).getParent().toString();
-                break;
-            case "file":
-                Path parent = Path.of(uri).getParent();
-                if (checkFileToLoadInRoot(parent.toUri())) {
-                    parentStr = parent.toString();
-                }
-                break;
-            default:
-                throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
+        if (exists(uri)) {
+            switch (uri.getScheme()) {
+                case "jar":
+                    parentStr = Path.of(uri.getPath()).getParent().toString();
+                    break;
+                case "file":
+                    Path parent = Path.of(uri).getParent();
+                    if (checkFileToLoadInRoot(parent.toUri())) {
+                        parentStr = parent.toString();
+                    }
+                    break;
+                default:
+                    throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
+            }
         }
 
-        if (StringUtils.isNotEmpty(parentStr) && exists(parentStr)) {
+        if (StringUtils.isNotEmpty(parentStr)) {
             return parentStr;
         }
 
@@ -322,17 +324,8 @@ public class ESModuleIO {
      * @return True if the URI exists; false otherwise
      */
     @HostAccess.Export
-    public boolean exists(String uri) {
-        return Try.ofNullable(uri)
-                .map(str -> {
-                    if (!str.matches("^\\w+:")) {
-                        return "file://" + str;
-                    }
-                    return str;
-                })
-                .mapTry((Try.CheckedFunction<String, URI>) URI::new)
-                .map(this::exists)
-                .orElse(false);
+    public boolean exists(String uri) throws URISyntaxException {
+        return exists(new URI(uri));
     }
 
     /**

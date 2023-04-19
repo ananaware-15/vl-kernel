@@ -286,7 +286,7 @@ public class OffsetTracker {
     }
 
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
-        if (tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+        if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
             commitPointer = consumerRecord;
             batchSizeCounter.incrementAndGet();
             contextLogger.debug("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",

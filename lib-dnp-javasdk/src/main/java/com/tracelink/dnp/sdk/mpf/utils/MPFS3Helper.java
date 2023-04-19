@@ -77,6 +77,8 @@ public class MPFS3Helper {
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
+    protected Timer multiRegionStaticCopyTimer;
+    protected Timer multiRegionTransferCopyTimer;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Error occurred during copy of presignedUrl field [%s] of payload with schema name %s";
     static final String PRESIGNED_URL_COPY_WARN =
@@ -108,6 +110,8 @@ public class MPFS3Helper {
         s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
+        multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.static.copy");
+        multiRegionTransferCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.transfer.copy");
     }
 
     /**
@@ -866,8 +870,10 @@ public class MPFS3Helper {
                             boolean isUri = !isUrl(currentFieldValue);
                             if (!isUri && !isStaticMpfS3) {
                                 // Copy non-MPF static URLs to MPF S3 locations
+                                Timer.Sample sample = Timer.start();
                                 return s3ClientHolder.copyPreSignedUrlFile(fieldNames, fieldPathKey, payload, index,
-                                        logger, message, currentFieldValue, isMultiRegion);
+                                        logger, message, currentFieldValue, isMultiRegion)
+                                        .doOnEvent(rsp -> sample.stop(multiRegionStaticCopyTimer));
                             } else if (isMPFS3Location(uri)) {
                                 // Replace MPF-static URLs with URIs, copy to transfer if multi-region,
                                 // and update message size
@@ -879,12 +885,15 @@ public class MPFS3Helper {
                                             getFileName(fieldPathKey, index),
                                             s3ClientHolder.getMessageKeyRelative(message, S3TypeEnum.TRANSFER),
                                             message);
-
+                                    Timer.Sample sample = Timer.start();
                                     return s3ClientHolder.copyFileFromStaticUriToTransfer(uri, finalKey)
-                                            .doOnComplete(() -> payload.put(fieldNames.get(0),
-                                                    generateDestinationS3KeyForPresignedUrl(
-                                                            getFileName(fieldPathKey, index),
-                                                    message.createS3TransferMessageKeyForSelf(), message)));
+                                            .doOnComplete(() -> {
+                                                sample.stop(multiRegionTransferCopyTimer);
+                                                payload.put(fieldNames.get(0), generateDestinationS3KeyForPresignedUrl(
+                                                        getFileName(fieldPathKey, index),
+                                                        message.createS3TransferMessageKeyForSelf(),
+                                                        message));
+                                            });
                                 } else {
                                     return Completable.fromAction(() ->
                                             replaceUrlWithUri(fieldNames, payload, logger, uri));

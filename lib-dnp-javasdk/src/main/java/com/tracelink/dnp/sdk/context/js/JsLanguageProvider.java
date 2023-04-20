@@ -19,12 +19,12 @@ public class JsLanguageProvider {
      * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
      */
     public static Language getLanguage(DnpContextRx context) {
-        Language language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, useNewJavaScriptDefault, context)
-                ? Language.JavaScript
-                : Language.JavaScriptLegacy;
-
-        context.log().info("JsLanguageProvider using language: {}", language.name());
-        return language;
+//        Language language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, useNewJavaScriptDefault, context)
+//                ? Language.JavaScript
+//                : Language.JavaScriptLegacy;
+//
+//        context.log().info("JsLanguageProvider using language: {}", language.name());
+        return Language.JavaScript;
     }
 
     /**

@@ -62,6 +62,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private final VerticleMessenger verticleMessenger = new VerticleMessenger();
     private PrefixLookupManagerVertex prefixLookupManager;
     private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
+    private MetricRegistry metricRegistry;
 
     protected abstract String getVerticleName();
 
@@ -75,6 +76,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     protected ModuleCircuitBreakerRegistry getCircuitBreakerRegistry() {
         return circuitBreakerRegistry;
+    }
+
+    protected MetricRegistry getMetricRegistry() {
+        return metricRegistry;
     }
 
     /**
@@ -125,7 +130,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         // Register items with the module collection
-        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        metricRegistry = new MetricRegistry(moduleContext);
         circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
 
         ModuleCollection.addItems(moduleContext,

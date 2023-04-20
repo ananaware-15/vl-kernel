@@ -38,12 +38,15 @@ public class TLDBQueryConverter implements QueryBuilder {
 
     /**
      * Convert query in dnp-api to Worldview QueryWithScope
-     * @param query query from user
+     *
+     * @param query               query from user
+     * @param emptyAllowedIndexes indexes which allow empty/null values
      * @return Worldview QueryWithScope
      */
-    public static Try<com.tracelink.wv.common.model.query.QueryWithScope> toWorldviewQueryWithScope(Query query) {
+    public static Try<com.tracelink.wv.common.model.query.QueryWithScope> toWorldviewQueryWithScope(
+            Query query, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(query)
-                .flatMap(CONVERTER::toWorldviewQuery)
+                .flatMap(queryToConvert -> CONVERTER.toWorldviewQuery(queryToConvert, emptyAllowedIndexes))
                 .map(com.tracelink.wv.common.model.query.QueryWithScope::new)
                 .map(qws -> {
                     List<String> scopes = new ArrayList<>();
@@ -55,7 +58,8 @@ public class TLDBQueryConverter implements QueryBuilder {
                 });
     }
 
-    private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query) {
+    private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query,
+                                                                            List<String> emptyAllowedIndexes) {
         return Try.ofNullable(query)
                 .map(q -> {
                     if (q.getMaximumResults() <= 0) {
@@ -64,7 +68,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                     return q;
                 })
                 .map(Query::getPredicates)
-                .flatMap(this::toWorldviewPredicates)
+                .flatMap(predicatesToConvert -> toWorldviewPredicates(predicatesToConvert, emptyAllowedIndexes))
                 .flatMap(
                         predicates -> com.tracelink.wv.common.model.query.Query.builder()
                                 .setPredicates(predicates)
@@ -97,17 +101,18 @@ public class TLDBQueryConverter implements QueryBuilder {
     }
 
     private Try<List<com.tracelink.wv.common.model.query.predicates.Predicate>> toWorldviewPredicates(
-            List<Predicate> predicates) {
+            List<Predicate> predicates, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(predicates)
                 .map(
                         predicateList -> predicates.stream()
-                                .map(this::toWorldviewPredicate)
+                                .map(predicate -> toWorldviewPredicate(predicate, emptyAllowedIndexes))
                                 .map(Try::get)
                                 .collect(Collectors.toList())
                 );
     }
 
-    private Try<com.tracelink.wv.common.model.query.predicates.Predicate> toWorldviewPredicate(Predicate predicate) {
+    private Try<com.tracelink.wv.common.model.query.predicates.Predicate> toWorldviewPredicate(
+            Predicate predicate, List<String> emptyAllowedIndexes) {
         return Try.ofNullable(predicate)
                 .map(
                         p -> p.getClauses().stream()
@@ -115,9 +120,31 @@ public class TLDBQueryConverter implements QueryBuilder {
                                         clause -> {
                                             com.tracelink.wv.common.model.query.Clause wvClause;
                                             if (clause instanceof Predicate) {
-                                                wvClause = toWorldviewPredicate((Predicate) clause).get();
+                                                wvClause = toWorldviewPredicate((Predicate) clause, emptyAllowedIndexes)
+                                                        .get();
                                             } else {
-                                                wvClause = CONVERTER.toWorldviewTerm((Term) clause).get();
+                                                var term = (Term) clause;
+                                                var attributeName = term.getAttributeName();
+                                                var constants = term.getConstants();
+                                                if (emptyAllowedIndexes.contains(attributeName)) {
+                                                    if (constants.length == 0) {
+                                                        constants = new Object[]{"TL_NULL_VALUE"};
+                                                    } else {
+                                                        for (int i = 0; i < constants.length; i++) {
+                                                            if (((String)constants[i]).length() == 0) {
+                                                                constants[i] = "TL_EMPTY_VALUE";
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                var modifiedTerm = Term.builder()
+                                                        .setSchemaId(term.getSchemaId())
+                                                        .setComparisonOperator(term.getComparisonOperator())
+                                                        .setFtsInfo(term.getFtsInfo())
+                                                        .setAttributeName(attributeName)
+                                                        .setConstants(constants)
+                                                        .build();
+                                                wvClause = CONVERTER.toWorldviewTerm(modifiedTerm).get();
                                             }
                                             return wvClause;
                                         })

@@ -1,12 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
@@ -61,11 +64,9 @@ import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
-import com.tracelink.wv.common.util.LogUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
-import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wvcache.CacheException;
@@ -1433,18 +1434,61 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
-                        database -> TLDBQueryConverter.toWorldviewQueryWithScope(query)
-                                .map(qws -> Pair.of(qws, context))
-                                .onFailure(ex -> context.getLogger().error("Invalid query: " + Json.encode(query), ex))
-                                .mapException(e -> new ValidationException("Bad query content.", e))
-                                .toSingle()
-                                .flatMap(pr -> database.getScopeIndexesFromQuery(query, WvUtils.QUERY_SCOPE_SCHEMA_ID)
-                                        .map(ls -> ls.stream()
-                                                .map(s -> s.replaceAll(":v[0-9]+.json:",":"))
-                                                .collect(Collectors.toList()))
-                                        .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
-                                .flatMap(params -> chainAsync(database, params, this::queryWithDb))
-                );
+                        database -> {
+                            var indexDefMap = database.getIndexDef(query);
+                            List<String> emptyAllowedIndexes = new ArrayList<>();
+                            indexDefMap.forEach((index,def) -> {
+                                if (def.isEmptyAllowed()) {
+                                    emptyAllowedIndexes.add(index);
+                                }
+                            });
+                            emptyAllowedIndexes.add("index-qeName");//remove this after testing
+                            return TLDBQueryConverter.toWorldviewQueryWithScope(query, emptyAllowedIndexes)
+                                    .map(qws -> Pair.of(qws, context))
+                                    .onFailure(ex -> context.getLogger().error("Invalid query: "
+                                            + Json.encode(query), ex))
+                                    .mapException(e -> new ValidationException("Bad query content.", e))
+                                    .toSingle()
+                                    .flatMap(pr -> database.getScopeIndexesFromQuery(query,
+                                                    WvUtils.QUERY_SCOPE_SCHEMA_ID)
+                                            .map(ls -> ls.stream()
+                                                    .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
+                                                    .collect(Collectors.toList()))
+                                            .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb))
+                                    .map(readResult -> {
+                                        //add logic to replace values in response
+                                        toDocumentsAsJson(readResult.documents()).forEach((pk,doc) -> {
+                                            JsonObject jsonObject = JsonObject.fromJson(doc).orElse(new JsonObject());
+                                            JsonObject modifiedDoc = handleNullEmptyResponse(jsonObject);
+
+                                        });
+                                        return readResult;
+                                    });
+                        });
+    }
+
+    private JsonObject handleNullEmptyResponse(JsonObject jsonObject) {
+       for (String key: jsonObject.fieldNames()) {
+           defaultLogger.info("Current key is:" +key);
+           Object nestedObject = jsonObject.getValue(key);
+           if ( nestedObject instanceof JsonObject) {
+               handleNullEmptyResponse((JsonObject) nestedObject);
+               if (((JsonObject) nestedObject).fieldNames().isEmpty()) {
+                   defaultLogger.info("Key {} is empty, deleting", key);
+                   jsonObject.remove(key);
+               }
+           } else {
+               String value = (String) nestedObject;
+               if (value.equals("TL_NULL_VALUE")){
+                   jsonObject.remove(key);
+               } else if ( value.equals("TL_EMPTY_VALUE")) {
+                   jsonObject.put(key, "");
+               }
+           }
+
+       }
+        return jsonObject;
     }
 
     /**

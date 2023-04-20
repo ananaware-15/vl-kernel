@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -91,6 +92,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         extends DnpBaseProcessor
         implements TLEventProcessor {
 
+    private static final String METRIC_EVENT_PROCESS_PREFIX = "event.rx.process.";
+    private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
+
     protected final Vertx vertx;
     protected JsonObject moduleConfig;
     protected ModuleContext moduleContext;
@@ -108,6 +112,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final AtomicInteger eventsInProgress = new AtomicInteger();
+    protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected PrefixLookupManagerVertex prefixLookupManagerVertex;
@@ -115,6 +120,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private final String className;
     private String eventTopic;
+    private String processEventTimerName;
+    private String handleEventTimerName;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
@@ -131,6 +138,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.policyVerifier = builder.getPolicyVerifier();
         this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -389,6 +397,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = eventTopic;
                     }
 
+                    String topicNameForMetric = eventTopic.replaceAll(":", "_");
+                    processEventTimerName = METRIC_EVENT_PROCESS_PREFIX + topicNameForMetric;
+                    handleEventTimerName = METRIC_EVENT_HANDLE_PREFIX + topicNameForMetric;
+
                     messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
                     consumerDisposable = messageConsumer
                             .toFlowable()
@@ -463,6 +475,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+        Timer.Sample processEventSample = Timer.start();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -474,7 +487,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
-                .flatMapCompletable(this::replyOnSuccess);
+                .flatMapCompletable(this::replyOnSuccess)
+                .doOnEvent(ex -> {
+                    Map<String, String> tags = Map.of(
+                            "topic", topic,
+                            "isSuccess", String.valueOf(Objects.isNull(ex)));
+                    Timer processEventTimer = metricRegistry.timer(processEventTimerName, tags);
+                    processEventSample.stop(processEventTimer);
+                });
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -609,7 +629,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> {
                     long startTime = System.currentTimeMillis();
+                    Timer.Sample handleEventSample = Timer.start();
                     return handleEvent(in, request, topic)
+                            .doOnEvent((ign, ex) -> {
+                                Map<String, String> tags = Map.of(
+                                        "topic", topic,
+                                        "isSuccess", String.valueOf(Objects.isNull(ex)));
+                                Timer handleEventTimer = metricRegistry.timer(handleEventTimerName, tags);
+                                handleEventSample.stop(handleEventTimer);
+                            })
                             .doOnSuccess(req -> {
                                 logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();

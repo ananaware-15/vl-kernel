@@ -56,7 +56,7 @@ public class OffsetTracker {
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
-                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1()))
+                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1(), false))
                 .subscribe();
     }
 
@@ -160,7 +160,7 @@ public class OffsetTracker {
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return executePreCommitHookAndCommitRecords(lock);
+            return executePreCommitHookAndCommitRecords(lock, true);
         }
         return Completable.complete();
     }
@@ -171,15 +171,16 @@ public class OffsetTracker {
      * 1. Execute preCommitHook(s) across handlers
      * 2. Commit records through MPFKafkaConsumer
      */
-    private Completable executePreCommitHookAndCommitRecords(String lockGuid) {
+    private Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
         if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
             return Completable.complete();
         }
 
         return Single.just(lockGuid).map(guid -> {
             boolean lockAcquired = acquireLock(lockGuid);
-            contextLogger.debug("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
-                    lockGuid, Thread.currentThread().getName(), lockAcquired);
+
+            contextLogger.debug("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}, size-based: {}",
+                    lockGuid, Thread.currentThread().getName(), lockAcquired, isSizeBased);
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
             if (lockAcquired) {
@@ -274,7 +275,7 @@ public class OffsetTracker {
                             if (batchSizeCounter.get() >= batchMaxSize) {
                                 contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                         Thread.currentThread().getName());
-                                return executePreCommitHookAndCommitRecords(lockGuid).subscribe();
+                                return executePreCommitHookAndCommitRecords(lockGuid, isSizeBased).subscribe();
                             }
                             return Completable.complete();
                         }

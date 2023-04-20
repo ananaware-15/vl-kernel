@@ -384,8 +384,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return getAnnotationInformation()
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
-                    String replyTopic = annotationInfo.output();
 
+                    String topicNameForMetric = eventTopic.replaceAll(":", "_");
+                    processEventTimerName = METRIC_EVENT_PROCESS_PREFIX + topicNameForMetric;
+                    handleEventTimerName = METRIC_EVENT_HANDLE_PREFIX + topicNameForMetric;
+
+                    String replyTopic = annotationInfo.output();
                     String addressFQN = prefix + eventTopic;
                     final String address;
                     if (!PropertiesUtils.disableRouting()) {
@@ -396,10 +400,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         defaultLogger.debug("Disabled routing, the FQN is {}", eventTopic);
                         address = eventTopic;
                     }
-
-                    String topicNameForMetric = eventTopic.replaceAll(":", "_");
-                    processEventTimerName = METRIC_EVENT_PROCESS_PREFIX + topicNameForMetric;
-                    handleEventTimerName = METRIC_EVENT_HANDLE_PREFIX + topicNameForMetric;
 
                     messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
                     consumerDisposable = messageConsumer

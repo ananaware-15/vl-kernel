@@ -853,12 +853,10 @@
                                     <exclude>${exclude.service.tests}</exclude>
                                     <exclude>${exclude.resources.tests}</exclude>
                                 </excludes>
-                                <skipTests>true</skipTests>
                             </configuration>
                         </execution>
                     </executions>
                     <configuration>
-                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

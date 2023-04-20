@@ -478,7 +478,7 @@ public class MessageClientBase {
                                 .map(currentTLRegion -> msg.withDestinationTLRegion(factHolder.getRegion())
                                         .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder())));
+                                false, new EventClientHolder(context))));
     }
 
     /**
@@ -511,7 +511,7 @@ public class MessageClientBase {
                                 .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
-                                        new EventClientHolder())
+                                        new EventClientHolder(context))
                                         .flatMap(intermideateMessage ->
                                                 createOutboundMessageIfNeeded(intermideateMessage, s3Client, false))
                                         .flatMap(outboundMessage ->

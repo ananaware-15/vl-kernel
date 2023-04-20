@@ -752,14 +752,11 @@ public class MPFS3Helper {
         return Single.fromCallable(fieldNames::isEmpty)
                 .flatMapCompletable(isEmpty -> {
                     if (!isEmpty) {
-                        logger.info("fieldNames are not empty!");
                         Object currentFieldValue = payload.get(fieldNames.get(0));
                         if (currentFieldValue instanceof String) {
-                            logger.info("currentFiledValue is a string: {}", currentFieldValue);
                             return updateToUriAndCopyFileIfNeeded(fieldNames, fieldPathKey, payload, index, logger,
                                     String.valueOf(currentFieldValue), message, s3ClientHolder);
                         } else {
-                            logger.info("currentFiledValue is not a string: {}", currentFieldValue);
                             return traverseToFindUrl(fieldNames, fieldPathKey, index, logger, currentFieldValue,
                                     message, s3ClientHolder);
                         }
@@ -791,7 +788,7 @@ public class MPFS3Helper {
                 return handleArrayField(fieldNames, fieldPathKey, index, logger,
                         (ArrayList<Object>) currentFieldValue, previousField, message, s3ClientHolder);
             } else {
-                logger.info(() -> "URL not found at level [" + previousField
+                logger.debug(() -> "URL not found at level [" + previousField
                         + "] Traversing to next level [" + fieldNames.get(0) + "]");
                 return copyUrlFileAndReplaceWithUri(fieldNames, fieldPathKey,
                         (Map<String, Object>) currentFieldValue, -1, message, logger, s3ClientHolder);

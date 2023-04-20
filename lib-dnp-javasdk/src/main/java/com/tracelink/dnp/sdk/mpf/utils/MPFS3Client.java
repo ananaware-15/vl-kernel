@@ -340,7 +340,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        contextLogger.info("Putting object in s3 at key {} to the {} bucket", fullKey,
+        contextLogger.debug("Putting object in s3 at key {} to the {} bucket", fullKey,
                 isMultiRegion ? transferBucketName : staticBucketName);
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
@@ -365,7 +365,7 @@ public class MPFS3Client {
                                                       String ownerId, boolean isMultiRegion,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.info("Copying src pre-signed URL: {} ", sourcePresignedUrl);
+            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -407,7 +407,7 @@ public class MPFS3Client {
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey, ContextLogger contextLogger) {
-        contextLogger.info("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+        contextLogger.debug("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
                 + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))

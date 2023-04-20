@@ -61,7 +61,6 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.producer.Producer;
@@ -107,7 +106,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -1010,7 +1008,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
@@ -1091,7 +1089,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
 
@@ -1113,13 +1111,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
                 anyString(), anyBoolean(), any(S3ClientRx.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
 
         ForwardingOutboundMpfMessageV1 capturedOutgoingPayload =

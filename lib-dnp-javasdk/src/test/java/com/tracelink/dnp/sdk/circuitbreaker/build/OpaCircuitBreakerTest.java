@@ -97,7 +97,7 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testStatusCodeRetry() {
+    public void testStatusCodeRetryWithHealthCheck() {
         PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
         PowerMockito.when(response.statusCode()).thenReturn(503).thenReturn(500).thenReturn(200);
 
@@ -113,7 +113,7 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testRxSendRetry() {
+    public void testRxSendRetryWithHealthCheck() {
         Throwable expected = new ConnectionPoolTooBusyException("Expected");
 
         PowerMockito.when(request.rxSend()).thenReturn(Single.error(expected)).thenReturn(Single.just(response));
@@ -129,14 +129,17 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testDisabled() {
+    public void testOpaCBForHealthBundleCheck() {
         PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyBoolean())).thenReturn(false);
+        PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
+        PowerMockito.when(response.statusCode()).thenReturn(200);
 
         createCircuitBreaker();
+        verifyInfoLogs();
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger, Mockito.times(0)).info(logMsg.capture(), logArg.capture());
+        Mockito.verify(logger, Mockito.times(2)).info(logMsg.capture(), logArg.capture());
     }
 
     @SuppressWarnings("rawtypes")

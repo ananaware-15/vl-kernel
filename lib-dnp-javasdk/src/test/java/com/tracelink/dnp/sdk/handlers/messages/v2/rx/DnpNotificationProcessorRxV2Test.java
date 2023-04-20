@@ -847,6 +847,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         TLTimerMessageV2 timerMessage2 = new TLTimerMessageV2();
         timerMessage2.setTimerName("TimerCreateTest");
         timerMessage2.setMsUntilExecute(2000);
+        timerMessage2.setMessageOptions(new AdminMessageOptions().withDestinationRegion(OTHER_REGION));
         timerMessage2.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
 
         timerMessage.setPayload(new MessagePayload());
@@ -866,6 +867,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(),
+                        "message-service-manager:submit-message-timer:v2"))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
                         "message-service-manager:submit-message-timer:v3"));
     }
 

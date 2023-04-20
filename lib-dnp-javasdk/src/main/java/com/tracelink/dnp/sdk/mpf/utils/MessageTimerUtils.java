@@ -180,7 +180,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         // Check for message flow data and destination region,
                                         // if either exist, send timer message payload to the v3 submit timer handler.
                                         Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow())
-                                                && Objects.isNull(message.getDestinationTLRegion())
+                                                && destinationRegion.isEmpty()
                                                 ? createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
                                                 payload, messageType, messageService, timerName, msUntilExecute,
                                                 translateClient, disableTranslate, contextLogger, recurInterval,

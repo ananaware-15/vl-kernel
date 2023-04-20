@@ -392,7 +392,7 @@ public class MPFErrorHandlingUtil {
                 .map(errorResponseMessage -> {
                     Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
                             messageV2.getMessage().getDestinationTLRegion());
-                    messageV2.getContextLogger().info("handleMessageError() message has originatingRegion {} and "
+                    messageV2.getContextLogger().debug("handleMessageError() message has originatingRegion {} and "
                                     + "destination region {}", message.getOriginatingTLRegion(),
                             message.getDestinationTLRegion());
                     return message;
@@ -400,14 +400,16 @@ public class MPFErrorHandlingUtil {
                 .flatMap(errorResponseMessage -> {
                     if (MultiRegionMessageUtils
                             .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().info("Message is MR, calling handleErrorPayloadUpdate()");
+                        messageV2.getContextLogger().debug("Message is MR, calling handleErrorPayloadUpdate()");
                         return handleErrorPayloadUpdate(messageV2, errorResponseMessage, moduleContext,
                                 disableTranslate, mpfS3Helper, mpfS3Client);
                     } else {
-                        messageV2.getContextLogger().info("Message is not MR. Payload will not be updated");
+                        messageV2.getContextLogger().debug("Message is not MR. Payload will not be updated");
                         return Single.just(errorResponseMessage);
                     }
                 })
+                .map(errorResponseMessage ->  setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                        messageV2.getMessage()))
                 .map(message -> message)
                 .map(List::of);
     }

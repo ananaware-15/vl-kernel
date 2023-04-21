@@ -428,22 +428,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
     /**
      * Create name of timer for retrying a failed message, using message processing id for uniqueness.
+     * Colons in the message processing id will be replaced by underscore for a valid timer name.
      *
      * @param messageProcessingId Message processing id of error message for which the timer is being created.
      * @return Name to use for timer to retry failed message.
      */
     public static String createTimerNameForRetry(String messageProcessingId) {
-        // This regex will get all the characters after the first colon
-        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
-        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
-        Pattern pattern = Pattern.compile("^.*:(.*)");
-        Matcher matcher = pattern.matcher(messageProcessingId);
-        String timerName;
-        if (matcher.find()) {
-            timerName = matcher.group(1);
-        } else {
-            timerName = DnpUtils.uuid();
-        }
-        return timerName;
+        return messageProcessingId.replaceAll(":", "_");
     }
 }

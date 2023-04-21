@@ -725,7 +725,8 @@ public class TLCircuitBreakerTest {
                 .filter(meter -> meter.getId().getName().startsWith(meterNamePrefix))
                 .map(meter -> {
                     double meterValue = StreamSupport.stream(meter.measure().spliterator(), false)
-                            .filter(m -> m.getStatistic().name().equalsIgnoreCase("value"))
+                            .filter(m -> m.getStatistic().name().equalsIgnoreCase("value")
+                                    || m.getStatistic().name().equalsIgnoreCase("count"))
                             .map(Measurement::getValue)
                             .findFirst()
                             .orElse(-9999.0);

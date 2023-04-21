@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
@@ -17,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.Closeable;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,7 +40,16 @@ public class MetricRegistry implements Closeable {
      * Construct a metric registry for runtime-based metrics.
      */
     public MetricRegistry() {
-        this.registry = BackendRegistries.getDefaultNow();
+        this(BackendRegistries.getDefaultNow());
+    }
+
+    /**
+     * Construct a metric registry for runtime-based metrics.  Used by unit tests.
+     *
+     * @param meterRegistry - Meter registry
+     */
+    MetricRegistry(MeterRegistry meterRegistry) {
+        this.registry = meterRegistry;
         this.namePrefix = String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME) + ".";
 
         addDefaultTag("sdkVersion", getSdkVersion());
@@ -50,7 +61,17 @@ public class MetricRegistry implements Closeable {
      * @param moduleContext - Module context
      */
     public MetricRegistry(ModuleContext moduleContext) {
-        this.registry = BackendRegistries.getDefaultNow();
+        this(moduleContext, BackendRegistries.getDefaultNow());
+    }
+
+    /**
+     * Construct a metric registry for module-based metrics.  Used by unit tests.
+     *
+     * @param moduleContext - Module context
+     * @param meterRegistry - Meter registry
+     */
+    MetricRegistry(ModuleContext moduleContext, MeterRegistry meterRegistry) {
+        this.registry = meterRegistry;
         this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
 
         addDefaultTag("sdkVersion", getSdkVersion());
@@ -70,8 +91,7 @@ public class MetricRegistry implements Closeable {
      */
     @Override
     public void close() {
-        Search search = Search.in(registry).name(name -> name.startsWith(namePrefix));
-        search.meters().forEach(registry::remove);
+        removeAll("");
     }
 
     /**
@@ -313,7 +333,20 @@ public class MetricRegistry implements Closeable {
     public void removeAll(String namePrefix) {
         String startsWith = makeName(namePrefix);
         Search search = Search.in(registry).name(name -> name.startsWith(startsWith));
-        search.meters().forEach(registry::remove);
+        removeMeters(search.meters());
+    }
+
+    private void removeMeters(Collection<Meter> meters) {
+        String manifestId = defaultTags.get("manifestId");
+        meters.forEach(meter -> {
+            Meter.Id meterId = meter.getId();
+            boolean remove = StringUtils.isEmpty(manifestId)
+                    || meterId.getTags().stream()
+                    .anyMatch(tag -> tag.getKey().equals("manifestId") && tag.getValue().equals(manifestId));
+            if (remove) {
+                registry.remove(meterId);
+            }
+        });
     }
 
     private String makeName(String name) {

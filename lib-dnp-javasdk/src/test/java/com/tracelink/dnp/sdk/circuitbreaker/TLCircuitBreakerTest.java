@@ -262,7 +262,7 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, "wv.tldb");
         assertThat(client, is(notNullValue()));
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
@@ -675,7 +675,7 @@ public class TLCircuitBreakerTest {
                                     Class<T> targetInterface,
                                     String displayName,
                                     AtomicReference<CircuitBreaker.State> circuitBreakerState) {
-        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, displayName);
         assertThat(client, is(notNullValue()));
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);

@@ -134,35 +134,39 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
-        contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {},  Batch size counter: {}, "
-                        + " Commit Pointer: {}, Previous Key: {}",
-                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
-                batchSizeCounter,
-                commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
-                        commitPointer.partition(), commitPointer.offset()),
-                tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
-                        tracker.previousKey(consumerRecord).topic(), tracker.previousKey(consumerRecord).partition(),
-                        tracker.previousKey(consumerRecord).offset()
-                        ));
-        tracker.get(consumerRecord).setPendingHandlerCounter(0);
-        tracker.get(consumerRecord).setSkipped(isSkipped);
+        return Completable.fromCallable(() -> {
+            contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
+                            + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
+                    tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
+                    batchSizeCounter,
+                    commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
+                            commitPointer.partition(), commitPointer.offset()),
+                    tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
+                            tracker.previousKey(consumerRecord).topic(),
+                            tracker.previousKey(consumerRecord).partition(),
+                            tracker.previousKey(consumerRecord).offset()
+                    ));
+            tracker.get(consumerRecord).setPendingHandlerCounter(0);
+            tracker.get(consumerRecord).setSkipped(isSkipped);
 
-        moveCommitPointerLock.lock();
-        try {
-            if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
-                    || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
-                moveCommitPointer(consumerRecord);
+            moveCommitPointerLock.lock();
+            try {
+                if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
+                        || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
+                    moveCommitPointer(consumerRecord);
+                }
+            } finally {
+                moveCommitPointerLock.unlock();
             }
-        } finally {
-            moveCommitPointerLock.unlock();
-        }
 
-        if (batchSizeCounter.get() >= batchMaxSize) {
-            var lock = Guid.type1();
-            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return executePreCommitHookAndCommitRecords(lock, true);
-        }
-        return Completable.complete();
+            if (batchSizeCounter.get() >= batchMaxSize) {
+                var lock = Guid.type1();
+                contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
+                return executePreCommitHookAndCommitRecords(lock, true).subscribe();
+            } else {
+                return Completable.complete();
+            }
+        });
     }
 
     /**
@@ -276,8 +280,9 @@ public class OffsetTracker {
                                 contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                         Thread.currentThread().getName());
                                 return executePreCommitHookAndCommitRecords(lockGuid, isSizeBased).subscribe();
+                            } else {
+                                return Completable.complete();
                             }
-                            return Completable.complete();
                         }
                 ))
         ).doOnError(e -> contextLogger.error(e.getMessage(), e))

@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -104,7 +105,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMapMaybe(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .flatMapSingleElement(outgoingMessages -> updateMessagePayloadForOutgoingMessage(outgoingMessages,
-                        mpfIntermediateMessage.getContext()))
+                        mpfIntermediateMessage.getContext(), mpfS3Helper, mpfS3Client))
                 .flatMapSingleElement(message -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
                         ? createOutboundActivityResponse(mpfIntermediateMessage, message)
                         : Single.just(message))

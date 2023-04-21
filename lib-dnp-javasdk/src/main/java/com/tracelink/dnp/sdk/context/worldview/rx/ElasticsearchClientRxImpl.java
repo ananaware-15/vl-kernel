@@ -45,6 +45,7 @@ import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
+import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
@@ -385,7 +386,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .multiMatchQuery(
                                         queryObject.getTypeAheadQuery().getQuery(),
                                         pathEntry.getValue().toArray(new String[0]))
-                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                                .operator(Operator.AND);
                         NestedQueryBuilder nestedQuery = QueryBuilders
                                 .nestedQuery(pathEntry.getKey(),
                                         multiMatchQueryBuilder, ScoreMode.Max);
@@ -398,7 +400,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
                             queryObject.getTypeAheadQuery().getQuery(),
                             entry.getValue().toArray(new String[0]))
-                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                            .operator(Operator.AND);
                     boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
                     contextLogger.debug("buildTypeAheadQuery : regular query : {}",
                             boolQueryBuilderForTypeAhead);

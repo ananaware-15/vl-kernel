@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.Json;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -94,6 +94,6 @@ public class ApplicationEntity<T> {
      * @return Decoded value
      */
     public T decodeResponse(String response) {
-        return Json.decodeValue(response, responseType);
+        return Json.decodeValue(response, responseType).orElseThrow(RuntimeException::new);
     }
 }

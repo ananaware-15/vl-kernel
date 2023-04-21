@@ -15,12 +15,14 @@ public class OpaCircuitBreaker extends HttpCircuitBreaker {
         super(builder);
 
         // Initialize breaker
-        String uri = EnvironmentUtils.getValue("DISABLE_OPA_BUNDLE_CHECK", false)
-                ? "/health"
-                : "/health?bundles";
-        RequestOptions requestOptions = new RequestOptions()
-                .setHost("localhost").setPort(8181).setURI(uri).setTimeout(2000L);
-        initCircuitBreaker("OPA", requestOptions);
+        if (EnvironmentUtils.getValue("OPA_ENABLE", false)) {
+            String uri = EnvironmentUtils.getValue("DISABLE_OPA_BUNDLE_CHECK", false)
+                    ? "/health"
+                    : "/health?bundles";
+            RequestOptions requestOptions = new RequestOptions()
+                    .setHost("localhost").setPort(8181).setURI(uri).setTimeout(2000L);
+            initCircuitBreaker("OPA", requestOptions);
+        }
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

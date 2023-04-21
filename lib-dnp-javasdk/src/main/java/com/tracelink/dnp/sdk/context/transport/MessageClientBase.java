@@ -475,7 +475,7 @@ public class MessageClientBase {
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty())
                         .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                                .map(currentTLRegion -> msg.withDestinationTLRegion(factHolder.getRegion())
+                                .map(currentTLRegion -> msg.withDestinationTLRegion(factHolder.getDestinationRegion())
                                         .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
@@ -507,7 +507,7 @@ public class MessageClientBase {
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
                                 requestHolder.getMessageFlowState())))
                 .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                        .map(currentTLRegion -> msg.withDestinationTLRegion(requestHolder.getRegion())
+                        .map(currentTLRegion -> msg.withDestinationTLRegion(requestHolder.getDestinationRegion())
                                 .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,

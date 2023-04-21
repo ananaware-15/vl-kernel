@@ -834,7 +834,7 @@ public class MessageUtils {
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
                 .withOriginatingTLRegion(currentRegion.orElse(null))
-                .withDestinationTLRegion(timerHolder.getRegion())
+                .withDestinationTLRegion(timerHolder.getDestinationRegion())
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())

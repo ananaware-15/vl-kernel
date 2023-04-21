@@ -425,7 +425,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
             TimerFactHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerFactHolder.getMessageType()));
-            assertThat(holder.getRegion(), is(timerFactHolder.getRegion()));
+            assertThat(holder.getDestinationRegion(), is(timerFactHolder.getDestinationRegion()));
             return Completable.complete();
         });
 
@@ -461,7 +461,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerRequestHolder.getMessageType()));
             assertThat(holder.getMessageService(), is(timerRequestHolder.getMessageService()));
-            assertThat(holder.getRegion(), is(timerRequestHolder.getRegion()));
+            assertThat(holder.getDestinationRegion(), is(timerRequestHolder.getDestinationRegion()));
             return Completable.complete();
         });
 

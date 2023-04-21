@@ -68,7 +68,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundAppS
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPresignedFilePayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV1;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -443,24 +443,24 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> StringUtils.isBlank(((Message) val.get(0)).getMessageService()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
-                .assertValue(value -> OTHER_REGION.equals(decodeOutboundPayload(decodeSubmitTimerPayload(
+                .assertValue(value -> OTHER_REGION.equals(decodeOutboundPayload(decodeSubmitTimerPayloadV1(
                         ((Message) value.get(0)).getPayload()).getData().getPayload()).getData().getDestinationTLRegion()))
-                .assertValue(value -> mockRetrialConfig.getMaxRetryCount() == decodeOutboundAppS3Message(decodeSubmitTimerPayload(
+                .assertValue(value -> mockRetrialConfig.getMaxRetryCount() == decodeOutboundAppS3Message(decodeSubmitTimerPayloadV1(
                         ((Message) value.get(0)).getPayload()).getData().getPayload()).getRetrialConfiguration().getMaxRetryCount())
-                .assertValue(value -> mockRetrialConfig.getParkBackOffInSeconds() == decodeOutboundAppS3Message(decodeSubmitTimerPayload(
+                .assertValue(value -> mockRetrialConfig.getParkBackOffInSeconds() == decodeOutboundAppS3Message(decodeSubmitTimerPayloadV1(
                         ((Message) value.get(0)).getPayload()).getData().getPayload()).getRetrialConfiguration().getParkBackOffInSeconds())
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPresignedS3MessageFile(
                         ((Message) value.get(0)).getPayload())))
                 .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE.equals(
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMessageType()))
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMessageType()))
                 .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE.equals(
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMessageService()))
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMessageService()))
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageMaxRetryCount() ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMaxRetryCount())
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMaxRetryCount())
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageBackoffSeconds() ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getParkBackOffInSeconds())
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getParkBackOffInSeconds())
                 .assertValue(value -> currentRetryCount + 1 ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getCurrentRetryCount());
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getCurrentRetryCount());
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfS3Client, times(0)).putObjectAsBytes(anyString(), any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -490,20 +490,20 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> StringUtils.isBlank(((Message) val.get(0)).getMessageService()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
-                .assertValue(value -> OTHER_REGION.equals(decodeOutboundPayload(decodeSubmitTimerPayload(
+                .assertValue(value -> OTHER_REGION.equals(decodeOutboundPayload(decodeSubmitTimerPayloadV1(
                         ((Message) value.get(0)).getPayload()).getData().getPayload()).getData().getDestinationTLRegion()))
                 .assertValue(value -> StringUtils.isBlank(decodeOutboundPayload(
                         ((Message) value.get(0)).getPayload()).getData().getAppS3Message()))
                 .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE.equals(
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMessageType()))
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMessageType()))
                 .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE.equals(
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMessageService()))
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMessageService()))
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageMaxRetryCount() ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getMaxRetryCount())
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getMaxRetryCount())
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageBackoffSeconds() ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getParkBackOffInSeconds())
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getParkBackOffInSeconds())
                 .assertValue(value -> currentRetryCount + 1 ==
-                        decodeSubmitTimerPayload((Message) value.get(0)).getData().getCurrentRetryCount());
+                        MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)).getData().getCurrentRetryCount());
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfS3Client, times(1)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
                 any(), eq(S3TypeEnum.TRANSFER));

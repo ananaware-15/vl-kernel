@@ -418,8 +418,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "contextualOwner",
                 "ownerId",
                 "stack",
-                "headerStack",
-                CURRENT_TL_REGION);
+                "headerStack")
+                .withDestinationRegion(CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
@@ -450,11 +450,11 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "ownerId",
                 "stack",
                 "headerStack",
-                CURRENT_TL_REGION,
                 100,
                 0,
                 1000L,
-                null);
+                null)
+                .withDestinationRegion(CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishRequest(any())).thenAnswer(inv -> {
             TimerRequestHolder holder = inv.getArgument(0);

@@ -997,8 +997,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 "contextualOwner",
-                "ownerId", "", "{\"id\":\"value\"}",
-                CURRENT_TL_REGION);
+                "ownerId", "", "{\"id\":\"value\"}")
+                .withDestinationRegion(CURRENT_TL_REGION);
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
@@ -1029,8 +1029,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId, "", "{\"id\":\"value\"}",
-                CURRENT_TL_REGION);
+                ownerId, "", "{\"id\":\"value\"}")
+                .withDestinationRegion(CURRENT_TL_REGION);
         TimerFactHolder factHolder2 = new TimerFactHolder(
                 messageClientRx, FACT_MESSAGE_TYPE,
                 tlObject, "AuthTokenOVERWRITE2",
@@ -1038,8 +1038,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "localCode",
                 "pnId",
                 contextualOwnerId,
-                ownerId, "", "{\"id\":\"value\"}",
-                CURRENT_TL_REGION);
+                ownerId, "", "{\"id\":\"value\"}")
+                .withDestinationRegion(CURRENT_TL_REGION);
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -1166,9 +1166,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "pnId",
                 "contextualOwner",
                 "ownerId", Json.encode(List.of()), "{\"id\":\"value\"}",
-                CURRENT_TL_REGION,
                 3, 1, 1000L,
-                null);
+                null)
+                .withDestinationRegion(CURRENT_TL_REGION);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -1237,8 +1237,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 "pnId",
                 "contextualOwner",
                 "ownerId", Json.encode(List.of(stack)), "{\"id\":\"value\"}",
-                CURRENT_TL_REGION,
-                3, 1, 1000L, null);
+                3, 1, 1000L, null)
+                .withDestinationRegion(CURRENT_TL_REGION);
     }
 
     @Test

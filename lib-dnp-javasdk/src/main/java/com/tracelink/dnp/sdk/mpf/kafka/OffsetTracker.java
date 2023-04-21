@@ -164,7 +164,7 @@ public class OffsetTracker {
                 contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
                 return executePreCommitHookAndCommitRecords(lock, true).subscribe();
             } else {
-                return Completable.complete();
+                return Completable.complete().subscribe();
             }
         });
     }

@@ -40,6 +40,3 @@ public class OpaCircuitBreaker extends HttpCircuitBreaker {
         }
     }
 }
-
-
-

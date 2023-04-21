@@ -134,39 +134,37 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
-        return Completable.fromCallable(() -> {
-            contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
-                            + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
-                    tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
-                    batchSizeCounter,
-                    commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
-                            commitPointer.partition(), commitPointer.offset()),
-                    tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
-                            tracker.previousKey(consumerRecord).topic(),
-                            tracker.previousKey(consumerRecord).partition(),
-                            tracker.previousKey(consumerRecord).offset()
-                    ));
-            tracker.get(consumerRecord).setPendingHandlerCounter(0);
-            tracker.get(consumerRecord).setSkipped(isSkipped);
+        contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
+                        + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
+                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
+                batchSizeCounter,
+                commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
+                        commitPointer.partition(), commitPointer.offset()),
+                tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
+                        tracker.previousKey(consumerRecord).topic(),
+                        tracker.previousKey(consumerRecord).partition(),
+                        tracker.previousKey(consumerRecord).offset()
+                ));
+        tracker.get(consumerRecord).setPendingHandlerCounter(0);
+        tracker.get(consumerRecord).setSkipped(isSkipped);
 
-            moveCommitPointerLock.lock();
-            try {
-                if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
-                        || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
-                    moveCommitPointer(consumerRecord);
-                }
-            } finally {
-                moveCommitPointerLock.unlock();
+        moveCommitPointerLock.lock();
+        try {
+            if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
+                    || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
+                moveCommitPointer(consumerRecord);
             }
+        } finally {
+            moveCommitPointerLock.unlock();
+        }
 
-            if (batchSizeCounter.get() >= batchMaxSize) {
-                var lock = Guid.type1();
-                contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-                return executePreCommitHookAndCommitRecords(lock, true).subscribe();
-            } else {
-                return Completable.complete().subscribe();
-            }
-        });
+        if (batchSizeCounter.get() >= batchMaxSize) {
+            var lock = Guid.type1();
+            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
+            return executePreCommitHookAndCommitRecords(lock, true);
+        } else {
+            return Completable.complete();
+        }
     }
 
     /**

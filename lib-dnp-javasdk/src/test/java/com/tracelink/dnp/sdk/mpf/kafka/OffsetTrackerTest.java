@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -27,13 +26,9 @@ import org.junit.runner.RunWith;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import org.testcontainers.shaded.okhttp3.Call;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -53,8 +48,6 @@ public class OffsetTrackerTest {
     private OffsetTracker offsetTracker;
     private KafkaConsumerRecord<String, String> kafkaConsumerRecord;
     private Pair<String, String> messageProcessingIdTypePair;
-    private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
-    int counter = 5;
 
     @Before
     public void beforeEach() throws Exception {
@@ -144,54 +137,6 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void recursiveCall() throws InterruptedException {
-
-        executePreCommitHookAndCommitRecords(Guid.type1()).subscribe();
-    }
-
-    private Completable executePreCommitHookAndCommitRecords(String lockGuid) {
-
-        contextLogger.info("MPF_BATCH: Entering method on Thread {}", Thread.currentThread().getName());
-        return Single.fromCallable(() -> {
-            boolean lockAcquired = acquireLock(lockGuid);
-            contextLogger.info("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}",
-                    lockGuid, Thread.currentThread().getName(), lockAcquired);
-
-            if (lockAcquired) {
-                contextLogger.info("MPF_BATCH: counter {}", counter);
-                counter--;
-            }
-            return lockGuid;
-        }).flatMapCompletable(i -> Completable.fromCallable(this::callTest)
-//            if (counter > 0) {
-//                contextLogger.info("MPF_BATCH: Recursive call on Thread {}", Thread.currentThread().getName());
-//                return Completable.defer(() -> {
-//                    contextLogger.info("Is this getting called? on Thread {}", Thread.currentThread().getName());
-//                    return Completable.complete();
-//                }).subscribe();
-//            }
-//            return Completable.complete();
-
-
-        ).doOnError(e -> contextLogger.error(e.getMessage(), e))
-                .doFinally(() -> {
-                    boolean lockReleased = releaseLock(lockGuid);
-                    contextLogger.info("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
-                            lockGuid, Thread.currentThread().getName(), lockReleased);
-                });
-
-    }
-
-    private Completable callTest() {
-//        contextLogger.info("Is this getting called? on Thread {}", Thread.currentThread().getName());
-//        return Completable.complete();
-        return Completable.fromCallable(() -> {
-            contextLogger.info("Is this getting called? on Thread {}", Thread.currentThread().getName());
-            return Completable.complete();
-        });
-    }
-
-    @Test
     public void batchProcess() throws InterruptedException {
         TLContext context = mock(DnpContextRx.class);
         TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
@@ -263,19 +208,4 @@ public class OffsetTrackerTest {
                 offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap))
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }
-
-    private boolean acquireLock(String lockGuid) {
-        synchronized (this) {
-            if (PRE_COMMIT_HOOK_LOCK.size() > 0) {
-                return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
-            } else {
-                return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
-            }
-        }
-    }
-
-    private boolean releaseLock(String lockGuid) {
-        return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
-    }
-
 }

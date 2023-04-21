@@ -5,7 +5,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -15,6 +18,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.Value;
@@ -54,7 +61,8 @@ public class HotReloadControllerImplTest {
     private static final String TARGET_FOLDER = "target/unit-test/FileMonitorTest";
     private static final String LIBRARY_NAME = "@tracelink/unittest";
     private static final String TARGET_DIRECTORY = Path.of(TARGET_FOLDER).toAbsolutePath().toString();
-    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
+    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/success.js");
+    private static final Path FAIL_SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/failure.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
     private static final VerticleMessenger MESSENGER = new VerticleMessenger();
@@ -66,6 +74,9 @@ public class HotReloadControllerImplTest {
 
     @BeforeClass
     public static void beforeAll() throws IOException {
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
     }
 
@@ -106,11 +117,27 @@ public class HotReloadControllerImplTest {
         GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
+        EventBus eventBus = PowerMockito.mock(EventBus.class);
+        PowerMockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
+        PowerMockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
+        Vertx vertx = PowerMockito.mock(Vertx.class);
+        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        ApplicationCoordinator coordinator = ApplicationCoordinator.builder()
+                .withFileSystem(new RestrictedFileSystem(logger, Path.of(TARGET_DIRECTORY)))
+                .withLogger(logger)
+                .withMessenger(new VerticleMessenger())
+                .withModuleContext(ModuleContext.builder().build())
+                .withVertx(vertx)
+                .build()
+                .get();
+
         controller = HotReloadControllerImpl.builder()
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(MESSENGER)
                 .withRootDirectory(TARGET_DIRECTORY)
+                .withApplicationCoordinator(coordinator)
                 .withPoolSupplier(name -> pool)
                 .build()
                 .get();
@@ -160,7 +187,7 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
-        String contents = Files.readString(SCRIPT_LOCATION);
+        String contents = Files.readString(FAIL_SCRIPT_LOCATION);
 
         // Write file
         controller.writeFile(relativeName, contents, false)
@@ -233,7 +260,7 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
-        String contents = Files.readString(SCRIPT_LOCATION);
+        String contents = Files.readString(FAIL_SCRIPT_LOCATION);
 
         // Write file
         controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)

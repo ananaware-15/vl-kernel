@@ -65,42 +65,42 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     @Test
     public void testOnStart() {
-        testOnStart(null);
-    }
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
 
-    @Test
-    public void testOnStartNewJs() {
-        testOnStart(applicationCoordinator);
+        jsModule.onStart(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
     public void testOnFinish() {
-        testOnFinish(null);
-    }
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
 
-    @Test
-    public void testOnFinishNewJs() {
-        testOnFinish(applicationCoordinator);
+        jsModule.onFinish(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 
     @Test
     public void testOnConfigChange() {
-        testOnConfigChange(null);
-    }
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
 
-    @Test
-    public void testOnConfigChangeNewJs() {
-        testOnConfigChange(applicationCoordinator);
+        jsModule.onConfigChange(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 
     @Test
     public void testOnHealthCheck() {
-        testOnHealthCheck(null);
-    }
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
 
-    @Test
-    public void testOnHealthCheckNewJs() {
-        testOnHealthCheck(applicationCoordinator);
+        jsModule.onHealthCheck(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 
     @Test
@@ -148,42 +148,6 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
         var holderJs = createHolder(record, null);
         assertThat(holderJs.linkingOff().size(), is(0));
-    }
-
-    private void testOnStart(ApplicationCoordinator coordinator) {
-        var pair = setupAppCallback(coordinator);
-        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
-        DnpContextJs dnpContextJs = pair.getRight();
-
-        jsModule.onStart(dnpContextJs).test().awaitCount(1).assertNoErrors();
-        Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
-    }
-
-    private void testOnFinish(ApplicationCoordinator coordinator) {
-        var pair = setupAppCallback(coordinator);
-        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
-        DnpContextJs dnpContextJs = pair.getRight();
-
-        jsModule.onFinish(dnpContextJs).test().awaitCount(1).assertNoErrors();
-        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
-    }
-
-    private void testOnConfigChange(ApplicationCoordinator coordinator) {
-        var pair = setupAppCallback(coordinator);
-        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
-        DnpContextJs dnpContextJs = pair.getRight();
-
-        jsModule.onConfigChange(dnpContextJs).test().awaitCount(1).assertNoErrors();
-        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
-    }
-
-    private void testOnHealthCheck(ApplicationCoordinator coordinator) {
-        var pair = setupAppCallback(coordinator);
-        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
-        DnpContextJs dnpContextJs = pair.getRight();
-
-        jsModule.onHealthCheck(dnpContextJs).test().awaitCount(1).assertNoErrors();
-        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 
     private DnpApplicationModuleHolderJs createHolder(ModuleScanRecord record, ApplicationCoordinator coordinator) {

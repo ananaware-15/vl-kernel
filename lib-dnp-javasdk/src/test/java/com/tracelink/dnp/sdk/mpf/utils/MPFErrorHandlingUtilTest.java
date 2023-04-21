@@ -741,6 +741,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                         new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Client)
                 .test()
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> message.getMessageError().isRetryableError())

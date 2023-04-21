@@ -1105,14 +1105,11 @@ public class MPFS3Helper {
      * @return True if given string is a url, false otherwise.
      */
     private static boolean isUrl(String path) {
-        boolean isUrl;
-        try {
-            new URL(path).toURI();
-            isUrl = true;
-        } catch (Exception err) {
-            isUrl = false;
-        }
-        return isUrl;
+        return Try.ofNullable(path)
+                .mapTry(URL::new)
+                .mapTry(url -> url.toURI())
+                .map(ign -> true)
+                .orElse(false);
     }
 
 
@@ -1123,20 +1120,13 @@ public class MPFS3Helper {
      * @return URI for object referenced by URL.
      */
     private Try<String> getURIFromURL(String presignedUrl) {
-        Try<String> uri;
-        try {
-            URL url = new URL(presignedUrl);
-            // strip leading '/' from path
-            uri = Try.ofNullable(url.toURI().getPath().substring(1));
-        } catch (Exception err) {
-            try {
-                uri = Try.ofNullable(new URI(presignedUrl).getPath());
-            } catch (Exception exception) {
-                uri = Try.failure(exception);
-            }
-
-        }
-        return uri;
+        return Try.ofNullable(presignedUrl)
+                .mapTry(URL::new)
+                // strip leading '/' from path
+                .mapTry(url -> url.toURI().getPath().substring(1))
+                .orElse(() -> Try.success(presignedUrl)
+                        .mapTry(url -> new URI(url))
+                        .map(URI::getPath));
     }
 
     /**

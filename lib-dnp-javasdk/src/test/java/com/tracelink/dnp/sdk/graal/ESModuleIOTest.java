@@ -54,12 +54,12 @@ public class ESModuleIOTest {
     }
 
     @Test
-    public void testExistsSuccess() {
+    public void testExistsSuccess() throws URISyntaxException {
         assertTrue(moduleIO.exists("file:" + validFile));
     }
 
     @Test
-    public void testExistsFalse() {
+    public void testExistsFalse() throws URISyntaxException {
         assertFalse(moduleIO.exists("file:" + invalidFile));
     }
 

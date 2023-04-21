@@ -13,23 +13,29 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -78,6 +84,8 @@ public class ExternalClientProviderImplTest {
 
     @Mock
     private DnpContextRxImpl startupContext;
+
+    private ModuleContext moduleContext;
 
     private ModuleContext buildModuleContext() {
         return ModuleContext.builder()
@@ -161,6 +169,12 @@ public class ExternalClientProviderImplTest {
                 .thenReturn(Single.just(response));
     }
 
+    @BeforeClass
+    public static void beforeAll() {
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+    }
+
     @Before
     public void beforeEach() {
         eventBus = mock(EventBus.class);
@@ -183,7 +197,8 @@ public class ExternalClientProviderImplTest {
         PowerMockito.mockStatic(PrefixLookupManagerVertex.class);
         when(PrefixLookupManagerVertex.build(any(), any(), any())).thenReturn(prefixLookupManager);
 
-        ModuleContext moduleContext = buildModuleContext();
+        moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         ContextLogger startupLogger = buildStartupLogger(moduleContext);
         HeadersInternalRequestHeaderV2 startupRequestHeader = buildStartupHeader(moduleContext, startupLogger);
         Headers startupHeaders = new HeadersImpl(moduleContext, startupRequestHeader, null, (MPFContext) null,
@@ -194,6 +209,11 @@ public class ExternalClientProviderImplTest {
         PowerMockito.when(startupContext.log()).thenReturn(startupLogger);
         PowerMockito.when(startupContext.headers()).thenReturn(startupHeaders);
         setupThreading();
+    }
+
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test

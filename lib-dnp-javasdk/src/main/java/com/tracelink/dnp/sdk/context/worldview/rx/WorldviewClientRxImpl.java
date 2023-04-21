@@ -105,8 +105,9 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
     }
 
     private <T> T getProxy(T target, Class<T> interfaceType) {
+        String name = interfaceType.getSimpleName().replace("Client", "").toLowerCase();
         return Optional.ofNullable(target)
-                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType))
+                .map(trg -> CircuitBreakerProxy.newProxyInstance(trg, interfaceType, "wv." + name))
                 .orElse(target);
     }
 

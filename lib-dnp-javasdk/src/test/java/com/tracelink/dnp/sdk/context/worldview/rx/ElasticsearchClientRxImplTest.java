@@ -1113,8 +1113,33 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         } catch(Exception e){
             throw e.getCause();
         }
+    }
 
 
+    /**
+     * Tests the search method with an incorrect format of nested query.
+     * It's expected to throw a {@link BadRequestException}
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test(expected = BadRequestException.class)
+    public void testSearchWithInvalidNestedQuery() throws Throwable {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        // It should be in "nestedFieldAbsolutePath:"value" logicalOperator nestedFieldAbsolutePath:"value" ..."
+        query.setNestedQuery("incorrect format of nested query");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        try{
+            defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                    .blockingGet();
+        } catch(Exception e){
+            throw e.getCause();
+        }
     }
 
     /**

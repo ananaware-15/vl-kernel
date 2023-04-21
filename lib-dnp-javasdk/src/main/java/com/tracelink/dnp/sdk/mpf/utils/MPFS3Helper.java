@@ -77,8 +77,8 @@ public class MPFS3Helper {
     private final Timer s3WriteMetricTimer;
     private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
-    protected Timer multiRegionStaticCopyTimer;
-    protected Timer multiRegionTransferCopyTimer;
+    protected static Timer multiRegionStaticCopyTimer = null;
+    protected static Timer multiRegionTransferCopyTimer = null;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Error occurred during copy of presignedUrl field [%s] of payload with schema name %s";
     static final String PRESIGNED_URL_COPY_WARN =
@@ -1443,9 +1443,12 @@ public class MPFS3Helper {
                     : generateDestinationS3KeyForPresignedUrl(fileName, message.determineS3MessageKey(), message);
             logger.debug(() -> "Replacing pre-signed URL for field: ["
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
-
+            boolean isTransferUrl = isMultiRegion == false
+                    && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message) == true;
+            Timer.Sample sample = Timer.start();
             return copyFileFromPreSignedUrl(preSignedUrl, localKeyForCopy, message.getContext().getPublishingOwnerId())
                     .doOnComplete(() -> {
+                        sample.stop(isTransferUrl ? multiRegionStaticCopyTimer : multiRegionTransferCopyTimer);
                         logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKeyForCopy, logger);
                         payload.put(fieldNames.get(0), finalKeyForPayload);
                     })

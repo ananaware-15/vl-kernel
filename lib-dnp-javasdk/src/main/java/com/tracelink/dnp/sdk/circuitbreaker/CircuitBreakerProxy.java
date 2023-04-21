@@ -3,9 +3,11 @@ package com.tracelink.dnp.sdk.circuitbreaker;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -14,12 +16,16 @@ import io.vavr.CheckedFunction0;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Map;
+import java.util.Objects;
 
 public class CircuitBreakerProxy implements InvocationHandler {
 
     private final Object target;
+    private final String metricPrefix;
     private final Class<?> targetInterface;
     private TLCircuitBreaker circuitBreaker;
+    private final MetricRegistry metricRegistry;
 
     /**
      * Create a new circuit breaker proxy object.
@@ -27,14 +33,15 @@ public class CircuitBreakerProxy implements InvocationHandler {
      * @param target          - Proxy target (implementation object)
      * @param targetInterface - Proxy interface
      * @param <T>             - Proxy interface type
+     * @param metricName      - Root metric name
      * @return New proxy object
      */
     @SuppressWarnings("unchecked")
-    public static <T> T newProxyInstance(T target, Class<T> targetInterface) {
+    public static <T> T newProxyInstance(T target, Class<T> targetInterface, String metricName) {
         return (T) Proxy.newProxyInstance(
                 CircuitBreakerProxy.class.getClassLoader(),
                 new Class[]{targetInterface},
-                new CircuitBreakerProxy(target, targetInterface));
+                new CircuitBreakerProxy(target, targetInterface, metricName));
     }
 
     /**
@@ -42,11 +49,14 @@ public class CircuitBreakerProxy implements InvocationHandler {
      *
      * @param target          - Implementation class to be called by the proxy
      * @param targetInterface - Proxy interface
+     * @param metricName      - Root metric name
      */
-    CircuitBreakerProxy(Object target, Class<?> targetInterface) {
+    CircuitBreakerProxy(Object target, Class<?> targetInterface, String metricName) {
         this.target = target;
+        this.metricPrefix = "proxy." + metricName + ".";
         this.targetInterface = targetInterface;
         this.circuitBreaker = getCircuitBreaker(targetInterface);
+        this.metricRegistry = ResourceCircuitBreakerRegistry.getInstance().getMetricRegistry();
     }
 
     @Override
@@ -54,9 +64,6 @@ public class CircuitBreakerProxy implements InvocationHandler {
         if (circuitBreaker.isClosed()) {
             circuitBreaker = getCircuitBreaker(targetInterface);
         }
-
-        circuitBreaker.getLogger().trace("Invoking {} proxy for method {}",
-                circuitBreaker.getDisplayName(), method.getName());
 
         Class<?> returnType = method.getReturnType();
         if (returnType.isAssignableFrom(Single.class)) {
@@ -82,10 +89,13 @@ public class CircuitBreakerProxy implements InvocationHandler {
                 }
             });
 
+            Timer.Sample sample = Timer.start();
             return io.vavr.control.Try.of(supplier)
                     .map(Try::success)
                     .recover(ex -> Try.failure(mapException(ex)))
-                    .get();
+                    .get()
+                    .onSuccess(ign -> recordTime(method, sample, null))
+                    .onFailure(ex -> recordTime(method, sample, ex));
 
         } else {
             // Just proxy the call, don't apply the circuit breaker
@@ -95,33 +105,46 @@ public class CircuitBreakerProxy implements InvocationHandler {
     }
 
     private Single<?> executeSingle(Method method, Object[] args) {
+        Timer.Sample sample = Timer.start();
         return circuitBreaker.executeSingle(() -> {
             try {
                 return (Single<?>) method.invoke(target, args);
             } catch (Throwable ex) {
                 return Single.error(ex);
             }
-        });
+        }).doOnEvent((ign, ex) -> recordTime(method, sample, ex));
     }
 
     private Maybe<?> executeMaybe(Method method, Object[] args) {
+        Timer.Sample sample = Timer.start();
         return circuitBreaker.executeMaybe(() -> {
             try {
                 return (Maybe<?>) method.invoke(target, args);
             } catch (Throwable ex) {
                 return Maybe.error(ex);
             }
-        });
+        }).doOnEvent((ign, ex) -> recordTime(method, sample, ex));
     }
 
     private Completable executeCompletable(Method method, Object[] args) {
+        Timer.Sample sample = Timer.start();
         return circuitBreaker.executeCompletable(() -> {
             try {
                 return (Completable) method.invoke(target, args);
             } catch (Throwable ex) {
                 return Completable.error(ex);
             }
-        });
+        }).doOnEvent(ex -> recordTime(method, sample, ex));
+    }
+
+    private void recordTime(Method method, Timer.Sample sample, Throwable ex) {
+        String methodName = method.getName();
+        Map<String, String> tags = Map.of(
+                "target", target.getClass().getName(),
+                "method", methodName,
+                "isSuccess", String.valueOf(Objects.isNull(ex)));
+        Timer timer = metricRegistry.timer(metricPrefix + methodName.toLowerCase(), tags);
+        sample.stop(timer);
     }
 
     private Throwable mapException(Throwable ex) {

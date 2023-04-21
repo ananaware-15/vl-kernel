@@ -68,6 +68,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -211,7 +212,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
+        when(mpfs3Client.generatePresignedUrl(anyString())).thenCallRealMethod();
+        when(mpfs3Client.generatePresignedUrlTransfer(anyString())).thenCallRealMethod();
+        when(mpfs3Client.generatePresignedUrlBucket(anyString(), anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
         when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
@@ -715,13 +718,16 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        String staticBucketName = "static-bucket-name";
+        Whitebox.setInternalState(mpfs3Client, "staticBucketName", staticBucketName);
 
         spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
                         message.getPayloadSchemaName(), mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    verify(mpfs3Client, times(37)).generatePresignedUrl(anyString());
+                    verify(mpfs3Client, times(37))
+                            .generatePresignedUrlBucket(anyString(), eq(staticBucketName));
                     return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
                             .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
                 });
@@ -756,7 +762,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        when(mpfs3Client.generatePresignedUrl(anyString()))
+        String staticBucketName = "static-bucket-name";
+        Whitebox.setInternalState(mpfs3Client, "staticBucketName", staticBucketName);
+        when(mpfs3Client.generatePresignedUrlBucket(anyString(), anyString()))
                 .thenThrow(new IllegalArgumentException("Invalid presignedUrl"))
                 .thenReturn("pre-signed url");
 
@@ -766,6 +774,16 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_GENERATE_FAILED,
                         presignedUrls.get(0), message.getPayloadSchemaName()));
+    }
+
+    //TODO TL-5705 This test doesn't really belong here and should be removed and put into MPFS3Client test
+    @Test
+    public void testGenerateUrlForTransfer() throws Exception {
+        String transferBucketName = "transfer-bucket-name";
+        String srcUrl = "sourceUrl";
+        Whitebox.setInternalState(mpfs3Client, "transferBucketName", transferBucketName);
+        String url = mpfs3Client.generatePresignedUrlTransfer(srcUrl);
+        verify(mpfs3Client, times(1)).generatePresignedUrlBucket(eq(srcUrl), eq(transferBucketName));
     }
 
     private boolean checkPresignedUrlFieldsForUpdatedPayload(PresignedUrlTestClass originalPayload,

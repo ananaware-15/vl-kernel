@@ -382,7 +382,7 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
 
         when(mpfConfigRetriever.getConfigForMessageService(GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
+                .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageService()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));

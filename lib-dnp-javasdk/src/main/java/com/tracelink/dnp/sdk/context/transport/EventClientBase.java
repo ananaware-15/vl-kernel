@@ -29,14 +29,17 @@ import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -53,6 +56,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class EventClientBase {
 
@@ -70,6 +74,7 @@ public class EventClientBase {
     private static final String REGION_CONFIG_KEY = "region";
     private static final String FAILED_TO_RESOLVE_PREFIX = "Failed to resolve prefix";
     private static final String SYSTEM_DEBUG_MODULE_NAME = "system-debug";
+    private static final String METRIC_EVENT_SEND_PREFIX = "event.tx.send.";
     public static final String LIBRARY_SOURCE_EVENT_NAME = SYSTEM_DEBUG_MODULE_NAME + ":modify-librarySource:v1";
     public static final String MODULE_SOURCE_EVENT_NAME = SYSTEM_DEBUG_MODULE_NAME + ":modify-moduleSource:v1";
     public static final String MODULE_CONFIGURE_HOT_RELOAD = SYSTEM_DEBUG_MODULE_NAME + ":configure-hot-reload:v1";
@@ -82,6 +87,7 @@ public class EventClientBase {
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
     private final PrefixLookupManagerVertex prefixLookupManager;
     private final ModuleContext moduleContext;
+    private final MetricRegistry metricRegistry;
 
     protected EventClientBase(DnpContextBuilder builder) {
         this.vertx = builder.getVertx();
@@ -90,6 +96,7 @@ public class EventClientBase {
         this.utils = new EventUtils(builder);
         this.prefixLookupManager = builder.getPrefixLookupManager();
         this.moduleContext = builder.getModuleContext();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
     }
 
     protected EventClientBase(EventClientBase client, HeadersImpl headers, ContextLogger logger) {
@@ -99,6 +106,7 @@ public class EventClientBase {
         this.utils = new EventUtils(client.utils, logger);
         this.prefixLookupManager = client.prefixLookupManager;
         this.moduleContext = client.moduleContext;
+        this.metricRegistry = client.metricRegistry;
     }
 
     protected Single<String> getAppName(String topic) {
@@ -318,17 +326,20 @@ public class EventClientBase {
         }
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
+        AtomicInteger retries = new AtomicInteger(0);
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             String msg = String.format("Failed to send event [%s] : %s: %s",
                     event.topic(), ex.getClass().getName(), ex.getMessage());
             logger.error(msg);
+            retries.set(retryCount);
             if (retryCount >= EnvironmentUtils.getEventRetries()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);
         };
 
+        Timer.Sample sendEventSample = Timer.start();
         return sendEvent(address, payload, event)
                 .retryWhen(errors ->
                         errors.zipWith(Flowable.range(1, EnvironmentUtils.getEventRetries()), zip)
@@ -349,7 +360,17 @@ public class EventClientBase {
                                         return Flowable.<String>error(pair.getLeft());
                                     }
                                 })
-                );
+                )
+                .doOnEvent((ign, ex) -> {
+                    Map<String, String> tags = Map.of(
+                            "address", address,
+                            "topic", event.topic(),
+                            "retryCount", String.valueOf(retries.get()),
+                            "isSuccess", String.valueOf(Objects.isNull(ex)));
+                    String topic = event.topic().replaceAll(":", "_");
+                    Timer sendEventTimer = metricRegistry.timer(METRIC_EVENT_SEND_PREFIX + topic, tags);
+                    sendEventSample.stop(sendEventTimer);
+                });
     }
 
     private Single<Pair<HeadersInternalResponseHeaderV2, String>> sendEvent(

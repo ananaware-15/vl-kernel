@@ -84,7 +84,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                                  MPFKafkaConfig config,
                                                  MPFController mpfController) {
         MPFKafkaConsumer consumer = new MPFKafkaConsumer(pipelineManager, config, mpfController);
-        return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class);
+        return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
     }
 
     /**

@@ -816,7 +816,11 @@ public class MPFErrorHandlingUtil {
                         // DLQ message will only be saved to kafka and will null out the initiating payload and s3
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(), null,
-                                unwrappedMessage, unwrappedMessage, unwrappedMessage, Optional.empty(), 0, error);
+                                unwrappedMessage, unwrappedMessage, unwrappedMessage, Optional.empty(), 0, error)
+                                .map(message -> unwrappedMessage.getMessageClass().isRequest
+                                        ? message.withOriginatingTLRegion(unwrappedMessage.getDestinationTLRegion())
+                                        : message.withOriginatingTLRegion(unwrappedMessage.getOriginatingTLRegion())
+                                        .withDestinationTLRegion(unwrappedMessage.getDestinationTLRegion()));
                     }
                     return errorMessage;
                 });

@@ -28,6 +28,10 @@ abstract class BaseCircuitBreakerRegistry {
         this.metricRegistry = metricRegistry;
     }
 
+    public MetricRegistry getMetricRegistry() {
+        return metricRegistry;
+    }
+
     /**
      * Get the circuit breaker with the given name.  Will create a new circuit breaker if one does not exist.
      *

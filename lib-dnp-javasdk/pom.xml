@@ -183,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.54.0</version>
+            <version>1.55.0</version>
         </dependency>
 
         <dependency>
@@ -300,7 +300,7 @@
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
-            <version>1.1.0</version>
+            <version>1.6.2</version>
         </dependency>
 
         <dependency>

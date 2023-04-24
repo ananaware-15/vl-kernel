@@ -400,11 +400,13 @@ public class MPFErrorHandlingUtil {
                 .flatMap(errorResponseMessage -> {
                     if (MultiRegionMessageUtils
                             .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is MR, calling updating the payload.");
+                        messageV2.getContextLogger().debug("Message is multi-region, copying pre-signed urls" +
+                                "to transfer bucket and updating the payload with new URI.");
                         return handleErrorPayloadUpdate(messageV2, errorResponseMessage, moduleContext,
                                 disableTranslate, mpfS3Helper, mpfS3Client);
                     } else {
-                        messageV2.getContextLogger().debug("Message is not MR. Payload will not be updated");
+                        messageV2.getContextLogger().debug("Message is not multi-region, no updates" +
+                                "to pre-signed urls and payload needed.");
                         return Single.just(errorResponseMessage);
                     }
                 })

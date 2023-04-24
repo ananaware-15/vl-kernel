@@ -11,10 +11,21 @@ public class CachedFile {
     private final Path path;
     private final List<String> exports;
 
+    /**
+     * Construct CachedFile.
+     *
+     * @param path - File path
+     */
     public CachedFile(Path path) {
         this(path, Collections.emptyList());
     }
 
+    /**
+     * Construct CachedFile.
+     *
+     * @param path    - File path
+     * @param exports - File export list
+     */
     public CachedFile(Path path, List<String> exports) {
         this.id = uuid();
         this.path = path;

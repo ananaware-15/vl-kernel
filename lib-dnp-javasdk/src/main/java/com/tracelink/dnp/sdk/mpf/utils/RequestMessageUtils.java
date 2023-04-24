@@ -495,22 +495,36 @@ public class RequestMessageUtils {
     /**
      * The method to create a Multi-Region Message instance for send request message
      *
-     * @param requestMessage         - Message to send cross-region
+     * @param message                - Request/response message to send cross-region
      * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage,
+    public static Single<Message> createOutboundMpfRequestMessage(Message message,
                                                                   ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                   ContextLogger logger,
                                                                   Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger,
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
-                outboundMessagePayload, requestMessage.getContext().getHeaders(), translateClient,
-                requestMessage.getStack(),
-                new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
-                requestMessage.getMessageFlow());
+                outboundMessagePayload, message.getContext().getHeaders(), translateClient,
+                message.getStack(),
+                new MessageOptions().withRetrialConfiguration(getRetrialConfigForOutboundRequest(message)),
+                message.getMessageFlow());
+    }
+
+    /**
+     * Determine retrial config to use for outbound request message. Will use default configs for multi-region responses
+     *
+     * @param multiRegionMessage Multi-region message wrapped by outbound message to get retrial config for.
+     * @return the retrial configuration to use for the outbound request message.
+     */
+    private static MessageRetrialConfiguration getRetrialConfigForOutboundRequest(Message multiRegionMessage) {
+        return multiRegionMessage.getMessageClass().isRequest
+                ? multiRegionMessage.getRetrialConfiguration()
+                : new MessageRetrialConfiguration()
+                .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
     }
 
     /**

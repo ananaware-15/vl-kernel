@@ -146,16 +146,17 @@ public class MPFController {
                 .flatMap(messageAdapter -> {
                     if (messageAdapter.shouldMessageBeSkipped()) {
                         // skip the record
-                        offsetTracker.setHandlers(consumerRecord, Map.of());
                         Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                                 .ifPresent(Counter::increment);
                         messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                                 + messageAdapter.getS3ObjectId());
 
-                        return offsetTracker.postMessageProcessing(consumerRecord, true)
+                        return offsetTracker.setHandlers(consumerRecord, Map.of())
+                                .flatMapCompletable(procAndPayload -> offsetTracker
+                                        .postMessageProcessing(consumerRecord, true))
                                 .andThen(Single.just(true))
                                 .doOnSuccess(ign ->
-                                        messageAdapter.getMessageLogger().info("Skipping message. Successfully "
+                                        messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
                                                         + "committed message to kafka with s3 object id: {}",
                                                 messageAdapter.getS3ObjectId()));
                     } else {
@@ -176,8 +177,10 @@ public class MPFController {
                 .onErrorResumeNext(err -> {
                     getLogger().error("Error occurred while processing message before reaching Adapter. "
                             + "Committing message with exception.", err);
-                    offsetTracker.setHandlers(consumerRecord, Map.of());
-                    return Single.just(true);
+                    return offsetTracker.setHandlers(consumerRecord, Map.of())
+                            .flatMapCompletable(procAndPayload -> offsetTracker
+                                    .postMessageProcessing(consumerRecord, true))
+                            .andThen(Single.just(true));
                 })
                 .observeOn(Schedulers.io());
     }

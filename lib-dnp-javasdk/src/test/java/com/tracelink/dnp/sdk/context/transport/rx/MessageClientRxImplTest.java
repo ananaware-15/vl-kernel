@@ -1111,7 +1111,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
+        verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
                 anyString(), anyBoolean(), any(S3ClientRx.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));

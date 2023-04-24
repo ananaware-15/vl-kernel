@@ -163,8 +163,8 @@ public class MPFPayloadScanner implements TLCache {
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
                     .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName))
-                    .doOnSubscribe(disp -> logger.info("Subscribed to getPreSignedUrlFields()"))
-                    .doOnSuccess(fieldsList -> logger.info("getPreSignedUrlFields() found fields: " + fieldsList));
+                    .doOnSubscribe(disp -> logger.debug("Subscribed to getPreSignedUrlFields()"))
+                    .doOnSuccess(fieldsList -> logger.debug("getPreSignedUrlFields() found fields: " + fieldsList));
         });
     }
 

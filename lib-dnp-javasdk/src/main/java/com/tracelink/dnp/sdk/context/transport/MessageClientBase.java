@@ -79,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -475,7 +476,10 @@ public class MessageClientBase {
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty())
                         .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                                .map(currentTLRegion -> msg.withDestinationTLRegion(factHolder.getDestinationRegion())
+                                .map(currentTLRegion -> msg
+                                        .withDestinationTLRegion(factHolder.getDestinationRegion() == null
+                                                ? currentTLRegion.orElse(null)
+                                                : factHolder.getDestinationRegion())
                                         .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
@@ -506,16 +510,14 @@ public class MessageClientBase {
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
                                 requestHolder.getMessageFlowState())))
-                .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                        .map(currentTLRegion -> msg.withDestinationTLRegion(requestHolder.getDestinationRegion())
-                                .withOriginatingTLRegion(currentTLRegion.orElse(null))))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
                                         new EventClientHolder(context))
                                         .flatMap(intermideateMessage ->
                                                 createOutboundMessageIfNeeded(intermideateMessage, s3Client, false))
-                                        .flatMap(outboundMessage ->
-                                                RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
+                                        .flatMap(outboundMessage -> isForwardingOutboundMessage(outboundMessage)
+                                                ? Single.just(outboundMessage)
+                                                : RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
                                                 message, mpfs3Helper, s3Client, outboundMessage))
                                 )
                         .onErrorReturn(err -> {

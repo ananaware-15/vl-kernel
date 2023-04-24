@@ -1438,9 +1438,10 @@ public class MPFS3Helper {
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
 
             return copyFileFromPreSignedUrl(preSignedUrl, localKeyForCopy, message.getContext().getPublishingOwnerId(),
-                    isMultiRegion, logger)
+                    logger)
                     .doOnComplete(() -> {
-                        logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKeyForCopy, logger);
+                        logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKeyForCopy,
+                                logger);
                         payload.put(fieldNames.get(0), finalKeyForPayload);
                     })
                     .andThen(Completable.defer(() -> {
@@ -1460,19 +1461,18 @@ public class MPFS3Helper {
          * @param preSignedUrl           pre-signed url to copy
          * @param destinationKeyRelative destination key relative where the file will be copied.
          * @param ownerId                owner id to associate with copied file
-         * @param isMultiRegion          true is copying for a multi-region message
          * @param logger                 logger
          * @return Completable once file has been copied.
          */
         private Completable copyFileFromPreSignedUrl(String preSignedUrl, String destinationKeyRelative,
-                                                     String ownerId, boolean isMultiRegion, ContextLogger logger) {
+                                                     String ownerId, ContextLogger logger) {
             Completable successCompletable = Completable.complete();
             if (wvS3Client.isPresent()) {
                 successCompletable = wvS3Client.get().copyPresignedURLObject(preSignedUrl, S3TypeEnum.STATIC,
                         destinationKeyRelative).ignoreElement();
             } else if (mpfS3Client.isPresent()) {
                 successCompletable = mpfS3Client.get().copyPresignedUrl(preSignedUrl, destinationKeyRelative, ownerId,
-                                isMultiRegion, logger)
+                                logger)
                         .ignoreElement();
             }
             return successCompletable;

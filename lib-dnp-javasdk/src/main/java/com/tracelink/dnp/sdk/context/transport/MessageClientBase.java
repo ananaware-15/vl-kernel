@@ -474,13 +474,9 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty())
-                        .flatMap(msg -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                                .map(currentTLRegion -> msg
-                                        .withDestinationTLRegion(factHolder.getDestinationRegion() == null
-                                                ? currentTLRegion.orElse(null)
-                                                : factHolder.getDestinationRegion())
-                                        .withOriginatingTLRegion(currentTLRegion.orElse(null))))
+                                Optional.empty(),
+                                new AdminMessageOptions()
+                                        .withDestinationRegion(factHolder.getDestinationRegion()))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }

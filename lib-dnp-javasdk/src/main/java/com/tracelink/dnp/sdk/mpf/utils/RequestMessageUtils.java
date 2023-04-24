@@ -289,7 +289,7 @@ public class RequestMessageUtils {
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder, messageFlowState)
-                                    .flatMap(message -> Single.just(message.withRetrialConfiguration(retrialConfig)));
+                                    .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
     }

@@ -817,13 +817,28 @@ public class MPFErrorHandlingUtil {
                         // details to meet kafka record size limit
                         errorMessage = createMpfErrorResponseMessage(logger, unwrappedMessage.getMessageService(), null,
                                 unwrappedMessage, unwrappedMessage, unwrappedMessage, Optional.empty(), 0, error)
-                                .map(message -> unwrappedMessage.getMessageClass().isRequest
-                                        ? message.withOriginatingTLRegion(unwrappedMessage.getDestinationTLRegion())
-                                        : message.withOriginatingTLRegion(unwrappedMessage.getOriginatingTLRegion())
-                                        .withDestinationTLRegion(unwrappedMessage.getDestinationTLRegion()));
+                                .map(message -> updateRegionsForDLQErrorResponse(unwrappedMessage, message));
                     }
                     return errorMessage;
                 });
+    }
+
+    /**
+     * Update the region fields for the DLQ error response message to the failed message's intended regions
+     *
+     * @param failedMessage Message that failed
+     * @param errorResponse Error response message to update and publish to DLQ
+     * @return Error response message updated to correspond with the regions of the failed message.
+     */
+    private static Message updateRegionsForDLQErrorResponse(Message failedMessage, Message errorResponse) {
+        if (failedMessage.getMessageClass().isRequest) {
+            errorResponse.withDestinationTLRegion(failedMessage.getOriginatingTLRegion())
+                    .withOriginatingTLRegion(failedMessage.getDestinationTLRegion());
+        } else {
+            errorResponse.withDestinationTLRegion(failedMessage.getDestinationTLRegion())
+                    .withOriginatingTLRegion(failedMessage.getOriginatingTLRegion());
+        }
+        return errorResponse;
     }
 
     /**
@@ -897,7 +912,8 @@ public class MPFErrorHandlingUtil {
                         messageInError.getContext().getHeaders(), translateClient)
                 .map(message -> message.withMessageError(messageError)
                         .withStepName(messageInError.getStepName())
-                        .withDestinationTLRegion(messageInError.getDestinationTLRegion()));
+                        .withDestinationTLRegion(messageInError.getDestinationTLRegion())
+                        .withOriginatingTLRegion(messageInError.getOriginatingTLRegion()));
     }
 
     /**

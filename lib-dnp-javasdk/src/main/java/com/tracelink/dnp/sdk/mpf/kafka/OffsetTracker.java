@@ -57,6 +57,7 @@ public class OffsetTracker {
         this.contextReqs = contextReqs;
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1(), false))
+                .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
 
@@ -265,10 +266,17 @@ public class OffsetTracker {
 
                                     }
                                     return Completable.complete();
+                                }).retryWhen(errors -> {
+                                    var backoff = ExponentialRetryRx.builder().withExponentialDelay(
+                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                            .build();
+                                    return backoff.apply(errors);
                                 });
                     }
                     return Completable.complete();
-                }).doOnEvent(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution"))
+                }).doOnError(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}",
+                        err))
+                .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "

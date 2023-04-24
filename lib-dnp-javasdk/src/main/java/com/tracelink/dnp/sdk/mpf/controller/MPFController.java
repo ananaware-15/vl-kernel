@@ -164,13 +164,13 @@ public class MPFController {
                                 .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                         .info("Successfully processed and committed message to kafka "
                                                 + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                .doOnEvent((out, err) -> offsetTracker.postMessageProcessing(consumerRecord))
                                 .onErrorResumeNext(err -> {
                                     messageAdapter.getMessageLogger().error("Failed to process message."
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
                                     return Single.just(true);
-                                })
-                                .doOnEvent((out, err) -> offsetTracker.postMessageProcessing(consumerRecord));
+                                });
                     }
                 })
                 .onErrorResumeNext(err -> {

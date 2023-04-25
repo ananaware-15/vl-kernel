@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
@@ -31,11 +32,8 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.Ignore;
@@ -81,9 +79,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     }
 
     public static void createS3ClientsUnderTest(boolean hasOwnerId) throws Exception {
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         // init s3 metric registry
         worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());

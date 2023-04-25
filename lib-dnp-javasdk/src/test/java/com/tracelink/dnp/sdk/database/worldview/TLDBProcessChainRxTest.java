@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
@@ -57,15 +58,12 @@ import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -112,7 +110,6 @@ public class TLDBProcessChainRxTest {
     private TLCustomizationCache tlCustomizationCache;
     private AtomicReference<PipelineRequestContextPack> contextPack = new AtomicReference<>();
     private ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger("default");
-    private MeterRegistry registry;
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private EventHeaders eventHeaders = mock(EventHeaders.class);
     private static MetricClient metric;
@@ -161,9 +158,7 @@ public class TLDBProcessChainRxTest {
             return Single.just(invocationOnMock.getArgument(0));
         }).when(clientRx).publishFactMessage(any(PipelineRequestContextPack.class));
 
-        registry = mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();

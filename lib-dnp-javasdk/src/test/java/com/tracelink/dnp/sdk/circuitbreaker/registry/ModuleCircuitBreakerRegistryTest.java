@@ -29,10 +29,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.internal.CircuitBreakerStateMachine;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Tag;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -42,7 +40,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -52,6 +49,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -70,7 +68,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({BackendRegistries.class, CircuitBreaker.class, Schedulers.class, VertxUtils.class})
+@PrepareForTest({CircuitBreaker.class, Schedulers.class, VertxUtils.class})
 public class ModuleCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitBreakers";
@@ -83,16 +81,14 @@ public class ModuleCircuitBreakerRegistryTest {
             "totalFailedCalls", "totalSlowFailedCalls", "totalNotPermittedCalls",
             "windowNumberCalls", "windowSuccessfulCalls", "windowSlowSuccessfulCalls",
             "windowFailedCalls", "windowSlowFailedCalls", "windowDuration");
+    private static final List<String> SUMMARIES = Collections.singletonList("open");
+    private static final List<String> TIMERS = Arrays.asList("startup", "totalOpen");
 
-    private static MeterRegistry resourceMeterRegistry;
-    private MeterRegistry meterRegistry;
-    private MeterRegistry.More meterRegistryMore;
     private ModuleContext moduleContext;
     private VerticleMessenger verticleMessenger;
     private ModuleCircuitBreakerRegistry registry;
     private ContextLogger logger;
 
-    @SuppressWarnings("ResultOfMethodCallIgnored")
     @BeforeClass
     public static void beforeAll() {
         System.out.println("*************************************************************");
@@ -100,15 +96,7 @@ public class ModuleCircuitBreakerRegistryTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
-
-        resourceMeterRegistry = PowerMockito.spy(BackendRegistries.getDefaultNow());
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(resourceMeterRegistry);
-
-        // Force ResourceCircuitBreakerRegistry to be created so it uses resourceMeterRegistry
-        ResourceCircuitBreakerRegistry.getInstance();
+        TestUtils.setupMicrometerMetrics();
     }
 
     @AfterClass
@@ -120,13 +108,6 @@ public class ModuleCircuitBreakerRegistryTest {
 
     @Before
     public void beforeEach() {
-        meterRegistry = PowerMockito.spy(BackendRegistries.getDefaultNow());
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
-
-        meterRegistryMore = PowerMockito.spy(meterRegistry.more());
-        PowerMockito.when(meterRegistry.more()).thenReturn(meterRegistryMore);
-
         TestUtils.setupVertxHttpClientSuccess();
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
@@ -153,6 +134,7 @@ public class ModuleCircuitBreakerRegistryTest {
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger);
         ModuleCollection.removeAll(moduleContext);
         registry.close();
+        BackendRegistries.getDefaultNow().clear();
     }
 
     @Test
@@ -243,36 +225,16 @@ public class ModuleCircuitBreakerRegistryTest {
         // Transition topic1 breaker to CLOSED
         breakers.get(topic1).transitionToClosedState();
 
-        // Check metrics
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        // Verify all metrics were created for both topics
+        assertAllGaugesForTopic(topic1);
+        assertAllCountersForTopic(topic1);
+        assertAllSummariesForTopic(topic1);
+        assertAllTimersForTopic(topic1);
 
-        // Should be 7 gauges for each topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(14)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        List<String> allValues = nameCaptor.getAllValues();
-        assertAllGaugesForTopic(allValues, topic1);
-        assertAllGaugesForTopic(allValues, topic2);
-
-        // Should be 13 counters for each topic breaker
-        Mockito.verify(meterRegistryMore, Mockito.times(26)).counter(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllCountersForTopic(nameCaptor.getAllValues(), topic1);
-        assertAllCountersForTopic(nameCaptor.getAllValues(), topic2);
-
-        // Should be 1 summary for the topic breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic1, "open")));
-        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic2, "open")));
-
-        // Should be 1 timer created for the topic breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(4)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic1, "startup")));
-        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic1, "totalOpen")));
-        assertThat(nameCaptor.getAllValues().get(2), is(getMetricNameForTopic(topic2, "startup")));
-        assertThat(nameCaptor.getAllValues().get(3), is(getMetricNameForTopic(topic2, "totalOpen")));
+        assertAllGaugesForTopic(topic2);
+        assertAllCountersForTopic(topic2);
+        assertAllSummariesForTopic(topic2);
+        assertAllTimersForTopic(topic2);
     }
 
     @SuppressWarnings("unchecked")
@@ -352,48 +314,16 @@ public class ModuleCircuitBreakerRegistryTest {
         breakers.get(topic).transitionToClosedState();
         TestUtils.sleep(100);
 
-        // Check metrics
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Iterable<Tag>> tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
+        // Verify all metrics were created
+        assertAllGaugesForTopic(topic);
+        assertAllCountersForTopic(topic);
+        assertAllSummariesForTopic(topic);
+        assertAllTimersForTopic(topic);
 
-        // Should be 7 gauges for the topic breaker
-        Mockito.verify(meterRegistry, Mockito.times(7)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllGaugesForTopic(nameCaptor.getAllValues(), topic);
-
-        Mockito.verify(meterRegistryMore, Mockito.times(13)).counter(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllCountersForTopic(nameCaptor.getAllValues(), topic);
-
-        // Should be 7 gauges for the resource breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(7)).gauge(nameCaptor.capture(), tagsCaptor.capture(), any(), any());
-        assertAllGaugesForResource(nameCaptor.getAllValues(), "tldb");
-
-        // Should be 1 summary for the topic breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(1)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic, "open")));
-
-        // Should be 1 summary for the resource breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(1)).summary(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is( "opus.runtime.circuitBreaker.tldb.open"));
-
-        // Should be 1 timer created for the topic breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(meterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is(getMetricNameForTopic(topic, "startup")));
-        assertThat(nameCaptor.getAllValues().get(1), is(getMetricNameForTopic(topic, "totalOpen")));
-
-        // Should be 1 timer created for the resource breaker
-        nameCaptor = ArgumentCaptor.forClass(String.class);
-        tagsCaptor = ArgumentCaptor.forClass(Iterable.class);
-        Mockito.verify(resourceMeterRegistry, Mockito.times(2)).timer(nameCaptor.capture(), tagsCaptor.capture());
-        assertThat(nameCaptor.getAllValues().get(0), is("opus.runtime.circuitBreaker.tldb.startup"));
-        assertThat(nameCaptor.getAllValues().get(1), is("opus.runtime.circuitBreaker.tldb.totalOpen"));
+        assertAllGaugesForResource("tldb");
+        assertAllCountersForResource("tldb");
+        assertAllSummariesForResource("tldb");
+        assertAllTimersForResource("tldb");
     }
 
     @Test
@@ -589,21 +519,53 @@ public class ModuleCircuitBreakerRegistryTest {
         return String.format("opus.runtime.circuitBreaker.%s.%s", resource, gauge);
     }
 
-    private void assertAllGaugesForTopic(List<String> allValues, String topic) {
-        GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForTopic(topic, gauge))));
+    private void assertAllGaugesForTopic(String topic) {
+        List<String> names = getAllMetricNames();
+        GAUGES.forEach(gauge -> assertThat(names, hasItem(getMetricNameForTopic(topic, gauge))));
+    }
+
+    private void assertAllCountersForTopic(String topic) {
+        List<String> names = getAllMetricNames();
+        COUNTERS.forEach(counter -> assertThat(names, hasItem(getMetricNameForTopic(topic, counter))));
+    }
+
+    private void assertAllSummariesForTopic(String topic) {
+        List<String> names = getAllMetricNames();
+        SUMMARIES.forEach(summary -> assertThat(names, hasItem(getMetricNameForTopic(topic, summary))));
+    }
+
+    private void assertAllTimersForTopic(String topic) {
+        List<String> names = getAllMetricNames();
+        TIMERS.forEach(timer -> assertThat(names, hasItem(getMetricNameForTopic(topic, timer))));
     }
 
     @SuppressWarnings("SameParameterValue")
-    private void assertAllGaugesForResource(List<String> allValues, String resource) {
-        GAUGES.forEach(gauge -> assertThat(allValues, hasItem(getMetricNameForResource(resource, gauge))));
-    }
-
-    private void assertAllCountersForTopic(List<String> allValues, String topic) {
-        COUNTERS.forEach(counter -> assertThat(allValues, hasItem(getMetricNameForTopic(topic, counter))));
+    private void assertAllGaugesForResource(String resource) {
+        List<String> names = getAllMetricNames();
+        GAUGES.forEach(gauge -> assertThat(names, hasItem(getMetricNameForResource(resource, gauge))));
     }
 
     @SuppressWarnings("SameParameterValue")
-    private void assertAllCountersForResource(List<String> allValues, String resource) {
-        COUNTERS.forEach(counter -> assertThat(allValues, hasItem(getMetricNameForResource(resource, counter))));
+    private void assertAllCountersForResource(String resource) {
+        List<String> names = getAllMetricNames();
+        COUNTERS.forEach(counter -> assertThat(names, hasItem(getMetricNameForResource(resource, counter))));
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    private void assertAllSummariesForResource(String resource) {
+        List<String> names = getAllMetricNames();
+        SUMMARIES.forEach(summary -> assertThat(names, hasItem(getMetricNameForResource(resource, summary))));
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    private void assertAllTimersForResource(String resource) {
+        List<String> names = getAllMetricNames();
+        TIMERS.forEach(timer -> assertThat(names, hasItem(getMetricNameForResource(resource, timer))));
+    }
+
+    private List<String> getAllMetricNames() {
+        return BackendRegistries.getDefaultNow().getMeters().stream()
+                .map(meter -> meter.getId().getName())
+                .collect(Collectors.toList());
     }
 }

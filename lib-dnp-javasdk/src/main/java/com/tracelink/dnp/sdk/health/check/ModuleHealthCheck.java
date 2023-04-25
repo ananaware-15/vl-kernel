@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
@@ -54,8 +53,8 @@ public class ModuleHealthCheck {
         this.config = moduleContext.getModuleHealthcheck();
         this.logger = logger;
 
-        // Initialize to open state
-        this.breaker.onError(0, TimeUnit.MILLISECONDS, new InternalServerErrorException("Initializing open"));
+        // Initialize to closed state
+        this.breaker.onSuccess(0, TimeUnit.MILLISECONDS);
     }
 
     /**

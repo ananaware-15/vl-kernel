@@ -22,8 +22,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
-import java.util.Objects;
-
 /**
  * The class for V2 Javascript decider error processor
  * Created by Astucki 14Mar2022
@@ -43,7 +41,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
         super(builder);
 
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
-                    DEFAULT_EXPORTS, TLDeciderReturnV2.class);
+                DEFAULT_EXPORTS, TLDeciderReturnV2.class);
 
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);

@@ -22,8 +22,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
-import java.util.Objects;
-
 /**
  * The class for V2 Javascript activity message processor
  * Created by itopping 22Dec2021
@@ -43,6 +41,7 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
 
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLActivityReturnV2.class);
+
         this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
                 builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();

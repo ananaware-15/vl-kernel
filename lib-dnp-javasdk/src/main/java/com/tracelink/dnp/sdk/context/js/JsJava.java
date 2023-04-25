@@ -21,6 +21,7 @@ public class JsJava implements PolyglotInterop {
     private final Value createPromiseFunction;
     private final GraalContext context;
     private final ContextLogger logger;
+    private final JsWrapper jsWrapper = new JsWrapper();
 
     /**
      * Construct JsJava.
@@ -159,8 +160,7 @@ public class JsJava implements PolyglotInterop {
      */
     @Override
     public <T> Value toGuestObject(T data) {
-        JsWrapper wrapper = new JsWrapper();
-        return wrapper.wrapForJavaScript(data);
+        return jsWrapper.wrapForJavaScript(data);
     }
 
     /**
@@ -171,8 +171,7 @@ public class JsJava implements PolyglotInterop {
      */
     @Override
     public Value toGuestObjectFromJson(String data) {
-        JsWrapper wrapper = new JsWrapper();
-        return wrapper.wrapJsonForJavaScript(data);
+        return jsWrapper.wrapJsonForJavaScript(data);
     }
 
     /**

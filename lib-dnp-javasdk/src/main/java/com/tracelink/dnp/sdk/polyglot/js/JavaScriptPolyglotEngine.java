@@ -33,6 +33,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
 
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
     private static final Language LANG = Language.JavaScript;
+    private static final IO IO_INSTANCE = new IO();
 
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final List<Source> polyfillScripts = Arrays.asList(
@@ -60,11 +61,6 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
             PolyglotSource.builder()
                     .withLanguage(Language.JavaScript)
                     .withResource("/js/polyfill/arraybuffer.js")
-                    .build()
-                    .getSource(),
-            PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/javaToJsConversionUtil.js")
                     .build()
                     .getSource(),
             PolyglotSource.builder()
@@ -180,7 +176,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
         bindings.putMember("log", logger);
-        bindings.putMember("io", new IO());
+        bindings.putMember("io", IO_INSTANCE);
 
         context.enter();
         polyfillScripts.forEach(context::eval);

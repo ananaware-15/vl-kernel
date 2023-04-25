@@ -405,7 +405,6 @@ public class GraalEngine implements PolyglotEngine {
      */
     @Override
     public GraalContext newContext(ContextLogger logger) {
-        logger.trace("Creating new GraalContext...");
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)

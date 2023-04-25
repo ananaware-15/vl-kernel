@@ -400,12 +400,12 @@ public class MPFErrorHandlingUtil {
                 .flatMap(errorResponseMessage -> {
                     if (MultiRegionMessageUtils
                             .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is multi-region, updating the history"
+                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
                                 + "with outbound message");
                         return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
                                 disableTranslate, mpfS3Helper, mpfS3Client);
                     } else {
-                        messageV2.getContextLogger().debug("Message is not multi-region, no updates"
+                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
                                 + "to pre-signed urls and payload needed.");
                         return Single.just(errorResponseMessage);
                     }

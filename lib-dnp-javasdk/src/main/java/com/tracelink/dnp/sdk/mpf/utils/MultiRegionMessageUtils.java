@@ -24,7 +24,6 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -102,22 +101,6 @@ public class MultiRegionMessageUtils {
         return messageOptions instanceof AdminMessageOptions
                 ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
                 : Optional.empty();
-    }
-
-    /**
-     * Return a list of the available TL regions.
-     *
-     * @param logger Context Logger
-     * @return Single list of available regions
-     */
-    public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
-        return TLRedisClientRegistry.getProvider().getClient()
-                .map(redisClint -> new RegionUtils(redisClint, logger))
-                .flatMap(RegionUtils::getTlRegions)
-                .onErrorReturn(err -> {
-                    logger.error("Error retrieving available TL regions", err);
-                    return Collections.emptyList();
-                });
     }
 
     /**

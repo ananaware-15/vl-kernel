@@ -38,6 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
+
 /**
  * Util class for message timers
  */
@@ -69,7 +71,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      long msUntilExecute, long timerRecurInterval,
                                                      MessageOptions messageOptions,
                                                      ContextLogger logger) {
-        return MPFErrorHandlingUtil
+        return MessageTimerUtils
                 .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute, messageOptions,
                         logger)
                 .andThen(NotificationMessageUtils.createFactMessage(logger,
@@ -347,6 +349,33 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 throw new MPFBadRequestException("msUntilExecute must be greater than 0");
             }
         });
+    }
+
+    /**
+     * Validate the submit message timer request
+     *
+     * @param messageType    Message type
+     * @param timerName      Name of the message timer
+     * @param payload        Payload
+     * @param msUntilExecute Time in milliseconds until timer executes
+     * @param messageOptions Object containing message configuration options
+     * @param logger         Context Logger
+     * @return Completable
+     */
+    static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
+                                                         long msUntilExecute, MessageOptions messageOptions,
+                                                         ContextLogger logger) {
+        return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
+                .andThen(Single.fromCallable(() -> MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)))
+                .flatMapCompletable(destinationRegion -> destinationRegion.isEmpty()
+                        ? Completable.complete() : validateDestinationRegion(messageOptions, logger))
+                .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+    }
+
+    private static Completable validateDestinationRegion(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        MessageUtils.validateMessageOptions(messageOptions, regions, logger)));
     }
 
     /**

@@ -934,6 +934,27 @@ public class MessageUtils {
     }
 
     /**
+     * Validate the publish fact request
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return Completable
+     */
+    public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType)) {
+            String errMsg = String.format("Empty messageType: %s", messageType);
+            return Completable.error(new MPFBadRequestException(errMsg));
+
+        } else if (payload == null) {
+            return Completable.error(new MPFBadRequestException("Empty payload"));
+
+        }
+        return MPFConfigRetriever.getInstance()
+                .getConfigForMessageType(messageType)
+                .ignoreElement();
+    }
+
+    /**
      * Validate Message object that required fields are present.
      *
      * @param message Message object to validate

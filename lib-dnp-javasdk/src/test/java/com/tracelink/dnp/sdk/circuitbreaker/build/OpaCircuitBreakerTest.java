@@ -97,7 +97,7 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testStatusCodeRetry() {
+    public void testStatusCodeRetryWithHealthCheck() {
         PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
         PowerMockito.when(response.statusCode()).thenReturn(503).thenReturn(500).thenReturn(200);
 
@@ -113,7 +113,7 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testRxSendRetry() {
+    public void testRxSendRetryWithHealthCheck() {
         Throwable expected = new ConnectionPoolTooBusyException("Expected");
 
         PowerMockito.when(request.rxSend()).thenReturn(Single.error(expected)).thenReturn(Single.just(response));
@@ -129,14 +129,53 @@ public class OpaCircuitBreakerTest {
     }
 
     @Test
-    public void testDisabled() {
-        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyBoolean())).thenReturn(false);
+    public void testOpaCBForHealthBundleCheck() {
+        PowerMockito.when(EnvironmentUtils.getValue("OPA_ENABLE", false)).thenReturn(true);
+        PowerMockito.when(EnvironmentUtils.getValue("DISABLE_OPA_BUNDLE_CHECK", false)).thenReturn(false);
+        PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
+        PowerMockito.when(response.statusCode()).thenReturn(200);
 
         createCircuitBreaker();
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger, Mockito.times(0)).info(logMsg.capture(), logArg.capture());
+        Mockito.verify(logger, Mockito.times(2)).info(logMsg.capture(), logArg.capture());
+    }
+
+    @Test
+    public void testRxSendRetryForHealthBundleCheck() {
+        Throwable expected = new ConnectionPoolTooBusyException("Expected");
+
+        PowerMockito.when(EnvironmentUtils.getValue("OPA_ENABLE", false)).thenReturn(true);
+        PowerMockito.when(EnvironmentUtils.getValue("DISABLE_OPA_BUNDLE_CHECK", false)).thenReturn(false);
+        PowerMockito.when(request.rxSend()).thenReturn(Single.error(expected)).thenReturn(Single.just(response));
+        PowerMockito.when(response.statusCode()).thenReturn(200);
+
+        createCircuitBreaker();
+        verifyInfoLogs();
+
+        // Should be 1 WARN log when it cannot connect
+        Throwable ex = verifyWarnLogs(1).get(0);
+        assertThat(ex, is(instanceOf(ConnectionPoolTooBusyException.class)));
+        assertThat(ex.getMessage(), is(expected.getMessage()));
+    }
+
+    @Test
+    public void testStatusCodeRetryWithHealthBundleCheck() {
+        PowerMockito.when(EnvironmentUtils.getValue("OPA_ENABLE", false)).thenReturn(true);
+        PowerMockito.when(EnvironmentUtils.getValue("DISABLE_OPA_BUNDLE_CHECK", false)).thenReturn(false);
+        PowerMockito.when(request.rxSend()).thenReturn(Single.just(response));
+        PowerMockito.when(response.statusCode()).thenReturn(503).thenReturn(500).thenReturn(200);
+
+        createCircuitBreaker();
+        verifyInfoLogs();
+
+        // Should be 1 WARN log when it cannot connect
+        List<Throwable> exs = verifyWarnLogs(2);
+        assertThat(exs.get(0), is(instanceOf(ServiceTemporaryUnavailableException.class)));
+        assertThat(exs.get(0).getMessage(), is("Invalid response from OPA server, statusCode [503]"));
+        assertThat(exs.get(1), is(instanceOf(ServiceTemporaryUnavailableException.class)));
+        assertThat(exs.get(1).getMessage(), is("Invalid response from OPA server, statusCode [500]"));
     }
 
     @SuppressWarnings("rawtypes")

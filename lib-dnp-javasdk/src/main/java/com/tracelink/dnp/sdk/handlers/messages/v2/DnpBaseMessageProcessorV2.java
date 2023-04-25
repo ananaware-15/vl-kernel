@@ -113,7 +113,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
-    protected final Counter multiRegionMessageCounter;
 
     protected final MetricClient metricsRegistry;
     private static final String MESSAGE_HANDLER_TIMER_METRIC_NAME = "message.handler.execution.time";
@@ -144,7 +143,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.mapper = new ObjectMapper();
         MetricRegistry metricRegistry = new MetricRegistry();
-        this.multiRegionMessageCounter = metricRegistry.counter("multiregion.processor.message.count");
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -696,13 +694,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
-                        .flatMapSingle(message -> {
-                            multiRegionMessageCounter.increment();
-                            return MultiRegionMessageUtils.createOutboundMessage(message,
+                        .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
                                     moduleContext, mpfIntermediateMessageV2.getContextLogger(),
                                     disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                    mpfS3Helper, mpfS3Client);
-                        })
+                                    mpfS3Helper, mpfS3Client))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

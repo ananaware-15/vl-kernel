@@ -16,22 +16,29 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandle
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -66,7 +73,8 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class})
+@PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class,
+        NotificationMessageUtils.class, RequestMessageUtils.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Mock
@@ -103,7 +111,11 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         translate = mock(TranslateClient.class);
         when(context.translate()).thenReturn(translate);
         PowerMockito.mockStatic(MultiRegionMessageUtils.class, CALLS_REAL_METHODS);
-        PowerMockito.doReturn(Single.just(message)).when(MultiRegionMessageUtils.class, "createOutboundMessage", any(), any(), any(), any(), any(), any());
+        PowerMockito.mockStatic(NotificationMessageUtils.class);
+        PowerMockito.mockStatic(RequestMessageUtils.class);
+        ForwardingOutboundMpfMessageV1 outboundMpfMessageV1 = new ForwardingOutboundMpfMessageV1();
+        PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any(), any());
+        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any());
     }
 
     @Test
@@ -181,16 +193,16 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(0.0, processor.multiRegionMessageCounter.count(), 0.0);
+        assertEquals(0.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
         outboundMessages.get(0).setDestinationTLRegion(OTHER_REGION);
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(1.0, processor.multiRegionMessageCounter.count(), 0.0);
+        assertEquals(1.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(2.0, processor.multiRegionMessageCounter.count(), 0.0);
+        assertEquals(2.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

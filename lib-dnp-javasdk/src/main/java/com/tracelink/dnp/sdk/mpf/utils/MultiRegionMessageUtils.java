@@ -16,10 +16,13 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
+
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +41,8 @@ public class MultiRegionMessageUtils {
 
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
+    private static Counter multiRegionMessageCounter = new MetricRegistry()
+            .counter("multiregion.processor.message.count");
 
     /**
      * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
@@ -193,6 +198,7 @@ public class MultiRegionMessageUtils {
                                                          Optional<TranslateClient> translateClient,
                                                          MPFS3Helper mpfS3Helper,
                                                          MPFS3Client mpfS3Client) {
+        multiRegionMessageCounter.increment();
         return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
@@ -258,5 +264,14 @@ public class MultiRegionMessageUtils {
             outgoingMessage.setDestinationTLRegion(processedMessageTLRegion);
         }
         return outgoingMessage;
+    }
+
+    /**
+     * Getter for multiregion message counter
+     *
+     * @return  counter
+     */
+    public static Counter getMultiRegionMessageCounter() {
+        return multiRegionMessageCounter;
     }
 }

@@ -415,6 +415,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
+        verify(mpfs3Client, times(37))
+                .copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 

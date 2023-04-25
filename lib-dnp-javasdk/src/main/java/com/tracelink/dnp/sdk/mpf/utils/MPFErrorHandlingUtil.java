@@ -364,12 +364,12 @@ public class MPFErrorHandlingUtil {
                 .flatMap(errorResponseMessage -> {
                     if (MultiRegionMessageUtils
                             .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is multi-region, copying pre-signed urls"
-                                + "to transfer bucket and updating the payload with new URI.");
-                        return handleErrorPayloadUpdate(messageV2, errorResponseMessage, moduleContext,
+                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
+                                + "with outbound message");
+                        return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
                                 disableTranslate, mpfS3Helper, mpfS3Client);
                     } else {
-                        messageV2.getContextLogger().debug("Message is not multi-region, no updates"
+                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
                                 + "to pre-signed urls and payload needed.");
                         return Single.just(errorResponseMessage);
                     }
@@ -402,8 +402,7 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Copies presignedUrl files to transfer bucket and updates initiating payload with new URI.
-     *
+     * Creates an outbound message for error response and updates the history
      *
      * @param messageV2             intermediateMessage to use
      * @param errorResponseMessage  error message to update
@@ -411,14 +410,14 @@ public class MPFErrorHandlingUtil {
      * @param disableTranslate      true is translate is disabled
      * @param mpfS3Helper           s3 helper to use
      * @param mpfS3Client           s3 client to use
-     * @return Single of the updated message.
+     * @return Single of the outbound message.
      */
-    private static Single<Message> handleErrorPayloadUpdate(MPFIntermediateMessageV2 messageV2,
-                                                            Message errorResponseMessage,
-                                                            ModuleContext moduleContext,
-                                                            boolean disableTranslate,
-                                                            MPFS3Helper mpfS3Helper,
-                                                            MPFS3Client mpfS3Client) {
+    private static Single<Message> createOutboundMessageForError(MPFIntermediateMessageV2 messageV2,
+                                                                 Message errorResponseMessage,
+                                                                 ModuleContext moduleContext,
+                                                                 boolean disableTranslate,
+                                                                 MPFS3Helper mpfS3Helper,
+                                                                 MPFS3Client mpfS3Client) {
         return MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),

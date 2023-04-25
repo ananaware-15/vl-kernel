@@ -293,12 +293,24 @@ public class MPFErrorHandlingUtil {
      * @param timerName      Name of the message timer
      * @param payload        Payload
      * @param msUntilExecute Time in milliseconds until timer executes
+     * @param messageOptions Object containing message configuration options
+     * @param logger         Context Logger
      * @return Completable
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
-                                                         long msUntilExecute) {
+                                                         long msUntilExecute, MessageOptions messageOptions,
+                                                         ContextLogger logger) {
         return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
+                .andThen(Single.fromCallable(() -> MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)))
+                .flatMapCompletable(destinationRegion -> destinationRegion.isEmpty()
+                        ? Completable.complete() : validateDestinationRegion(messageOptions, logger))
                 .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+    }
+
+    private static Completable validateDestinationRegion(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        MessageUtils.validateMessageOptions(messageOptions, regions, logger)));
     }
 
     /**

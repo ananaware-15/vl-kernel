@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.region.RegionUtils;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -25,13 +24,12 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
 
 /**
  * Util class for multi-region messages
@@ -92,6 +90,22 @@ public class MultiRegionMessageUtils {
         return messageOptions instanceof AdminMessageOptions
                 ? Optional.ofNullable(((AdminMessageOptions) messageOptions).getDestinationRegion())
                 : Optional.empty();
+    }
+
+    /**
+     * Return a list of the available TL regions.
+     *
+     * @param logger Context Logger
+     * @return Single list of available regions
+     */
+    public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClint -> new RegionUtils(redisClint, logger))
+                .flatMap(RegionUtils::getTlRegions)
+                .onErrorReturn(err -> {
+                    logger.error("Error retrieving available TL regions", err);
+                    return Collections.emptyList();
+                });
     }
 
     /**

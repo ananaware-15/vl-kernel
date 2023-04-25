@@ -857,7 +857,8 @@ public class MPFBaseUtil {
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
-                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, new MessageOptions(),logger)
+                .blockingGet();
     }
 
     /**

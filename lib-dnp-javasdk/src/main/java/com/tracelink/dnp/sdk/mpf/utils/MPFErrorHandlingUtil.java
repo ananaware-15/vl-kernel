@@ -286,54 +286,6 @@ public class MPFErrorHandlingUtil {
                 });
     }
 
-    /**
-     * Validate the submit message timer request
-     *
-     * @param messageType    Message type
-     * @param timerName      Name of the message timer
-     * @param payload        Payload
-     * @param msUntilExecute Time in milliseconds until timer executes
-     * @param messageOptions Object containing message configuration options
-     * @param logger         Context Logger
-     * @return Completable
-     */
-    static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
-                                                         long msUntilExecute, MessageOptions messageOptions,
-                                                         ContextLogger logger) {
-        return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
-                .andThen(Single.fromCallable(() -> MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)))
-                .flatMapCompletable(destinationRegion -> destinationRegion.isEmpty()
-                        ? Completable.complete() : validateDestinationRegion(messageOptions, logger))
-                .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
-    }
-
-    private static Completable validateDestinationRegion(MessageOptions messageOptions, ContextLogger logger) {
-        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
-                .flatMapCompletable(regions -> Completable.fromAction(() ->
-                        MessageUtils.validateMessageOptions(messageOptions, regions, logger)));
-    }
-
-    /**
-     * Validate the publish fact request
-     *
-     * @param messageType - message type
-     * @param payload     - payload
-     * @return Completable
-     */
-    public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
-        if (StringUtils.isEmpty(messageType)) {
-            String errMsg = String.format("Empty messageType: %s", messageType);
-            return Completable.error(new MPFBadRequestException(errMsg));
-
-        } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("Empty payload"));
-
-        }
-        return MPFConfigRetriever.getInstance()
-                .getConfigForMessageType(messageType)
-                .ignoreElement();
-    }
-
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
     }

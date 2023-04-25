@@ -153,28 +153,6 @@ public class MPFPayloadScanner implements TLCache {
      *
      * @param eventClient       EventClientRx
      * @param payloadSchemaName Schema Name of payload object
-     * @param logger            Logger
-     * @return Single list of payload fields
-     */
-    public Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName,
-                                                      ContextLogger logger) {
-        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
-            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
-                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName))
-                    .doOnSubscribe(disp -> logger.debug("Subscribed to getPreSignedUrlFields()"))
-                    .doOnSuccess(fieldsList -> logger.debug("getPreSignedUrlFields() found fields: " + fieldsList));
-        });
-    }
-
-    /**
-     * Retrieve a list of pre-signed URL fields for a given schema using an Rx eventClient.
-     * Will attempt to read from cache first and then makes a call to SMDM to retrieve and traverse the schema
-     * on cache miss.
-     *
-     * @param eventClient       EventClientRx
-     * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
     public Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName) {

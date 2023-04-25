@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -31,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
@@ -47,16 +47,12 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.impl.MemCacheKey;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -72,7 +68,6 @@ import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
-import javax.validation.constraints.AssertTrue;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -108,7 +103,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static String partnerNodeId = "partnerNodeId";
     static String processNetworkId = "processNetworkId";
 
-    private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock;
@@ -163,9 +157,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         injectEnvironmentVariable("CACHE_ADDR", memcached.getHost());
         injectEnvironmentVariable("CACHE_PORT", memcached.getFirstMappedPort().toString());
 
-        registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);

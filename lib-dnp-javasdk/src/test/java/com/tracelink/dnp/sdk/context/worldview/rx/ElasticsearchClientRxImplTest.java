@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -54,8 +55,6 @@ import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -1113,8 +1112,33 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         } catch(Exception e){
             throw e.getCause();
         }
+    }
 
 
+    /**
+     * Tests the search method with an incorrect format of nested query.
+     * It's expected to throw a {@link BadRequestException}
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test(expected = BadRequestException.class)
+    public void testSearchWithInvalidNestedQuery() throws Throwable {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        // It should be in "nestedFieldAbsolutePath:"value" logicalOperator nestedFieldAbsolutePath:"value" ..."
+        query.setNestedQuery("incorrect format of nested query");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        try{
+            defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                    .blockingGet();
+        } catch(Exception e){
+            throw e.getCause();
+        }
     }
 
     /**
@@ -2555,8 +2579,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
         }
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),

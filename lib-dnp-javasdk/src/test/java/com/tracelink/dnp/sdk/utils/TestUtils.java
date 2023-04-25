@@ -4,6 +4,10 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
@@ -34,6 +38,17 @@ public class TestUtils {
 
     public static void sleep(long ms) {
         Try.run(() -> Thread.sleep(ms));
+    }
+
+    public static void setupMicrometerMetrics() {
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions()
+                .setPrometheusOptions(vertxPrometheusOptions)
+                .setJvmMetricsEnabled(true)
+                .setEnabled(true)
+                .setFactory(new VertxMetricsFactoryImpl());
+
+        BackendRegistries.setupBackend(options);
     }
 
     public static <T> T assertTry(Try<T> theTry) {

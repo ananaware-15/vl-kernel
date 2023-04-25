@@ -35,7 +35,7 @@ public class PolicyVerifier {
      */
     public PolicyVerifier(Vertx vertx) {
         var client = new TLOpaClientImpl(vertx);
-        this.opaClient = CircuitBreakerProxy.newProxyInstance(client, TLOpaClient.class);
+        this.opaClient = CircuitBreakerProxy.newProxyInstance(client, TLOpaClient.class, "opa");
         this.internalVerifier = new StartupVerifier(this);
     }
 

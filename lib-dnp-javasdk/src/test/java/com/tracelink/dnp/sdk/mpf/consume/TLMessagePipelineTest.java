@@ -252,7 +252,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
 
         mockStatic(CircuitBreakerProxy.class);
-        when(CircuitBreakerProxy.newProxyInstance(any(), any())).thenReturn(mpfKafkaConsumer);
+        when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString())).thenReturn(mpfKafkaConsumer);
 
         MessagePipeline messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();

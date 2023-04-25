@@ -29,16 +29,16 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
-import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -59,6 +59,7 @@ import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -74,7 +75,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class,
-        NotificationMessageUtils.class, RequestMessageUtils.class})
+        NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Mock
@@ -190,19 +191,24 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         Message message = intermediateMessageV2.getMessage();
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(0.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
+        assertEquals(0.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
         outboundMessages.get(0).setDestinationTLRegion(OTHER_REGION);
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(1.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
+        assertEquals(1.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
         processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
                 .test()
                 .assertNoErrors();
-        assertEquals(2.0, MultiRegionMessageUtils.getMultiRegionMessageCounter().count(), 0.0);
+        assertEquals(2.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

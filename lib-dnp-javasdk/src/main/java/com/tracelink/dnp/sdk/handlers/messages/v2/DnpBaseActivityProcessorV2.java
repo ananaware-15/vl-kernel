@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -19,6 +20,8 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -163,7 +166,8 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                         .flatMap(translateClient ->
                                 MultiRegionMessageUtils.createOutboundMessage(updatedOutgoingMessage, moduleContext,
                                         mpfIntermediateMessage.getContextLogger(), Optional.ofNullable(translateClient),
-                                        mpfS3Helper, mpfS3Client))
+                                        mpfS3Helper, mpfS3Client,
+                                        ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
                         .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(updatedOutgoingMessage,
                                 outboundMessage, mpfS3Helper, mpfS3Client, mpfIntermediateMessage.getContextLogger())
                                 .toSingleDefault(outboundMessage)));

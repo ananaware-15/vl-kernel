@@ -53,6 +53,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
@@ -79,6 +80,7 @@ import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -102,7 +104,7 @@ public class MessageClientBase {
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFContextReqsCarrier contextReqs;
-    protected final Counter multiRegionMessageCounter;
+    private MetricRegistry metricRegistry;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -126,11 +128,10 @@ public class MessageClientBase {
         this.contextReqs = contextReqs;
 
         //Metrics
-        MetricRegistry metricRegistry = new MetricRegistry();
+        metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         kafkaMetricTimer = metricRegistry.timer("kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary("kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary("kafka.throttle.time");
-        multiRegionMessageCounter = metricRegistry.counter("multiregion.messageclient.message.count");
     }
 
     protected MessageClientBase(MessageClientBase client, HeadersImpl headers, ContextLogger logger) {
@@ -143,7 +144,6 @@ public class MessageClientBase {
         this.kafkaMetricTimer = client.kafkaMetricTimer;
         this.kafkaMetricRecordSize = client.kafkaMetricRecordSize;
         this.kafkaMetricThrottle = client.kafkaMetricThrottle;
-        this.multiRegionMessageCounter = client.multiRegionMessageCounter;
     }
 
     /**
@@ -694,6 +694,7 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
+        Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
         return mpfs3Helper.saveMPFMessageToS3(message,
                         message.getContext().getHeaders().getContext().getOwnerId(),

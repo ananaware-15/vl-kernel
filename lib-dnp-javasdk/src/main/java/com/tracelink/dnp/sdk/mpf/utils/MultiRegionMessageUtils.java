@@ -41,8 +41,7 @@ public class MultiRegionMessageUtils {
 
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
-    private static Counter multiRegionMessageCounter = new MetricRegistry()
-            .counter("multiregion.processor.message.count");
+    public static final String MULTIREGION_PROCESSOR_MESSAGE_COUNT = "multiregion.processor.message.count";
 
     /**
      * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
@@ -190,6 +189,7 @@ public class MultiRegionMessageUtils {
      * @param translateClient    Translate client to create message with
      * @param mpfS3Helper        MPF s3 helper
      * @param mpfS3Client        MPF s3 client
+     * @param metricRegistry     metrics registry to use
      * @return Forwarding outbound message wrapping the given multi-region message
      */
     public static Single<Message> createOutboundMessage(Message multiRegionMessage,
@@ -197,7 +197,10 @@ public class MultiRegionMessageUtils {
                                                          ContextLogger logger,
                                                          Optional<TranslateClient> translateClient,
                                                          MPFS3Helper mpfS3Helper,
-                                                         MPFS3Client mpfS3Client) {
+                                                         MPFS3Client mpfS3Client,
+                                                         MetricRegistry metricRegistry) {
+        Counter multiRegionMessageCounter = metricRegistry.counter(
+                MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
         return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
@@ -264,14 +267,5 @@ public class MultiRegionMessageUtils {
             outgoingMessage.setDestinationTLRegion(processedMessageTLRegion);
         }
         return outgoingMessage;
-    }
-
-    /**
-     * Getter for multiregion message counter
-     *
-     * @return  counter
-     */
-    public static Counter getMultiRegionMessageCounter() {
-        return multiRegionMessageCounter;
     }
 }

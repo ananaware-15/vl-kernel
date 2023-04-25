@@ -1209,8 +1209,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        verify(mpfs3Helper, never()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(),
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString(), anyString(),
                 anyLong(), anyString(), same(true), any(S3ClientRx.class));
+        verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString(), anyString(),
+                anyLong(), anyString(), same(false), any(S3ClientRx.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(

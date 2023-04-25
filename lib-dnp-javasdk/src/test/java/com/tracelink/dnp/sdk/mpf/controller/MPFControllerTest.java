@@ -768,7 +768,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(false));
         doReturn(MESSAGEFLOW_SERVICE_FQN).when(adapterV2).getMessageService();
         doReturn(MPFMessageClass.MESSAGEFLOW_REQUEST).when(adapterV2).getMessageClass();
-        spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow(), offsetTracker)
                 .test()
                 .awaitCount(1)
                 .assertResult(false);

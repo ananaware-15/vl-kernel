@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -21,6 +22,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -47,10 +49,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class})
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class TLDBClientRxCacheAdapterTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLDBClientRxCacheAdapterTest.class);
@@ -84,17 +82,16 @@ public class TLDBClientRxCacheAdapterTest {
     @Before
     public void before() {
         memcachedClientRx = mock(MemcachedClientRxImpl.class);
-        PowerMockito.mockStatic(BackendRegistries.class);
-        SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(simpleMeterRegistry);
-
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext),"registry", simpleMeterRegistry);
+        TestUtils.setupMicrometerMetrics();
 
         //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
     }
 
+    @After
+    public void afterEach() {
+        BackendRegistries.getDefaultNow().clear();
+    }
 
     @Test
     public void testGetWithLoader() {

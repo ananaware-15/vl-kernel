@@ -389,12 +389,27 @@ public class WorldviewWorkflowHelper {
                             .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                             || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                             existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+
+                        WorkflowState nextState = new WorkflowState()
+                                .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+
+                        WorkflowState currentState = new WorkflowState()
+                                .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+
                         result = validateTransition(dnpContextRx, newObject, existingObject, redisClient,
                                 workflowType, workflowVersionId)
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
                                                 redisClient).andThen(
-                                                        executeConditionJavaScript(newObject, existingObject, condition,
+                                                        executeConditionJavaScript(
+                                                                newObject.getString(KEY),
+                                                                newObject.toString(),
+                                                                newObject.getString(JsonAttributes.OBJECT_TYPE),
+                                                                nextState,
+                                                                currentState,
+                                                                condition,
                                                                 dnpContextRx))));
                     }
                     return result;
@@ -1309,30 +1324,35 @@ public class WorldviewWorkflowHelper {
     /**
      * Executes the condition java script snippet for custom transition.
      *
-     * @param newObject      - updated object
-     * @param existingObject - existing object in database
-     * @param condition      - common condition
-     * @param context        - dnp context
+     * @param conditionId      - updated object
+     * @param payload          - existing object in database
+     * @param objectType       - object type
+     * @param nextState        - next workflow state
+     * @param currentState     - current workflow state
+     * @param condition        - common condition
+     * @param context          - dnp context
      * @return completable
      */
-    private static Completable executeConditionJavaScript(JsonObject newObject,
-                                                          JsonObject existingObject,
+    public static Completable executeConditionJavaScript(String conditionId,
+                                                          String payload,
+                                                          String objectType,
+                                                          WorkflowState nextState,
+                                                          WorkflowState currentState,
                                                           CommonConditionV1 condition,
                                                           DnpContextRx context) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        condition.withId(newObject.getString(KEY))
+        condition.withId(conditionId)
                 .withData(new Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                        .withPayloadRef(newObject.toString())
+                        .withObjectType(objectType)
+                        .withPayloadRef(payload)
                         .withToState(new WorkflowState()
-                                .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                .withBaseState(nextState.getBaseState())
+                                .withSubState(nextState.getSubState()))
                         .withFromState(new WorkflowState()
-                                .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
-        return isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
-                ? getConditionJavascriptSnippet(newObject, existingObject, context)
+                                .withBaseState(currentState.getBaseState())
+                                .withSubState(currentState.getSubState())));
+        return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
+                ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionConditionSnippets().stream().map(snippet -> evaluateJavascriptCondition(
                                 condition, context, snippet)).collect(Collectors.toList())))
@@ -1418,30 +1438,32 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the condition javascript snippet.
      *
-     * @param newObject      - updated object
-     * @param existingObject - existing object
+     * @param objectType       - object type
+     * @param nextState        - next workflow state
+     * @param currentState     - current workflow state
      * @param context        - dnp context
      * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
      */
     private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
-            JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
+                                                                    String objectType, WorkflowState nextState,
+                                                                    WorkflowState currentState, DnpContextRx context) {
         WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
                 .withData(new GetTransitionConditionsData()
-                .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                .withFromState(new TransitionFromStateTypeDefinition()
-                    .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
-                .withToState(new TransitionToStateTypeDefinition()
-                    .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+                        .withObjectTypeFqn(objectType)
+                        .withFromState(new TransitionFromStateTypeDefinition()
+                                .withBaseStateName(currentState.getBaseState()))
+                        .withToState(new TransitionToStateTypeDefinition()
+                                .withBaseStateName(nextState.getBaseState())));
         String solutionId = context.solution().id();
         if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
             request.getData().setSolutionId(solutionId);
         }
-        if (StringUtils.isNotBlank(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+        if (StringUtils.isNotBlank(currentState.getSubState())) {
             request.getData().getFromState()
-                    .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+                    .setSubStateName(currentState.getSubState());
         }
-        if (StringUtils.isNotBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-            request.getData().getToState().setSubStateName(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+        if (StringUtils.isNotBlank(nextState.getSubState())) {
+            request.getData().getToState().setSubStateName(nextState.getSubState());
         }
 
         context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");

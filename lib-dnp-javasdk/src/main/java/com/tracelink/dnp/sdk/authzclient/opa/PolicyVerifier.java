@@ -168,7 +168,8 @@ public class PolicyVerifier {
                             entry.getValue().at("result.sol_check.solution_has_ep", Boolean.class), false)) {
                         resp = "The enforcement point " + ep + " is not part of the solution " + solutionId
                                 + " , verify if the solution is up to date.";
-                    } else if (StringUtils.isBlank(entry.getValue().at("result.assigned_ep_policy.orig", String.class))) {
+                    } else if (StringUtils.isBlank(
+                            entry.getValue().at("result.assigned_ep_policy.orig", String.class))) {
                         resp = "Solution " + solutionId + " does not have a policy mapping for enforcement point " + ep;
                     }
 

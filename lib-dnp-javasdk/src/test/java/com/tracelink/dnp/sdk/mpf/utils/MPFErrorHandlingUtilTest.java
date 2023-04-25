@@ -62,6 +62,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMultiRegionResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundAppS3MessagePayload;
@@ -721,11 +722,14 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorMessageForDLQFact() {
-        Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log());
+        Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log())
+                .withOriginatingTLRegion(OTHER_REGION);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                 new MPFRetryableException("Expected"), mpfS3Client)
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
+                .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
@@ -742,6 +746,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Client)
                 .test()
                 .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> message.getMessageType().equals(MPF_FACT_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> message.getMessageError().isRetryableError())
@@ -753,10 +758,14 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorMessageForDLQRequestWithNoCaller() {
-        Message failedMessage = createMockDeciderResponseMessage(context.log());
+        Message failedMessage = createMockDeciderMessage(context.log())
+                .withOriginatingTLRegion(OTHER_REGION)
+                .withDestinationTLRegion(CURRENT_TL_REGION);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                         new MPFException("Expected", Map.of()), mpfS3Client)
                 .test()
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
                 .assertValue(message -> !message.getMessageError().isRetryableError())
@@ -766,7 +775,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorMessageForDLQOutboundRequestWithNoCaller() {
-        Message multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(context.log());
+        Message multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(context.log())
+                .withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withDestinationTLRegion(OTHER_REGION);
         multiRegionMessage.getStack().clear();
         Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
                 createMockOutboundPresignedFilePayload(multiRegionMessage, mpfS3Client), context.log());
@@ -775,6 +786,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
@@ -803,7 +816,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testCreateErrorMessageForDLQOutboundErrorResponse() {
-        Message multiRegionMessage = MPFBaseUtil.createMockErrorMessage(context.log());
+        Message multiRegionMessage = MPFBaseUtil.createMockErrorMessage(context.log())
+                .withDestinationTLRegion(OTHER_REGION)
+                .withOriginatingTLRegion(CURRENT_TL_REGION);
         Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
                 createMockOutboundAppS3MessagePayload(multiRegionMessage), context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
@@ -811,6 +826,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .test()
                 .assertValue(message -> message.getMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
+                .assertValue(message -> OTHER_REGION.equals(message.getDestinationTLRegion()))
+                .assertValue(message -> CURRENT_TL_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),

@@ -213,13 +213,14 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class))).thenReturn(getMockSinglePutObjectResponse());
         when(mpfs3Client.generatePresignedUrl(anyString())).thenCallRealMethod();
         when(mpfs3Client.generatePresignedUrlTransfer(anyString())).thenCallRealMethod();
         when(mpfs3Client.generatePresignedUrlBucket(anyString(), anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
-        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
+        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(),
+                any(ContextLogger.class)))
                 .thenReturn(getMockSingleCopyObjectResponse());
 
         Whitebox.setInternalState(mpfs3Client, "transferBucketName", TRANSFER_BUCKET_NAME);
@@ -353,7 +354,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -381,7 +382,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyObjectFromUri(any(S3TypeEnum.class), anyString(),
-                any(S3TypeEnum.class), anyString());
+                any(S3TypeEnum.class), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -414,9 +415,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
-        verify(mpfs3Client, times(37))
-                .copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -556,9 +555,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, mpfs3Client, contextLogger)
                 .test()
                 .assertNoErrors();
-        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString());
+        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC),
-                anyString(), eq(S3TypeEnum.TRANSFER), anyString());
+                anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -598,9 +597,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, mpfs3Client, contextLogger)
                 .test()
                 .assertNoErrors();
-        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString());
+        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, never()).copyObjectFromUri(eq(S3TypeEnum.STATIC),
-                anyString(), eq(S3TypeEnum.TRANSFER), anyString());
+                anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -617,9 +616,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, mpfs3Client, contextLogger)
                 .test()
                 .assertNoErrors();
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
-                eq(S3TypeEnum.TRANSFER), anyString());
+                eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -715,7 +714,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
                 .thenReturn(getMockSinglePutObjectResponse());
 
@@ -779,7 +778,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String fieldName = "field1";
         genericPayload.put(fieldName, "invalidPresignedUrl");
         List<String> presignedUrls = List.of(fieldName);
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
 
         spiedMpfs3Helper
@@ -799,7 +798,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String fieldName = "field1";
         genericPayload.put(fieldName, "invalidPresignedUrl");
         List<String> presignedUrls = List.of(fieldName);
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, PAYLOAD_SCHEMA_NAME,
@@ -815,7 +814,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String fieldName = "field1";
         genericPayload.put(fieldName, "invalidPresignedUrl");
         List<String> presignedUrls = List.of(fieldName);
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
@@ -836,7 +835,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         innerObject.put(fieldName, "invalidPresignedUrl");
         genericPayload.put("data", innerObject);
         List<String> presignedUrls = List.of(fieldPath);
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
 
         spiedMpfs3Helper

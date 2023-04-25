@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -38,8 +37,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Util class for message timers
@@ -170,14 +167,22 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             processNetworkId = messageOptions.getHeadersOverride().getProcessNetworkId();
         }
         String finalProcessNetworkId = processNetworkId;
-        return MessageTimerUtils
-                .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
-                .andThen(Single.defer(() ->
-                        createTimerMessagePayloadV2(header, mpfIntermediateMessage, message,
-                                payload, messageType, messageService, timerName, msUntilExecute, translateClient,
-                                disableTranslate, contextLogger, recurInterval, recurIntervalType,
-                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack,
-                                mpfIntermediateMessage.getMessage().getMessageFlow())));
+        return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
+                .flatMapCompletable(availableRegions ->
+                        Completable.fromAction(() -> {
+                            MessageUtils.validateMessageOptions(messageOptions, availableRegions, contextLogger);
+                        })).andThen(Single.defer(() ->
+                        Single.just(MultiRegionMessageUtils.getDestinationTLRegion(messageOptions))
+                ))
+                .flatMap(destinationRegion ->
+                        MessageTimerUtils.validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
+                                .andThen(Single.defer(() -> createTimerMessagePayloadV2(header, mpfIntermediateMessage,
+                                        message, payload, messageType, messageService, timerName, msUntilExecute,
+                                        translateClient, disableTranslate, contextLogger, recurInterval,
+                                        recurIntervalType, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
+                                        updatedMessageStack, mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                        destinationRegion.orElse(null))
+                                )));
     }
 
     /**
@@ -209,8 +214,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String payload, String messageType, String messageService, String timerName, long msUntilExecute,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger, int recurInterval,
             TimeUnit recurIntervalType, String finalProcessNetworkId, Integer maxRetryCount,
-            Long parkBackOffInSeconds, List<MessageStackEntry> updatedMessageStack,
-            TLMessageFlowState messageFlowState) {
+            Long parkBackOffInSeconds,
+            List<MessageStackEntry> updatedMessageStack,
+            TLMessageFlowState messageFlowState,
+            String destinationRegion) {
         return NotificationMessageUtils.createFactMessage(
                 contextLogger,
                 MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
@@ -233,6 +240,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
                                 .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                .withRegion(destinationRegion)
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds)

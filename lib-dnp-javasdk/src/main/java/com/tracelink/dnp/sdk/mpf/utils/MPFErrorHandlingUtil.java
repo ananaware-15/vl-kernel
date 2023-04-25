@@ -401,13 +401,28 @@ public class MPFErrorHandlingUtil {
             }
         }).flatMap(errorResponseMessage -> MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
                         messageV2.getContext(), mpfS3Helper, mpfS3Client))
-                .map(errorResponseMessage -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                        messageV2.getMessage().getDestinationTLRegion()))
-                .flatMap(errorResponseMessage -> MultiRegionMessageUtils
-                        .isOutgoingMessageMultiRegion(errorResponseMessage) ? handleErrorPayloadUpdate(messageV2,
-                        errorResponseMessage, moduleContext, disableTranslate, mpfS3Helper, mpfS3Client)
-                        : Single.just(errorResponseMessage))
-                .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                .map(errorResponseMessage -> {
+                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                            messageV2.getMessage().getDestinationTLRegion());
+                    messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
+                                    + "destination region {}", message.getOriginatingTLRegion(),
+                            message.getDestinationTLRegion());
+                    return message;
+                })
+                .flatMap(errorResponseMessage -> {
+                    if (MultiRegionMessageUtils
+                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                        messageV2.getContextLogger().debug("Message is multi-region, copying pre-signed urls" +
+                                "to transfer bucket and updating the payload with new URI.");
+                        return handleErrorPayloadUpdate(messageV2, errorResponseMessage, moduleContext,
+                                disableTranslate, mpfS3Helper, mpfS3Client);
+                    } else {
+                        messageV2.getContextLogger().debug("Message is not multi-region, no updates" +
+                                "to pre-signed urls and payload needed.");
+                        return Single.just(errorResponseMessage);
+                    }
+                })
+                .map(errorResponseMessage ->  setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
                         messageV2.getMessage()))
                 .map(message -> message)
                 .map(List::of);

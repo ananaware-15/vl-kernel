@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.mpf;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.api.TLObject;
@@ -19,17 +20,26 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -45,11 +55,14 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Map;
 import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -98,13 +111,30 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        Map<String, Object> moduleConfigMap = Map.of(
+                "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+
+        this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
+        this.moduleContext = ModuleContext.builder()
+                .withConfigMap(moduleConfigMap)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
+                .withAppName(DNP_RUNTIME_APP_NAME)
+                .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
+                .build();
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         dnpContextRx = mock(DnpContextRx.class);
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
         s3ClientRx = mock(S3ClientRx.class);
         TransportClientRx transportClientRx = mock(TransportClientRx.class);
         eventClientRx = mock(EventClientRx.class);
         ContextLogger logger = mock(ContextLogger.class);
-
         when(dnpContextRx.worldview()).thenReturn(worldviewClientRx);
         when(worldviewClientRx.s3()).thenReturn(s3ClientRx);
         when(dnpContextRx.transport()).thenReturn(transportClientRx);

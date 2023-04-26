@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalSource;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
@@ -34,11 +35,28 @@ import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.HostAccess;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 @PolyglotHostObject
 public class DnpContextJs implements DnpGuestContext, TLContext {
+
+    private static final List<PolyglotSource> SOURCES_FOR_INITIALIZE = Arrays.asList(
+            PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/console.js")
+                    .build(),
+            PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/timer.js")
+                    .build()
+    );
 
     private final JsInteropDelegate jsInteropDelegate;
     private final ConfigurationClientJs configuration;
@@ -144,6 +162,8 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
 
     @Override
     public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
+        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+        Timer.Sample sample = Timer.start();
         PolyglotContext context = contextRef.data();
         try {
             context.enter();
@@ -151,29 +171,17 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
             context.getBindings().putMember("log", logger);
             context.getBindings().putMember("timer", timerClient);
 
-            PolyglotSource consoleSource = PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/console.js")
-                    .build();
-            context.eval(consoleSource);
+            SOURCES_FOR_INITIALIZE.forEach(context::eval);
 
-            PolyglotSource timerSource = PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/timer.js")
-                    .build();
-            context.eval(timerSource);
-
-            PolyglotInterop interop = PolyglotInterop.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withContext(context)
-                    .withLogger(logger)
-                    .build();
-            this.jsInteropDelegate.initialize(interop);
+            this.jsInteropDelegate.initialize(context.getInterop());
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             return this;
         } finally {
             context.leave();
+            Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
+            Timer timer = metricRegistry.timer("dnpContextJs.initialize", tags);
+            sample.stop(timer);
         }
     }
 

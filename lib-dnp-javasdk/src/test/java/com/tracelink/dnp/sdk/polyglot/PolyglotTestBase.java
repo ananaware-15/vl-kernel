@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -25,6 +28,7 @@ public class PolyglotTestBase {
     protected ContextLogger logger;
     protected CachedFileSystem fileSystem;
     protected Vertx vertx;
+    protected ModuleContext moduleContext;
 
     protected PolyglotTestBase(Path rootDirectory) {
         this.rootDirectory = rootDirectory;
@@ -41,11 +45,21 @@ public class PolyglotTestBase {
 
         this.vertx = Mockito.mock(Vertx.class);
         Mockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        this.moduleContext = ModuleContext.builder()
+                .withAppName(getClass().getName())
+                .withModuleName(getClass().getSimpleName())
+                .withDeployedAt(rootDirectory.toString())
+                .build();
+
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
     }
 
     @After
     public void afterEach() {
         fileSystem.clearCache();
+        ModuleCollection.removeAll(moduleContext);
     }
 
     protected PolyglotEngine createEngine() {
@@ -75,7 +89,10 @@ public class PolyglotTestBase {
     }
 
     protected PolyglotExecutor createExecutor() {
-        return PolyglotExecutor.builder().withLanguage(Language.JavaScript).build();
+        return PolyglotExecutor.builder()
+                .withLanguage(Language.JavaScript)
+                .withModuleContext(moduleContext)
+                .build();
     }
 
     protected void close(AutoCloseable closeable) {

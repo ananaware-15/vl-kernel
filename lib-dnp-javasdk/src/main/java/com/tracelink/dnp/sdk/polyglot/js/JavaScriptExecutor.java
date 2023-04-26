@@ -6,9 +6,11 @@ import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
+import com.tracelink.dnp.sdk.polyglot.PolyglotExecutorBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -19,8 +21,8 @@ import java.util.concurrent.CompletableFuture;
 
 public class JavaScriptExecutor extends AbstractPolyglotExecutor implements PolyglotExecutor {
 
-    public JavaScriptExecutor() {
-        super(Language.JavaScript);
+    public JavaScriptExecutor(PolyglotExecutorBuilder builder) {
+        super(Language.JavaScript, builder.getModuleContext());
     }
 
     @Override
@@ -46,6 +48,7 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
             return null;
         };
 
+        Timer.Sample sample = Timer.start();
         context.enter();
         return context.execute(source, functionName, functionArgs)
                 .andThen(value -> {
@@ -66,7 +69,14 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
 
                     return Try.failure(throwable);
                 })
-                .andFinally(context::leave);
+                .andFinally(context::leave)
+                .andFinally(() -> {
+                    Map<String, String> tags = Map.of(
+                            "topic", "qa-jskerneltest:test-operationsJS:v1",
+                            "functionName", functionName);
+                    Timer timer = metricRegistry.timer(METRIC_PREFIX + "js.execute", tags);
+                    sample.stop(timer);
+                });
     }
 
     private static Try<String> getReturnValue(Value arg) {

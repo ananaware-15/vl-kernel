@@ -1,15 +1,16 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptExecutor;
 
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 public class PolyglotExecutorBuilder {
 
-    private static final Map<Language, Supplier<PolyglotExecutor>> FACTORIES;
+    private static final Map<Language, Function<PolyglotExecutorBuilder, PolyglotExecutor>> FACTORIES;
 
     static {
         FACTORIES = Maps.newHashMap();
@@ -18,6 +19,7 @@ public class PolyglotExecutorBuilder {
     }
 
     private Language language;
+    private ModuleContext moduleContext;
 
     public Language getLanguage() {
         return language;
@@ -25,6 +27,15 @@ public class PolyglotExecutorBuilder {
 
     public PolyglotExecutorBuilder withLanguage(Language language) {
         this.language = language;
+        return this;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public PolyglotExecutorBuilder withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -39,6 +50,6 @@ public class PolyglotExecutorBuilder {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }
 
-        return builder.get();
+        return builder.apply(this);
     }
 }

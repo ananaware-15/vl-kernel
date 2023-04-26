@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
+import com.tracelink.dnp.sdk.polyglot.PolyglotExecutorBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -36,6 +37,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public class JsExecutor implements PolyglotExecutor {
+
+    public JsExecutor(PolyglotExecutorBuilder builder) {
+    }
 
     /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script

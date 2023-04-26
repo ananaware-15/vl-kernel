@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolType;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -12,8 +13,10 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -34,6 +37,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     private final VerticleMessenger messenger;
     private final CachedFileSystem fileSystem;
     private final ContextLogger logger;
+    private final MetricRegistry metricRegistry;
     private final String appConfigSubId;
     private final String debugConfigSubId;
     private final String fileChangeSubId;
@@ -48,6 +52,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         this.messenger = builder.getMessenger();
         this.fileSystem = builder.getFileSystem();
         this.logger = builder.getLogger();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
 
         Arrays.stream(Language.values())
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
@@ -85,6 +90,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
+        Timer.Sample sample = Timer.start();
         return Try.ofNullable(runners.get(entity.getLanguage()))
                 .mapException(ex -> new BadRequestException("Cannot execute language [" + entity.getLanguage() + "]"))
                 .toSingle()
@@ -94,7 +100,17 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                         throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
                     }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
-                }).map(entity::decodeResponse);
+                })
+                .map(entity::decodeResponse)
+                .doOnEvent((ign, ex) -> {
+                    Map<String, String> tags = Map.of(
+                            "topic", "qa-jskerneltest:test-operationsJS:v1",
+                            "language", entity.getLanguage().toString(),
+                            "name", entity.getName(),
+                            "functionName", functionName);
+                    Timer timer = metricRegistry.timer("polyglot.coordinator.execute", tags);
+                    sample.stop(timer);
+                });
     }
 
     /**
@@ -201,7 +217,10 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             this.fileSystem = builder.getFileSystem();
             this.logger = builder.getLogger();
             this.allowAccess = builder.getAllowAccess();
-            this.executor = PolyglotExecutor.builder().withLanguage(language).build();
+            this.executor = PolyglotExecutor.builder()
+                    .withLanguage(language)
+                    .withModuleContext(builder.getModuleContext())
+                    .build();
             this.name = String.join("_",
                     moduleContext.getModuleName(),
                     moduleContext.getBuildName(),

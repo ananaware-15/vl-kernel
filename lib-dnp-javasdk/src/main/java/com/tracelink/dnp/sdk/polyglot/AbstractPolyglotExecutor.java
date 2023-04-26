@@ -1,19 +1,26 @@
 package com.tracelink.dnp.sdk.polyglot;
 
+import com.google.common.base.Stopwatch;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.Value;
 
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -21,9 +28,13 @@ import java.util.concurrent.TimeoutException;
 
 public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
+    protected static final String METRIC_PREFIX = "polyglot.executor.";
+
+    protected final MetricRegistry metricRegistry;
     private final PolyglotConfig polyglotConfig;
 
-    protected AbstractPolyglotExecutor(Language language) {
+    protected AbstractPolyglotExecutor(Language language, ModuleContext moduleContext) {
+        this.metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         this.polyglotConfig = PolyglotConfig.builder().withLanguage(language).build();
     }
 
@@ -53,9 +64,13 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
         ContextLogger logger = dnpContext.log();
         logger.trace("PolyglotExecutor [{}:{}] (timeout {} ms)", source.getName(), functionName, timeout);
+        Stopwatch stopwatch = Stopwatch.createStarted();
         return contextPool.borrowObject(logger).toSingle()
+                .doOnSuccess(ign -> recordTime(stopwatch, "borrowObject"))
                 .doOnSuccess(dnpContext::initialize)
+                .doOnSuccess(ign -> recordTime(stopwatch, "dnpContextInitialize"))
                 .flatMap(ctxRef -> execute(ctxRef.data(), source, logger, timeout, functionName, functionArgs)
+                        .doOnSuccess(ign -> recordTime(stopwatch, "execute"))
                         .doOnDispose(() -> ctxRef.forceRelease(true))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext || (ex instanceof TimeoutException)) {
@@ -64,6 +79,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                 ctxRef.release();
                             }
                         }))
+                .doOnSuccess(ign -> recordTime(stopwatch, "release"))
                 .onErrorResumeNext(ex -> ex instanceof TimeoutException
                         ? Single.error(
                         new TimeoutException("Timeout executing " + source.getSimpleName() + ":" + functionName))
@@ -114,11 +130,18 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                           Object... functionArgs);
 
     private Object[] convertArgs(PolyglotContext context, Object... functionArgs) {
-        PolyglotInterop interop = context.getInterop();
+        Timer.Sample sample = Timer.start();
+        try {
+            PolyglotInterop interop = context.getInterop();
 
-        return Arrays.stream(functionArgs)
-                .map(obj -> convertArg(interop, obj))
-                .toArray();
+            return Arrays.stream(functionArgs)
+                    .map(obj -> convertArg(interop, obj))
+                    .toArray();
+        } finally {
+            Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "convertArgs", tags);
+            sample.stop(timer);
+        }
     }
 
     private Object convertArg(PolyglotInterop interop, Object obj) {
@@ -131,5 +154,12 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
         } else {
             return interop.toGuestObject(obj);
         }
+    }
+
+    private void recordTime(Stopwatch stopwatch, String metric) {
+        Duration elapsed = stopwatch.stop().elapsed();
+        Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
+        metricRegistry.timer(METRIC_PREFIX + metric, tags).record(elapsed);
+        stopwatch.reset().start();
     }
 }

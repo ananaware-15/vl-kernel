@@ -30,6 +30,7 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory.KEYS_AND_SIGNATURE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @PrepareForTest({WebClient.class, TLOpaClientImpl.class, CircuitBreakerProxy.class})
 public class DnpPolicyClientRxImplTest extends ContextTestHelper {

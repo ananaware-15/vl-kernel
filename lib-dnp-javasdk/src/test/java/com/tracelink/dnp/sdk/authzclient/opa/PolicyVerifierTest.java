@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -39,7 +40,7 @@ public class PolicyVerifierTest {
     @Before
     public void beforeEach() {
         PowerMockito.mockStatic(CircuitBreakerProxy.class);
-        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any()))
+        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(inv -> inv.getArgument(0));
     }
 

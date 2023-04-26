@@ -479,9 +479,11 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty())
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
-                                false, new EventClientHolder())));
+                                Optional.empty(),
+                                new AdminMessageOptions()
+                                        .withDestinationRegion(factHolder.getDestinationRegion()))
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
+                                false, new EventClientHolder(context))));
     }
 
     /**
@@ -508,13 +510,16 @@ public class MessageClientBase {
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
-                        requestHolder.getMessageFlowState())))
+                                requestHolder.getMessageFlowState())))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
-                        // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
-                        .flatMap(s3Client -> isForwardingOutboundMessage(message)
-                                ? Single.just(message)
-                                : RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
-                                message, mpfs3Helper, s3Client))
+                        .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
+                                        new EventClientHolder(context))
+                                        .flatMap(intermideateMessage -> isForwardingOutboundMessage(intermideateMessage)
+                                                ? Single.just(intermideateMessage)
+                                                : createOutboundMessageIfNeeded(intermideateMessage, s3Client, false)
+                                                .flatMap(outboundMessage -> RequestMessageUtils
+                                                        .updateChildListForRequestCreatedFromTimer(logger, message,
+                                                                mpfs3Helper, s3Client, outboundMessage))))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
                                     + message.getMessageProcessingId(), err);

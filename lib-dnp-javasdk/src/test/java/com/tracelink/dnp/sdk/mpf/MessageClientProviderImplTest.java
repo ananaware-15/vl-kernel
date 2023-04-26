@@ -13,10 +13,9 @@ import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -51,8 +50,7 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
         System.setProperty("local", "true");
     }
 

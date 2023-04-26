@@ -55,10 +55,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
-
 import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -73,6 +69,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -88,13 +87,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -302,7 +298,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 vertx,
                 eventClient, contextReqs);
         spiedMessageClientRx = spy(messageClientRx);
-        MessageServiceManagerTimerMessagePayloadV1 message = new MessageServiceManagerTimerMessagePayloadV1();
+        ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
         TimerFactHolder factHolder = new TimerFactHolder(
                 spiedMessageClientRx, "type",
@@ -311,7 +307,8 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 "localeOVERWRITE",
                 "pnId",
                 "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}");
+                "ownerId","", "{\"id\":\"value\"}")
+                .withDestinationRegion(CURRENT_TL_REGION);
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 

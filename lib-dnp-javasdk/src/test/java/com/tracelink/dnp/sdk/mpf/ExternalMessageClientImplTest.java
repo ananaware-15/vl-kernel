@@ -36,10 +36,9 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -58,6 +57,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -96,8 +96,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
         System.setProperty("local", "true");
     }
 
@@ -444,15 +443,17 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "lp",
                 "lc",
                 "procNetworkId",
-                "conextualOwner",
+                "contextualOwner",
                 "ownerId",
                 "stack",
-                "headerStack");
+                "headerStack")
+                .withDestinationRegion(CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerFactHolder.getMessageType()));
+            assertThat(holder.getDestinationRegion(), is(timerFactHolder.getDestinationRegion()));
             return Completable.complete();
         });
 
@@ -473,20 +474,22 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "lp",
                 "lc",
                 "procNetworkId",
-                "conextualOwner",
+                "contextualOwner",
                 "ownerId",
                 "stack",
                 "headerStack",
                 100,
                 0,
                 1000L,
-                null);
+                null)
+                .withDestinationRegion(CURRENT_TL_REGION);
 
         PowerMockito.when(messageClient.timerPublishRequest(any())).thenAnswer(inv -> {
             TimerRequestHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
             assertThat(holder.getMessageType(), is(timerRequestHolder.getMessageType()));
             assertThat(holder.getMessageService(), is(timerRequestHolder.getMessageService()));
+            assertThat(holder.getDestinationRegion(), is(timerRequestHolder.getDestinationRegion()));
             return Completable.complete();
         });
 

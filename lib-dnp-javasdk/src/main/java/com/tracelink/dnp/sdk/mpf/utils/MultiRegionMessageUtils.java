@@ -44,6 +44,18 @@ public class MultiRegionMessageUtils {
     public static final String MULTIREGION_PROCESSOR_MESSAGE_COUNT = "multiregion.processor.message.count";
 
     /**
+     * Get available TL Regions
+     *
+     * @param logger logger
+     * @return available TL regions
+     */
+    public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, logger))
+                .flatMap(RegionUtils::getTlRegions);
+    }
+
+    /**
      * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
      *
      * @param stack Message stack to get originating TL region from.

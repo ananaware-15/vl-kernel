@@ -16,15 +16,14 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -40,8 +39,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Util class for message timers
@@ -167,21 +164,35 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             processNetworkId = messageOptions.getHeadersOverride().getProcessNetworkId();
         }
         String finalProcessNetworkId = processNetworkId;
-        return MessageTimerUtils
-                .validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
-                .andThen(Single.defer(() ->
-                        //Check for message flow data, if it exists, send the timer message payload to
-                        //the v3 submit timer handler.
-                        Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow())
-                                ? createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
-                                payload, messageType, messageService, timerName, msUntilExecute, translateClient,
-                                disableTranslate, contextLogger, recurInterval, recurIntervalType,
-                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack)
-                                : createTimerMessagePayloadV2(header, mpfIntermediateMessage, message,
-                                payload, messageType, messageService, timerName, msUntilExecute, translateClient,
-                                disableTranslate, contextLogger, recurInterval, recurIntervalType,
-                                finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds, updatedMessageStack,
-                                mpfIntermediateMessage.getMessage().getMessageFlow())));
+        return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
+                .flatMapCompletable(availableRegions ->
+                        Completable.fromAction(() -> {
+                            MessageUtils.validateMessageOptions(messageOptions, availableRegions, contextLogger);
+                        })).andThen(Single.defer(() ->
+                        Single.just(MultiRegionMessageUtils.getDestinationTLRegion(messageOptions))
+                ))
+                .flatMap(destinationRegion ->
+                        MessageTimerUtils.validateTimer(PAUSE_TIMER_NAME + timerName, msUntilExecute)
+                                .andThen(Single.defer(() -> {
+                                    // Check for message flow data and destination region,
+                                    // if either exist, send timer message payload to the v3 submit timer handler.
+                                    if (Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow())
+                                            && destinationRegion.isEmpty()) {
+                                        return createTimerMessagePayloadV1(header, mpfIntermediateMessage, message,
+                                                payload, messageType, messageService, timerName, msUntilExecute,
+                                                translateClient, disableTranslate, contextLogger, recurInterval,
+                                                recurIntervalType, finalProcessNetworkId, maxRetryCount,
+                                                parkBackOffInSeconds, updatedMessageStack);
+                                    } else {
+                                        return createTimerMessagePayloadV2(header, mpfIntermediateMessage, message,
+                                                payload, messageType, messageService, timerName, msUntilExecute,
+                                                translateClient, disableTranslate, contextLogger, recurInterval,
+                                                recurIntervalType, finalProcessNetworkId, maxRetryCount,
+                                                parkBackOffInSeconds, updatedMessageStack,
+                                                mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                                destinationRegion.orElse(null));
+                                    }
+                                })));
     }
 
     /**
@@ -213,8 +224,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String payload, String messageType, String messageService, String timerName, long msUntilExecute,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger, int recurInterval,
             TimeUnit recurIntervalType, String finalProcessNetworkId, Integer maxRetryCount,
-            Long parkBackOffInSeconds, List<MessageStackEntry> updatedMessageStack,
-            TLMessageFlowState messageFlowState) {
+            Long parkBackOffInSeconds,
+            List<MessageStackEntry> updatedMessageStack,
+            TLMessageFlowState messageFlowState,
+            String destinationRegion) {
         return NotificationMessageUtils.createFactMessage(
                 contextLogger,
                 MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
@@ -237,6 +250,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .withOwnerIdentifier(header.getContext().getOwnerId())
                                 .withStack(Json.encode(updatedMessageStack).orElse(""))
                                 .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                .withRegion(destinationRegion)
                                 .withCurrentRetryCount(message.getCurrentRetryCount())
                                 .withMaxRetryCount(maxRetryCount)
                                 .withParkBackOffInSeconds(parkBackOffInSeconds)

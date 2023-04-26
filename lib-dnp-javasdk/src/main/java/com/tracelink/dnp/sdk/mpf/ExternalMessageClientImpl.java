@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -32,6 +33,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -57,6 +60,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private final ContextLogger defaultLogger;
     private MPFContextReqsCarrier mpfContextReqsCarrier;
     private DnpContextRx context;
+    private final Timer presignedS3MessageTimer;
 
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
@@ -73,6 +77,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
+        this.presignedS3MessageTimer = new MetricRegistry().timer("multiregion.get.presigned.message");
     }
 
     Single<ExternalMessageClient> initialize() {
@@ -345,23 +350,28 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private Single<String> getMessageFileJsonFromOutboundMpfMessage(DnpContextRx dnpContextRx,
                                                                     ForwardingOutboundMpfMessageV1 outboundMpfMessage) {
         return Single.fromCallable(() -> StringUtils.isBlank(outboundMpfMessage.getData().getPresignedS3MessageFile()))
-                .flatMap(presignedS3MessageFileIsBlank -> presignedS3MessageFileIsBlank
-                        ? Single.just(outboundMpfMessage.getData().getAppS3Message())
-                        : dnpContextRx.worldview().s3()
-                        .getPresignedObjectBytes(outboundMpfMessage.getData().getPresignedS3MessageFile())
-                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                        .onErrorResumeNext(err -> Single.error(
-                                new MPFRetryableException("Failed to access presignedS3MessageFile").initCause(err))))
-                        .flatMap(presignedMessageContents -> {
-                            Single<String> messageFileJson;
-                            if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
-                                messageFileJson = Single.error(
-                                        new MPFRetryableException("Request for presignedS3MessageFile has expired"));
-                            } else {
-                                messageFileJson = Single.just(presignedMessageContents);
-                            }
-                            return messageFileJson;
-                        });
+                .flatMap(presignedS3MessageFileIsBlank -> {
+                    if (presignedS3MessageFileIsBlank) {
+                        return Single.just(outboundMpfMessage.getData().getAppS3Message());
+                    } else {
+                        Timer.Sample sample = Timer.start();
+                        return dnpContextRx.worldview().s3().getPresignedObjectBytes(
+                                outboundMpfMessage.getData().getPresignedS3MessageFile())
+                                .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
+                                .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err ->
+                                Single.error(new MPFRetryableException("Failed to access presignedS3MessageFile")
+                                        .initCause(err)));
+                    }
+                }).flatMap(presignedMessageContents -> {
+                    Single<String> messageFileJson;
+                    if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
+                        messageFileJson = Single.error(new MPFRetryableException(
+                                "Request for presignedS3MessageFile has expired"));
+                    } else {
+                        messageFileJson = Single.just(presignedMessageContents);
+                    }
+                    return messageFileJson;
+                });
     }
 
     /**

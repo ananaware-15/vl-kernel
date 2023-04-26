@@ -79,12 +79,12 @@ public class OffsetTracker {
             return consumerRecord;
         }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
                 .flatMap(isPaused -> {
-                        if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
-                            contextLogger.debug("MPF_BATCH: Pausing the message consumption");
-                            return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
-                        }
-            return Single.just(rec);
-        }));
+                    if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
+                        contextLogger.debug("MPF_BATCH: Pausing the message consumption");
+                        return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
+                    }
+                    return Single.just(rec);
+                }));
     }
 
     /**
@@ -223,9 +223,6 @@ public class OffsetTracker {
                             });
                         }
                         consumerRecords.add(currentMessage);
-                        contextLogger.debug("MPF_BATCH: commitPointer equals currentMessage value: {}, "
-                                        + "commitCounter: {}",
-                                currentMessage.equals(commitPointer), commitCounter);
                         if (currentMessage.equals(commitPointer)) {
                             tracker.remove(currentMessage);
                             commitPointer = null;
@@ -298,7 +295,7 @@ public class OffsetTracker {
                             } else {
                                 return Completable.complete();
                             }
-                }))
+                        }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",

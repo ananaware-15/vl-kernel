@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
@@ -46,8 +47,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
  * Util class for message timers
  */
 public class MessageTimerUtils extends NotificationMessageUtils {
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE =
-            "message-service-manager:submit-message-timer:v2";
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE =
             "message-service-manager:submit-message-timer:v3";
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
@@ -180,24 +179,28 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param translateClient       TranslateClient
      * @return Single of message
      */
-    public static Single<Message> createTimerMessageForRetry(MPFIntermediateMessageV2 intermediateMessage,
-                                                             long waitIntervalSeconds,
-                                                             boolean disableTranslate,
-                                                             TranslateClient translateClient) {
-        return Single.fromCallable(() -> {
-            Message message = intermediateMessage.getMessage();
-            return new TLTimerMessageV2()
-                    .withMessageOptions(new MessageOptions()
-                            .withRetrialConfiguration(message.getRetrialConfiguration()))
-                    .withMessageService(message.getMessageService())
-                    .withPayload(intermediateMessage.getDecodedPayload())
-                    .withMessageType(message.getMessageType())
-                    .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
-                    .withMsUntilExecute(waitIntervalSeconds * 1000)
-                    .withRecurInterval(0)
-                    .withRecurIntervalType(null);
-        }).flatMap(timerMessage -> createTimerMessage(intermediateMessage, intermediateMessage.getMessage().getStack(),
-                translateClient, timerMessage, disableTranslate, intermediateMessage.getContextLogger()));
+    public static Single<Message> createTimerMessageForReplay(MPFIntermediateMessageV2 intermediateMessage,
+                                                              long waitIntervalSeconds,
+                                                              boolean disableTranslate,
+                                                              TranslateClient translateClient) {
+        return Single.fromCallable(intermediateMessage::getMessage)
+                .flatMap(message -> Json.decodeValue(message.getPayload(), GenericTLObject.class).toSingle())
+                .flatMap(payloadJson -> Single.fromCallable(() -> {
+                    Message message = intermediateMessage.getMessage();
+                    return new TLTimerMessageV2()
+                            .withMessageOptions(new MessageOptions()
+                                    .withRetrialConfiguration(message.getRetrialConfiguration()))
+                            .withMessageService(message.getMessageService())
+                            .withPayload(payloadJson)
+                            .withMessageType(message.getMessageType())
+                            .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
+                            .withMsUntilExecute(waitIntervalSeconds * 1000)
+                            .withRecurInterval(0)
+                            .withRecurIntervalType(null);
+                }))
+                .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
+                        intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
+                        intermediateMessage.getContextLogger()));
     }
 
     /**
@@ -365,10 +368,18 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
                 .andThen(Single.fromCallable(() -> getDestinationTLRegion(messageOptions)))
                 .flatMapCompletable(destinationRegion -> destinationRegion.isEmpty()
-                        ? Completable.complete() : validateDestinationRegion(messageOptions, logger))
+                        ? Completable.complete()
+                        : validateDestinationRegion(messageOptions, logger))
                 .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
     }
 
+    /**
+     * Validate the destination region is valid.
+     *
+     * @param messageOptions    Config options for message
+     * @param logger            Context Logger
+     * @return Completable
+     */
     private static Completable validateDestinationRegion(MessageOptions messageOptions, ContextLogger logger) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                 .flatMapCompletable(regions -> Completable.fromAction(() ->

@@ -23,7 +23,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -510,7 +510,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV1.class)
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV2.class)
                         .getData().getPayload().equals(updatedPayload));
     }
 

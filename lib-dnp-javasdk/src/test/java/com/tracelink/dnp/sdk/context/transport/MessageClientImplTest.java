@@ -23,7 +23,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -600,9 +600,42 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV2.class);
+        assertNull(payload.getData().getRegion());
     }
 
+    @Test
+    public void submitMessageTimerMultiRegionSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        String destinationRegion = "tl-eu-region";
+        AdminMessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(destinationRegion);
+        spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000, messageOptions);
+
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV2.class);
+        assertEquals(destinationRegion, payload.getData().getRegion());
+    }
+
+    @Test
+    public void submitMessageTimerMultiRegionInvalidRegionTest() {
+        TLObject tlObject = new HelloRequest();
+        String destinationRegion = "tl-alex-region";
+        AdminMessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(destinationRegion);
+        spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000, messageOptions)
+                        .toSingle().test()
+                .assertError(IllegalArgumentException.class);
+
+        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, never()).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+    }
 
     @Test
     public void submitMessageTimerPresignedUrlSuccessTest() {
@@ -621,7 +654,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
                 any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
                 .getData().getPayload(), updatedPayload);
     }
 
@@ -643,7 +676,11 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
-                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV2.class);
+        assertNull(payload.getData().getRegion());
     }
 
     @Test
@@ -689,8 +726,40 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
                 any(S3ClientRx.class), any(ContextLogger.class));
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
                 .getData().getPayload(), updatedPayload);
+    }
+
+    @Test
+    public void submitRecurringMessageTimerMultiRegionSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        String destinationRegion = "tl-eu-region";
+        AdminMessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(destinationRegion);
+        spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.DAYS, messageOptions);
+
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, times(1)).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
+        Message outgoingMessage = s3MessageCaptor.getValue();
+        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV2.class);
+        assertEquals(destinationRegion, payload.getData().getRegion());
+    }
+
+    @Test
+    public void submitRecurringMessageTimerMultiRegionInvalidRegionTest() {
+        TLObject tlObject = new HelloRequest();
+        String destinationRegion = "tl-mpf-region";
+        AdminMessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(destinationRegion);
+        spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.DAYS, messageOptions)
+                .toSingle().test()
+                .assertError(IllegalArgumentException.class);
+
+        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(adapter, never()).uploadMessageToS3(
+                s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
     }
 
     @Test

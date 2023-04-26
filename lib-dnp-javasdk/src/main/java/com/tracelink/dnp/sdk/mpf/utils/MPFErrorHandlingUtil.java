@@ -496,7 +496,7 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createTimerMessageForOutboundRequestReplay(MPFIntermediateMessageV2 messageV2,
                                                                               long waitIntervalSecs,
                                                                               boolean disableTranslate) {
-        return MessageTimerUtils.createTimerMessageForRetry(messageV2, waitIntervalSecs, disableTranslate,
+        return MessageTimerUtils.createTimerMessageForReplay(messageV2, waitIntervalSecs, disableTranslate,
                 getTranslateClient(messageV2.getContext()));
     }
 

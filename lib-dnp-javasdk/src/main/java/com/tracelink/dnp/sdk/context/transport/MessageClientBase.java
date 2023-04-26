@@ -687,6 +687,18 @@ public class MessageClientBase {
                 .doOnError(err -> logger.error("Failed to submit message timer", err));
     }
 
+    /**
+     * Base method for submitting a recurring timer.
+     *
+     * @param timerName          Name of the timer being submitted
+     * @param messageType        Message Type of payload
+     * @param payload            Payload to publish
+     * @param msUntilExecute     Time in milliseconds until the timer executes
+     * @param interval           Interval between timer fires
+     * @param intervalType       TimeUnit of interval
+     * @param messageOptions     Message config options
+     * @return Completable
+     */
     protected Completable submitRecurringTimerBase(String timerName, String messageType, TLObject payload,
                                                    long msUntilExecute, int interval, TimeUnit intervalType,
                                                    MessageOptions messageOptions) {

@@ -33,8 +33,8 @@ public class OffsetTracker {
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
-    private final int TRACKER_PAUSE_SIZE = 1000;
-    private final int TRACKER_RESUME_SIZE = 100;
+    private static final int TRACKER_PAUSE_SIZE = 1000;
+    private static final int TRACKER_RESUME_SIZE = 100;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
@@ -78,12 +78,11 @@ public class OffsetTracker {
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
         }).flatMap(rec -> {
-                    if (tracker.size() > TRACKER_PAUSE_SIZE) {
-                        return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
-                    }
-                    return Single.just(rec);
-                }
-        );
+            if (tracker.size() > TRACKER_PAUSE_SIZE) {
+                return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
+            }
+            return Single.just(rec);
+        });
     }
 
     /**

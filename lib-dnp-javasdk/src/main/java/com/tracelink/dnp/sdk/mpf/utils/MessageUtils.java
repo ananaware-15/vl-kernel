@@ -798,7 +798,7 @@ public class MessageUtils {
      * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
-    public static Message createTimerRequestMessage(ContextLogger logger, String messageType,
+    public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
                                                     String messageService, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     MessageType redisMessageType,
@@ -808,13 +808,14 @@ public class MessageUtils {
                                                     TimerRequestHolder timerHolder,
                                                     TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        if (null == stack) {
-            stack = new ArrayList<>();
-        }
-        return new Message()
+
+        List<MessageStackEntry> finalStack;
+        finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .map(currentRegion -> new Message()
                 .withS3MessageFile(messageProcessingId)
                 .withSchemaVersion("2")
-                .withStack(stack)
+                .withStack(finalStack)
                 .withMessageFlow(messageFlowState)
                 .withContext(new MessageContext()
                         .withHeaders(header)
@@ -832,13 +833,15 @@ public class MessageUtils {
                 .withMessagePublishedTime(timeNow)
                 .withMessageProcessingStartedTime(timeNow)
                 .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO TL-1998 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-1998 update for cross-region functionality
+                .withOriginatingTLRegion(currentRegion.orElse(null))
+                .withDestinationTLRegion(timerHolder.getDestinationRegion() == null
+                        ? currentRegion.orElse(null)
+                        : timerHolder.getDestinationRegion())
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+                .populateS3MessageKeyForSelf());
     }
 
     /**

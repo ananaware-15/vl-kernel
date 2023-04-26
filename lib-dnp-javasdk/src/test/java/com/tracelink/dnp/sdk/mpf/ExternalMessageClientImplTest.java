@@ -25,13 +25,10 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -123,11 +120,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
-        var verticleMessenger = new VerticleMessenger();
-        var metricRegistry = new MetricRegistry(moduleContext);
-        ModuleCollection.addItems(moduleContext,
-                verticleMessenger,
-                metricRegistry);
         dnpContextRx = mock(DnpContextRx.class);
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
         s3ClientRx = mock(S3ClientRx.class);

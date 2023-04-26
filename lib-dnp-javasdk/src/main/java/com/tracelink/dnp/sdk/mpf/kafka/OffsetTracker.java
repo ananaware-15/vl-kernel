@@ -33,8 +33,8 @@ public class OffsetTracker {
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
-    private static final int TRACKER_PAUSE_SIZE = 1000;
-    private static final int TRACKER_RESUME_SIZE = 100;
+    private static final int TRACKER_PAUSE_SIZE = 20;
+    private static final int TRACKER_RESUME_SIZE = 0;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
@@ -79,6 +79,7 @@ public class OffsetTracker {
             return consumerRecord;
         }).flatMap(rec -> {
             if (tracker.size() > TRACKER_PAUSE_SIZE) {
+                contextLogger.debug("MPF_BATCH: Pausing the message consumption");
                 return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
             }
             return Single.just(rec);
@@ -289,7 +290,8 @@ public class OffsetTracker {
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
                 .andThen(Completable.fromCallable(() -> {
-                    if (tracker.size() < TRACKER_RESUME_SIZE) {
+                    if (tracker.size() <= TRACKER_RESUME_SIZE) {
+                        contextLogger.debug("MPF_BATCH: Resuming the message consumption");
                         return kafkaConsumer.resumeMessageConsumption().subscribe();
                     } else {
                         return Completable.complete();

@@ -170,9 +170,8 @@ public class MPFController {
                                             + " Something went wrong, committing the message with exception", err);
                                     // TODO For notification handlers, only retry those failed ones
                                     return Single.just(true);
-                                });
-                                //.flatMap(bool -> offsetTracker.postMessageProcessing(consumerRecord)
-                                //        .andThen(Single.just(bool)));
+                                }).flatMap(bool -> offsetTracker.postMessageProcessing(consumerRecord)
+                                        .andThen(Single.just(bool)));
 
                     }
                 })

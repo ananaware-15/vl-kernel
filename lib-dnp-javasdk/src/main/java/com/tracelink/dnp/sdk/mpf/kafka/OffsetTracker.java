@@ -159,13 +159,14 @@ public class OffsetTracker {
             moveCommitPointerLock.unlock();
         }
 
-        if (batchSizeCounter.get() >= batchMaxSize) {
-            var lock = Guid.type1();
-            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return executePreCommitHookAndCommitRecords(lock, true);
-        } else {
-            return Completable.complete();
-        }
+//        if (batchSizeCounter.get() >= batchMaxSize) {
+//            var lock = Guid.type1();
+//            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
+//            return executePreCommitHookAndCommitRecords(lock, true);
+//        } else {
+//            return Completable.complete();
+//        }
+        return Completable.complete();
     }
 
     /**

@@ -79,15 +79,6 @@ public class MPFErrorHandlingUtil {
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final int DEFAULT_ERROR_CODE = 500;
 
-    public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
-        return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
-    }
-
-    public static MPFInternalServerErrorException createMPFInternalServerError(String errMsg,
-                                                                               @Nonnull Throwable throwable) {
-        return new MPFInternalServerErrorException(errMsg, throwable);
-    }
-
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
     }
@@ -210,80 +201,6 @@ public class MPFErrorHandlingUtil {
             clazz = clazz.getSuperclass();
         }
         return exceptionFound;
-    }
-
-    /**
-     * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
-     *
-     * @param deciderMessage - deciderMessage from DeciderMessageReturnSuccess
-     * @return Completable
-     */
-    public static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
-        if (deciderMessage == null) {
-            return Completable.error(new MPFBadRequestException("deciderMessage is null"));
-        } else if (StringUtils.isEmpty(deciderMessage.getMessageType())) {
-            return Completable.error(new MPFBadRequestException("message type from deciderMessage is empty"));
-        } else if (StringUtils.isEmpty(deciderMessage.getMessageService())) {
-            return Completable.error(new MPFBadRequestException("message service from deciderMessage is empty"));
-        } else if (deciderMessage.getPayload() == null) {
-            return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
-        }
-        MPFConfigRetriever configRetriever = MPFConfigRetriever.getInstance();
-
-        return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
-                .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
-                .flatMapCompletable(messageService -> {
-                    String messageServiceType = messageService.getMessageServiceType();
-                    if (PropertiesUtils.isLocal()
-                            || DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
-                            || ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        return Completable.complete();
-                    } else {
-
-                        if (NOTIFICATION_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                            String errMsg = "decider message can't send message to notification message service, "
-                                    + "please use facts";
-                            return Completable.error(new MPFBadRequestException(errMsg));
-                        } else {
-                            String errMsg = String.format("Invalid message service type: %s", messageServiceType);
-                            return Completable.error(new MPFInternalServerErrorException(errMsg));
-                        }
-                    }
-                });
-    }
-
-    /**
-     * Validate start message processing request
-     *
-     * @param messageType    - message type
-     * @param messageService - destination message service
-     * @param payload        - payload
-     * @return Completable
-     */
-    public static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
-                                                                    TLObject payload) {
-
-        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService)) {
-            String errMsg = String.format("Empty messageType: %s or messageService: %s", messageType, messageService);
-            return Completable.error(new MPFBadRequestException(errMsg));
-        } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("empty payload"));
-        }
-
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
-                .flatMapCompletable(existedMessageService -> {
-                    String messageServiceType = existedMessageService.getMessageServiceType();
-                    if (!PropertiesUtils.isLocal()
-                            && !DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        String errMsg = String.format("Message service to start message processing: %s is not valid, "
-                                + "should be decider message service", messageServiceType);
-                        return Completable.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        return Completable.complete();
-                    }
-                });
     }
 
     public static boolean isErrorMessageType(String messageType, String appName) {

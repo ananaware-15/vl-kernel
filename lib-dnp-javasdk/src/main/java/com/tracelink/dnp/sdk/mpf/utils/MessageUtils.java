@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -61,6 +62,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -930,6 +932,27 @@ public class MessageUtils {
         if (null != messageOptions.getHeadersOverride()
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
+        }
+    }
+
+
+
+    /**
+     * Populate the retry configuration with default values if none are specified.
+     *
+     * @param messageOptions message options object to set defaults on
+     */
+    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (null == messageOptions.getRetrialConfiguration()) {
+            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
+        }
+        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         }
     }
 

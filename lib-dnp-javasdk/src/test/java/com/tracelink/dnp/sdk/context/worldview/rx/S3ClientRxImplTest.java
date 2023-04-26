@@ -32,21 +32,19 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -110,7 +108,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     static String partnerNodeId = "partnerNodeId";
     static String processNetworkId = "processNetworkId";
 
-    private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock;
@@ -130,9 +127,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
      */
     @BeforeClass
     public static void createS3ClientUnderTest() throws Exception {
-        registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);

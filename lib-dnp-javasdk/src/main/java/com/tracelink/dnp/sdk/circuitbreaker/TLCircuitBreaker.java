@@ -11,6 +11,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnFailureRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnSlowCallRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -51,6 +55,7 @@ public class TLCircuitBreaker implements Closeable {
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
     private final AtomicReference<ScheduledFuture<?>> autoTransition = new AtomicReference<>();
     private final TLCircuitBreakerMetrics circuitBreakerMetrics;
+    private boolean isClosed = false;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -72,8 +77,10 @@ public class TLCircuitBreaker implements Closeable {
         // Setup metrics
         String metricDisplayName = getMetricsDisplayName();
         logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getMetricRegistry(),
-                builder.getType(), metricDisplayName);
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
+                builder.getMetricRegistry(), metricDisplayName);
+
+        setupEventPublisherLogs(builder.getName());
 
         long waitDuration = builder.getConfig().getMaxWaitDurationInHalfOpenStateMs();
         if (waitDuration > 0) {
@@ -94,7 +101,18 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void close() {
         circuitBreaker.reset();
+        circuitBreakerMetrics.close();
         closeCallback.accept(this);
+        isClosed = true;
+    }
+
+    /**
+     * Get whether the circuit breaker has been closed.
+     *
+     * @return True if closed; false otherwise
+     */
+    public boolean isClosed() {
+        return isClosed;
     }
 
     /**
@@ -252,6 +270,19 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onSuccess(long duration, TimeUnit durationUnit) {
         circuitBreaker.onSuccess(duration, durationUnit);
+        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+    }
+
+    /**
+     * Records a successful call with a result.
+     *
+     * @param duration     - The elapsed time duration of the call
+     * @param durationUnit - The duration unit
+     * @param result       - The call result
+     */
+    public void onResult(long duration, TimeUnit durationUnit, Object result) {
+        circuitBreaker.onResult(duration, durationUnit, result);
+        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
     }
 
     /**
@@ -263,6 +294,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onError(long duration, TimeUnit durationUnit, Throwable throwable) {
         circuitBreaker.onError(duration, durationUnit, throwable);
+        circuitBreakerMetrics.recordError(duration, durationUnit);
     }
 
     /**
@@ -294,6 +326,13 @@ public class TLCircuitBreaker implements Closeable {
      */
     protected CircuitBreaker createCircuitBreaker(String name, CircuitBreakerConfig.Builder configBuilder) {
         return CircuitBreaker.of(name, configBuilder.build());
+    }
+
+    private void setupEventPublisherLogs(String breakerName) {
+        circuitBreaker.getEventPublisher()
+                .onStateTransition(event -> logger.info(formatEvent(breakerName, event)))
+                .onFailureRateExceeded(event -> logger.warn(formatEvent(breakerName, event)))
+                .onSlowCallRateExceeded(event -> logger.warn(formatEvent(breakerName, event)));
     }
 
     private void setupAutoTransition(long waitDuration) {
@@ -371,13 +410,9 @@ public class TLCircuitBreaker implements Closeable {
         long duration = circuitBreaker.getCurrentTimestamp() - start;
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
-            circuitBreaker.onResult(duration, durationUnit, result);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordSuccess(duration, durationUnit));
+            onResult(duration, durationUnit, result);
         } else {
-            circuitBreaker.onError(duration, durationUnit, error);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordError(duration, durationUnit));
+            onError(duration, durationUnit, error);
         }
     }
 
@@ -409,5 +444,24 @@ public class TLCircuitBreaker implements Closeable {
         } else {
             return name;
         }
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnStateTransitionEvent event) {
+        return formatEventBase(breakerName, event)
+                + event.getStateTransition().getFromState().name()
+                + " -> "
+                + event.getStateTransition().getToState().name();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnFailureRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getFailureRate();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnSlowCallRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getSlowCallRate();
+    }
+
+    private static String formatEventBase(String breakerName, CircuitBreakerEvent event) {
+        return String.format("Circuit Breaker Event %s [%s] : ", event.getEventType().name(), breakerName);
     }
 }

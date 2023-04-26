@@ -79,6 +79,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -473,9 +474,11 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty())
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
-                                false, new EventClientHolder())));
+                                Optional.empty(),
+                                new AdminMessageOptions()
+                                        .withDestinationRegion(factHolder.getDestinationRegion()))
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
+                                false, new EventClientHolder(context))));
     }
 
     /**
@@ -502,11 +505,16 @@ public class MessageClientBase {
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
-                        requestHolder.getMessageFlowState())))
+                                requestHolder.getMessageFlowState())))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
-                        // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
-                        .flatMap(s3Client -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
-                                message, mpfs3Helper, s3Client))
+                        .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
+                                        new EventClientHolder(context))
+                                        .flatMap(intermideateMessage -> isForwardingOutboundMessage(intermideateMessage)
+                                                ? Single.just(intermideateMessage)
+                                                : createOutboundMessageIfNeeded(intermideateMessage, s3Client, false)
+                                                .flatMap(outboundMessage -> RequestMessageUtils
+                                                        .updateChildListForRequestCreatedFromTimer(logger, message,
+                                                                mpfs3Helper, s3Client, outboundMessage))))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
                                     + message.getMessageProcessingId(), err);
@@ -901,10 +909,7 @@ public class MessageClientBase {
      */
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
-        return (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                ? MessageUtils.getNestedPayloadToUpdateForMessage(message.getPayload(),
-                message.getPayloadSchemaName())
-                : MessageUtils.getPayloadToUpdateForOutgoingMessage(message))
+        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
@@ -919,12 +924,8 @@ public class MessageClientBase {
                                     message, clientRx, logger);
                         }))
                 .flatMap(updatedInnerPayload ->
-                        (message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE
-                                ? MessageUtils.updateNestedPayloadForMessage(message.getPayload(),
-                                message.getPayloadSchemaName(), updatedInnerPayload)
-                                : MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload)
-                                .toSingle())
-                                .map(message::withPayload));
+                        MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedInnerPayload))
+                .map(message::withPayload);
     }
 
     /**

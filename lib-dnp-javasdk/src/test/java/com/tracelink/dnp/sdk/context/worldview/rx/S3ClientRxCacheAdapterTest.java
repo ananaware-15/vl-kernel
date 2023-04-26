@@ -7,25 +7,15 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
-import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,10 +27,6 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class})
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class S3ClientRxCacheAdapterTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(S3ClientRxCacheAdapterTest.class);
@@ -74,12 +60,7 @@ public class S3ClientRxCacheAdapterTest {
     @Before
     public void before() {
         memcachedClientRx = mock(MemcachedClientRxImpl.class);
-        PowerMockito.mockStatic(BackendRegistries.class);
-        SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(simpleMeterRegistry);
-
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext), "registry", simpleMeterRegistry);
+        TestUtils.setupMicrometerMetrics();
 
         //create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);

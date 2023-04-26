@@ -83,7 +83,7 @@ public class DnpPolicyClientRxImplTest extends ContextTestHelper {
                 .put("result", JsonObject.fromJson(opaResponse).get());
 
         PowerMockito.mockStatic(CircuitBreakerProxy.class);
-        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any()))
+        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
         WebClient webClient = TLOpaClientImplTest.createMockedWebClient();

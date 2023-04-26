@@ -6,6 +6,7 @@ public class TLCircuitBreakerProxyProviderImpl implements TLCircuitBreakerProxyP
 
     @Override
     public <T> T newProxyInstance(T target, Class<T> targetInterface) {
-        return CircuitBreakerProxy.newProxyInstance(target, targetInterface);
+        String name = targetInterface.getSimpleName().replace("Client", "").toLowerCase();
+        return CircuitBreakerProxy.newProxyInstance(target, targetInterface, name);
     }
 }

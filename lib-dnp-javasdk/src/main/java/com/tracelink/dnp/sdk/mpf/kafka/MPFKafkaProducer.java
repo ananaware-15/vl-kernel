@@ -62,7 +62,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     public static synchronized void init(Vertx vertx, ModuleContext moduleContext) {
         if (!initialized) {
             var producer = new MPFKafkaProducer(vertx, moduleContext);
-            kafkaProducerInstance = CircuitBreakerProxy.newProxyInstance(producer, TLKafkaProducer.class);
+            kafkaProducerInstance =
+                    CircuitBreakerProxy.newProxyInstance(producer, TLKafkaProducer.class, "kafka.producer");
             initialized = true;
         }
     }

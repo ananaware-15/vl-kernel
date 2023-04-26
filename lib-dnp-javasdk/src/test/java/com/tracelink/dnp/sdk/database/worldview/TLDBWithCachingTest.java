@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -36,27 +37,17 @@ import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,10 +75,6 @@ import static org.mockito.Mockito.when;
  * Class was created as a testing utility, for running against a real memcached instance and tldb instance running
  * locally. Not all tldbDelegator methods exercised. Additional calls can be added as needed.
  */
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class})
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
 
@@ -127,16 +114,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         memcachedClientRx = buildMemcachedClient(wvCacheConfigurationSettings);
 
-        //BackendRegistries.getDefaultNow() is called by TLDBCacheMetricRegistry
-        //during construction. Need to ensure it returns a valid MeterRegistry or
-        //else a NoopMeterRegistry is returned - and metrics wont be collected.
-        PowerMockito.mockStatic(BackendRegistries.class);
-        SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(simpleMeterRegistry);
-
-        //make sure the MeterRegistry inside DefaultMetricRegistry instance is reset before each test.
-        //otherwise, counts will be cumulative for all tests.
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext), "registry", simpleMeterRegistry);
+        TestUtils.setupMicrometerMetrics();
 
         //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);

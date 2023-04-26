@@ -77,13 +77,14 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).flatMap(rec -> {
-            if (tracker.size() > TRACKER_PAUSE_SIZE) {
-                contextLogger.debug("MPF_BATCH: Pausing the message consumption");
-                return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
-            }
+        }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
+                .flatMap(isPaused -> {
+                        if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
+                            contextLogger.debug("MPF_BATCH: Pausing the message consumption");
+                            return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
+                        }
             return Single.just(rec);
-        });
+        }));
     }
 
     /**

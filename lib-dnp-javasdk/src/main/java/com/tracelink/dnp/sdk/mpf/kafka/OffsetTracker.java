@@ -290,13 +290,14 @@ public class OffsetTracker {
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
-                .andThen(Completable.fromCallable(() -> {
-                    if (tracker.size() <= TRACKER_RESUME_SIZE) {
-                        contextLogger.debug("MPF_BATCH: Resuming the message consumption");
-                        return kafkaConsumer.resumeMessageConsumption().subscribe();
-                    } else {
-                        return Completable.complete();
-                    }
+                .andThen(kafkaConsumer.isMessageConsumptionPaused()
+                        .flatMapCompletable(isPaused -> {
+                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused) {
+                                contextLogger.debug("MPF_BATCH: Resuming the message consumption");
+                                return kafkaConsumer.resumeMessageConsumption();
+                            } else {
+                                return Completable.complete();
+                            }
                 }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {

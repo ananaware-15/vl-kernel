@@ -179,6 +179,7 @@ public class GraalEngine {
                 .allowBufferAccess(true)
                 .allowListAccess(true)
                 .allowMapAccess(true)
+                .allowAccessInheritance(true)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,

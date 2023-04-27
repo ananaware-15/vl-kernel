@@ -863,7 +863,7 @@ public class MPFS3Helper {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .map(currentRegion -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message,
                         currentRegion.orElse(message.getOriginatingTLRegion())))
-                .flatMapCompletable(isMultiRegion -> getURIFromURL(currentFieldValue).toSingle()
+                .flatMapCompletable(isMultiRegion -> Single.fromCallable(() -> getURIFromURL(currentFieldValue))
                         .flatMapCompletable(uri -> {
                             boolean isStaticMpfS3 = isStaticMPFS3Location(uri);
                             boolean isUri = !isUrl(currentFieldValue);
@@ -1009,18 +1009,16 @@ public class MPFS3Helper {
                         Object currentField = payload.get(fieldNames.get(0));
                         if (currentField instanceof String) {
                             String currentUrlFieldValue = String.valueOf(currentField);
-                            return getURIFromURL(currentUrlFieldValue).toSingle()
-                                    .flatMapCompletable(currentUri -> {
-                                        if (isMPFS3Location(currentUri)) {
-                                            return generatePreSignedUrlAndUpdatePayloadField(fieldNames, payload,
-                                                    payloadSchemaName, currentUri, mpfs3Client);
-                                        } else {
-                                            contextLogger.debug(() -> "Field: ["
-                                                    + fieldNames.get(0)
-                                                    + "] found, but does not contain MPF S3 URI, ignoring.");
-                                            return Completable.complete();
-                                        }
-                                    });
+                            String currentUri = getURIFromURL(currentUrlFieldValue);
+                            if (isMPFS3Location(currentUri)) {
+                                return generatePreSignedUrlAndUpdatePayloadField(fieldNames, payload,
+                                        payloadSchemaName, currentUri, mpfs3Client);
+                            } else {
+                                contextLogger.debug(() -> "Field: ["
+                                        + fieldNames.get(0)
+                                        + "] found, but does not contain MPF S3 URI, ignoring.");
+                                return Completable.complete();
+                            }
                         } else {
                             // Not string, check if further traversing is needed
                             if (currentField != null && fieldNames.size() > 1) {
@@ -1120,14 +1118,15 @@ public class MPFS3Helper {
      * @param presignedUrl Pre-signed URL to get the URI for.
      * @return URI for object referenced by URL.
      */
-    private Try<String> getURIFromURL(String presignedUrl) {
+    private String getURIFromURL(String presignedUrl) {
         return Try.ofNullable(presignedUrl)
                 .mapTry(URL::new)
                 // strip leading '/' from path
                 .mapTry(url -> url.toURI().getPath().substring(1))
                 .orElse(() -> Try.success(presignedUrl)
                         .mapTry(url -> new URI(url))
-                        .map(URI::getPath));
+                        .map(URI::getPath))
+                .orElse(presignedUrl);
     }
 
     /**

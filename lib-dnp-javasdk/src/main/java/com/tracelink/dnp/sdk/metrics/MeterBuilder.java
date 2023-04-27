@@ -1,0 +1,50 @@
+package com.tracelink.dnp.sdk.metrics;
+
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.Timer;
+
+import java.time.Duration;
+
+public class MeterBuilder {
+
+    private static final double[] PUBLISH_PERCENTILES = {0.25, 0.50, 0.75, 0.90, 0.95, 0.99};
+    private static final Duration MAX_TIMER_VALUE = Duration.ofMinutes(5);
+    private static final Duration EXPIRY = Duration.ofMinutes(30);
+
+    /**
+     * Build a DistributionSummary meter.
+     *
+     * @param registry - Meter registry
+     * @param name     - Meter name
+     * @param tags     - Meter tags
+     * @return DistributionSummary meter
+     */
+    public static DistributionSummary buildSummary(MeterRegistry registry, String name, Iterable<Tag> tags) {
+        return DistributionSummary.builder(name)
+                .tags(tags)
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .publishPercentileHistogram()
+                .distributionStatisticExpiry(EXPIRY)
+                .register(registry);
+    }
+
+    /**
+     * Build a Timer meter.
+     *
+     * @param registry - Meter registry
+     * @param name     - Meter name
+     * @param tags     - Meter tags
+     * @return Timer meter
+     */
+    public static Timer buildTimer(MeterRegistry registry, String name, Iterable<Tag> tags) {
+        return Timer.builder(name)
+                .tags(tags)
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .publishPercentileHistogram()
+                .maximumExpectedValue(MAX_TIMER_VALUE)
+                .distributionStatisticExpiry(EXPIRY)
+                .register(registry);
+    }
+}

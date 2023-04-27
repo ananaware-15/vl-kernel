@@ -101,7 +101,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -598,7 +601,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> (value.size() == 2));
+                .assertValue(value -> (value.size() == 2))
+                .assertValue(value -> ((Message) value.get(1)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE));
     }
 
     @Test
@@ -623,7 +628,76 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> (value.size() == 1));
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE));
+    }
+
+    @Test
+    public void timerMessageWithDestinationRegionCreateTest() {
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        timerMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+        timerMessage.setPayload(new MessagePayload());
+        timerMessage.setMessageOptions(new AdminMessageOptions().withDestinationRegion(OTHER_REGION));
+        List<TLTimerMessageV2> timerList = new ArrayList<>();
+        timerList.add(timerMessage);
+
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setTimerList(timerList);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> OTHER_REGION.equals(
+                        decodeSubmitTimerPayloadV2(((Message) value.get(0)).getPayload()).getData().getRegion()));
+    }
+
+    @Test
+    public void timerMessageWithMessageFlowCreateTest() {
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        timerMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+        timerMessage.setPayload(new MessagePayload());
+        List<TLTimerMessageV2> timerList = new ArrayList<>();
+        timerList.add(timerMessage);
+
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setTimerList(timerList);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withCurrentBaseState("baseState"));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> "baseState".equals(decodeSubmitTimerPayloadV2(((Message) value.get(0)).getPayload()).getData()
+                        .getMessageFlowStatus().getCurrentBaseState()));
     }
 
     @Test

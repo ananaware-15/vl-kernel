@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
@@ -100,7 +101,8 @@ public class TLDefaultMpfErrorHandler implements
                 waitIntervalSecs);
         String initiatingProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
         dnpContextRx.log().debug("initiatingProcessNetworkId {}", initiatingProcessNetworkId);
-        MessageOptions messageOptions = new MessageOptions()
+        MessageOptions messageOptions = new AdminMessageOptions()
+                .withDestinationRegion(message.getPayloadWrapper().getOriginatingTLRegion())
                 .withRetrialConfiguration(retrialConfiguration);
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()

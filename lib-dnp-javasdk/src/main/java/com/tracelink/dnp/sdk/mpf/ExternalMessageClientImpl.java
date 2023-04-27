@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -76,6 +77,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
+        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
         this.presignedS3MessageTimer = new MetricRegistry().timer("multiregion.get.presigned.message");
     }

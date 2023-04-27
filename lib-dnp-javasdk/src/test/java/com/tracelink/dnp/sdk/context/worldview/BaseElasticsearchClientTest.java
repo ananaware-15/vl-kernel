@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -30,8 +31,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -149,8 +148,7 @@ public class BaseElasticsearchClientTest {
                 contextLogger
         );
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =

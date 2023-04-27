@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
@@ -140,6 +141,30 @@ public class DnpContextJs implements TLContext {
 
     public JsWrapper getJsWrapper() {
         return jsWrapper;
+    }
+
+    @JsFunction(description = "Create a new context as a child of the current context.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = DnpContextJs.class,
+                    description = "New child context."))
+    @HostAccess.Export
+    public DnpContextJs createChildContext() {
+        return new DnpContextJs(this, logger.createChildLogger());
+    }
+
+    @JsFunction(description = "Create a new context as a child of the current context.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "childName",
+                            description = "Name of the child")
+            },
+            returnType = @JsReturnType(
+                    type = DnpContextJs.class,
+                    description = "New child context."))
+    @HostAccess.Export
+    public DnpContextJs createChildContext(String childName) {
+        return new DnpContextJs(this, logger.createChildLogger(childName));
     }
 
     @JsFunction(description = "Retrieves the Configuration client.",

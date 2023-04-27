@@ -12,9 +12,12 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -26,7 +29,9 @@ import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -74,6 +79,13 @@ public class EventClientImplTest {
     @Mock
     private ContextLogger logger;
 
+    private ModuleContext moduleContext;
+
+    @BeforeClass
+    public static void beforeAll() {
+        TestUtils.setupMicrometerMetrics();
+    }
+
     @Before
     public void beforeEach() {
         eventBus = mock(EventBus.class);
@@ -93,7 +105,14 @@ public class EventClientImplTest {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
+        moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         setupThreading();
+    }
+
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -143,6 +162,7 @@ public class EventClientImplTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withHeader(header);
         EventClient eventClient = createClient(ctxBuilder);
@@ -327,6 +347,7 @@ public class EventClientImplTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withHeader(header);
         return createClient(ctxBuilder);

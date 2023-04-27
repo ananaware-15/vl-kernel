@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
+import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
@@ -17,17 +18,15 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameForRetry;
 
 /**
  * Default Message Error Handler Implementation.
@@ -102,7 +101,8 @@ public class TLDefaultMpfErrorHandler implements
                 waitIntervalSecs);
         String initiatingProcessNetworkId = message.getPayload().getData().getProcessNetworkId();
         dnpContextRx.log().debug("initiatingProcessNetworkId {}", initiatingProcessNetworkId);
-        MessageOptions messageOptions = new MessageOptions()
+        MessageOptions messageOptions = new AdminMessageOptions()
+                .withDestinationRegion(message.getPayloadWrapper().getOriginatingTLRegion())
                 .withRetrialConfiguration(retrialConfiguration);
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
@@ -113,7 +113,7 @@ public class TLDefaultMpfErrorHandler implements
                 .withMsUntilExecute(waitIntervalSecs * 1000)
                 .withMessageOptions(messageOptions)
                 .withRecurInterval(0)
-                .withTimerName(createTimerName(message.getMessageProcessingId()))
+                .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
                 .withMessageService(message.getPayload().getData().getInitiatingMessageService())
                 .withMessageType(initiatingMessageType);
 
@@ -144,26 +144,5 @@ public class TLDefaultMpfErrorHandler implements
                 .map(args -> args.getKey() + ":" + args.getValue())
                 .collect(Collectors.toList());
         return new MPFException(Json.encode(errorArgs).orElse(errorArgs.toString()), errorCode);
-    }
-
-    /**
-     * Create name of timer for retrying a failed request message, using message processing id for uniqueness.
-     *
-     * @param messageProcessingId Message processing id of error message for which the timer is being created.
-     * @return Name to use for timer to retry failed request message.
-     */
-    private String createTimerName(String messageProcessingId) {
-        // This regex will get all the characters after the first colon
-        // For example mpf-test:negative-decider-messageService-PROCESS-14b4fed0-e280-11ec-8b73-3763639a2dd2
-        // the "mpf-test:" will be trimmed since colons are illegal characters for timer names
-        Pattern pattern = Pattern.compile("^.*:(.*)");
-        Matcher matcher = pattern.matcher(messageProcessingId);
-        String timerName;
-        if (matcher.find()) {
-            timerName = matcher.group(1);
-        } else {
-            timerName = DnpUtils.uuid();
-        }
-        return timerName;
     }
 }

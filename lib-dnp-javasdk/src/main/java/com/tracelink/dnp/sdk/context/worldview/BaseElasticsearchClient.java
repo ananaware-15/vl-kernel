@@ -62,6 +62,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -72,7 +73,7 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
-    private Map<String, Boolean> responseMap = new HashMap<>();
+    private Map<String, Boolean> responseMap = new ConcurrentHashMap<>();
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -866,18 +867,18 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return boolean
      */
     protected Boolean isImmediateParentFieldNested(String absoluteFieldPath) {
+        String[] field = absoluteFieldPath.split("[.]");
         String fieldToSearch = absoluteFieldPath.replace("."
-                + absoluteFieldPath.split("[.]")[absoluteFieldPath.split("[.]").length - 1], "");
+                + field[field.length - 1], "");
 
         if (responseMap.containsKey(fieldToSearch)) {
             contextLogger.debug("Response returned directly from the request level map.");
             return responseMap.get(fieldToSearch);
         } else {
             contextLogger.debug("Response returned after processing the es mapping.");
-            Map<String, Object> esMapping = getEsMappingForSchemaId(absoluteFieldPath);
-            List<String> keysToSearch = new ArrayList<>(esMapping.keySet());
-            for (String key : keysToSearch) {
-                responseMap = requestLevelMap(esMapping, key, responseMap, absoluteFieldPath.split("[.]")[0]);
+            Map<String, Object> esMapping = getEsMappingForSchemaId(field[0]);
+            for (String key : esMapping.keySet()) {
+                requestLevelMap(esMapping, key, field[0]);
             }
             return responseMap.getOrDefault(fieldToSearch, false);
         }
@@ -887,57 +888,60 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * Returns as map with field type and corresponding boolean result if it contains nested field or not
      * @param esMapping esMapping
      * @param key key
-     * @param resultMap resultMap
      * @param parent parent
      * @return map containing field type and corresponding boolean result
      */
-    protected Map<String, Boolean> requestLevelMap(Map<String, Object> esMapping,
+    protected void requestLevelMap(Map<String, Object> esMapping,
                                                    String key,
-                                                   Map<String, Boolean> resultMap,
                                                    String parent) {
-        Map<String, Object> map = new HashMap<>();
-        map = (Map<String, Object>) esMapping.get(key);
+        parent = parent + "." + key;
+        Map<String, Object> map = (Map<String, Object>) esMapping.get(key);
         if (map.containsKey("type") && map.containsKey("properties")) {
-            resultMap.put(parent + "." + key, map.get("type").equals("nested") ? true : false);
+            responseMap.put(parent, map.get("type").equals("nested"));
             esMapping = (Map<String, Object>) map.get("properties");
-            parent = parent + "." + key;
             List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
             for (String key1 : keysToSearch1) {
-                requestLevelMap(esMapping, key1, resultMap, parent);
+                requestLevelMap(esMapping, key1, parent);
             }
         } else if (map.containsKey("type")) {
-            resultMap.put(parent + "." + key, map.get("type").equals("nested") ? true : false);
+            responseMap.put(parent, map.get("type").equals("nested"));
             map.remove(key);
         } else {
             if (map.containsKey("properties")) {
-                resultMap.put(parent + "." + key, false);
+                responseMap.put(parent, false);
                 esMapping = (Map<String, Object>) map.get("properties");
-                List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
-                parent = parent + "." + key;
-                for (String key1 : keysToSearch1) {
-                    requestLevelMap(esMapping, key1, resultMap, parent);
+                for (String key1 : esMapping.keySet()) {
+                    requestLevelMap(esMapping, key1, parent);
                 }
             }
         }
-        return resultMap;
     }
 
 
     /**
      * Gets a schema mapping from schema repo
-     * @param absoluteFieldPath absoluteFieldPath
+     * @param schemaId schemaId
      * @return map
      */
-    protected Map<String, Object> getEsMappingForSchemaId(String absoluteFieldPath) {
-        String appName = absoluteFieldPath.split("[.]")[0].split(":")[0];
-        String schemaId = absoluteFieldPath.split("[.]")[0];
+    protected Map<String, Object> getEsMappingForSchemaId(String schemaId) {
+        String appName = schemaId.split(":")[0];
+
         List<String> esMappings = SchemasRepo.getInstance(null, contextLogger).getESMappingsForApp(appName);
 
         return esMappings
                 .stream()
-                .map((esMapping) -> JsonObject.fromJson(esMapping).get())
-                .filter((esMapping) -> esMapping.getJsonObject("properties").containsKey(schemaId))
+                .map(JsonObject::fromJson)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .filter((esMapping) -> {
+                    if (esMapping != null) {
+                        return esMapping.getJsonObject("properties").containsKey(schemaId);
+                    } else {
+                        return false;
+                    }
+                })
                 .map(mapping -> mapping.getJsonObject("properties").getJsonObject(schemaId)
-                        .getJsonObject("properties").getMap()).limit(1).findFirst().orElse(new HashMap<>());
+                .getJsonObject("properties").getMap())
+                .limit(1).findFirst().orElse(new HashMap<>());
     }
 }

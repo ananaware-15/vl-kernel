@@ -64,10 +64,11 @@ public class JsQueryObject {
         }
         if (json.containsKey(QUERY)
                 && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
-            throw new BadRequestException("Either Query OR QueryStringQuery / NestedQueries can be exist.");
-        } else if(json.containsKey(SCHEMAID) && !(json.getValue(SCHEMAID) instanceof String)){
+            throw new BadRequestException(
+                    "Either Query OR QueryStringQuery / NestedQueries can be exist.");
+        } else if (json.containsKey(SCHEMAID) && !(json.getValue(SCHEMAID) instanceof String)) {
             throw new BadRequestException("SchemaId is a string");
-        } else if(json.containsKey(SCHEMAIDS) && !(json.getValue(SCHEMAIDS) instanceof String[])){
+        } else if (json.containsKey(SCHEMAIDS) && !(json.getValue(SCHEMAIDS) instanceof String[])) {
             throw new BadRequestException("SchemaIds is a array of string");
         } else if (json.containsKey(QUERYSTRINGQUERY) && json.containsKey(NESTEDQUERIES)) {
             builder = QueryObject.builder(json.getString(SCHEMAID),

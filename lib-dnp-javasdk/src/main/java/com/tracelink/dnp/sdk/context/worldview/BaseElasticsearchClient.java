@@ -842,7 +842,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }).andThen(Observable
                 .fromArray(schemaIds)
                 .map((schemaId) -> {
-                    if (schemaId == null || schemaId.trim().length()==0) {
+                    if (schemaId == null || schemaId.trim().length() == 0) {
                         throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
                     }
                     if (schemaValidator.getSchema(schemaId) == null) {

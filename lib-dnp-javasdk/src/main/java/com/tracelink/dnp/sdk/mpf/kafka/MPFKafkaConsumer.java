@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -45,6 +47,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -258,6 +261,44 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return observable disposable
      */
     private Completable poll() {
+        if (FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+                (DnpContextRx) pipelineManager.getTLContext())) {
+            return pollWithBatchProcessing();
+        } else {
+            return pollWithoutBatchProcessing();
+        }
+    }
+
+    private Completable pollWithoutBatchProcessing() {
+        return consumerRecordObservable
+                .buffer(config.getConsumerPollIntervalMs(),
+                        TimeUnit.MILLISECONDS, Schedulers.io(),
+                        config.getConsumerMaxPollRecords())
+                .takeUntil(ign -> shuttingDown)
+                .filter(this::shouldProcessRecords)
+                .doOnNext(records -> pausePartitions())
+                .concatMapCompletable(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record, null),
+                                messageProcessingTimer)
+                                .map(hasProcessed -> record))
+                        // TODO: TLNK-48569 Optimize to process by topic-partition
+                        .toList()
+                        .flatMapCompletable(this::consumerCommit)
+                        .doOnComplete(() -> getLogger().info("Successfully processed and committed {} records",
+                                records.size()))
+                        .doOnEvent(throwable -> {
+                            resumePartition();
+                        }))
+                .onErrorResumeNext(th -> {
+                    getLogger().warn("Error encountered while consuming messages", th);
+                    isProcessing.set(0);
+                    return th instanceof CommitFailedException
+                            ? handleOffsetCommitError(th)
+                            : Completable.complete();
+                });
+    }
+
+    private Completable pollWithBatchProcessing() {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
@@ -277,6 +318,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
+
     }
 
     /**

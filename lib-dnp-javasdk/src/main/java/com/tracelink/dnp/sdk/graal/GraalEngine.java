@@ -221,6 +221,22 @@ public class GraalEngine {
                             return it.hasArrayElements();
                         }, ArrayList::new)
 
+                // Map List<String> to String[]
+                .targetTypeMapping(
+                        List.class,
+                        String[].class, v -> {
+                            boolean result = false;
+                            final Value it = Value.asValue(v);
+                            if (it.hasArrayElements()) {
+                                if (it.getArraySize() > 0 && it.getArrayElement(0).isString()) {
+                                    result = true;
+                                } else if (it.getArraySize() == 0) {
+                                    result = true;
+                                }
+                            }
+                            return result;
+                        }, x -> (String[]) x.toArray(String[]::new))
+
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(
                         List.class,

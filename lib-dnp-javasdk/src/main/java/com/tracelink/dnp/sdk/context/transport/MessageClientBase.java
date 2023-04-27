@@ -72,10 +72,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
@@ -677,13 +679,43 @@ public class MessageClientBase {
      * @param payload            Payload to publish
      * @param msUntilExecute     Time in milliseconds until the timer executes
      * @param timerRecurInterval For recurring messages, how long to wait after an execute to execute the message again
+     * @param messageOptions     Object containing message configuration options
      * @return Completable will indicate successful publishing of message or error
      */
     protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
-                                                 long msUntilExecute, long timerRecurInterval) {
+                                                 long msUntilExecute, long timerRecurInterval,
+                                                 MessageOptions messageOptions) {
         return MessageTimerUtils
-                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval, logger)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval,
+                        messageOptions, logger)
+                .flatMapCompletable(this::sendKafkaMessage)
+                .doOnError(err -> logger.error("Failed to submit message timer", err));
+    }
+
+    /**
+     * Base method for submitting a recurring timer.
+     *
+     * @param timerName          Name of the timer being submitted
+     * @param messageType        Message Type of payload
+     * @param payload            Payload to publish
+     * @param msUntilExecute     Time in milliseconds until the timer executes
+     * @param interval           Interval between timer fires
+     * @param intervalType       TimeUnit of interval
+     * @param messageOptions     Message config options
+     * @return Completable
+     */
+    protected Completable submitRecurringTimerBase(String timerName, String messageType, TLObject payload,
+                                                   long msUntilExecute, int interval, TimeUnit intervalType,
+                                                   MessageOptions messageOptions) {
+        List<TimeUnit> intervalTypeList = Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS);
+        if (!intervalTypeList.contains(intervalType)) {
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval type only supports days, hours and minutes."));
+        } else if (interval < 1) {
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval cannot be less than 1."));
+        }
+        return submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, interval, messageOptions);
     }
 
     @Deprecated

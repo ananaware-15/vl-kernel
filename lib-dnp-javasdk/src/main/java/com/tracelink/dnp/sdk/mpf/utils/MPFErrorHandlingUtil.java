@@ -26,11 +26,13 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArgumen
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Flowable;
@@ -328,7 +330,7 @@ public class MPFErrorHandlingUtil {
         return MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper, mpfS3Client, ModuleCollection.getItem(moduleContext, MetricRegistry.class))
                 .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
                         errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client, messageV2.getContextLogger())
                         .toSingleDefault(outboundMessage));

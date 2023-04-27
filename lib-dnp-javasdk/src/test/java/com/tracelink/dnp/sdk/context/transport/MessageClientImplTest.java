@@ -27,6 +27,7 @@ import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Messa
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -41,7 +42,9 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -183,7 +186,11 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         ModuleContext moduleContext = ModuleContext.builder(config).build();
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
-
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         mpfs3Helper = mock(MPFS3Helper.class);
         S3ClientRx s3ClientRx = mock(S3ClientRx.class);
         Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single

@@ -432,6 +432,7 @@ public class MPFTestBaseHelper {
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
             mpfKafkaProducer = mock(MPFKafkaProducer.class);
+
             Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
             Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
             Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))

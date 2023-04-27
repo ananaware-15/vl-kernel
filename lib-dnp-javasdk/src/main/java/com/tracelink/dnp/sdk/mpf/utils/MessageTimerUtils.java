@@ -115,9 +115,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                       TLTimerMessageV2 timerMessage,
                                                       boolean disableTranslate, ContextLogger logger) {
         return RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)
-                .flatMap(updatedStack -> Json.encode(timerMessage.getPayload()).toSingle()
-                        .flatMap(payloadJson -> createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                translateClient, timerMessage, disableTranslate, logger)));
+                .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
+                                translateClient, timerMessage, disableTranslate, logger));
     }
 
     /**

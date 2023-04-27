@@ -110,9 +110,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectRes
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV1;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.decodeMessageStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -232,13 +232,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 });
         when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
         when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
-
-        try {
-            PowerMockito.doCallRealMethod().when(MPFErrorHandlingUtil.class, "validateSubmitMessageTimerRequest",
-                    anyString(), anyString(), any(TLObject.class), anyLong());
-        } catch (Exception e) {
-            fail("MPFErrorHandlingUtil.validateSubmitMessageTimerRequest mocking failed");
-        }
 
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
@@ -727,7 +720,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE);
+                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE);
     }
 
     @Test
@@ -758,7 +751,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE);
+                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE);
     }
 
     @Test
@@ -1343,15 +1336,15 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> Objects.isNull(((Message) value.get(0)).getMessageService()))
                 .assertValue(value -> CollectionUtils.isEmpty(((Message) value.get(0)).getStack()))
-                .assertValue(value -> ((Message) value.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)))
                         .get(0).getMessageService().equals(DECIDER_MESSAGE_SERVICE_ONE))
-                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)))
+                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)))
                         .get(1).getMessageService().equals(DECIDER_MESSAGE_SERVICE))
-                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0))).size() == 2)
-                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)))
+                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0))).size() == 2)
+                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)))
                         .get(1).getMessageType().equals(DECIDER_RESPONSE_MESSAGE_TYPE))
-                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV1((Message) value.get(0)))
+                .assertValue(value -> decodeMessageStack(MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)))
                         .get(1).getS3VersionId().equals(latestParentVersionId));
         assertEquals(3, updatedMessages.size());
         assertEquals(1, updatedMessages.get(0).getS3Details().getHistory().size());
@@ -1361,7 +1354,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, updatedMessages.get(1).getContextVariables().size());
         assertEquals(contextVariableValue, updatedMessages.get(1).getContextVariables().get(contextVariableKey));
         assertEquals(3, updatedMessages.get(2).getS3Details().getHistory().size());
-        assertEquals(latestParentVersionId, decodeMessageStack(decodeSubmitTimerPayloadV1(updatedMessages.get(2).getS3Details().getHistory().get(2).getPayload()))
+        assertEquals(latestParentVersionId, decodeMessageStack(decodeSubmitTimerPayloadV2(updatedMessages.get(2).getS3Details().getHistory().get(2).getPayload()))
                         .get(1).getS3VersionId());
         assertEquals(1, updatedMessages.get(2).getContextVariables().size());
         assertEquals(contextVariableValue, updatedMessages.get(2).getContextVariables().get(contextVariableKey));

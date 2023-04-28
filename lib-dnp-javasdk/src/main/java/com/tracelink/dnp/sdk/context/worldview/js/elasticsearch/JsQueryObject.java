@@ -39,6 +39,7 @@ public class JsQueryObject {
     private String[] includeFields;
     private String[] excludeFields;
     static final String QUERYSTRINGQUERY = "queryStringQuery";
+    static final String NESTEDQUERY = "nestedQuery";
     static final String NESTEDQUERIES = "nestedQueries";
     static final String SCHEMAIDS = "schemaIds";
     static final String SCHEMAID = "schemaId";

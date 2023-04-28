@@ -557,6 +557,7 @@ public abstract class TLDBClientBase {
                                 pipelineRequestContextPack.getPipelineRequestContextList()
                                         .add(pipelineRequestContext);
                             }
+
                         }
                     }
                     return Single.just(pipelineRequestContextPack);

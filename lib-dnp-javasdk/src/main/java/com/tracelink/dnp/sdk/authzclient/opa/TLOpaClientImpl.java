@@ -37,7 +37,8 @@ public class TLOpaClientImpl implements TLOpaClient {
     @Override
     public Single<Boolean> isOpaReady() {
         return getPolicy("evaluator.rego")
-                .map(response -> response.containsKey("result"));
+                .map(response -> response.containsKey("result"))
+                .onErrorReturnItem(false);
     }
 
     /**

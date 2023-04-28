@@ -1598,7 +1598,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .map(response -> response.getValueForField("VersionId", String.class).orElse("non-versioned"))
                     .flatMapSingle(versionId -> {
                         if (versionId.equals("non-versioned")) {
-                            contextLogger.info("versionId is null,skipping, keyRelative: {}, s3TypeEnum: {}",keyRelative, s3TypeEnum);
+                            contextLogger
+                                    .info("versionId is null,skipping, keyRelative: {}, s3TypeEnum: {}",
+                                            keyRelative, s3TypeEnum);
                             return Single.just("");
                         }
                         S3PresignedToGetRequest request = S3PresignedToGetRequest

@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
@@ -57,6 +58,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -712,9 +714,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper, mpfS3Client))
+                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                    mpfS3Helper, mpfS3Client,
+                                ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

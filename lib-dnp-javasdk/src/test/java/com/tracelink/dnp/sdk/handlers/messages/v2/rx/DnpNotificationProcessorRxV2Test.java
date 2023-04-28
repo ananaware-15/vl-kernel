@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -46,9 +47,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -97,6 +100,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -138,8 +142,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
     private static MPFS3Client mpfS3Client;
-    private TransportClientRx transportClient;
-    private EventClientRx eventClient;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
 
@@ -167,6 +169,11 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         init();
     }
 
@@ -870,9 +877,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(),
-                        "message-service-manager:submit-message-timer:v2"))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
-                        "message-service-manager:submit-message-timer:v3"))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> OTHER_REGION.equals(

@@ -19,9 +19,9 @@
     <!--In modules section, we define what modules to build when building this aggregate pom, making it a multi-module project-->
 
     <properties>
-        <graalvm.version>22.3.1</graalvm.version>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
+        <graalvm.version>22.3.1</graalvm.version>
     </properties>
 
     <modules>

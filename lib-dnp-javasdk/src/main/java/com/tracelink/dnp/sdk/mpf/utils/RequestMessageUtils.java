@@ -46,6 +46,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
@@ -575,25 +576,6 @@ public class RequestMessageUtils {
                     Completable.error(new MPFRetryableException(INVALID_ORIGINATING_REGION_FOR_REQUEST));
         }
         return validationCompletable;
-    }
-
-    /**
-     * Populate the retry configuration with default values if none are specified.
-     *
-     * @param messageOptions message options object to set defaults on
-     */
-    private static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
-        if (null == messageOptions.getRetrialConfiguration()) {
-            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
-        }
-        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
     }
 
     /**

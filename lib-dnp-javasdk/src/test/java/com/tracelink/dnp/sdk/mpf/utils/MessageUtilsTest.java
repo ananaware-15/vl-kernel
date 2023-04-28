@@ -23,13 +23,14 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
@@ -47,6 +48,8 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
@@ -261,6 +264,11 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
     @Test
     public void testTimerPublishFact() {
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withOwnerId("OwnerPerson")
                 .withAppName("TestApp")
@@ -510,7 +518,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV1.class)
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV2.class)
                         .getData().getPayload().equals(updatedPayload));
     }
 

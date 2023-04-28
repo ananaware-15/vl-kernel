@@ -5,9 +5,9 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
-import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -65,6 +65,12 @@ public class DefaultMetricRegistryTest {
                 .build();
     }
 
+    @After
+    public void afterEach() {
+        DefaultMetricRegistry.instance(moduleContext).removeAll();
+    }
+
+
     @Test
     public void nameAndTagsTest() {
         DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -106,5 +112,28 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
+    }
+
+    @Test
+    public void testRemoveAll() {
+        DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
+
+        String metricName1 = "testRemoveAll1";
+        String metricName2 = "testRemoveAll2";
+
+        // Add a couple metrics
+        defaultMetricRegistry.counter(DefaultMetricRegistryTest.class, metricName1);
+        defaultMetricRegistry.counter(DefaultMetricRegistryTest.class, metricName2);
+
+        // Metric should be present
+        List<Meter> meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(2));
+
+        // Remove all metrics from registry
+        defaultMetricRegistry.removeAll();
+
+        // Ensure all metrics are removed from registry
+        meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(0));
     }
 }

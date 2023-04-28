@@ -289,7 +289,7 @@ public class OffsetTracker {
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
                 .andThen(kafkaConsumer.isMessageConsumptionPaused()
                         .flatMapCompletable(isPaused -> {
-                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused) {
+                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused && !kafkaConsumer.isShuttingDown()) {
                                 contextLogger.debug("MPF_BATCH: Resuming the message consumption");
                                 return kafkaConsumer.resumeMessageConsumption();
                             } else {

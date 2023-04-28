@@ -453,7 +453,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         //verify(kafkaConsumer, atLeastOnce()).resume();
         //verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class));
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
         verify(kafkaConsumer, never()).rxCommit();
     }
 
@@ -505,10 +505,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        //verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        //verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class));
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
     }
 
@@ -529,10 +529,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        //verify(kafkaConsumer, times(1)).pause();
-        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        //verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class));
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
     }
 
@@ -553,10 +553,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                     assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
                     //verify(kafkaConsumer, never()).rxClose();
                     verify(kafkaConsumer, atLeastOnce()).toObservable();
-                    //verify(kafkaConsumer, times(1)).pause();
-                    verify(kafkaConsumer, never()).resume();
+                    verify(kafkaConsumer, times(1)).pause();
+                    //verify(kafkaConsumer, never()).resume();
                     verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-                    verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class));
+                    verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
                 })
                 .test()
                 .assertResult()
@@ -590,10 +590,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll();
 
         verify(kafkaConsumer, atLeastOnce()).toObservable();
-        //verify(kafkaConsumer, atLeastOnce()).resume();
-        //verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(OffsetTracker.class));
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
         //verify(kafkaConsumerDelegate).commit(anyMap());
     }
 

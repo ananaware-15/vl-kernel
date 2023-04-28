@@ -375,18 +375,6 @@ public class DefaultMetricRegistry implements MetricClient {
      */
     public void removeAll() {
         Search search = Search.in(registry).tags(MANIFEST_ID_TAG_NAME, manifestId, MODULE_NAME_TAG_NAME, moduleName);
-        removeMeters(search.meters());
-    }
-
-    private void removeMeters(Collection<Meter> meters) {
-        meters.forEach(meter -> {
-            Meter.Id meterId = meter.getId();
-            boolean remove = StringUtils.isEmpty(manifestId)
-                    || meterId.getTags().stream()
-                    .anyMatch(tag -> tag.getKey().equals("manifestId") && tag.getValue().equals(manifestId));
-            if (remove) {
-                registry.remove(meterId);
-            }
-        });
+        search.meters().forEach(meter -> registry.remove(meter.getId()));
     }
 }

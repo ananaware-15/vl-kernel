@@ -5,9 +5,9 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
-import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -63,9 +63,13 @@ public class DefaultMetricRegistryTest {
                 .withModuleName(MODULE_NAME)
                 .withManifestId(MANIFEST_ID)
                 .build();
+    }
 
+    @After
+    public void afterEach() {
         DefaultMetricRegistry.instance(moduleContext).removeAll();
     }
+
 
     @Test
     public void nameAndTagsTest() {

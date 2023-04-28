@@ -16,8 +16,8 @@ import java.util.Set;
 public class MPFKafkaConfig {
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
-    private int batchMaxSize = 1000;
-    private int batchIntervalMs = 60000;
+    private int batchMaxSize = 1000; // TODO: TL-5056 Make this value configurable
+    private int batchIntervalMs = 60000; // TODO: TL-5056 Make this value configurable
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;
     private Set<String> topicsToPoll;

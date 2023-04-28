@@ -201,7 +201,8 @@ public class SolutionIdResolver {
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
             logger.error("Solution Id Population in progress");
-            return Single.error(new SolutionIdLookupException("Solution Id Population in progress"));
+            return Single.error(new SolutionIdLookupException("Solution Id Population in progress "
+                    + "please try again later"));
         } else { // Otherwise return empty string, we couldnt find your solution id
             logger.debug("No solution id population in progress. Return empty string");
             return Single.just(EMPTY);

@@ -117,6 +117,8 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param sample  - timer to capture context building metric
      */
     public DnpContextRxImpl(DnpContextBuilder builder, Timer.Sample sample) {
+        Timer.Sample testSample = Timer.start();
+
         this.moduleContext = builder.getModuleContext();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         // Configuration Client
@@ -149,7 +151,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
                 "constructor");
         // Init Metrics
-        sample.stop(contextConstructorTimer);
+        testSample.stop(contextConstructorTimer);
     }
 
     /**
@@ -160,6 +162,8 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param sample  - timer to capture context building metric
      */
     public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger, Timer.Sample sample) {
+        Timer.Sample testSample = Timer.start();
+
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
         this.headers = new HeadersImpl(context.headers, logger);
@@ -182,7 +186,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
                 "constructor");
         validateFields(this);
-        sample.stop(contextConstructorTimer);
+        testSample.stop(contextConstructorTimer);
     }
 
     /**

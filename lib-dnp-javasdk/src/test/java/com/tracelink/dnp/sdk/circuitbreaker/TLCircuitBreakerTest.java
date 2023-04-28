@@ -48,10 +48,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.producer.RecordMetadata;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -123,16 +120,7 @@ public class TLCircuitBreakerTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions().setEnabled(true);
-
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions()
-                .setPrometheusOptions(vertxPrometheusOptions)
-                .setJvmMetricsEnabled(true)
-                .setEnabled(true)
-                .setFactory(new VertxMetricsFactoryImpl());
-
-        BackendRegistries.setupBackend(options);
-
+        TestUtils.setupMicrometerMetrics();
         TestUtils.setupThreading();
         registry = ResourceCircuitBreakerRegistry.getInstance();
         KernelConfigMonitor.notify(createKernelConfig());
@@ -262,7 +250,7 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, "wv.tldb");
         assertThat(client, is(notNullValue()));
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
@@ -675,7 +663,7 @@ public class TLCircuitBreakerTest {
                                     Class<T> targetInterface,
                                     String displayName,
                                     AtomicReference<CircuitBreaker.State> circuitBreakerState) {
-        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface);
+        T client = CircuitBreakerProxy.newProxyInstance(clientImpl, targetInterface, displayName);
         assertThat(client, is(notNullValue()));
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);

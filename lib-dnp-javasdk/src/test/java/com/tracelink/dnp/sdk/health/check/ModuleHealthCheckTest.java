@@ -85,7 +85,7 @@ public class ModuleHealthCheckTest {
     @Test
     public void testConstruct() {
         new ModuleHealthCheck(moduleContext, circuitBreakerRegistry, logger);
-        Mockito.verify(circuitBreaker).onError(anyLong(), any(), any());
+        Mockito.verify(circuitBreaker).onSuccess(anyLong(), any());
     }
 
     @Test

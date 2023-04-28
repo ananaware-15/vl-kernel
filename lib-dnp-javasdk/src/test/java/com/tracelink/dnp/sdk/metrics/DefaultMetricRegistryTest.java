@@ -1,36 +1,27 @@
 package com.tracelink.dnp.sdk.metrics;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
-import io.micrometer.core.instrument.Tags;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({BackendRegistries.class})
 public class DefaultMetricRegistryTest {
 
     private static final String APP_ID = uuid();
@@ -40,16 +31,30 @@ public class DefaultMetricRegistryTest {
     private static final String MANIFEST_ID = uuid();
 
     @Mock
-    private MeterRegistry registry;
+    private MeterRegistry meterRegistry;
 
     private ModuleContext moduleContext;
 
+    @BeforeClass
+    public static void beforeAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + DefaultMetricRegistryTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        TestUtils.setupMicrometerMetrics();
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + DefaultMetricRegistryTest.class.getSimpleName());
+        System.out.println("*************************************************************");
+    }
+
     @Before
     public void beforeEach() {
-        registry = PowerMockito.mock(MeterRegistry.class);
-
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
+        meterRegistry = Mockito.spy(BackendRegistries.getDefaultNow());
 
         moduleContext = ModuleContext.builder()
                 .withApplicationId(APP_ID)
@@ -60,21 +65,25 @@ public class DefaultMetricRegistryTest {
                 .build();
     }
 
+    @After
+    public void afterEach() {
+        DefaultMetricRegistry.instance(moduleContext).removeAll();
+    }
+
+
     @Test
     public void nameAndTagsTest() {
         DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
         defaultMetricRegistry.timer(getClass(), "test", Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
-        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        Mockito.verify(registry).timer(nameCaptor.capture(), tagsCaptor.capture());
+        List<Meter> meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(1));
 
-        String name = nameCaptor.getValue();
-        assertThat(name, is("com.tracelink.dnp.sdk.metrics.DefaultMetricRegistryTest.test"));
+        Meter.Id meterId = meters.get(0).getId();
+        assertThat(meterId.getName(), is("com.tracelink.dnp.sdk.metrics.DefaultMetricRegistryTest.test"));
 
-        Tags tags = tagsCaptor.getValue();
-        assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(7L));
+        List<Tag> tags = meterId.getTags();
+        assertThat(tags.size(), is(7));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -103,5 +112,28 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
+    }
+
+    @Test
+    public void testRemoveAll() {
+        DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
+
+        String metricName1 = "testRemoveAll1";
+        String metricName2 = "testRemoveAll2";
+
+        // Add a couple metrics
+        defaultMetricRegistry.counter(DefaultMetricRegistryTest.class, metricName1);
+        defaultMetricRegistry.counter(DefaultMetricRegistryTest.class, metricName2);
+
+        // Metric should be present
+        List<Meter> meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(2));
+
+        // Remove all metrics from registry
+        defaultMetricRegistry.removeAll();
+
+        // Ensure all metrics are removed from registry
+        meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(0));
     }
 }

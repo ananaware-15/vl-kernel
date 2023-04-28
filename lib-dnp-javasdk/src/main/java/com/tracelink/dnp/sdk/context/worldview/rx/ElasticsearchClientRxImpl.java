@@ -45,6 +45,7 @@ import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
+import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
@@ -372,7 +373,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             // & nested field (dnpUser.phones.phoneNumberType)
             Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays
                     .stream(queryObject.getTypeAheadQuery().getFields())
-                    .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
+                    .collect(Collectors.groupingBy(this::isNestedField));
             for (var entry : isNestedVsFieldListMap.entrySet()) {
                 // To process the nested fields
                 if (entry.getKey()) {
@@ -385,7 +386,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .multiMatchQuery(
                                         queryObject.getTypeAheadQuery().getQuery(),
                                         pathEntry.getValue().toArray(new String[0]))
-                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                                .operator(Operator.AND);
                         NestedQueryBuilder nestedQuery = QueryBuilders
                                 .nestedQuery(pathEntry.getKey(),
                                         multiMatchQueryBuilder, ScoreMode.Max);
@@ -398,7 +400,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
                             queryObject.getTypeAheadQuery().getQuery(),
                             entry.getValue().toArray(new String[0]))
-                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                            .operator(Operator.AND);
                     boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
                     contextLogger.debug("buildTypeAheadQuery : regular query : {}",
                             boolQueryBuilderForTypeAhead);
@@ -592,11 +595,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param absoluteFieldPath : Path to be checked (E.g. dnpUser.phones.phoneNumberType, dnpUser.college)
      * @return boolean : boolean result
      */
-    private static boolean isNestedField(String absoluteFieldPath) {
-        // If absolute path is having more than 2 dots then need to verify further by looking into ES mapping
-        // by checking the nested path type
-        // If it's "nested" then only treat it as nested object otherwise regular field (Top level)
-        return absoluteFieldPath.split("[.]", 0).length > 2;
+    private boolean isNestedField(String absoluteFieldPath) {
+        if (absoluteFieldPath.split("[.]", 0).length > 2) {
+            return isImmediateParentFieldNested(absoluteFieldPath);
+        }
+        return false;
     }
 
     /**

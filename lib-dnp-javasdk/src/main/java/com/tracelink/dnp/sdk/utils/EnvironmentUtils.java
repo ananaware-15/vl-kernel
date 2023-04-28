@@ -29,6 +29,10 @@ public class EnvironmentUtils {
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
                     "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
+    private static final int MESSAGE_STATIC_URL_EXPIRY_MINUTES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATIC_URL_EXPIRY_MINUTES", 1);
+    private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
 
     private static final String DEPLOYMENT_NAME =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEPLOYMENT_NAME", StringUtils.EMPTY);
@@ -139,6 +143,24 @@ public class EnvironmentUtils {
      */
     public static String getDeploymentName() {
         return DEPLOYMENT_NAME;
+    }
+
+    /**
+     * Gets the value in minutes for pre-signed URL expiry for the static bucket.
+     *
+     * @return Value in minutes
+     */
+    public static int getMessageStaticUrlExpiryMinutes() {
+        return MESSAGE_STATIC_URL_EXPIRY_MINUTES;
+    }
+
+    /**
+     * Gets the value in minutes for pre-signed URL expiry for the transfer bucket.
+     *
+     * @return Value in minutes
+     */
+    public static int getMessageTransferUrlExpiryMinutes() {
+        return MESSAGE_TRANSFER_URL_EXPIRY_MINUTES;
     }
 
     /**

@@ -6,8 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
@@ -262,7 +262,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable poll() {
         if (FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                (DnpContextRx) pipelineManager.getTLContext())) {
+                (DnpContext) pipelineManager.getTLContext())) {
             return pollWithBatchProcessing();
         } else {
             return pollWithoutBatchProcessing();

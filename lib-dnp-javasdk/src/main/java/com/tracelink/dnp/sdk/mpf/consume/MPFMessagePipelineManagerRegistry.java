@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;

@@ -36,7 +36,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
@@ -64,6 +70,7 @@ public class OffsetTrackerTest {
 
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
+        when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
         offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
                 contextLogger, contextReqs);
     }

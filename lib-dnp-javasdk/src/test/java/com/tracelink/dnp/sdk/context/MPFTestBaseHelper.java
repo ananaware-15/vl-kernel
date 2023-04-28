@@ -362,10 +362,13 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV1()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V2_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageType()));
+        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV1()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV2()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
@@ -429,6 +432,7 @@ public class MPFTestBaseHelper {
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
             mpfKafkaProducer = mock(MPFKafkaProducer.class);
+
             Mockito.when(MPFKafkaProducer.getInstance()).thenReturn(mpfKafkaProducer);
             Mockito.when(mpfKafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
             Mockito.when(mpfKafkaProducer.publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class)))

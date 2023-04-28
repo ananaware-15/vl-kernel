@@ -21,6 +21,7 @@ import java.util.function.ToDoubleFunction;
 
 public class DefaultMetricRegistry implements MetricClient {
 
+    private static final double[] PUBLISH_PERCENTILES = { 0.25, 0.50, 0.75, 0.90, 0.95, 0.99 };
     private static final Map<Integer, DefaultMetricRegistry> INSTANCES = Maps.newConcurrentMap();
     private final List<Pair<String, String>> defaultTags = Lists.newArrayList();
     private final MeterRegistry registry;
@@ -255,7 +256,10 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.summary(name(owningClass, name), tags(tags));
+        return DistributionSummary.builder(name(owningClass, name))
+                .tags(tags(tags))
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .register(registry);
     }
 
     /**
@@ -267,7 +271,10 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(String owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.summary(name(owningClass, name), tags(tags));
+        return DistributionSummary.builder(name(owningClass, name))
+                .tags(tags(tags))
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .register(registry);
     }
 
     /**
@@ -292,7 +299,10 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing timer
      */
     public Timer timer(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.timer(name(owningClass, name), tags(tags));
+        return Timer.builder(name(owningClass, name))
+                .tags(tags(tags))
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .register(registry);
     }
 
     /**
@@ -317,7 +327,10 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing timer
      */
     public Timer timer(String owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.timer(name(owningClass, name), tags(tags));
+        return Timer.builder(name(owningClass, name))
+                .tags(tags(tags))
+                .publishPercentiles(PUBLISH_PERCENTILES)
+                .register(registry);
     }
 
     private Tags tags(List<Pair<String, String>> tags) {

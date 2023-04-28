@@ -24,7 +24,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -207,10 +207,17 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
-    public static MessageType getTimerMessageType() {
+    public static MessageType getTimerMessageTypeV1() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
+                .withMessageClass(MessageType.MessageClass.FACT);
+    }
+
+    public static MessageType getTimerMessageTypeV2() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v2.json")
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
@@ -857,7 +864,8 @@ public class MPFBaseUtil {
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
-                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, new MessageOptions(),logger)
+                .blockingGet();
     }
 
     /**
@@ -1015,12 +1023,12 @@ public class MPFBaseUtil {
                         .withPresignedS3MessageFile(transferMessageUri));
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV1.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV2.class).get();
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {

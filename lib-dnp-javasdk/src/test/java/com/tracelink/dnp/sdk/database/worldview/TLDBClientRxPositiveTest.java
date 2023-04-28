@@ -71,7 +71,6 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -82,10 +81,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -174,7 +170,6 @@ public class TLDBClientRxPositiveTest {
     private RedisClient redisClient = mock(RedisClient.class);
     private TLDBMetricRegistry tldbMetricRegistry;
     private ModuleContext moduleContext;
-    private static MeterRegistry registry;
     private static Counter counter;
     private static MetricClient metric;
     private static Timer timer;
@@ -208,9 +203,7 @@ public class TLDBClientRxPositiveTest {
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         //add mock metric registry to avoid npe for getOne related tests
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
 
         clientRx = new TLDBProcessorChainRxBase(delegator);

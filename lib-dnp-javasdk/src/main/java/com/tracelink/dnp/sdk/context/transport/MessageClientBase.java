@@ -37,7 +37,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
@@ -53,10 +53,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -69,14 +72,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -100,6 +106,7 @@ public class MessageClientBase {
     private final DistributionSummary kafkaMetricRecordSize;
     private final DistributionSummary kafkaMetricThrottle;
     private final MPFContextReqsCarrier contextReqs;
+    private MetricRegistry metricRegistry;
 
     protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
     protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
@@ -123,10 +130,10 @@ public class MessageClientBase {
         this.contextReqs = contextReqs;
 
         //Metrics
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricTimer = metricRegistry.timer(MessageClientBase.class, "kafka.request.latency");
-        kafkaMetricRecordSize = metricRegistry.summary(MessageClientBase.class, "kafka.request.size.bytes");
-        kafkaMetricThrottle = metricRegistry.summary(MessageClientBase.class, "kafka.throttle.time");
+        metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+        kafkaMetricTimer = metricRegistry.timer("kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary("kafka.request.size.bytes");
+        kafkaMetricThrottle = metricRegistry.summary("kafka.throttle.time");
     }
 
     protected MessageClientBase(MessageClientBase client, HeadersImpl headers, ContextLogger logger) {
@@ -474,9 +481,11 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty())
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
-                                false, new EventClientHolder())));
+                                Optional.empty(),
+                                new AdminMessageOptions()
+                                        .withDestinationRegion(factHolder.getDestinationRegion()))
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
+                                false, new EventClientHolder(context))));
     }
 
     /**
@@ -503,13 +512,16 @@ public class MessageClientBase {
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
                         Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
-                        requestHolder.getMessageFlowState())))
+                                requestHolder.getMessageFlowState())))
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
-                        // TODO TL-1998 Create outbound message if needed earlier to save in caller's history
-                        .flatMap(s3Client -> isForwardingOutboundMessage(message)
-                                ? Single.just(message)
-                                : RequestMessageUtils.updateChildListForRequestCreatedFromTimer(logger,
-                                message, mpfs3Helper, s3Client))
+                        .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
+                                        new EventClientHolder(context))
+                                        .flatMap(intermideateMessage -> isForwardingOutboundMessage(intermideateMessage)
+                                                ? Single.just(intermideateMessage)
+                                                : createOutboundMessageIfNeeded(intermideateMessage, s3Client, false)
+                                                .flatMap(outboundMessage -> RequestMessageUtils
+                                                        .updateChildListForRequestCreatedFromTimer(logger, message,
+                                                                mpfs3Helper, s3Client, outboundMessage))))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
                                     + message.getMessageProcessingId(), err);
@@ -667,13 +679,43 @@ public class MessageClientBase {
      * @param payload            Payload to publish
      * @param msUntilExecute     Time in milliseconds until the timer executes
      * @param timerRecurInterval For recurring messages, how long to wait after an execute to execute the message again
+     * @param messageOptions     Object containing message configuration options
      * @return Completable will indicate successful publishing of message or error
      */
     protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
-                                                 long msUntilExecute, long timerRecurInterval) {
+                                                 long msUntilExecute, long timerRecurInterval,
+                                                 MessageOptions messageOptions) {
         return MessageTimerUtils
-                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval, logger)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval,
+                        messageOptions, logger)
+                .flatMapCompletable(this::sendKafkaMessage)
+                .doOnError(err -> logger.error("Failed to submit message timer", err));
+    }
+
+    /**
+     * Base method for submitting a recurring timer.
+     *
+     * @param timerName          Name of the timer being submitted
+     * @param messageType        Message Type of payload
+     * @param payload            Payload to publish
+     * @param msUntilExecute     Time in milliseconds until the timer executes
+     * @param interval           Interval between timer fires
+     * @param intervalType       TimeUnit of interval
+     * @param messageOptions     Message config options
+     * @return Completable
+     */
+    protected Completable submitRecurringTimerBase(String timerName, String messageType, TLObject payload,
+                                                   long msUntilExecute, int interval, TimeUnit intervalType,
+                                                   MessageOptions messageOptions) {
+        List<TimeUnit> intervalTypeList = Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS);
+        if (!intervalTypeList.contains(intervalType)) {
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval type only supports days, hours and minutes."));
+        } else if (interval < 1) {
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval cannot be less than 1."));
+        }
+        return submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, interval, messageOptions);
     }
 
     @Deprecated
@@ -689,6 +731,8 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
+        Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
+        multiRegionMessageCounter.increment();
         return mpfs3Helper.saveMPFMessageToS3(message,
                         message.getContext().getHeaders().getContext().getOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),

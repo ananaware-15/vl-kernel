@@ -371,6 +371,16 @@ public class DnpContextImpl implements DnpContext {
     }
 
     @Override
+    public DnpContext createChildContext() {
+        return new DnpContextImpl(this, logger.createChildLogger());
+    }
+
+    @Override
+    public DnpContext createChildContext(String childName) {
+        return new DnpContextImpl(this, logger.createChildLogger(childName));
+    }
+
+    @Override
     public ConfigurationClient configuration() {
         return configurationClient;
     }

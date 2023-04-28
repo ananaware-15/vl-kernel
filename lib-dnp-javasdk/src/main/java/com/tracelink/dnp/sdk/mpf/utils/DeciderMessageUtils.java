@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -21,6 +22,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
@@ -28,14 +30,21 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
 
 /**
  * Util class for decider message
@@ -69,11 +78,51 @@ public class DeciderMessageUtils {
                                 + " of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new), translate.get());
 
-        return MPFErrorHandlingUtil.validateDeciderMessage(deciderMessage)
+        return validateDeciderMessage(deciderMessage)
                 .andThen(Single.fromCallable(() -> MessageUtils.updateMPFContextForHistory(preMessageInternal)))
                 .zipWith(getMessageClassFromReturn(deciderMessage), DeciderMessageUtils::updateMPFHeaderAndContext)
                 .flatMap(mpfMessageInternal
                         -> generateMPFMessageForDecision(messageType, messageService, mpfMessageInternal, payload));
+    }
+
+    /**
+     * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
+     *
+     * @param deciderMessage - deciderMessage from DeciderMessageReturnSuccess
+     * @return Completable
+     */
+    private static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
+        if (deciderMessage == null) {
+            return Completable.error(new MPFBadRequestException("deciderMessage is null"));
+        } else if (StringUtils.isEmpty(deciderMessage.getMessageType())) {
+            return Completable.error(new MPFBadRequestException("message type from deciderMessage is empty"));
+        } else if (StringUtils.isEmpty(deciderMessage.getMessageService())) {
+            return Completable.error(new MPFBadRequestException("message service from deciderMessage is empty"));
+        } else if (deciderMessage.getPayload() == null) {
+            return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
+        }
+        MPFConfigRetriever configRetriever = MPFConfigRetriever.getInstance();
+
+        return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
+                .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
+                .flatMapCompletable(messageService -> {
+                    String messageServiceType = messageService.getMessageServiceType();
+                    if (PropertiesUtils.isLocal()
+                            || DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
+                            || ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                        return Completable.complete();
+                    } else {
+
+                        if (NOTIFICATION_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                            String errMsg = "decider message can't send message to notification message service, "
+                                    + "please use facts";
+                            return Completable.error(new MPFBadRequestException(errMsg));
+                        } else {
+                            String errMsg = String.format("Invalid message service type: %s", messageServiceType);
+                            return Completable.error(new MPFInternalServerErrorException(errMsg));
+                        }
+                    }
+                });
     }
 
     private static Single<MPFMessageClass> getMessageClassFromReturn(TLDeciderMessage deciderMessage) {
@@ -209,7 +258,7 @@ public class DeciderMessageUtils {
                                                                      String messageType, String messageService,
                                                                      TLObject payload,
                                                                      Optional<TranslateClient> translateClient) {
-        return MPFErrorHandlingUtil.validateStartMessageProcessingRequest(messageType, messageService, payload)
+        return validateStartMessageProcessingRequest(messageType, messageService, payload)
                 .andThen(Single.fromCallable(() -> generateMessageProcessingId(messageService)))
                 .flatMap(processingId -> generateMPFHeaderForDecision(messageType, messageService,
                         MPFMessageClass.DECIDER_REQUEST, processingId))
@@ -221,6 +270,42 @@ public class DeciderMessageUtils {
                             "Decider createStartMessageInternal", translateClient));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
+                });
+    }
+
+
+
+    /**
+     * Validate start message processing request
+     *
+     * @param messageType    - message type
+     * @param messageService - destination message service
+     * @param payload        - payload
+     * @return Completable
+     */
+    private static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
+                                                                    TLObject payload) {
+
+        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService)) {
+            String errMsg = String.format("Empty messageType: %s or messageService: %s", messageType, messageService);
+            return Completable.error(new MPFBadRequestException(errMsg));
+        } else if (payload == null) {
+            return Completable.error(new MPFBadRequestException("empty payload"));
+        }
+
+        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
+        return mpfConfigRetriever.getConfigForMessageType(messageType)
+                .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
+                .flatMapCompletable(existedMessageService -> {
+                    String messageServiceType = existedMessageService.getMessageServiceType();
+                    if (!PropertiesUtils.isLocal()
+                            && !DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
+                        String errMsg = String.format("Message service to start message processing: %s is not valid, "
+                                + "should be decider message service", messageServiceType);
+                        return Completable.error(new MPFBadRequestException(errMsg));
+                    } else {
+                        return Completable.complete();
+                    }
                 });
     }
 

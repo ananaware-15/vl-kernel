@@ -63,6 +63,8 @@ public class DefaultMetricRegistryTest {
                 .withModuleName(MODULE_NAME)
                 .withManifestId(MANIFEST_ID)
                 .build();
+
+        DefaultMetricRegistry.instance(moduleContext).removeAll();
     }
 
     @Test

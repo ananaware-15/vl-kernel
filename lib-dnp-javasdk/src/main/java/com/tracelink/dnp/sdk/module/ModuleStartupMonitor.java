@@ -31,7 +31,7 @@ public class ModuleStartupMonitor {
                 "moduleStart");
 
         this.breaker = registry.getCustomCircuitBreaker(name, TLCircuitBreakerType.MODULE_START,
-                TLToggleCircuitBreaker.class, true);
+                TLToggleCircuitBreaker.class, false);
         this.startTime = System.currentTimeMillis();
 
         // Initialize to open state

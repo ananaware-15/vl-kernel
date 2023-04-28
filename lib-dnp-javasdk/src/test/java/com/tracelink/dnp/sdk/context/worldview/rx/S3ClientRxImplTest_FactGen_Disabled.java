@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
@@ -29,11 +30,8 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -64,7 +62,6 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
     static String ownerId = "tracelink";
     static String solutionId = "solutionId";
 
-    private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock;
@@ -395,10 +392,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
 
 
     private static void initMocks() {
-
-        registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);

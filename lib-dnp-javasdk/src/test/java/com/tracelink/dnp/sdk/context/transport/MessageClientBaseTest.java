@@ -20,9 +20,11 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
@@ -34,7 +36,9 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -84,6 +88,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPresigne
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -116,7 +121,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({Utils.class, MPFS3Helper.class, ProducerRegistry.class, Producer.class, JsonSchemaManager.class,
-        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class, MPFPayloadScanner.class})
+        MessageAdapterV2Impl.class, MessageClientBase.class, KafkaOutboundMessageWrapper.class, MPFPayloadScanner.class,
+        MPFKafkaProducer.class})
 public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static MessageClientBase spiedMessageClientBase;
     private static KafkaProducer<Object, String> kafkaProducer;
@@ -127,6 +133,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     private static Message savedInnerMessage;
     private static Message capturedKafkaMessage;
     private static Message savedOutboundMessage;
+    private static double multiRegionMessageCount = 0.0;
     private static final String INVALID_PRESIGNED_URL_ERROR_MESSAGE = "Failed to copy presigned url for payload";
 
     @Captor
@@ -153,9 +160,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         init();
-        JsonObject config = new JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.builder(config).build();
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
         eventClientRx = mock(EventClientRx.class);
@@ -395,6 +405,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
+        multiRegionMessageCount += 1.0;
+        assertEquals(multiRegionMessageCount, ModuleCollection.getItem(moduleContext,
+                MetricRegistry.class).counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
 
     /**

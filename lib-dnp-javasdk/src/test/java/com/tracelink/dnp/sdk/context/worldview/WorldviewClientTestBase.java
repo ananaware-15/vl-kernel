@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
@@ -13,8 +10,6 @@ import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -76,9 +71,7 @@ public class WorldviewClientTestBase {
 
     // initialize worldview metrics registry
     public static void initWorldviewMetricRegistryMock(ModuleContext moduleContext) throws WvClientException {
-
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         counters = new HashMap<>();
         timers = new HashMap<>();

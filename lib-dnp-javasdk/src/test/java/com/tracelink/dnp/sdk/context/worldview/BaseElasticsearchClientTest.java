@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -30,8 +32,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -63,12 +63,14 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, SchemasRepo.class})
 public class BaseElasticsearchClientTest {
 
     @Rule
@@ -98,6 +100,13 @@ public class BaseElasticsearchClientTest {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"));
+
+    public static List<String> esMappings = List.of(
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpSample.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpPlayer.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpCity.mapping.json"),
+            ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -149,8 +158,7 @@ public class BaseElasticsearchClientTest {
                 contextLogger
         );
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
@@ -352,5 +360,59 @@ public class BaseElasticsearchClientTest {
                 });
         esMappings.addAll(mappingsFromFiles);
         return esMappings;
+    }
+    @Test
+    public void testGetFieldTypeScenario1(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        String absoluteFieldPath = "tlqe:dnpHike.name.translations.language";
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
+    }
+
+    @Test
+    public void testGetFieldTypeScenario2(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        String absoluteFieldPath = "tlqe:dnpSample.name.local";
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
+    }
+
+    @Test
+    public void testGetFieldTypeScenario3(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        String absoluteFieldPath = "tlqe:dnpSample.xyz.local.abc.language";
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
+    }
+
+    @Test
+    public void testGetFieldTypeScenario4(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested("tlqe:dnpSample.name.local"));
+        Assert.assertTrue(defaultElasticsearchClientRx.isImmediateParentFieldNested("tlqe:dnpSample.name.value"));
+    }
+
+    @Test
+    public void testGetFieldTypeWithFieldHavingNoType(){
+        PowerMockito.mockStatic(SchemasRepo.class);
+        var mockedSchemaRepo = Mockito.mock(SchemasRepo.class);
+        Mockito.when(SchemasRepo.getInstance(any(),any()))
+                .thenReturn(mockedSchemaRepo);
+        Mockito.when(mockedSchemaRepo.getESMappingsForApp(any(String.class))).thenReturn(esMappings);
+        String absoluteFieldPath = "tlqe:dnpHike.notes.height.conversion";
+        Assert.assertFalse(defaultElasticsearchClientRx.isImmediateParentFieldNested(absoluteFieldPath));
     }
 }

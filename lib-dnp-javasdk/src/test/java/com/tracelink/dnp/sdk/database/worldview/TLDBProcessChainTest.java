@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
@@ -42,18 +43,14 @@ import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -93,7 +90,6 @@ public class TLDBProcessChainTest {
     private TLCustomizationCache tlCustomizationCache;
     private AtomicReference<PipelineRequestContextPack> contextPack = new AtomicReference<>();
     private ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger("default");
-    private MeterRegistry registry;
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private EventHeaders eventHeaders = mock(EventHeaders.class);
 
@@ -139,9 +135,7 @@ public class TLDBProcessChainTest {
             return Single.just(invocationOnMock.getArgument(0));
         }).when(client).publishFactMessage(any(PipelineRequestContextPack.class));
 
-        registry = mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();

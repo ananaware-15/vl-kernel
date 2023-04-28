@@ -1594,9 +1594,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<String> getPreviousObjectUrl(String keyRelative,S3TypeEnum s3TypeEnum, Boolean update) {
         if (update) {
-            return headObject(s3TypeEnum, keyRelative).map(response -> response
-                    .getValueForField("VersionId",String.class)
-                    .orElse("non-versioned")).flatMapSingle(versionId -> {
+            return headObject(s3TypeEnum, keyRelative)
+                    .map(response -> response.getValueForField("VersionId", String.class).orElse("non-versioned"))
+                    .flatMapSingle(versionId -> {
                         if (versionId.equals("non-versioned")) {
                             contextLogger.info("versionId is null,skipping");
                             return Single.just("");
@@ -1608,7 +1608,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .withSignatureValidityInMins(5)
                                 .withVersionId(versionId)
                                 .build();
-                    //fetch presignedUrl
+                        //fetch presignedUrl
                         return generatePresignedUrl(request);
                     });
         } else {

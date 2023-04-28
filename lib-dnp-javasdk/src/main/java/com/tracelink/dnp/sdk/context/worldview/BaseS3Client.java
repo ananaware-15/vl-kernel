@@ -1727,7 +1727,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
         //create map with pathToAttribute:isDatameshfact value
         Map<String,Boolean> attributeMap = generateAttributeMap(model);
-        attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));
+        if (contextLogger.isDebugEnabled()) {
+            contextLogger.debug("Attribute map for model {}", modelInString);
+            attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));
+        }
         // populate the required fields
         String schemaId = null;
         Boolean isAudited = ProcessChainUtils.isAudited(model);
@@ -1777,8 +1780,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         //Checking isLargePayload
         Boolean isLargeObject;
         int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
-        contextLogger.info("objectFromRequestJson:{}", objectFromRequestJson);
-        contextLogger.info("payloadSize:{}", payloadSize);
+        contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
         if (payloadSize >= 512000) {
             isLargeObject = true;
         } else {

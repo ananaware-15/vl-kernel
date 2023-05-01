@@ -848,6 +848,12 @@ public class MessageUtils {
                                 .populateS3MessageKeyForSelf())));
     }
 
+    /**
+     * Update the message stack for building a timer request.
+     *
+     * @param stack Stack to update
+     * @return Completable
+     */
     private static Completable updateStackForTimerRequest(List<MessageStackEntry> stack) {
         return Single.fromCallable(() -> {
             if (null != stack && !stack.isEmpty()) {
@@ -857,17 +863,24 @@ public class MessageUtils {
         }).flatMapCompletable(entryOptional -> {
             if (entryOptional.isPresent()) {
                 MessageStackEntry entry = (MessageStackEntry) entryOptional.get();
-                return removeFactMessageFromStack(stack, entry);
+                return removeEntryFromStackIfFact(stack, entry.getMessageType());
             } else {
                 return Completable.complete();
             }
         });
     }
 
-    private static Completable removeFactMessageFromStack(List<MessageStackEntry> stack, MessageStackEntry entry) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(entry.getMessageType())
-                .flatMapCompletable(messageType -> {
-                    if (messageType.getMessageClass() == FACT) {
+    /**
+     * Removes the last entry from the stack, if the last entry is a FACT message.
+     *
+     * @param stack             Stack to update
+     * @param entryMessageType  Message Type of last stack entry
+     * @return Completable
+     */
+    private static Completable removeEntryFromStackIfFact(List<MessageStackEntry> stack, String entryMessageType) {
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(entryMessageType)
+                .flatMapCompletable(redisMessageType -> {
+                    if (redisMessageType.getMessageClass() == FACT) {
                         stack.remove(stack.size() - 1);
                     }
                     return Completable.complete();

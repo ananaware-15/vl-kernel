@@ -46,6 +46,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -1779,9 +1780,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         //Checking isLargePayload
         Boolean isLargeObject;
-        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        long payloadSize = (long) objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
         contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
-        if (payloadSize >= 512000) {
+        if (payloadSize >= DeltaCalculator.LARGE_PAYLOAD_THRESHOLD) {
             isLargeObject = true;
         } else {
             isLargeObject = false;

@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
@@ -42,7 +41,6 @@ public class JsQueryObject {
     private String[] includeFields;
     private String[] excludeFields;
     static final String QUERYSTRINGQUERY = "queryStringQuery";
-    static final String NESTEDQUERY = "nestedQuery";
     static final String NESTEDQUERIES = "nestedQueries";
     static final String SCHEMAIDS = "schemaIds";
     static final String SCHEMAID = "schemaId";

@@ -6,8 +6,15 @@ import org.junit.Test;
 
 import io.vertx.core.json.JsonObject;
 
+/**
+ * This file to test functions of JsQueryObject class.
+ */
 public class JsQueryObjectTest{
 
+    /**
+     * This test is verify BadRequestException is thrown when schemaIds is an invalid data type
+     * @throws BadRequestException when schemaIds is an invalid data type
+     */
     @Test(expected = BadRequestException.class)
     public void testInValidQueryObjectSchemaIdsType() throws BadRequestException {
         String inputQueryObjectJson = ResourceUtils
@@ -18,6 +25,10 @@ public class JsQueryObjectTest{
 
     }
 
+    /**
+     * This test is verify BadRequestException is thrown when schemaId is an invalid data type
+     * @throws BadRequestException when schemaId is an invalid data type
+     */
     @Test(expected = BadRequestException.class)
     public void testInValidQueryObjectSchemaIdType() throws BadRequestException {
         String inputQueryObjectJson = ResourceUtils

@@ -768,6 +768,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     @Override
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
-        return Completable.complete();
+        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
 }

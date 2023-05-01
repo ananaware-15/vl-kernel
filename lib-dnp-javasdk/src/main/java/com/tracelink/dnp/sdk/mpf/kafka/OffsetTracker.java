@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Sets;
@@ -28,6 +34,13 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+/**
+ * The class that captures the sequence of messages based on their offset values.
+ * In addition, it keeps track of the messages' status i.e. processed or not based on the number of pending
+ * executing handlers.
+ * The tracker will also have a commit pointer that tracks which message is eligible for commit.
+ *
+ */
 public class OffsetTracker {
 
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
@@ -127,7 +140,12 @@ public class OffsetTracker {
         });
     }
 
-
+    /**
+     * @see  OffsetTracker#postMessageProcessing(KafkaConsumerRecord, boolean)
+     *
+     * @param consumerRecord the record whose handler was just called on
+     * @return Completable
+     */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
         return postMessageProcessing(consumerRecord, false);
     }
@@ -135,9 +153,8 @@ public class OffsetTracker {
     /**
      * Execute the following after processMessage in the handlers of a message has been executed:
      * 1. Set the counter to zero
-     * 2. Check if the record is eligible for commit i.e. all records prior to this are eligible for commit
-     * 3. Check if the record after to this is eligible for commit and if it does move the commit pointer there AND
-     * recursively checking for the same for subsequent records.
+     * 2. Check if the record is eligible for commit i.e. all records prior to this are eligible for commit by checking
+     * if the previous record is eligible for commit
      *
      * @param consumerRecord the record whose handler was just called on
      * @param isSkipped Boolean to mark if this message needs to be skipped during the call to preCommitHook
@@ -313,6 +330,14 @@ public class OffsetTracker {
                 });
     }
 
+    /**
+     * Perform the following operations:
+     * 1. Check number of handler counter and if it's zero, move the commit pointer here to mark eligibility of the
+     * message for commit
+     * 2. Recursively checking for the same for subsequent records.
+     *
+     * @param consumerRecord the consumer record
+     */
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
         if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
             commitPointer = consumerRecord;

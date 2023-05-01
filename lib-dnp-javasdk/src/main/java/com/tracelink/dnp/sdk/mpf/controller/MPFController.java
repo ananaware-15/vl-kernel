@@ -230,7 +230,6 @@ public class MPFController {
         }
     }
 
-
     /**
      * Process the incoming kafka consumer message. Sends the message to all relevant processors,
      * uploads the message to s3, creates the kafka message to be saved in kafka. Either the Kafka Producer

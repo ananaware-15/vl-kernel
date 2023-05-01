@@ -1,11 +1,19 @@
+/*
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;
 
+/**
+ * Class that represents a message and its processors inside the OffsetTracker
+ */
 public class MessageTracker {
 
     private int pendingHandlerCounter = -1;

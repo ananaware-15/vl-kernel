@@ -2,10 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.ResourceUtils;
-
-import junit.framework.TestCase;
-
-import org.junit.Assert;
 import org.junit.Test;
 
 import io.vertx.core.json.JsonObject;

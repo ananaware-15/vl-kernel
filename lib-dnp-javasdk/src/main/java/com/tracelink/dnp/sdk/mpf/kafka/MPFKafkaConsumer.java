@@ -324,7 +324,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * The partitions for which the records polled are paused. The processing flag is set to true
      */
-    private void pausePartitions() {
+    public void pausePartitions() {
         if (isConsumerPaused.get()) {
             getLogger().warn("Message processing should be paused");
         }
@@ -336,7 +336,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * The partitions that were paused as part of the batch processing are resumed here.
      */
-    private void resumePartition() {
+    public void resumePartition() {
         if (isProcessing.get() < 1) {
             getLogger().warn("Processing is not started to resume");
         }

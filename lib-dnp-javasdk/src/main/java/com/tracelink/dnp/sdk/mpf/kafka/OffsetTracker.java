@@ -90,14 +90,13 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
-                .flatMap(isPaused -> {
-                    if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
-                        contextLogger.debug("MPF_BATCH: Pausing the message consumption");
-                        return kafkaConsumer.pauseMessageConsumption().andThen(Single.just(rec));
-                    }
-                    return Single.just(rec);
-                }));
+        }).map(rec -> {
+            if (tracker.size() > TRACKER_PAUSE_SIZE) {
+                contextLogger.debug("MPF_BATCH: Pausing the message consumption");
+                kafkaConsumer.pausePartitions();
+            }
+            return rec;
+        });
     }
 
     /**
@@ -304,15 +303,13 @@ public class OffsetTracker {
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
-                .andThen(kafkaConsumer.isMessageConsumptionPaused()
-                        .flatMapCompletable(isPaused -> {
-                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused && !kafkaConsumer.isShuttingDown()) {
-                                contextLogger.debug("MPF_BATCH: Resuming the message consumption");
-                                return kafkaConsumer.resumeMessageConsumption();
-                            } else {
-                                return Completable.complete();
-                            }
-                        }))
+                .andThen(Completable.fromCallable(() -> {
+                    if (tracker.size() <= TRACKER_RESUME_SIZE) {
+                        contextLogger.debug("MPF_BATCH: Resuming the message consumption");
+                        kafkaConsumer.resumePartition();
+                    }
+                    return Completable.complete();
+                }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",

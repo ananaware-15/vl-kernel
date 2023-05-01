@@ -679,15 +679,16 @@ public class MessageClientBase {
      * @param payload            Payload to publish
      * @param msUntilExecute     Time in milliseconds until the timer executes
      * @param timerRecurInterval For recurring messages, how long to wait after an execute to execute the message again
+     * @param intervalType       TimeUnit of interval
      * @param messageOptions     Object containing message configuration options
      * @return Completable will indicate successful publishing of message or error
      */
     protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
-                                                 long msUntilExecute, long timerRecurInterval,
+                                                 long msUntilExecute, long timerRecurInterval, TimeUnit intervalType,
                                                  MessageOptions messageOptions) {
         return MessageTimerUtils
                 .createTimerMessage(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval,
-                        messageOptions, logger)
+                        intervalType, messageOptions, logger)
                 .flatMapCompletable(this::sendKafkaMessage)
                 .doOnError(err -> logger.error("Failed to submit message timer", err));
     }
@@ -715,7 +716,8 @@ public class MessageClientBase {
             return Completable.error(new IllegalArgumentException(
                     "Message Timer recur interval cannot be less than 1."));
         }
-        return submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, interval, messageOptions);
+        return submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, interval, intervalType,
+                messageOptions);
     }
 
     @Deprecated

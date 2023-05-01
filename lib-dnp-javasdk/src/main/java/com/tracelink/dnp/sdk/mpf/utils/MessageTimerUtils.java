@@ -62,6 +62,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param payload            Payload to send when timer expires
      * @param msUntilExecute     Time in ms until the timer executes
      * @param timerRecurInterval How long to wait after timer execution for timer to recur
+     * @param intervalType       TimeUnit of interval
      * @param messageOptions     Object containing message configuration oarams
      * @param logger             context logger
      * @return a single of Message
@@ -70,6 +71,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      String timerName, String messageType,
                                                      TLObject payload,
                                                      long msUntilExecute, long timerRecurInterval,
+                                                     TimeUnit intervalType,
                                                      MessageOptions messageOptions,
                                                      ContextLogger logger) {
         return Single.fromCallable(() -> {
@@ -80,7 +82,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                     .withPayload(payload)
                     .withMsUntilExecute(msUntilExecute)
                     .withMessageOptions(messageOptions)
-                    .withRecurInterval((int) timerRecurInterval);
+                    .withRecurInterval((int) timerRecurInterval)
+                    .withRecurIntervalType(intervalType);
         })
         .flatMap(timerMessage -> MessageTimerUtils
                 .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute,

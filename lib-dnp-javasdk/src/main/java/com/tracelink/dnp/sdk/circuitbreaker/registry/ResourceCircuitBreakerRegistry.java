@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
@@ -15,7 +14,6 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import io.reactivex.Completable;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -66,7 +64,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
      * @return CircuitBreaker
      */
     public TLCircuitBreaker getCircuitBreaker(Class<?> targetInterface) {
-        String breakerName = getBreakerName(targetInterface);
+        String breakerName = targetInterface.getName();
         TLCircuitBreakerConfig config = resourceConfigCollection.getConfig(targetInterface);
 
         // Create breaker
@@ -91,9 +89,5 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
         messengers.forEach(messenger -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
-    }
-
-    private static String getBreakerName(Class<?> targetInterface) {
-        return targetInterface.getName();
     }
 }

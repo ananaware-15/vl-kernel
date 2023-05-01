@@ -54,8 +54,8 @@ public class ModuleHealthCheck {
         this.config = moduleContext.getModuleHealthcheck();
         this.logger = logger;
 
-        // Initialize to open state
-        this.breaker.onError(0, TimeUnit.MILLISECONDS, new InternalServerErrorException("Initializing open"));
+        // Initialize to closed state
+        this.breaker.onSuccess(0, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -74,6 +74,10 @@ public class ModuleHealthCheck {
      * @param moduleHolder   - App module holder
      */
     public void start(Supplier<Maybe<TLContext>> contextCreator, TLApplicationModuleHolder moduleHolder) {
+        // Open breaker until callback is executed for the first time
+        breaker.onError(0, TimeUnit.MILLISECONDS, new InternalServerErrorException("Initializing open"));
+
+        // Start periodic worker
         healthCheckPhaser = new Phaser(1);
         worker = Schedulers.io().createWorker();
         healthCheckPeriodic = worker.schedulePeriodically(() -> run(contextCreator, moduleHolder),

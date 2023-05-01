@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.metrics;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.Timer;
 
 import java.util.concurrent.TimeUnit;
@@ -62,4 +63,17 @@ public interface TLCircuitBreakerMetrics {
      * @param unit   - Time unit for the amount being recorded
      */
     void recordStartup(long amount, TimeUnit unit);
+
+    /**
+     * Records a state transition.
+     *
+     * @param fromState - From state
+     * @param toState   - To state
+     */
+    void recordStateTransition(CircuitBreaker.State fromState, CircuitBreaker.State toState);
+
+    /**
+     * Close the metrics.
+     */
+    void close();
 }

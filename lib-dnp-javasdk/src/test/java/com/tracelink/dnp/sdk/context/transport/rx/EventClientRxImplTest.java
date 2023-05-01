@@ -14,9 +14,12 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -27,7 +30,9 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -84,8 +89,9 @@ public class EventClientRxImplTest {
     private JsonObject defaultConfig;
     private ModuleContext moduleContext;
 
-    private ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+    @BeforeClass
+    public static void beforeAll() {
+        TestUtils.setupMicrometerMetrics();
     }
 
     @Before
@@ -107,24 +113,19 @@ public class EventClientRxImplTest {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
-
-
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
         defaultConfig.put("initialInternalDataSpace", "test");
         defaultConfig.put("initialOutboundDataSpace", "test");
 
-        moduleContext = buildModuleContext();
+        moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
+        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         setupThreading();
     }
 
-    private DnpContextBuilder fill(HeadersInternalRequestHeaderV2 header, DnpContextBuilder builder) {
-        return builder.withConfig(defaultConfig)
-                .withHeader(header)
-                .withLogger(logger)
-                .withModuleContext(moduleContext)
-                .withPrefixLookupManager(prefixLookupManager)
-                .withVertx(vertx);
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -628,7 +629,6 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendTransitionWrongPayloadFailure() {
-        CommonConditionV1 notATransition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
 
         HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
@@ -677,6 +677,15 @@ public class EventClientRxImplTest {
                 .test()
                 .assertError(ex -> ex instanceof BadRequestException
                         && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    private DnpContextBuilder fill(HeadersInternalRequestHeaderV2 header, DnpContextBuilder builder) {
+        return builder.withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withVertx(vertx);
     }
 
     private void mockEventBusForResponseSuccess(String eventName) {

@@ -50,11 +50,11 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
@@ -64,8 +64,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
@@ -90,7 +88,6 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -145,7 +142,6 @@ public class TLDBClientRxNegativeTest {
     private Headers headers = mock(Headers.class);
     private TLDBMetricRegistry tldbMetricRegistry;
     private ModuleContext moduleContext;
-    private static MeterRegistry registry;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);;
 
@@ -173,9 +169,7 @@ public class TLDBClientRxNegativeTest {
 
         //add mock metric registry to avoid npe for getOne related tests
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        registry = Mockito.mock(MeterRegistry.class);
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
 
         clientRx = new TLDBProcessorChainRxBase(delegator);

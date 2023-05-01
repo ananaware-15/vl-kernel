@@ -45,6 +45,7 @@ import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
+import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -371,7 +373,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             // & nested field (dnpUser.phones.phoneNumberType)
             Map<Boolean, List<String>> isNestedVsFieldListMap = Arrays
                     .stream(queryObject.getTypeAheadQuery().getFields())
-                    .collect(Collectors.groupingBy(ElasticsearchClientRxImpl::isNestedField));
+                    .collect(Collectors.groupingBy(this::isNestedField));
             for (var entry : isNestedVsFieldListMap.entrySet()) {
                 // To process the nested fields
                 if (entry.getKey()) {
@@ -384,7 +386,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .multiMatchQuery(
                                         queryObject.getTypeAheadQuery().getQuery(),
                                         pathEntry.getValue().toArray(new String[0]))
-                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                                .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                                .operator(Operator.AND);
                         NestedQueryBuilder nestedQuery = QueryBuilders
                                 .nestedQuery(pathEntry.getKey(),
                                         multiMatchQueryBuilder, ScoreMode.Max);
@@ -397,7 +400,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     MultiMatchQueryBuilder multiMatchQueryBuilder = QueryBuilders.multiMatchQuery(
                             queryObject.getTypeAheadQuery().getQuery(),
                             entry.getValue().toArray(new String[0]))
-                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX);
+                            .type(MultiMatchQueryBuilder.Type.BOOL_PREFIX)
+                            .operator(Operator.AND);
                     boolQueryBuilderForTypeAhead.should(multiMatchQueryBuilder);
                     contextLogger.debug("buildTypeAheadQuery : regular query : {}",
                             boolQueryBuilderForTypeAhead);
@@ -443,6 +447,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return the nested query builder
      */
     private static Single<QueryBuilder> buildNestedQuery(String input) {
+        AtomicReference<Boolean> isCustomError = new AtomicReference<>(false);
         return Single.fromCallable(() -> getClauses(input))
                 .flatMap(clauses -> {
                     if (clauses.length == 1) {
@@ -470,12 +475,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                                     String previousClauseAsKey = previousClause.toLowerCase();
                                     int previousClauseOccurrence = clauseVsNoOfOccurrenceMap.getOrDefault(
-                                            previousClauseAsKey,0) + 1;
+                                            previousClauseAsKey, 0) + 1;
                                     clauseVsNoOfOccurrenceMap.put(previousClauseAsKey, previousClauseOccurrence);
 
                                     String currentClauseAsKey = currentClause.toLowerCase();
                                     int currentClauseOccurrence = clauseVsNoOfOccurrenceMap.getOrDefault(
-                                            currentClauseAsKey,0) + 1;
+                                            currentClauseAsKey, 0) + 1;
 
                                     String operator = input.substring(
                                             findNthOccurrence(input, previousClause, previousClauseOccurrence)
@@ -493,11 +498,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             boolQuery.should(current.getQueryBuilder());
                                             break;
                                         case "":
+                                            isCustomError.set(true);
                                             throw new BadRequestException("Operator is missing after \""
                                                     + previousClause + "\" in nestedQuery parameter. "
                                                     + "Allowed values are "
                                                     + Arrays.toString(ESLogicalOperatorEnum.values()) + " only.");
                                         default:
+                                            isCustomError.set(true);
                                             throw new BadRequestException("Invalid operator specified after \""
                                                     + previousClause + "\" in nestedQuery parameter. Allowed values "
                                                     + "are " + Arrays.toString(ESLogicalOperatorEnum.values())
@@ -508,7 +515,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .map(NestedQueryBuilderWithClause::getQueryBuilder)
                                 .lastOrError();
                     }
-                });
+                })
+                .onErrorResumeNext(throwable -> isCustomError.get()
+                        ? Single.error(throwable)
+                        : Single.error(new BadRequestException("Incorrect format of NestedQuery. "
+                        + "Format should be: nestedFieldAbsolutePath:\"value\" logicalOperator "
+                        + "nestedFieldAbsolutePath:\"value\" ...")));
     }
 
     /**
@@ -583,8 +595,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param absoluteFieldPath : Path to be checked (E.g. dnpUser.phones.phoneNumberType, dnpUser.college)
      * @return boolean : boolean result
      */
-    private static boolean isNestedField(String absoluteFieldPath) {
-        return absoluteFieldPath.split("[.]", 0).length > 2;
+    private boolean isNestedField(String absoluteFieldPath) {
+        if (absoluteFieldPath.split("[.]", 0).length > 2) {
+            return isImmediateParentFieldNested(absoluteFieldPath);
+        }
+        return false;
     }
 
     /**

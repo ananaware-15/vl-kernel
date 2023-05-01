@@ -9,16 +9,16 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -38,6 +38,7 @@ import org.powermock.reflect.Whitebox;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.instanceOf;
@@ -50,11 +51,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, CircuitBreaker.class, VertxUtils.class, Schedulers.class})
+@PrepareForTest({Utils.class, CircuitBreaker.class, VertxUtils.class, Schedulers.class, ResourceCircuitBreakerRegistry.class})
 public class CircuitBreakerProxyTest {
 
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private ContextLogger logger;
+    private MetricRegistry metricRegistrySpy;
 
     @BeforeClass
     public static void beforeAll() {
@@ -63,8 +65,7 @@ public class CircuitBreakerProxyTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
     }
 
     @AfterClass
@@ -82,6 +83,12 @@ public class CircuitBreakerProxyTest {
         PowerMockito.mockStatic(Utils.class);
         PowerMockito.when(Utils.createStartUpLogger(any(Class.class), any())).thenReturn(logger);
         PowerMockito.when(Utils.createStartUpLogger(any(String.class), any())).thenReturn(logger);
+
+        ResourceCircuitBreakerRegistry registrySpy = PowerMockito.spy(ResourceCircuitBreakerRegistry.getInstance());
+        metricRegistrySpy = PowerMockito.spy(registrySpy.getMetricRegistry());
+        PowerMockito.when(registrySpy.getMetricRegistry()).thenReturn(metricRegistrySpy);
+        PowerMockito.mockStatic(ResourceCircuitBreakerRegistry.class);
+        PowerMockito.when(ResourceCircuitBreakerRegistry.getInstance()).thenReturn(registrySpy);
     }
 
     @After
@@ -94,7 +101,7 @@ public class CircuitBreakerProxyTest {
     public void testNewProxyInstance() {
         TLDBClientImpl clientImpl = PowerMockito.mock(TLDBClientImpl.class);
 
-        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class);
+        TLDBClient client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClient.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         assertThat(client, is(instanceOf(TLDBClient.class)));
         breakersToRemove.add(getCircuitBreaker(client));
@@ -102,6 +109,7 @@ public class CircuitBreakerProxyTest {
         checkDisplayName(client);
     }
 
+    @SuppressWarnings({"unchecked"})
     @Test
     public void testProxyForRxSingleSuccess() {
         String pagingInfo = uuid();
@@ -115,7 +123,7 @@ public class CircuitBreakerProxyTest {
         PowerMockito.when(clientImpl.getOne(anyString(), any(ReadContext.class))).thenReturn(Single.just(readResult));
         PowerMockito.when(clientImpl.createWriteBatch()).thenReturn(writeBatch);
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         breakersToRemove.add(getCircuitBreaker(client));
 
@@ -129,28 +137,29 @@ public class CircuitBreakerProxyTest {
                 .test()
                 .assertNoErrors();
 
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object> arg0Captor = ArgumentCaptor.forClass(Object.class);
-        ArgumentCaptor<Object> arg1Captor = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger).trace(msgCaptor.capture(), arg0Captor.capture(), arg1Captor.capture());
-
-        assertThat(msgCaptor.getValue(), is("Invoking {} proxy for method {}"));
-        assertThat(arg0Captor.getValue(), is("tldb"));
-        assertThat(arg1Captor.getValue(), is("getOne"));
+        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, String>> tagsCaptor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(metricRegistrySpy).timer(nameCaptor.capture(), tagsCaptor.capture());
+        assertThat(nameCaptor.getValue(), is("proxy.wv.tldb.getone"));
+        Map<String, String> tags = tagsCaptor.getValue();
+        assertThat(tags.size(), is(3));
+        assertThat(tags.get("target"), is(clientImpl.getClass().getName()));
+        assertThat(tags.get("isSuccess"), is("true"));
+        assertThat(tags.get("method"), is("getOne"));
 
         // Verify proxy can operate as pass-through
         var batch = client.createWriteBatch();
         assertThat(batch, is(notNullValue()));
     }
 
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings({"unchecked"})
     @Test
     public void testProxyForRxSingleFailure() {
         TLDBServerBusyException ex = new TLDBServerBusyException("Expected");
         TLDBClientRxImpl clientImpl = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.when(clientImpl.getOneLatest(anyString(), any(ReadContext.class))).thenReturn(Single.error(ex));
 
-        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class);
+        TLDBClientRx client = CircuitBreakerProxy.newProxyInstance(clientImpl, TLDBClientRx.class, "wv.tldb");
         assertThat(client, is(notNullValue()));
         breakersToRemove.add(getCircuitBreaker(client));
 
@@ -160,14 +169,15 @@ public class CircuitBreakerProxyTest {
                 .test()
                 .assertError(TLDBServerBusyException.class);
 
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object> arg0Captor = ArgumentCaptor.forClass(Object.class);
-        ArgumentCaptor<Object> arg1Captor = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(logger).trace(msgCaptor.capture(), arg0Captor.capture(), arg1Captor.capture());
-
-        assertThat(msgCaptor.getValue(), is("Invoking {} proxy for method {}"));
-        assertThat(arg0Captor.getValue(), is("tldb"));
-        assertThat(arg1Captor.getValue(), is("getOneLatest"));
+        ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, String>> tagsCaptor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(metricRegistrySpy).timer(nameCaptor.capture(), tagsCaptor.capture());
+        assertThat(nameCaptor.getValue(), is("proxy.wv.tldb.getonelatest"));
+        Map<String, String> tags = tagsCaptor.getValue();
+        assertThat(tags.size(), is(3));
+        assertThat(tags.get("target"), is(clientImpl.getClass().getName()));
+        assertThat(tags.get("isSuccess"), is("false"));
+        assertThat(tags.get("method"), is("getOneLatest"));
     }
 
     private static TLCircuitBreaker getCircuitBreaker(Object target) {

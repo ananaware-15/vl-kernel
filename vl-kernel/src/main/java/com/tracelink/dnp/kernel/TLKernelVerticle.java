@@ -7,7 +7,6 @@ import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
@@ -669,33 +668,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageClientRegistry.getProvider().getClient()
                 .flatMapCompletable(client ->
                         Completable.defer(() -> {
-                            List<String> runtimeStartupMsgTypes = List.of(
-                                    "environment-manager:msg-runtime-startup-complete:v2",
-                                    "environment-manager:msg-runtime-startup-complete:v3");
-                            return Flowable.fromIterable(runtimeStartupMsgTypes)
-                                    .serialize()
-                                    .flatMapCompletable(startupMsgType -> {
-                                        HeaderContextV2 headerContext = new HeaderContextV2()
-                                                .withTimestamp(utcNow())
-                                                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                                                .withAuthzToken("");
-
-                                        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                                                .withEventName(StringUtils.EMPTY)
-                                                .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
-                                                .withDataspace("default")
-                                                .withContext(headerContext);
-                                        messageType.set(startupMsgType);
-                                        kernelLogger.info("Runtime startup message [{}] ({}) : {}",
-                                                messageType.get(),
-                                                client.getMpfVersion(),
-                                                payload);
-                                        return client.publishFactUnsafe(header, messageType.get(), payload)
-                                                .doOnComplete(() -> kernelLogger
-                                                        .info("Published startup message [{}]", messageType.get()))
-                                                .retryWhen(retry);
-                                    });
+                            HeaderContextV2 headerContext = new HeaderContextV2()
+                                    .withTimestamp(utcNow())
+                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    .withAuthzToken("");
+                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                                    .withEventName(StringUtils.EMPTY)
+                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                                    .withDataspace("default")
+                                    .withContext(headerContext);
+                            messageType.set("environment-manager:msg-runtime-startup-complete:v3");
+                            kernelLogger.info("Runtime startup message [{}] ({}) : {}",
+                                    messageType.get(),
+                                    client.getMpfVersion(),
+                                    payload);
+                            return client.publishFactUnsafe(header, messageType.get(), payload);
                         })
+                        .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
+                        .retryWhen(retry)
                 )
                 .subscribeOn(Schedulers.io())
                 .subscribe();

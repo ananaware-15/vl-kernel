@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -86,8 +88,6 @@ public class MPFS3Client {
     private final String staticBucketName;
     private final String transferBucketName;
     private final TLMessagePipelineManager pipelineManager;
-
-    public static final Integer PRESIGNED_URL_EXPIRATION_IN_MINS = 1;
     private static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
             DynamicS3.class,
             StaticS3.class,
@@ -316,16 +316,17 @@ public class MPFS3Client {
      * @param contentLength length of content in inputStream
      * @param contentType   type of content in inputStream
      * @param metadata      metadata to put with object
-     * @param isMultiregion true if multiregion message
+     * @param contextLogger Context Logger
      * @return the result of the PutObject operation
      */
     private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
                                                             long contentLength, String contentType,
-                                                            Map<String, String> metadata, boolean isMultiregion) {
+                                                            Map<String, String> metadata,
+                                                            ContextLogger contextLogger) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
-                .bucket(isMultiregion ? transferBucketName : staticBucketName)
+                .bucket(staticBucketName)
                 .key(fullKey)
                 .contentLength(contentLength)
                 .contentEncoding(contentType);
@@ -337,6 +338,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
+        contextLogger.debug("Putting object in s3 at key {} to the {} bucket", fullKey, staticBucketName);
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -352,12 +354,14 @@ public class MPFS3Client {
      * @param sourcePresignedUrl PresignedUrl of object to copy
      * @param destinationFullKey S3 location to copy object
      * @param ownerId            OwnerId to store in metadata of copied object
-     * @param isMultiregion      true is copying for a multiregion message
+     * @param contextLogger      Context Logger
      * @return the result of the PutObject operation to copy the object.
      */
     public Single<PutObjectResponse> copyPresignedUrl(String sourcePresignedUrl, String destinationFullKey,
-                                                      String ownerId, boolean isMultiregion) {
+                                                      String ownerId,
+                                                      ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
+            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -382,7 +386,7 @@ public class MPFS3Client {
             metadata.put("owner_id", ownerId);
 
             return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-                    contentType.orElse(""), metadata, isMultiregion).toSingle();
+                    contentType.orElse(""), metadata, contextLogger).toSingle();
         });
     }
 
@@ -393,11 +397,14 @@ public class MPFS3Client {
      * @param sourceKey             source URI
      * @param destinationS3Type     destination bucket type
      * @param destinationKey        destination URI
+     * @param contextLogger         Context Logger
      * @return                      CopyObjectResponse
      */
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
-                                                        String destinationKey) {
+                                                        String destinationKey, ContextLogger contextLogger) {
+        contextLogger.debug("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+                + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
                 .sourceKey(sourceKey)
@@ -429,7 +436,7 @@ public class MPFS3Client {
      * @throws URISyntaxException If generated a bad presigned url
      */
     public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
-        return generatePresignedUrlBucket(sourceS3Key, getBucketName(TransferS3.class));
+        return generatePresignedUrlBucket(sourceS3Key, transferBucketName);
     }
 
     /**
@@ -441,13 +448,22 @@ public class MPFS3Client {
      * @throws URISyntaxException If generated a bad presigned url
      */
     public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
+        boolean isStaticBucket = staticBucketName.equals(bucket);
+        if (!isStaticBucket && !transferBucketName.equals(bucket)) {
+            throw new IllegalArgumentException(String.format("Illegal bucket name: [%s] passed to "
+                    + "generatePresignedUrlBucket(). Value must match the name of the static [%s] or transfer [%s] "
+                    + "bucket for the environment", bucket, staticBucketName, transferBucketName));
+        }
+        int urlExpiry = isStaticBucket
+                ? EnvironmentUtils.getMessageStaticUrlExpiryMinutes()
+                : EnvironmentUtils.getMessageTransferUrlExpiryMinutes();
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(sourceS3Key)
                 .build();
         GetObjectPresignRequest getObjectPresignRequest = GetObjectPresignRequest.builder()
                 .getObjectRequest(getObjectRequest)
-                .signatureDuration(Duration.ofMinutes(PRESIGNED_URL_EXPIRATION_IN_MINS))
+                .signatureDuration(Duration.ofMinutes(urlExpiry))
                 .build();
         PresignedGetObjectRequest presignedRequest = s3Presigner.presignGetObject(getObjectPresignRequest);
         return presignedRequest.url().toURI().toString();

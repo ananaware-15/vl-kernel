@@ -51,7 +51,10 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -166,10 +169,13 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, MPFKafkaProducer.class, MPFController.class, MessageAdapterV1Impl.class,
         MessageAdapterV2Impl.class, VaultKeyLoader.class, TLDeciderHandlersRepo.class, SolutionIdCache.class,
-        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class, RedisClientHolder.class})
+        SMClientRxFactory.class, JsonSchemaManager.class, MPFErrorHandlingUtil.class, RedisClientHolder.class,
+        MPFS3Client.class, DnpBaseMessageProcessorV2.class
+})
 public class MPFControllerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
+    private static final String MESSAGEFLOW_SERVICE_FQN = "[mockedMessageServiceFQN]";
 
     private static ContextLogger contextLogger;
 
@@ -189,6 +195,18 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
                                                              TLObject payload) {
+            return null;
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app1:decider-message-type:v1",
+            messageService = MESSAGEFLOW_SERVICE_FQN
+    )
+    public static class TLMessageFlowTest implements TLMessageFlowRuntimeHandlerRx<SingleMessage<? extends TLObject>> {
+        @Override
+        public Single<TLDeciderReturnV2> processMessage(
+                DnpContextRx dnpContextRx, SingleMessage<? extends TLObject> singleMessage) {
             return null;
         }
     }
@@ -227,6 +245,44 @@ public class MPFControllerTest extends MPFTestBaseHelper {
             TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
             deciderMessageReturn.setFacts(facts);
             deciderMessageReturn.setDeciderMessage(deciderMessage);
+            return Single.just(deciderMessageReturn);
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String getFQN() {
+            return name;
+        }
+    }
+
+    public static class MessageFlowTestProcessorV1 extends DnpMessageFlowProcessorRx {
+
+        String name;
+
+        public MessageFlowTestProcessorV1(DnpMessageProcessorV2Builder messageProcessorBuilder, String name) {
+            super(messageProcessorBuilder);
+            this.name = name;
+        }
+
+        @Override
+        protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(
+                MPFIntermediateMessageV2 mpfIntermediateMessage, T payload) {
+            TLFactMessageV2 factMessage = new TLFactMessageV2();
+            factMessage.setMessageType(FACT_MESSAGE_TYPE);
+            factMessage.setPayload(new HelloResponse());
+            List<TLFactMessageV2> facts = new ArrayList<>();
+            facts.add(factMessage);
+            TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
+            deciderMessage.setPayload(new HelloResponse());
+            TLDeciderReturnV2 deciderMessageReturn = new TLDeciderReturnV2();
+            deciderMessageReturn.setFactList(facts);
+            deciderMessageReturn.withRequest(deciderMessage);
             return Single.just(deciderMessageReturn);
         }
 
@@ -335,10 +391,24 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
                 new DeciderTestProcessorV1(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+        TLMessageFlowTest mfHandler = new TLMessageFlowTest();
+        DnpMessageProcessorV2Builder v2Builder = (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                .withMessageHandler(mfHandler)
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate(LICENSE_PLATE)
+                .withScanRecord(createScanRecord(mfHandler));
+
+        mpfs3Client = mock(MPFS3Client.class);
+        whenNew(MPFS3Client.class).withArguments(any()).thenReturn(mpfs3Client);
+        DnpMessageFlowProcessorRx messageFlowDecider = new MessageFlowTestProcessorV1(v2Builder,
+                        "null::tracelink:ammodule:ambuild:application-manager:[mockedMessageServiceFQN]:app-name:decider:v1");
 
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
+        handlerRegistry.getMessageFlowHandlers().addMessageFlowHandler(messageFlowDecider);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         TLMessagePipelineManager pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
@@ -424,8 +494,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         Mockito.when(kafkaProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
-        mpfs3Client = mock(MPFS3Client.class);
-
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig, mpfs3Client);
         spiedController = spy(mpfController);
         Map<String, MPFPayloadBase> s3Resp = new HashMap<>();
@@ -439,7 +507,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         redisClient = PowerMockito.mock(RedisClient.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
-                .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+                .thenReturn(Single.just(MESSAGEFLOW_SERVICE_FQN));
     }
 
     private void mockAdapterV1(Vertx vertx, MPFKafkaMessageInternal kafkaMessageInternal,
@@ -695,9 +763,30 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 any(ContextLogger.class));
     }
 
+    @Test
+    public void processConsumerRecord_DontSkipMessage_messageServiceForMessageFlowExistsNotDefinedInApp() {
+        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(false));
+        doReturn(MESSAGEFLOW_SERVICE_FQN).when(adapterV2).getMessageService();
+        doReturn(MPFMessageClass.MESSAGEFLOW_REQUEST).when(adapterV2).getMessageClass();
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
+                .test()
+                .awaitCount(1)
+                .assertResult(false);
+
+        verify(adapterV1, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV1, never()).uploadMessagesToS3(anyList());
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
 
     @Test
     public void processConsumerRecord_SkipMessage_messageServiceForMessageFlowNotExist() {
+        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(false));
+        doReturn(MPFMessageClass.MESSAGEFLOW_REQUEST).when(adapterV2).getMessageClass();
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordMessageFlow())
                 .test()
@@ -711,6 +800,9 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     @Test
     public void processConsumerRecord_SkipMessage_errorRetrivingMessageServiceForMessageFlow() {
+        when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(false));
+        doReturn(MPFMessageClass.MESSAGEFLOW_REQUEST).when(adapterV2).getMessageClass();
         doReturn("wrong-message-service").when(adapterV2).getMessageService();
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.error(new KeyNotFoundException()));

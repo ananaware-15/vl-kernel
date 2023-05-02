@@ -90,13 +90,13 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).map(rec -> {
-            if (tracker.size() > TRACKER_PAUSE_SIZE) {
-                contextLogger.debug("MPF_BATCH: Pausing the message consumption");
-                kafkaConsumer.pausePartitions();
-            }
-            return rec;
-        });
+        }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
+                .map(isPaused -> {
+                    if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
+                        kafkaConsumer.pausePartitions();
+                    }
+                    return rec;
+                }));
     }
 
     /**
@@ -303,12 +303,12 @@ public class OffsetTracker {
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
-                .andThen(Completable.fromCallable(() -> {
-                    if (tracker.size() <= TRACKER_RESUME_SIZE) {
-                        contextLogger.debug("MPF_BATCH: Resuming the message consumption");
-                        kafkaConsumer.resumePartition();
-                    }
-                    return Completable.complete();
+                .andThen(kafkaConsumer.isMessageConsumptionPaused()
+                        .flatMapCompletable(isPaused -> {
+                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused) {
+                                kafkaConsumer.resumePartition();
+                            }
+                        return Completable.complete();
                 }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {

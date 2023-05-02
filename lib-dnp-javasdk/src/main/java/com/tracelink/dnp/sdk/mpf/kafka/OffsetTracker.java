@@ -308,8 +308,8 @@ public class OffsetTracker {
                             if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused) {
                                 kafkaConsumer.resumePartition();
                             }
-                        return Completable.complete();
-                }))
+                            return Completable.complete();
+                        }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",

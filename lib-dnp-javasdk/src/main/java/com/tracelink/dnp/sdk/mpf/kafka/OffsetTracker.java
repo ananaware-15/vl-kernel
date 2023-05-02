@@ -46,6 +46,7 @@ public class OffsetTracker {
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
+    private final Lock pausePartitionsLock = new ReentrantLock();
     private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
     private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
@@ -92,8 +93,13 @@ public class OffsetTracker {
             return consumerRecord;
         }).map(rec -> {
             contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {}", kafkaConsumer.isProcessing());
-            if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
-                kafkaConsumer.pausePartitions();
+            pausePartitionsLock.lock();
+            try {
+                if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
+                    kafkaConsumer.pausePartitions();
+                }
+            } finally {
+                pausePartitionsLock.unlock();
             }
             return rec;
         });
@@ -310,9 +316,14 @@ public class OffsetTracker {
                 .andThen(Completable.fromCallable(() -> {
                     contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
                             kafkaConsumer.isProcessing());
-                    if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
-                            || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {
-                        kafkaConsumer.resumePartition();
+                    pausePartitionsLock.lock();
+                    try {
+                        if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                                || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {
+                            kafkaConsumer.resumePartition();
+                        }
+                    } finally {
+                        pausePartitionsLock.unlock();
                     }
                     return Completable.complete();
                 }))

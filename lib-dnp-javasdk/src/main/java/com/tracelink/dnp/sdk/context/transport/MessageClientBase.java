@@ -527,7 +527,8 @@ public class MessageClientBase {
                                     + message.getMessageProcessingId(), err);
                             return message;
                         }))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false,
+                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message),
                         new EventClientHolder())));
     }
 

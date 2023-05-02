@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -32,7 +33,6 @@ import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -65,7 +65,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_S
  * Created by alyman on 27Oct2021
  */
 public class MPFController {
-    private final PrefixLookupManagerVertex prefixLookupManager;
+    private final PrefixLookupManager prefixLookupManager;
     private final MPFKafkaConfig config;
     private final MPFS3Client mpfs3Client;
     private final TLMessagePipelineManager pipelineManager;

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -232,7 +232,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
@@ -311,7 +311,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
@@ -364,7 +364,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()
@@ -530,7 +530,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildNonRx()

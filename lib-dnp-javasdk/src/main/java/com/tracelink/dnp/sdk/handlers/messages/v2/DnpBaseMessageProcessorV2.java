@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
@@ -38,6 +37,7 @@ import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -54,6 +54,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -61,6 +62,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -82,6 +84,8 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getEventClient;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -138,7 +142,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.mapper = new ObjectMapper();
-
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -369,7 +372,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     private Single<String> generatePresignedUrlsForForwardingMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
-        return MessageUtils.getPayloadToUpdateForIncomingForwardingMessage(incomingMessage.getPayload(),
+        return MessageUtils.getPayloadToUpdateForForwardingMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName(), mpfS3Client,
                         mpfIntermediateMessageV2.getContextLogger())
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
@@ -378,23 +381,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
                                 payloadToUpdateAndSchemaName.getRight(), urlFields))
                         .flatMap(updatedInnerPayload -> MessageUtils
-                                .getUpdatedPayloadForIncomingForwardingMessage(incomingMessage.getPayload(),
+                                .getUpdatedPayloadForForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
                                         mpfS3Client, mpfIntermediateMessageV2.getContextLogger())))
                 .doOnError(err -> mpfIntermediateMessageV2.getContextLogger().error("Failed to generate presigned "
                         + "urls for incoming message with id " + incomingMessage.getS3MessageKey(), err));
-    }
-
-    /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    private EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
     }
 
     /**
@@ -670,34 +661,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<List<Message>> updateMessagePayloadsForOutgoingMessages(
             List<Message> outgoingMessages, TLContext context) {
         return Observable.fromIterable(outgoingMessages)
-                .flatMapSingle(outgoingMessage ->
-                        updateMessagePayloadForOutgoingMessage(outgoingMessage, context)).toList();
-    }
-
-    /**
-     * Update any non-blank presigned url fields for the payload of an outgoing message.
-     *
-     * @param message Outgoing message with payload to update.
-     * @param context          TL Context
-     * @return Single of updated message.
-     */
-    protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context) {
-        return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
-                        .flatMap(urlFields -> {
-                            context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
-                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
-                            Map<String, Object> payloadMap = mapper.convertValue(payloadToUpdateAndSchemaName.getLeft(),
-                                            new TypeReference<>() {});
-                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                    payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
-                                            mpfS3Client, context.log())
-                                    .andThen(Single.defer(() -> Single.just(mapper.writeValueAsString(payloadMap))));
-                        })).flatMap(updatedPayload -> MessageUtils.getUpdatedPayloadForOutgoingMessage(message,
-                                updatedPayload)
-                        .map(message::withPayload)
-                        .toSingle());
+                .flatMapSingle(outgoingMessage -> updateMessagePayloadForOutgoingMessage(outgoingMessage, context,
+                        mpfS3Helper, mpfS3Client)).toList();
     }
 
     /**
@@ -729,9 +694,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper, mpfS3Client))
+                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                    mpfS3Helper, mpfS3Client,
+                                ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

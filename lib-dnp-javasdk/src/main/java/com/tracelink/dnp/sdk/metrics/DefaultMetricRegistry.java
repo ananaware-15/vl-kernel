@@ -7,14 +7,17 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.search.Search;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
@@ -22,17 +25,27 @@ import java.util.function.ToDoubleFunction;
 public class DefaultMetricRegistry implements MetricClient {
 
     private static final Map<Integer, DefaultMetricRegistry> INSTANCES = Maps.newConcurrentMap();
+    private static final String MANIFEST_ID_TAG_NAME = "manifestId";
+    private static final String APP_NAME_TAG_NAME = "applicationName";
+    private static final String APP_ID_TAG_NAME = "applicationId";
+    private static final String BUILD_NAME_TAG_NAME = "buildName";
+    private static final String MODULE_NAME_TAG_NAME = "moduleName";
+
     private final List<Pair<String, String>> defaultTags = Lists.newArrayList();
     private final MeterRegistry registry;
+    private final String manifestId;
+    private final String moduleName;
 
     private DefaultMetricRegistry(ModuleContext moduleContext) {
         this.registry = BackendRegistries.getDefaultNow();
+        this.manifestId = moduleContext.getManifestId();
+        this.moduleName = moduleContext.getModuleName();
 
-        addDefaultTag("applicationName", moduleContext.getAppName());
-        addDefaultTag("applicationId", moduleContext.getApplicationId());
-        addDefaultTag("buildName", moduleContext.getBuildName());
-        addDefaultTag("moduleName", moduleContext.getModuleName());
-        addDefaultTag("manifestId", moduleContext.getManifestId());
+        addDefaultTag(MANIFEST_ID_TAG_NAME, manifestId);
+        addDefaultTag(APP_NAME_TAG_NAME, moduleContext.getAppName());
+        addDefaultTag(APP_ID_TAG_NAME, moduleContext.getApplicationId());
+        addDefaultTag(BUILD_NAME_TAG_NAME, moduleContext.getBuildName());
+        addDefaultTag(MODULE_NAME_TAG_NAME, moduleContext.getModuleName());
     }
 
     private void addDefaultTag(String tagName, String value) {
@@ -255,7 +268,7 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.summary(name(owningClass, name), tags(tags));
+        return MeterBuilder.buildSummary(registry, name(owningClass, name), tags(tags));
     }
 
     /**
@@ -267,7 +280,7 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(String owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.summary(name(owningClass, name), tags(tags));
+        return MeterBuilder.buildSummary(registry, name(owningClass, name), tags(tags));
     }
 
     /**
@@ -292,7 +305,7 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing timer
      */
     public Timer timer(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.timer(name(owningClass, name), tags(tags));
+        return MeterBuilder.buildTimer(registry, name(owningClass, name), tags(tags));
     }
 
     /**
@@ -317,7 +330,7 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing timer
      */
     public Timer timer(String owningClass, String name, List<Pair<String, String>> tags) {
-        return registry.timer(name(owningClass, name), tags(tags));
+        return MeterBuilder.buildTimer(registry, name(owningClass, name), tags(tags));
     }
 
     private Tags tags(List<Pair<String, String>> tags) {
@@ -342,5 +355,13 @@ public class DefaultMetricRegistry implements MetricClient {
 
     private String name(String className, String name) {
         return className + "." + name;
+    }
+
+    /**
+     * Remove all metrics from the registry.
+     */
+    public void removeAll() {
+        Search search = Search.in(registry).tags(MANIFEST_ID_TAG_NAME, manifestId, MODULE_NAME_TAG_NAME, moduleName);
+        search.meters().forEach(meter -> registry.remove(meter.getId()));
     }
 }

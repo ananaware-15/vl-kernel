@@ -109,13 +109,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.11.0</version>
+            <version>1.12.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.22.0</version>
+            <version>4.24.0</version>
         </dependency>
 
         <dependency>
@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.84.0</version>
+            <version>1.85.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -182,7 +182,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.55.0</version>
+            <version>1.56.0</version>
         </dependency>
 
         <dependency>
@@ -299,7 +299,7 @@
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
-            <version>1.1.0</version>
+            <version>1.6.2</version>
         </dependency>
 
         <dependency>
@@ -765,7 +765,6 @@
                         <param>schemas/events/metadata-manager:get-model-object-tree:v3</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v3</param>
 
-                        <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/types/message-service-manager:timerMessagePayload:v2</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>

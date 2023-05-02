@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -61,6 +62,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -71,6 +73,7 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
+    private Map<String, Boolean> responseMap = new ConcurrentHashMap<>();
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -858,4 +861,87 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .toList());
     }
 
+    /**
+     * Returns true if the immediate parent field type is nested
+     * @param absoluteFieldPath absoluteFieldPath
+     * @return boolean
+     */
+    protected Boolean isImmediateParentFieldNested(String absoluteFieldPath) {
+        String[] field = absoluteFieldPath.split("[.]");
+        String fieldToSearch = absoluteFieldPath.replace("."
+                + field[field.length - 1], "");
+
+        if (responseMap.containsKey(fieldToSearch)) {
+            contextLogger.debug("Response returned directly from the request level map.");
+            return responseMap.get(fieldToSearch);
+        } else {
+            contextLogger.debug("Response returned after processing the es mapping.");
+            Map<String, Object> esMapping = getEsMappingForSchemaId(field[0]);
+            for (String key : esMapping.keySet()) {
+                requestLevelMap(esMapping, key, field[0]);
+            }
+            return responseMap.getOrDefault(fieldToSearch, false);
+        }
+    }
+
+    /**
+     * Returns as map with field type and corresponding boolean result if it contains nested field or not
+     * @param esMapping esMapping
+     * @param key key
+     * @param parent parent
+     * @return map containing field type and corresponding boolean result
+     */
+    protected void requestLevelMap(Map<String, Object> esMapping,
+                                                   String key,
+                                                   String parent) {
+        parent = parent + "." + key;
+        Map<String, Object> map = (Map<String, Object>) esMapping.get(key);
+        if (map.containsKey("type") && map.containsKey("properties")) {
+            responseMap.put(parent, map.get("type").equals("nested"));
+            esMapping = (Map<String, Object>) map.get("properties");
+            List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
+            for (String key1 : keysToSearch1) {
+                requestLevelMap(esMapping, key1, parent);
+            }
+        } else if (map.containsKey("type")) {
+            responseMap.put(parent, map.get("type").equals("nested"));
+            map.remove(key);
+        } else {
+            if (map.containsKey("properties")) {
+                responseMap.put(parent, false);
+                esMapping = (Map<String, Object>) map.get("properties");
+                for (String key1 : esMapping.keySet()) {
+                    requestLevelMap(esMapping, key1, parent);
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Gets a schema mapping from schema repo
+     * @param schemaId schemaId
+     * @return map
+     */
+    protected Map<String, Object> getEsMappingForSchemaId(String schemaId) {
+        String appName = schemaId.split(":")[0];
+
+        List<String> esMappings = SchemasRepo.getInstance(null, contextLogger).getESMappingsForApp(appName);
+
+        return esMappings
+                .stream()
+                .map(JsonObject::fromJson)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .filter((esMapping) -> {
+                    if (esMapping != null) {
+                        return esMapping.getJsonObject("properties").containsKey(schemaId);
+                    } else {
+                        return false;
+                    }
+                })
+                .map(mapping -> mapping.getJsonObject("properties").getJsonObject(schemaId)
+                .getJsonObject("properties").getMap())
+                .limit(1).findFirst().orElse(new HashMap<>());
+    }
 }

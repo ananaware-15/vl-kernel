@@ -6,15 +6,19 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.search.Search;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.io.Closeable;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,9 +29,10 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
-public class MetricRegistry {
+public class MetricRegistry implements Closeable {
 
     private static final String DEFAULT_SDK_VERSION = "unknown";
+
     private final Map<String, String> defaultTags = Maps.newHashMap();
     private final MeterRegistry registry;
     private final String namePrefix;
@@ -36,7 +41,16 @@ public class MetricRegistry {
      * Construct a metric registry for runtime-based metrics.
      */
     public MetricRegistry() {
-        this.registry = BackendRegistries.getDefaultNow();
+        this(BackendRegistries.getDefaultNow());
+    }
+
+    /**
+     * Construct a metric registry for runtime-based metrics.  Used by unit tests.
+     *
+     * @param meterRegistry - Meter registry
+     */
+    MetricRegistry(MeterRegistry meterRegistry) {
+        this.registry = meterRegistry;
         this.namePrefix = String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME) + ".";
 
         addDefaultTag("sdkVersion", getSdkVersion());
@@ -48,7 +62,17 @@ public class MetricRegistry {
      * @param moduleContext - Module context
      */
     public MetricRegistry(ModuleContext moduleContext) {
-        this.registry = BackendRegistries.getDefaultNow();
+        this(moduleContext, BackendRegistries.getDefaultNow());
+    }
+
+    /**
+     * Construct a metric registry for module-based metrics.  Used by unit tests.
+     *
+     * @param moduleContext - Module context
+     * @param meterRegistry - Meter registry
+     */
+    MetricRegistry(ModuleContext moduleContext, MeterRegistry meterRegistry) {
+        this.registry = meterRegistry;
         this.namePrefix = String.format("%s.%s.", moduleContext.getAppName(), moduleContext.getModuleName());
 
         addDefaultTag("sdkVersion", getSdkVersion());
@@ -61,6 +85,14 @@ public class MetricRegistry {
 
     private void addDefaultTag(String tagName, String value) {
         defaultTags.put(tagName, StringUtils.defaultString(value));
+    }
+
+    /**
+     * Close the MetricRegistry, removing all of the metrics that were registered.
+     */
+    @Override
+    public void close() {
+        removeAll("");
     }
 
     /**
@@ -95,6 +127,59 @@ public class MetricRegistry {
      */
     public Counter counter(String name, Map<String, String> tags) {
         return registry.counter(makeName(name), makeTags(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    @SafeVarargs
+    public final <T> T counter(String name,
+                               T obj,
+                               ToDoubleFunction<T> countFunction,
+                               Pair<String, String>... tags) {
+        return counter(name, obj, countFunction, toMap(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    public <T> T counter(String name,
+                         T obj,
+                         ToDoubleFunction<T> countFunction,
+                         List<Pair<String, String>> tags) {
+        return counter(name, obj, countFunction, toMap(tags));
+    }
+
+    /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    public <T> T counter(String name,
+                         T obj,
+                         ToDoubleFunction<T> countFunction,
+                         Map<String, String> tags) {
+        registry.more().counter(makeName(name), makeTags(tags), obj, countFunction);
+        return obj;
     }
 
     /**
@@ -204,7 +289,7 @@ public class MetricRegistry {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(String name, Map<String, String> tags) {
-        return registry.summary(makeName(name), makeTags(tags));
+        return MeterBuilder.buildSummary(registry, makeName(name), makeTags(tags));
     }
 
     /**
@@ -238,7 +323,31 @@ public class MetricRegistry {
      * @return A new or existing timer
      */
     public Timer timer(String name, Map<String, String> tags) {
-        return registry.timer(makeName(name), makeTags(tags));
+        return MeterBuilder.buildTimer(registry, makeName(name), makeTags(tags));
+    }
+
+    /**
+     * Remove the metrics from the registry.
+     *
+     * @param namePrefix - Prefix of the metrics to remove
+     */
+    public void removeAll(String namePrefix) {
+        String startsWith = makeName(namePrefix);
+        Search search = Search.in(registry).name(name -> name.startsWith(startsWith));
+        removeMeters(search.meters());
+    }
+
+    private void removeMeters(Collection<Meter> meters) {
+        String manifestId = defaultTags.get("manifestId");
+        meters.forEach(meter -> {
+            Meter.Id meterId = meter.getId();
+            boolean remove = StringUtils.isEmpty(manifestId)
+                    || meterId.getTags().stream()
+                    .anyMatch(tag -> tag.getKey().equals("manifestId") && tag.getValue().equals(manifestId));
+            if (remove) {
+                registry.remove(meterId);
+            }
+        });
     }
 
     private String makeName(String name) {

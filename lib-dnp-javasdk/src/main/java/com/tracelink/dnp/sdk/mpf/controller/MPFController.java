@@ -258,11 +258,12 @@ public class MPFController {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
         if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))
-                && !StringUtils.contains(messageFlowServicesArray, messageService)) {
-            messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
-                    messageService);
-            messageAdapter.setSkipMessage(true);
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))) {
+            if (!StringUtils.contains(messageFlowServicesArray, messageService)) {
+                messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
+                        messageService);
+                messageAdapter.setSkipMessage(true);
+            }
         } else if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {

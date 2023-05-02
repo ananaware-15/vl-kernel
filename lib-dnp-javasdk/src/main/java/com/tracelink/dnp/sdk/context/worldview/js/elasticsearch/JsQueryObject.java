@@ -73,7 +73,8 @@ public class JsQueryObject {
             throw new BadRequestException("When using schemaIds, please use "
                     + "nestedQuery/queryStringQuery inside a queryObject.query field");
         }
-        if(json.containsKey(SCHEMAID) && ("".equals(json.getString(SCHEMAID).trim()) || json.getValue(SCHEMAID) == null)){
+        if (json.containsKey(SCHEMAID) && ("".equals(json.getString(SCHEMAID).trim())
+                || json.getValue(SCHEMAID) == null)) {
             throw new BadRequestException("SchemaId cannot be empty");
         }
         QueryObject.Builder builder;

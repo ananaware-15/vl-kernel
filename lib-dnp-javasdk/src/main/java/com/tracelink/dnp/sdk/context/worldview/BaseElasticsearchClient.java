@@ -839,7 +839,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
-                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+                throw new BadRequestException(SCHEMA_IDS + " cannot be empty");
             }
             return Completable.complete();
         }).andThen(Observable

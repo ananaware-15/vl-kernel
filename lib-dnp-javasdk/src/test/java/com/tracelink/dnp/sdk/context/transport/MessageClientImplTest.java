@@ -105,6 +105,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -612,6 +613,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertFalse(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -628,6 +630,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
+        assertFalse(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -688,6 +691,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -752,6 +756,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test

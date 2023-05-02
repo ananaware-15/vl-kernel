@@ -1308,7 +1308,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
         return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx,
-                        originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
+                originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
@@ -1411,7 +1411,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         : new JsonObject().toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
-                                FactGenerator.Action action = FactGenerator.Action.CREATE;
+                                FactGenerator.Action action;
                                 // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
                                 if (update) {
                                     action = FactGenerator.Action.UPDATE;
@@ -1439,49 +1439,86 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 + " is immutable field and the value of this field has been set"
                                                 + " and cannot be updated"));
                                     }
+                                } else {
+                                    action = FactGenerator.Action.CREATE;
                                 }
                                 // check if delta calculation is needed
                                 if (isDeltaCalculationNeeded) {
                                     // process the pipeline request -> perform business rule validation
                                     // and fact generation
-                                    return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
-                                            customization.get())
-                                            .flatMap(contextPack -> {
-                                                var factMessage = contextPack
-                                                        .getPipelineRequestContextList().stream().findFirst()
-                                                        .map(PipelineRequestContext::getDataMeshFactMessage)
-                                                        .orElse(null);
-                                                if (isFactGenerationDisabled() || factMessage == null) {
-                                                    contextLogger.info("Fact generation is disabled or fact"
-                                                            + " message is null");
-                                                    return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                            "application/octet-stream", metadataToS3,
-                                                            update);
-                                                } else {
-                                                    return publishFactMessageRx(factMessage)
-                                                            .onErrorResumeNext(e -> {
-                                                                contextLogger.error("Failed to publish fact message"
-                                                                        + ", error = " + e.getMessage(), e);
-                                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                                    return Completable.fromSingle(putObjectInternal(
-                                                                            s3TypeEnum, keyRelative, bytes,
-                                                                            "application/octet-stream",
-                                                                            metadataToS3, update));
-                                                                } else {
-                                                                    return Completable.fromSingle(Single.error(
-                                                                            failedToSendFactMessageException("Failed to"
-                                                                                    + " publish fact message and hence "
-                                                                                    + "failing the transaction", e)));
+                                    S3PresignedToGetRequest presignedUrlGetRequest = S3PresignedToGetRequest
+                                            .builder()
+                                            .withKeyRelative(keyRelative)
+                                            .withS3Type(s3TypeEnum)
+                                            .withSignatureValidityInMins(5)
+                                            .build();
+                                    S3Options options = S3Options.builder().build();
+                                    return getPreviousObjectUrl(keyRelative,s3TypeEnum, update).flatMap(prevUrl -> {
+                                        return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
+                                                customization.get())
+                                                .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
+                                                        bytes,
+                                                        "application/octet-stream",
+                                                        metadataToS3,
+                                                        update).flatMap(response -> {
+                                                            String versionId = response.versionId();
+                                                            contextLogger.debug("Version: {}", versionId);
+                                                            String prevObjUrl;
+                                                    //checking versionId for identifying if it's a versioned
+                                                    // bucket and prevUrl length to check if it is an update or
+                                                    //put request
+                                                            if (versionId != null && prevUrl.length() > 0) {
+                                                                prevObjUrl = prevUrl;
+                                                            } else {
+                                                                prevObjUrl = null;
+                                                            }
+                                                            return generatePresignedUrl(presignedUrlGetRequest)
+                                                            .flatMap(url -> {
+                                                                var factMessage = contextPack
+                                                                        .getPipelineRequestContextList()
+                                                                        .stream()
+                                                                        .findFirst()
+                                                                        .map(PipelineRequestContext
+                                                                                ::getDataMeshFactMessage)
+                                                                        .orElse(null);
+
+                                                                if (!isFactGenerationDisabled()
+                                                                        && factMessage != null) {
+                                                                    var isLargeObject = contextPack
+                                                                            .getPipelineRequestContextList()
+                                                                            .stream()
+                                                                            .findFirst()
+                                                                            .map(PipelineRequestContext
+                                                                                    ::getIsLargeObject)
+                                                                            .orElse(false);
+                                                                    contextLogger.info("S3ClientRxImpl::"
+                                                                            + "isLargeObject:{}",isLargeObject);
+                                                                    if (isLargeObject) {
+                                                                        var factData = factMessage.getData();
+                                                                        factData.setObjectPresignedUrl(url);
+                                                                        factData.setUpdatedObject(null);
+                                                                        factData.setPreviousobjectPresignedUrl(
+                                                                                prevObjUrl);
+                                                                        factMessage.setData(factData);
+                                                                    }
+                                                                    contextLogger.info("S3ClientRxImpl"
+                                                                                    + "::FactData: {}",
+                                                                            factMessage.getData().toString());
+                                                                    return publishFactMessageRx(factMessage)
+                                                                            .retry(3)
+                                                                            .onErrorResumeNext(e ->
+                                                                                    factMsgExceptionWrapper(e))
+                                                                            .andThen(Single.just(response));
                                                                 }
-                                                            })
-                                                            .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                                    "application/octet-stream",
-                                                                    metadataToS3, update));
-                                                }
-                                            });
+                                                                return Single.just(response);
+                                                            });
+                                                        }));
+                                    });
                                 } else {
                                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                            "application/octet-stream", metadataToS3, update);
+                                            "application/octet-stream", metadataToS3, update)
+                                            .doOnSuccess(response ->
+                                                    contextLogger.info("VersionId: {}", response.versionId()));
                                 }
                             });
 
@@ -1542,6 +1579,43 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
 
+    }
+
+    /**
+     * Throws throwable when failed to publish fact message
+     * @param throwable throwable
+     * @return Completable
+     */
+    public Completable factMsgExceptionWrapper(Throwable throwable) {
+        String exMessage = "Failed to publish fact message and hence failing the transaction";
+        return Completable
+                .fromSingle(Single.error(failedToSendFactMessageException(exMessage, throwable)));
+    }
+
+    private Single<String> getPreviousObjectUrl(String keyRelative,S3TypeEnum s3TypeEnum, Boolean update) {
+        if (update) {
+            return headObject(s3TypeEnum, keyRelative)
+                    .map(response -> response.getValueForField("VersionId", String.class).orElse("non-versioned"))
+                    .flatMapSingle(versionId -> {
+                        if (versionId.equals("non-versioned")) {
+                            contextLogger
+                                    .info("versionId is null,skipping, keyRelative: {}, s3TypeEnum: {}",
+                                            keyRelative, s3TypeEnum);
+                            return Single.just("");
+                        }
+                        S3PresignedToGetRequest request = S3PresignedToGetRequest
+                                .builder()
+                                .withKeyRelative(keyRelative)
+                                .withS3Type(s3TypeEnum)
+                                .withSignatureValidityInMins(5)
+                                .withVersionId(versionId)
+                                .build();
+                        //fetch presignedUrl
+                        return generatePresignedUrl(request);
+                    });
+        } else {
+            return  Single.just("");
+        }
     }
 
     /**

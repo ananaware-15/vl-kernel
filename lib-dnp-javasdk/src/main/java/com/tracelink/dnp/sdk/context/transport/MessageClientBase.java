@@ -516,9 +516,9 @@ public class MessageClientBase {
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
                                         new EventClientHolder(context))
-                                        .flatMap(intermideateMessage -> isForwardingOutboundMessage(intermideateMessage)
-                                                ? Single.just(intermideateMessage)
-                                                : createOutboundMessageIfNeeded(intermideateMessage, s3Client, false)
+                                        .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
+                                                ? Single.just(updatedMessage)
+                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client, false)
                                                 .flatMap(outboundMessage -> RequestMessageUtils
                                                         .updateChildListForRequestCreatedFromTimer(logger, message,
                                                                 mpfs3Helper, s3Client, outboundMessage))))
@@ -528,7 +528,7 @@ public class MessageClientBase {
                             return message;
                         }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false,
-                        MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message),
+                        !isForwardingOutboundMessage(message),
                         new EventClientHolder())));
     }
 

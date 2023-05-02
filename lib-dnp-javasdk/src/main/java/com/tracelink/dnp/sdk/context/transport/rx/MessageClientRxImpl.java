@@ -195,7 +195,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      */
     @Override
     public Completable submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute) {
-        return super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0,
+        return super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null,
                         new MessageOptions());
     }
 
@@ -213,7 +213,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute,
                                           MessageOptions messageOptions) {
-        return super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, messageOptions);
+        return super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null, messageOptions);
     }
 
     /**

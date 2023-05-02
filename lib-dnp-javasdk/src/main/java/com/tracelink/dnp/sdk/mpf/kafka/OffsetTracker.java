@@ -90,14 +90,13 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
-                .map(isPaused -> {
-                    contextLogger.debug("MPF_BATCH: appendRecord Value of isPaused {}", isPaused);
-                    if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
-                        kafkaConsumer.pausePartitions();
-                    }
-                    return rec;
-                }));
+        }).map(rec -> {
+            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {}", kafkaConsumer.isProcessing());
+            if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
+                kafkaConsumer.pausePartitions();
+            }
+            return rec;
+        });
     }
 
     /**
@@ -308,15 +307,15 @@ public class OffsetTracker {
                         Thread.currentThread().getName(),
                         tracker.size(),
                         batchSizeCounter.get()))
-                .andThen(kafkaConsumer.isMessageConsumptionPaused()
-                        .flatMapCompletable(isPaused -> {
-                            contextLogger.debug("MPF_BATCH: preCommitHook Value of isPaused {}", isPaused);
-                            if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE 
-                                    || tracker.size() <= TRACKER_RESUME_SIZE) && isPaused) { 
-                                kafkaConsumer.resumePartition();
-                            }
-                            return Completable.complete();
-                        }))
+                .andThen(Completable.fromCallable(() -> {
+                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
+                            kafkaConsumer.isProcessing());
+                    if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                            || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {
+                        kafkaConsumer.resumePartition();
+                    }
+                    return Completable.complete();
+                }))
                 .andThen(Completable.fromCallable(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",

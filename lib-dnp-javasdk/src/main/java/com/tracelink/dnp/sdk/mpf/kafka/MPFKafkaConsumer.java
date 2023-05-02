@@ -448,7 +448,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         });
     }
 
-    private boolean isProcessing() {
+    public boolean isProcessing() {
         return isProcessing.get() > 0;
     }
 

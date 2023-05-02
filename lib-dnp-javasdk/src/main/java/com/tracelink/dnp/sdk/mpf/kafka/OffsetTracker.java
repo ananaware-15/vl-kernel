@@ -92,6 +92,7 @@ public class OffsetTracker {
             return consumerRecord;
         }).flatMap(rec -> kafkaConsumer.isMessageConsumptionPaused()
                 .map(isPaused -> {
+                    contextLogger.debug("MPF_BATCH: appendRecord Value of isPaused {}", isPaused);
                     if (tracker.size() > TRACKER_PAUSE_SIZE && !isPaused) {
                         kafkaConsumer.pausePartitions();
                     }
@@ -302,10 +303,16 @@ public class OffsetTracker {
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
-                        + "records on Thread {}", consumerRecords.size(), Thread.currentThread().getName()))
+                        + "records on Thread {}, tracker size {}, batch size {}",
+                        consumerRecords.size(),
+                        Thread.currentThread().getName(),
+                        tracker.size(),
+                        batchSizeCounter.get()))
                 .andThen(kafkaConsumer.isMessageConsumptionPaused()
                         .flatMapCompletable(isPaused -> {
-                            if (tracker.size() <= TRACKER_RESUME_SIZE && isPaused) {
+                            contextLogger.debug("MPF_BATCH: preCommitHook Value of isPaused {}", isPaused);
+                            if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE 
+                                    || tracker.size() <= TRACKER_RESUME_SIZE) && isPaused) { 
                                 kafkaConsumer.resumePartition();
                             }
                             return Completable.complete();

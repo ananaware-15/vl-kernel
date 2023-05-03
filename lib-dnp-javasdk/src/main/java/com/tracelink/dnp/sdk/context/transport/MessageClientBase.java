@@ -735,10 +735,7 @@ public class MessageClientBase {
     private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
         Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
-        return mpfs3Helper.saveMPFMessageToS3(message,
-                        message.getContext().getHeaders().getContext().getOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), false, s3ClientRx)
+        return mpfs3Helper.saveMPFMessageToS3(message, false, s3ClientRx)
                 .ignoreElement();
     }
 
@@ -750,10 +747,7 @@ public class MessageClientBase {
      * @return Full S3 message key that references the message in the transfer bucket.
      */
     private Single<String> saveMultiRegionMessageToS3Transfer(Message message, S3ClientRx s3ClientRx) {
-        return mpfs3Helper.saveMPFMessageToS3Transfer(message,
-                message.getContext().getHeaders().getContext().getOwnerId(),
-                message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                message.getContext().getHeaders().getDataspace(), false, s3ClientRx);
+        return mpfs3Helper.saveMPFMessageToS3Transfer(message, false, s3ClientRx);
     }
 
     /**

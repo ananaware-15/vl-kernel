@@ -329,12 +329,7 @@ public class RequestMessageUtils {
                                         MessageChildListEntry.convertToChildListEntry(outboundMessage)));
                     }
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(parentMessage,
-                            parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
-                            parentMessage.getMessageProcessingStartedTime(),
-                            parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                    .getDataspace()), true, s3Client);
+                    return mpfs3Helper.saveMPFMessageToS3(parentMessage, true, s3Client);
                 }).flatMap(ign -> Single.just(outboundMessage));
     }
 
@@ -394,6 +389,7 @@ public class RequestMessageUtils {
                         .getHeaders().getContextualOwner()))
                 .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
+                .withS3MessageKey(processedMessage.determineS3MessageKey())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName())
                 .withOriginatingTLRegion(processedMessageDestinationTLRegion));

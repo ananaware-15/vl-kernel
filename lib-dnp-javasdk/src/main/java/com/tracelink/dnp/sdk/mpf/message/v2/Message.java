@@ -427,7 +427,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     private String createS3MessageKeyForSelf() {
         return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
                 context.getHeaders().getDataspace());
     }
 
@@ -438,7 +438,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     public String createS3TransferMessageKeyForSelf() {
         return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
                 context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
     }
 

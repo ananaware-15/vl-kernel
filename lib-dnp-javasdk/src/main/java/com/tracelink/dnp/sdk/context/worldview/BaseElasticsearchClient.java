@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -12,11 +13,13 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
@@ -947,4 +950,49 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .getJsonObject("properties").getMap())
                 .limit(1).findFirst().orElse(new HashMap<>());
     }
+
+    protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
+        // Version V1 is to maintain the backward compatibility
+        // Skip the strip off logic
+        if (apiVersion == ESApiVersionEnum.V1) {
+            return Single.just(payload);
+        }
+
+        // Version V2 : Strip off the field whose index and store set as false in ES mapping
+        return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
+                        .getString(SCHEMA_ID))
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
+                .flatMap(schemaId -> ElasticsearchUtils.getESMappingIndexedFieldSet(schemaId, application, contextLogger)
+                        .switchIfEmpty(Single.error(new RuntimeException("Indexed field set is empty"))))
+                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(), indexedFieldSet, null))
+                .map(JsonObject::toString);
+    }
+
+    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> indexedFields, String parentField) {
+        Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        while (fieldIterator.hasNext()) {
+            String field = fieldIterator.next();
+            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            // This field is valid, recursively validate any nested objects
+            if (jsonObject.getValue(field) instanceof JsonObject) {
+                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), indexedFields, absoluteField);
+            } else if (jsonObject.getValue(field) instanceof JsonArray) {
+                // If the field is an array, validate each item in the array
+                JsonArray jsonArray = jsonObject.getJsonArray(field);
+                for (int i = 0; i < jsonArray.size(); i++) {
+                    if (jsonArray.getValue(i) instanceof JsonObject) {
+                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), indexedFields, absoluteField);
+                    }
+                }
+            } else {
+                // This field is not valid, remove it from the object
+                // Skip top level (metadata fields)
+                if (absoluteField.contains(".") && !indexedFields.contains(absoluteField)) {
+                    fieldIterator.remove();
+                }
+            }
+        }
+        return jsonObject;
+    }
+
 }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -129,9 +130,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
      *     the index request.
      */
-    public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
         Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX));
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
 
@@ -139,9 +140,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
         Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE));
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
 
@@ -149,9 +150,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     @Override
-    public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
+    public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
         Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE));
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion));
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
 
@@ -644,11 +645,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
                                                List<String> payload,
-                                               DocWriteRequest.OpType opType) {
+                                               DocWriteRequest.OpType opType,
+                                               ESApiVersionEnum apiVersion) {
 
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
-        return Observable.fromIterable(payload).flatMapSingle(input -> validateDoc(input, opType))
+        return Observable.fromIterable(payload)
+                .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))
+                .flatMapSingle(input -> validateDoc(input, opType))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
                 .map(schemaValidationResult -> {

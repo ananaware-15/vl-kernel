@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -47,6 +48,37 @@ public class ElasticsearchClientJs {
     public Value index(String esIndexType, List<String> payload) {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.index(indexType, payload)
+                .map(JsBulkResponse::fromElasticsearchResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Insert or update documents into Elasticsearch
+     *
+     * @param esIndexType  - Elasticsearch index type
+     * @param payload - List of documents to be indexed
+     * @return Bulk response for index action
+     */
+    @JsFunction(description = "Index document into elasticsearch",
+            parameters = {
+                    @JsParameter(type = JsESIndexType.class,
+                            name = "esIndexType",
+                            description = "Elasticsearch index type"),
+                    @JsParameter(type = String.class,
+                            name = "payload",
+                            description = "A list of documents to be indexed"),
+                    @JsParameter(type = JsESApiVersion.class,
+                            name = "esApiVersion",
+                            description = "Elasticsearch api version")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
+                    description = "Bulk response for index action"))
+    @HostAccess.Export
+    public Value index(String esIndexType, List<String> payload, String esApiVersion) {
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
+        var result = delegate.index(indexType, payload, apiVersion)
                 .map(JsBulkResponse::fromElasticsearchResponse);
         return jsJava.toPromiseJson(result);
     }

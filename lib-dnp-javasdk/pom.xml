@@ -601,15 +601,17 @@
             <version>1.65</version>
         </dependency>
 
+        <!-- LaunchDarkly feature flag dependencies -->
         <dependency>
             <groupId>com.launchdarkly</groupId>
             <artifactId>launchdarkly-java-server-sdk</artifactId>
-            <version>5.8.1</version>
+            <version>5.10.8</version>
         </dependency>
+
         <dependency>
             <groupId>com.launchdarkly</groupId>
-            <artifactId>launchdarkly-java-server-sdk-redis-store</artifactId>
-            <version>1.1.0</version>
+            <artifactId>launchdarkly-java-server-sdk-dynamodb-store</artifactId>
+            <version>4.0.0</version>
         </dependency>
 
         <!-- Checkstyle, Code Coverage, Find Bugs -->

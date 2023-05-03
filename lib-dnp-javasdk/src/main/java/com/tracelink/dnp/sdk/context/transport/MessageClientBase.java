@@ -520,7 +520,7 @@ public class MessageClientBase {
                                         new EventClientHolder(context))
                                         .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
                                                 ? Single.just(updatedMessage)
-                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client, false)
+                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client, false, true)
                                                 .flatMap(outboundMessage -> RequestMessageUtils
                                                         .updateChildListForRequestCreatedFromTimer(logger, message,
                                                                 mpfs3Helper, s3Client, outboundMessage))))
@@ -731,12 +731,16 @@ public class MessageClientBase {
     /**
      * Saves the given multi region message to S3 to the static bucket of the originating region.
      *
-     * @param message Multi-region message to save to S3.
+     * @param message       Multi-region message to save to S3.
+     * @param skipMrMetric  Skip the multi-region metric increment for when saving both message payload and wrapper
+     *                      when a multi-region message is published from a timer
      * @return Completable
      */
-    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
+    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx, boolean skipMrMetric) {
         Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
-        multiRegionMessageCounter.increment();
+        if (!skipMrMetric) {
+            multiRegionMessageCounter.increment();
+        }
         return mpfs3Helper.saveMPFMessageToS3(message,
                         message.getContext().getHeaders().getContext().getOwnerId(),
                         message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
@@ -855,7 +859,7 @@ public class MessageClientBase {
                                 ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage, s3Client,
-                                        wasMessagePreCreated))
+                                        wasMessagePreCreated, false))
                                 .flatMap(updatedMessage -> adapter
                                         .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
@@ -977,14 +981,16 @@ public class MessageClientBase {
      * @param message              Outgoing message
      * @param s3ClientRx           Worldview s3 client
      * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
+     * @param skipMrMetric         Skip the multi-region metric increment for when saving both message payload and
+     *                             wrapper when a multi-region message is published from a timer
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
-                                                          boolean wasMessagePreCreated) {
+                                                          boolean wasMessagePreCreated, boolean skipMrMetric) {
         return Single.fromCallable(() -> !wasMessagePreCreated
                         && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
+                        ? saveMultiRegionMessageToS3(message, s3ClientRx, skipMrMetric)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,

@@ -42,7 +42,6 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType.MessageClass.FACT;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE_TYPE_VERSION;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
@@ -429,27 +428,28 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * Update the message stack for building a timer request.
      *
      * @param stack Stack to update
-     * @return Completable
+     * @return Single of message stack
      */
     public static Single<List<MessageStackEntry>> updateStackForTimerRequest(List<MessageStackEntry> stack) {
         return Single.fromCallable(() -> null != stack && !stack.isEmpty())
               .flatMap(stackIsPopulated -> stackIsPopulated
-                      ? clearStackIfNeeed(stack)
+                      ? clearStackIfNeeded(stack)
                       : Single.just(Collections.emptyList()));
     }
 
     /**
-     * Removes the last entry from the stack, if the last entry is a FACT message.
+     * Clear the stack, if the last entry is a FACT message.
      *
-     * @param stack             Stack to update
-     * @return Completable
+     * @param stack Stack to update
+     * @return Single of message stack
      */
-    private static Single<List<MessageStackEntry>> clearStackIfNeeed(List<MessageStackEntry> stack) {
-        String stackMsgType = stack.get(stack.size() - 1).getMessageType();
-        String finalMsgType = MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(stackMsgType)
-                ? MPF_DECIDER_ERROR_MESSAGE_TYPE + ":" + ERROR_MESSAGE_TYPE_VERSION
-                : stackMsgType;
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(finalMsgType)
+    private static Single<List<MessageStackEntry>> clearStackIfNeeded(List<MessageStackEntry> stack) {
+        String messageType = stack.get(stack.size() - 1).getMessageType();
+        if (MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(messageType)) {
+            return Single.just(stack);
+        }
+
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
                 .map(redisMessageType -> {
                     if (redisMessageType.getMessageClass() == FACT) {
                         return Collections.emptyList();

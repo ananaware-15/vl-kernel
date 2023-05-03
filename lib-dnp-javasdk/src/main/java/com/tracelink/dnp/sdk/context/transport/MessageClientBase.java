@@ -734,7 +734,7 @@ public class MessageClientBase {
      * @param message Multi-region message to save to S3.
      * @return Completable
      */
-    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx, boolean messageExists) {
+    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
         Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
         return mpfs3Helper.saveMPFMessageToS3(message,
@@ -984,7 +984,7 @@ public class MessageClientBase {
         return Single.fromCallable(() -> !wasMessagePreCreated
                         && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message, s3ClientRx, wasMessagePreCreated)
+                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,

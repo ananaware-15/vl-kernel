@@ -457,7 +457,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
 
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture(),
-                any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
+                any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message capturedMessage = s3MessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
@@ -467,7 +467,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
-        multiRegionMessageCount += 1.0;
+        multiRegionMessageCount += 2.0;
     }
 
     @Test

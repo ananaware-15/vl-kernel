@@ -256,7 +256,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
-                .withHeader(createHeadersForPreCommitHook(moduleContext, contextLogger))
+                .withHeader(createHeadersForPreCommitHook(moduleContext))
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
@@ -271,8 +271,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));
     }
 
-    private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext,
-                                                                 ContextLogger contextLogger) {
+    private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext) {
         var headerContext = new HeaderContextV2()
                 .withAppName(moduleContext.getAppName())
                 .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)

@@ -262,6 +262,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return observable disposable
      */
     private Completable poll() {
+        if (isBatchProcessing()) {
+            return pollWithBatchProcessing();
+        } else {
+            return pollWithoutBatchProcessing();
+        }
+    }
+
+    private boolean isBatchProcessing() {
         boolean isBatchProcessing = false;
         if (pipelineManager.getTLContext() instanceof DnpContext) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
@@ -270,12 +278,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                     (DnpContextRx) pipelineManager.getTLContext());
         }
-
-        if (isBatchProcessing) {
-            return pollWithBatchProcessing();
-        } else {
-            return pollWithoutBatchProcessing();
-        }
+        return isBatchProcessing;
     }
 
     private Completable pollWithoutBatchProcessing() {

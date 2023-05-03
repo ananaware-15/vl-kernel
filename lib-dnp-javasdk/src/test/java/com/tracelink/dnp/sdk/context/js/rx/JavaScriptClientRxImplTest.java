@@ -41,6 +41,7 @@ import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -288,6 +289,62 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
 
         jsClient.removeFromCache(cacheId);
         assertThat(jsClient.isCached(cacheId), is(false));
+    }
+
+    @Test
+    public void testCacheSourceCodeInvalidInputs() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        try {
+            jsClient.cacheSourceCode(null, handler, handlerFuncName);
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+        try {
+            jsClient.cacheSourceCode(uuid(), null, handlerFuncName);
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+        try {
+            jsClient.cacheSourceCode(uuid(), handler, null);
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+
+    }
+
+    @Test
+    public void testExecuteFromCacheInvalidInputs() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        try {
+            jsClient.executeFromCache(0L, TimeUnit.MILLISECONDS, null, "test");
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+        try {
+            jsClient.executeFromCache(0L, TimeUnit.MILLISECONDS, "test", null);
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+    }
+
+    @Test
+    public void testExecuteInvalidInputs() {
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        try {
+            jsClient.execute(0L, TimeUnit.MILLISECONDS, null, "test", "test");
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+        try {
+            jsClient.execute(0L, TimeUnit.MILLISECONDS, "test", null, "test");
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
+        try {
+            jsClient.execute(0L, TimeUnit.MILLISECONDS, "test", "test", null);
+        } catch (Exception e) {
+            assertTrue(e instanceof IllegalArgumentException);
+        }
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {

@@ -385,7 +385,7 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
                                 Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
-                                holder))));
+                                holder, false))));
     }
 
     /**
@@ -446,7 +446,7 @@ public class MessageClientBase {
     public Completable sendMessageUnsafe(Message message) {
         return MessageUtils.validateMessage(message)
                 .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
-                        new EventClientHolder())))
+                        new EventClientHolder(), false)))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
 
@@ -460,7 +460,7 @@ public class MessageClientBase {
     public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
         return MessageUtils.validateMessage(message)
                 .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
-                        new EventClientHolder(eventClient))))
+                        new EventClientHolder(eventClient), false)))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
 
@@ -485,7 +485,7 @@ public class MessageClientBase {
                                 new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion()))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder(context))));
+                                false, new EventClientHolder(context), false)));
     }
 
     /**
@@ -527,9 +527,8 @@ public class MessageClientBase {
                                     + message.getMessageProcessingId(), err);
                             return message;
                         }))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false,
-                        !isForwardingOutboundMessage(message),
-                        new EventClientHolder())));
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
+                        new EventClientHolder(), !isForwardingOutboundMessage(message))));
     }
 
     /**
@@ -583,7 +582,7 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder, false));
     }
 
     /**
@@ -626,7 +625,7 @@ public class MessageClientBase {
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
                 .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
-                        holder));
+                        holder, false));
     }
 
     /**
@@ -733,7 +732,7 @@ public class MessageClientBase {
      * @param message Multi-region message to save to S3.
      * @return Completable
      */
-    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
+    private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx, boolean messageExists) {
         Counter multiRegionMessageCounter = metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
         return mpfs3Helper.saveMPFMessageToS3(message,
@@ -811,7 +810,7 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message) {
-        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context));
+        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context), false);
     }
 
     /**
@@ -826,11 +825,11 @@ public class MessageClientBase {
      */
     private Completable sendKafkaMessage(
             Message message, boolean validatePayload, boolean updatePayloadForPresignedUrls,
-            boolean wasMessagePreCreated, EventClientHolder holder) {
+            boolean wasMessagePreCreated, EventClientHolder holder, boolean skipOutboundCreate) {
         return mpfs3Helper.getS3Client(contextReqs, message)
                 .flatMapCompletable(client ->
                         sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated,
-                                holder, client));
+                                holder, client, skipOutboundCreate));
     }
 
     /**
@@ -846,17 +845,19 @@ public class MessageClientBase {
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder, S3ClientRx s3Client) {
+                                         EventClientHolder holder, S3ClientRx s3Client, boolean skipOutboundCreate) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger))
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
-                                .flatMap(updatedMessage ->
-                                        createOutboundMessageIfNeeded(updatedMessage, s3Client, wasMessagePreCreated))
+                                .flatMap(updatedMessage -> !skipOutboundCreate
+                                        ? createOutboundMessageIfNeeded(updatedMessage, s3Client, wasMessagePreCreated)
+                                        : Single.just(updatedMessage))
                                 .flatMap(updatedMessage -> adapter
-                                        .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
+                                        .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper,
+                                                wasMessagePreCreated || skipOutboundCreate)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
@@ -898,7 +899,7 @@ public class MessageClientBase {
                                         "Message flow being unpaused is not in a paused state: " + s3KeyRelative));
                             }
                             pausedMessageFlow.setPayload(payload);
-                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);
+                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client, false);
                         }));
     }
 
@@ -983,7 +984,7 @@ public class MessageClientBase {
         return Single.fromCallable(() -> !wasMessagePreCreated
                         && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
-                        ? saveMultiRegionMessageToS3(message, s3ClientRx)
+                        ? saveMultiRegionMessageToS3(message, s3ClientRx, wasMessagePreCreated)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,

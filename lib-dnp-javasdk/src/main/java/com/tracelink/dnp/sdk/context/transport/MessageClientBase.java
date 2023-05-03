@@ -385,7 +385,7 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
                                 Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
-                                holder, false))));
+                                holder))));
     }
 
     /**
@@ -446,7 +446,7 @@ public class MessageClientBase {
     public Completable sendMessageUnsafe(Message message) {
         return MessageUtils.validateMessage(message)
                 .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
-                        new EventClientHolder(), false)))
+                        new EventClientHolder())))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
 
@@ -460,7 +460,7 @@ public class MessageClientBase {
     public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
         return MessageUtils.validateMessage(message)
                 .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
-                        new EventClientHolder(eventClient), false)))
+                        new EventClientHolder(eventClient))))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
 
@@ -485,7 +485,7 @@ public class MessageClientBase {
                                 new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion()))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
-                                false, new EventClientHolder(context), false)));
+                                false, new EventClientHolder(context))));
     }
 
     /**
@@ -506,6 +506,8 @@ public class MessageClientBase {
             return new Gson().fromJson(requestHolder.getStack(),
                     new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         })
+        .flatMap(listFromGson ->
+                MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
@@ -528,7 +530,7 @@ public class MessageClientBase {
                             return message;
                         }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder(), !isForwardingOutboundMessage(message))));
+                        new EventClientHolder())));
     }
 
     /**
@@ -582,7 +584,7 @@ public class MessageClientBase {
         return RequestMessageUtils.validateRequest(messageType, messageService, payload)
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty())))
-                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder, false));
+                .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false, holder));
     }
 
     /**
@@ -625,7 +627,7 @@ public class MessageClientBase {
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestMessage(logger, messageType,
                         messageService, payload, header, Optional.empty(), messageOptions)))
                 .flatMapCompletable(msg -> sendKafkaMessage(msg, validatePayload, true, false,
-                        holder, false));
+                        holder));
     }
 
     /**
@@ -810,7 +812,7 @@ public class MessageClientBase {
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message) {
-        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context), false);
+        return sendKafkaMessage(message, true, true, false, new EventClientHolder(context));
     }
 
     /**
@@ -825,11 +827,11 @@ public class MessageClientBase {
      */
     private Completable sendKafkaMessage(
             Message message, boolean validatePayload, boolean updatePayloadForPresignedUrls,
-            boolean wasMessagePreCreated, EventClientHolder holder, boolean skipOutboundCreate) {
+            boolean wasMessagePreCreated, EventClientHolder holder) {
         return mpfs3Helper.getS3Client(contextReqs, message)
                 .flatMapCompletable(client ->
                         sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated,
-                                holder, client, skipOutboundCreate));
+                                holder, client));
     }
 
     /**
@@ -845,19 +847,17 @@ public class MessageClientBase {
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder, S3ClientRx s3Client, boolean skipOutboundCreate) {
+                                         EventClientHolder holder, S3ClientRx s3Client) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger))
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
-                                .flatMap(updatedMessage -> !skipOutboundCreate
-                                        ? createOutboundMessageIfNeeded(updatedMessage, s3Client, wasMessagePreCreated)
-                                        : Single.just(updatedMessage))
+                                .flatMap(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage, s3Client,
+                                        wasMessagePreCreated))
                                 .flatMap(updatedMessage -> adapter
-                                        .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper,
-                                                wasMessagePreCreated || skipOutboundCreate)
+                                        .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
                 .doOnSuccess(ign -> kafkaMetricThrottle.record(
                         MessageUtils.getTimeNow() - message.getMessagePublishedTime()))
@@ -899,7 +899,7 @@ public class MessageClientBase {
                                         "Message flow being unpaused is not in a paused state: " + s3KeyRelative));
                             }
                             pausedMessageFlow.setPayload(payload);
-                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client, false);
+                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);
                         }));
     }
 

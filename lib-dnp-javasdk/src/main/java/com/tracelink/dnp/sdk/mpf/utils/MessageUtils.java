@@ -93,7 +93,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -814,77 +813,37 @@ public class MessageUtils {
 
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
-        return updateStackForTimerRequest(finalStack)
-                .andThen(Single.defer(() -> MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                        .map(currentRegion -> new Message()
-                                .withS3MessageFile(messageProcessingId)
-                                .withSchemaVersion("2")
-                                .withStack(finalStack)
-                                .withMessageFlow(messageFlowState)
-                                .withContext(new MessageContext()
-                                        .withHeaders(header)
-                                        .withPublishingOwnerId(header.getContext().getOwnerId()))
-                                .withS3Details(new MessageS3Detail()
-                                        .withSubscribingApps(new ArrayList<>())
-                                        .withChildList(new ArrayList<>())
-                                        .withHistory(new ArrayList<>()))
-                                .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
-                                //All BaseMessageDetail setters below this line
-                                .withMessageProcessingId(messageProcessingId)
-                                .withMessageType(messageType)
-                                .withMessageService(messageService)
-                                .withStepName(null)
-                                .withMessagePublishedTime(timeNow)
-                                .withMessageProcessingStartedTime(timeNow)
-                                .withPaused(false)
-                                .withOriginatingTLRegion(currentRegion.orElse(null))
-                                .withDestinationTLRegion(timerHolder.getDestinationRegion() == null
-                                        ? currentRegion.orElse(null)
-                                        : timerHolder.getDestinationRegion())
-                                .withContextVariables(new HashMap<>())
-                                .withMessageClass(redisMessageType.getMessageClass())
-                                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                                .populateS3MessageKeyForSelf())));
-    }
-
-    /**
-     * Update the message stack for building a timer request.
-     *
-     * @param stack Stack to update
-     * @return Completable
-     */
-    private static Completable updateStackForTimerRequest(List<MessageStackEntry> stack) {
-        return Single.fromCallable(() -> {
-            if (null != stack && !stack.isEmpty()) {
-                return Optional.ofNullable(stack.get(stack.size() - 1));
-            }
-            return Optional.empty();
-        }).flatMapCompletable(entryOptional -> {
-            if (entryOptional.isPresent()) {
-                MessageStackEntry entry = (MessageStackEntry) entryOptional.get();
-                return removeEntryFromStackIfFact(stack, entry.getMessageType());
-            } else {
-                return Completable.complete();
-            }
-        });
-    }
-
-    /**
-     * Removes the last entry from the stack, if the last entry is a FACT message.
-     *
-     * @param stack             Stack to update
-     * @param entryMessageType  Message Type of last stack entry
-     * @return Completable
-     */
-    private static Completable removeEntryFromStackIfFact(List<MessageStackEntry> stack, String entryMessageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(entryMessageType)
-                .flatMapCompletable(redisMessageType -> {
-                    if (redisMessageType.getMessageClass() == FACT) {
-                        stack.remove(stack.size() - 1);
-                    }
-                    return Completable.complete();
-                });
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .map(currentRegion -> new Message()
+                        .withS3MessageFile(messageProcessingId)
+                        .withSchemaVersion("2")
+                        .withStack(finalStack)
+                        .withMessageFlow(messageFlowState)
+                        .withContext(new MessageContext()
+                                .withHeaders(header)
+                                .withPublishingOwnerId(header.getContext().getOwnerId()))
+                        .withS3Details(new MessageS3Detail()
+                                .withSubscribingApps(new ArrayList<>())
+                                .withChildList(new ArrayList<>())
+                                .withHistory(new ArrayList<>()))
+                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
+                        //All BaseMessageDetail setters below this line
+                        .withMessageProcessingId(messageProcessingId)
+                        .withMessageType(messageType)
+                        .withMessageService(messageService)
+                        .withStepName(null)
+                        .withMessagePublishedTime(timeNow)
+                        .withMessageProcessingStartedTime(timeNow)
+                        .withPaused(false)
+                        .withOriginatingTLRegion(currentRegion.orElse(null))
+                        .withDestinationTLRegion(timerHolder.getDestinationRegion() == null
+                                ? currentRegion.orElse(null)
+                                : timerHolder.getDestinationRegion())
+                        .withContextVariables(new HashMap<>())
+                        .withMessageClass(redisMessageType.getMessageClass())
+                        .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                        .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        .populateS3MessageKeyForSelf());
     }
 
     /**

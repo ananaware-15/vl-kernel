@@ -267,14 +267,16 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         }
 
         void processDebugConfigChange(EngineDebugOptions debugOptions) {
-            if (debugOptions.isDebugEnabled()) {
-                debugPool = createDebugPool(debugOptions);
-                debugHandlers = debugOptions.getHandlers();
-            } else {
-                debugPool = null;
-                debugHandlers = Collections.emptyList();
-                PolyglotEngine engine = engines.remove(debugPoolName(name));
-                Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
+            if (language == JsLanguageProvider.getLanguage((DnpContextRx) null)) {
+                if (debugOptions.isDebugEnabled()) {
+                    debugPool = createDebugPool(debugOptions);
+                    debugHandlers = debugOptions.getHandlers();
+                } else {
+                    debugPool = null;
+                    debugHandlers = Collections.emptyList();
+                    PolyglotEngine engine = engines.remove(debugPoolName(name));
+                    Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
+                }
             }
         }
 
@@ -286,6 +288,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                 pool = standardPool;
             }
 
+            logger.info("SJK getPoolForHandler {} => {}", handlerName, pool.name());
             return pool;
         }
 

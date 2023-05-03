@@ -74,7 +74,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                 .orElse(Collections.emptyMap());
         if (MapUtils.isNotEmpty(debugOptions)) {
             engineBuilder.options(debugOptions);
-            logger.info("Creating Graal Engine with following debugging options : " + debugOptions);
+            logger.info("Creating {} Graal Engine with following debugging options : {}", language, debugOptions);
         }
         this.engine = engineBuilder.build();
     }

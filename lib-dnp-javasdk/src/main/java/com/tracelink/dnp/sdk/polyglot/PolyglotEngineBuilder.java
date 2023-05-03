@@ -104,6 +104,11 @@ public class PolyglotEngineBuilder {
             throw new IllegalArgumentException("Invalid language [" + language + "]");
         }
 
-        return builder.apply(this).initialize(this);
+        try {
+            return builder.apply(this).initialize(this);
+        } catch (Exception ex) {
+            logger.error("Failed to create PolyglotEngine for language " + language, ex);
+            throw ex;
+        }
     }
 }

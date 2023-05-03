@@ -146,15 +146,16 @@ public class SolutionIdResolver {
                     + ", dataspace: " + dataspace);
             // Create SolutionIdUtils instance
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-            if (StringUtils.isNotEmpty(serviceId)) {
+            if (StringUtils.isNotEmpty(processNetworkId)) {
+                // Look in redis for the solution id using the processNetwork id
+                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
+            }
+            else if (StringUtils.isNotEmpty(serviceId)) {
                 // Look in redis for the solution id using the serviceId
                 return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
             } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
                 // Look in redis for the solution id using the appName + owner id
                 return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
-            } else if (StringUtils.isNotEmpty(processNetworkId)) {
-                // Look in redis for the solution id using the processNetwork id
-                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
             } else {
                 return Single.error(
                         new SolutionIdLookupException("No appName, ownerId, serviceId or processNetworkId given"));

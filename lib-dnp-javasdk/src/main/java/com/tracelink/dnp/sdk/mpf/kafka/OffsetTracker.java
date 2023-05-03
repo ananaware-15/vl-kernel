@@ -1,0 +1,390 @@
+/*
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.kafka;
+
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
+import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.map.LinkedMap;
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
+
+/**
+ * The class that captures the sequence of messages based on their offset values.
+ * In addition, it keeps track of the messages' status i.e. processed or not based on the number of pending
+ * executing handlers.
+ * The tracker will also have a commit pointer that tracks which message is eligible for commit.
+ *
+ */
+public class OffsetTracker {
+
+    private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
+    private KafkaConsumerRecord<String, String> commitPointer;
+    private final Lock moveCommitPointerLock = new ReentrantLock();
+    private final Lock pausePartitionsLock = new ReentrantLock();
+    private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
+    private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
+    private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
+    private final MPFKafkaConsumer kafkaConsumer;
+    private final int batchMaxSize;
+    private AtomicInteger batchSizeCounter = new AtomicInteger();
+    private final ContextLogger contextLogger;
+    private final MPFContextReqsCarrier contextReqs;
+
+    /**
+     * Constructor for OffsetTracker
+     *
+     * @param kafkaConsumer      MPFKafkaConsumer
+     * @param batchMaxSize       number of messages getting send preCommitHook methods across all handlers
+     * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
+     * @param contextLogger      ContextLogger
+     * @param contextReqs        MPFContextReqsCarrier
+     */
+    public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
+                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+        this.kafkaConsumer = kafkaConsumer;
+        this.batchMaxSize = batchMaxSize;
+        this.contextLogger = contextLogger;
+        this.contextReqs = contextReqs;
+        Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
+                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1(), false))
+                .onErrorResumeNext(err -> Completable.complete())
+                .subscribe();
+    }
+
+    /**
+     * Append record to the tracker
+     *
+     * @param consumerRecord kafka consumer record
+     * @return Completable
+     */
+    public Single<KafkaConsumerRecord<String, String>> appendRecord(
+            KafkaConsumerRecord<String, String> consumerRecord) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug("MPF_BATCH: Append record to tracker {}",
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()));
+            tracker.putIfAbsent(consumerRecord, null);
+            return consumerRecord;
+        }).map(rec -> {
+            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {}", kafkaConsumer.isProcessing());
+            pausePartitionsLock.lock();
+            try {
+                if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
+                    kafkaConsumer.pausePartitions();
+                }
+            } finally {
+                pausePartitionsLock.unlock();
+            }
+            return rec;
+        });
+    }
+
+    /**
+     * Update the record with Pair of messageProcessingId and Type
+     * @param consumerRecord kafka consumer record
+     * @param messageProcessingIdTypePair Pair of messageProcessingId and Type
+     * @return Completable
+     */
+    public Completable updateRecordWithMessageId(KafkaConsumerRecord<String, String> consumerRecord,
+                                                 Pair<String, String> messageProcessingIdTypePair) {
+        return Completable.fromRunnable(() -> {
+            contextLogger.debug("MPF_BATCH: Update record {} with value {}" , String.format("%s:%s:%d",
+                    consumerRecord.topic(), consumerRecord.partition(), consumerRecord.offset()),
+                    messageProcessingIdTypePair.toString());
+            tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
+        });
+    }
+
+    /**
+     * Mapping for record and handlers
+     *
+     * @param consumerRecord              consumer record
+     * @param messageProcessorsPayloadMap map of message processors and payload base
+     * @return messageProcessors and their payloads
+     */
+    public Single<Map<TLMessageProcessor, MPFPayloadBase>> setHandlers(
+            KafkaConsumerRecord<String, String> consumerRecord,
+            Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
+        return Single.fromCallable(() -> {
+            var messageProcessors = messageProcessorsPayloadMap.keySet();
+            contextLogger.debug("MPF_BATCH: Set handlers for consumerRecord {}: {}",
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()),
+                    messageProcessors.stream()
+                            .map(TLMessageProcessor::getName).collect(Collectors.joining(","))
+            );
+            tracker.get(consumerRecord).setHandlers(messageProcessors);
+            tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
+            return messageProcessorsPayloadMap;
+        });
+    }
+
+    /**
+     * @see  OffsetTracker#postMessageProcessing(KafkaConsumerRecord, boolean)
+     *
+     * @param consumerRecord the record whose handler was just called on
+     * @return Completable
+     */
+    public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
+        return postMessageProcessing(consumerRecord, false);
+    }
+
+    /**
+     * Execute the following after processMessage in the handlers of a message has been executed:
+     * 1. Set the counter to zero
+     * 2. Check if the record is eligible for commit i.e. all records prior to this are eligible for commit by checking
+     * if the previous record is eligible for commit
+     *
+     * @param consumerRecord the record whose handler was just called on
+     * @param isSkipped Boolean to mark if this message needs to be skipped during the call to preCommitHook
+     * @return Completable
+     */
+    public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
+        contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
+                        + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
+                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
+                batchSizeCounter,
+                commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
+                        commitPointer.partition(), commitPointer.offset()),
+                tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
+                        tracker.previousKey(consumerRecord).topic(),
+                        tracker.previousKey(consumerRecord).partition(),
+                        tracker.previousKey(consumerRecord).offset()
+                ));
+        tracker.get(consumerRecord).setPendingHandlerCounter(0);
+        tracker.get(consumerRecord).setSkipped(isSkipped);
+
+        moveCommitPointerLock.lock();
+        try {
+            if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
+                    || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
+                moveCommitPointer(consumerRecord);
+            }
+        } finally {
+            moveCommitPointerLock.unlock();
+        }
+
+        if (batchSizeCounter.get() >= batchMaxSize) {
+            var lock = Guid.type1();
+            contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
+            return executePreCommitHookAndCommitRecords(lock, true);
+        } else {
+            return Completable.complete();
+        }
+    }
+
+    /**
+     * Iterate through eligible records up until the batchMaxSize or the commitPointer, whichever comes first,
+     * and build a map of handlers and their messages and a list of records to be committed, and then:
+     * 1. Execute preCommitHook(s) across handlers
+     * 2. Commit records through MPFKafkaConsumer
+     */
+    private Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
+        if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
+            return Completable.complete();
+        }
+
+        return Single.just(lockGuid).map(guid -> {
+            boolean lockAcquired = acquireLock(lockGuid);
+
+            contextLogger.debug("MPF_BATCH: acquiring preCommitHook lock {} by Thread {}: {}, size-based: {}",
+                    lockGuid, Thread.currentThread().getName(), lockAcquired, isSizeBased);
+            var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
+            var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
+            if (lockAcquired) {
+                contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
+                        batchSizeCounter.get(),
+                        String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
+                                tracker.firstKey().offset()),
+                        String.format("%s:%s:%d", commitPointer.topic(), commitPointer.partition(),
+                                commitPointer.offset()));
+
+                var currentMessage = tracker.firstKey();
+                var commitCounter = 0;
+                moveCommitPointerLock.lock();
+                contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
+                        Thread.currentThread().getName());
+                try {
+                    while (commitCounter < batchMaxSize) {
+                        var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();
+                        var isSkipped = tracker.get(currentMessage).isSkipped();
+                        // check for null value for handlers since it's possible that exception is thrown
+                        // when getting handlers for a given message
+                        if (tracker.get(currentMessage).getHandlers() != null) {
+                            tracker.get(currentMessage).getHandlers().forEach(handler -> {
+                                messageHandlers.putIfAbsent(handler, new ArrayList<>());
+                                if (!isSkipped) {
+                                    messageHandlers.get(handler).add(messageProcessingIdTypePair);
+                                }
+                            });
+                        }
+                        consumerRecords.add(currentMessage);
+                        if (currentMessage.equals(commitPointer)) {
+                            tracker.remove(currentMessage);
+                            commitPointer = null;
+                            batchSizeCounter.decrementAndGet();
+                            break;
+                        } else {
+                            var prevMessage = currentMessage;
+                            currentMessage = tracker.nextKey(currentMessage);
+                            tracker.remove(prevMessage);
+                            batchSizeCounter.decrementAndGet();
+                        }
+                        commitCounter++;
+                    }
+                } finally {
+                    moveCommitPointerLock.unlock();
+                    contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
+                            Thread.currentThread().getName());
+                }
+                contextLogger.debug("MPF_BATCH: Number of message handlers: {}, records: {}",
+                        messageHandlers.size(), consumerRecords.size());
+
+            }
+            return Pair.of(messageHandlers, consumerRecords);
+        }).flatMap(ret -> Observable.fromIterable(ret.getLeft().entrySet())
+                .flatMapCompletable(handlerAndRecords -> {
+                    contextLogger.debug("MPF_BATCH: About to call preCommitHook on handler: {}",
+                            handlerAndRecords.getKey().getName());
+                    var messageHandler = handlerAndRecords.getKey();
+                    var messageIdTypePairs = handlerAndRecords.getValue();
+                    if (messageHandler instanceof DnpBaseMessageProcessorV2) {
+                        var handler = (DnpBaseMessageProcessorV2<?>) messageHandler;
+                        return handler.buildTlContextForPreCommitHook(handler.getBuilderType(), contextReqs,
+                                contextLogger)
+                                .flatMapCompletable(context -> {
+                                    if (context instanceof DnpContextRx) {
+                                        contextLogger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
+                                                messageIdTypePairs.toString());
+                                        var dnpContextRx = (DnpContextRx) context;
+                                        return handler.preCommitHook(dnpContextRx,
+                                                messageIdTypePairs)
+                                                .retryWhen(errors -> {
+                                                    var backoff = ExponentialRetryRx.builder().withExponentialDelay(
+                                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                                            .build();
+                                                    return backoff.apply(errors);
+                                                });
+
+                                    }
+                                    return Completable.complete();
+                                }).retryWhen(errors -> {
+                                    var backoff = ExponentialRetryRx.builder().withExponentialDelay(
+                                            EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                                            .build();
+                                    return backoff.apply(errors);
+                                });
+                    }
+                    return Completable.complete();
+                }).doOnError(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}",
+                        err))
+                .onErrorResumeNext(err -> Completable.complete())
+                .andThen(Single.just(ret.getRight()))
+        ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
+                .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
+                        + "records on Thread {}, tracker size {}, batch size {}",
+                        consumerRecords.size(),
+                        Thread.currentThread().getName(),
+                        tracker.size(),
+                        batchSizeCounter.get()))
+                .andThen(Completable.fromCallable(() -> {
+                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
+                            kafkaConsumer.isProcessing());
+                    pausePartitionsLock.lock();
+                    try {
+                        if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                                || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {
+                            kafkaConsumer.resumePartition();
+                        }
+                    } finally {
+                        pausePartitionsLock.unlock();
+                    }
+                    return Completable.complete();
+                }))
+                .andThen(Completable.fromCallable(() -> {
+                    if (batchSizeCounter.get() >= batchMaxSize) {
+                        contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
+                                Thread.currentThread().getName());
+                        return executePreCommitHookAndCommitRecords(lockGuid, isSizeBased).subscribe();
+                    } else {
+                        return Completable.complete();
+                    }
+                }))
+        ).doOnError(e -> contextLogger.error(e.getMessage(), e))
+                .doFinally(() -> {
+                    boolean lockReleased = releaseLock(lockGuid);
+                    contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
+                            lockGuid, Thread.currentThread().getName(), lockReleased);
+                });
+    }
+
+    /**
+     * Perform the following operations:
+     * 1. Check number of handler counter and if it's zero, move the commit pointer here to mark eligibility of the
+     * message for commit
+     * 2. Recursively checking for the same for subsequent records.
+     *
+     * @param consumerRecord the consumer record
+     */
+    private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
+        if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+            commitPointer = consumerRecord;
+            batchSizeCounter.incrementAndGet();
+            contextLogger.debug("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()),
+                    batchSizeCounter.get());
+            if (tracker.nextKey(consumerRecord) != null) {
+                moveCommitPointer(tracker.nextKey(consumerRecord));
+            }
+        }
+    }
+
+    protected KafkaConsumerRecord<String, String> getCommitPointer() {
+        return commitPointer;
+    }
+
+    protected int getBatchSizeCounter() {
+        return batchSizeCounter.get();
+    }
+
+    private boolean acquireLock(String lockGuid) {
+        synchronized (this) {
+            if (PRE_COMMIT_HOOK_LOCK.size() > 0) {
+                return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
+            } else {
+                return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
+            }
+        }
+    }
+
+    private boolean releaseLock(String lockGuid) {
+        return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
+    }
+}

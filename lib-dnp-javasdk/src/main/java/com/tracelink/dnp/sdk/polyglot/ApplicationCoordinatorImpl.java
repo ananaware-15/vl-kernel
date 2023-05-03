@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.ContextPoolType;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -167,9 +169,11 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     private void processDebugConfigChange(JsonObject data) {
-        logger.debug("ApplicationCoordinator notified of debug config change: {}", data.toString());
-        EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
-        runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
+        if (JsLanguageProvider.isUseNewJavaScript((DnpContextRx) null)) {
+            logger.info("ApplicationCoordinator notified of debug config change: {}", data.toString());
+            EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
+            runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
+        }
     }
 
     /**

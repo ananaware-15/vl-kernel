@@ -11,6 +11,7 @@ public class JsLanguageProvider {
 
     public static final String USE_NEW_JAVASCRIPT = "TL_1183_NEW_JAVASCRIPT";
     private static boolean useNewJavaScriptDefault = false;
+    private static Language lastLanguage = Language.JavaScriptLegacy;
 
     /**
      * Get the Language enum value for JavaScript apps.
@@ -19,11 +20,20 @@ public class JsLanguageProvider {
      * @return Language.JavaScript or Language.JavaScriptLegacy, depending on FeatureFlag value
      */
     public static Language getLanguage(DnpContextRx context) {
-//        Language language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, useNewJavaScriptDefault, context)
-//                ? Language.JavaScript
-//                : Language.JavaScriptLegacy;
+//        Language language;
+//        if (context == null) {
+//            language = lastLanguage;
+//        }
+//        else {
+//            language = FeatureToggleClient.check(USE_NEW_JAVASCRIPT, useNewJavaScriptDefault, context)
+//                    ? Language.JavaScript
+//                    : Language.JavaScriptLegacy;
 //
-//        context.log().info("JsLanguageProvider using language: {}", language.name());
+//            lastLanguage = language;
+//            context.log().info("JsLanguageProvider using language: {}", language.name());
+//        }
+//
+//        return language;
         return Language.JavaScript;
     }
 

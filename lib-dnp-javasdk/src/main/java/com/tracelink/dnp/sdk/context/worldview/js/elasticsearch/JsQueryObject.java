@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
@@ -13,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
@@ -39,7 +41,6 @@ public class JsQueryObject {
     private String[] includeFields;
     private String[] excludeFields;
     static final String QUERYSTRINGQUERY = "queryStringQuery";
-    static final String NESTEDQUERY = "nestedQuery";
     static final String NESTEDQUERIES = "nestedQueries";
     static final String SCHEMAIDS = "schemaIds";
     static final String SCHEMAID = "schemaId";
@@ -51,6 +52,31 @@ public class JsQueryObject {
      */
     public static QueryObject toQueryObject(JsonObject json) throws BadRequestException {
 
+        JsonNode payLoadJson;
+        try {
+            payLoadJson = JsonUtils.fromString(json.toString());
+        } catch (Exception e) {
+            throw new BadRequestException("QueryObject payload is a invalid json");
+        }
+        var payloadMismatchDataTypeMessages = JsonUtils
+                .getInvalidAttributeMessages(QueryObject.class, payLoadJson);
+
+        if (payloadMismatchDataTypeMessages.size() > 0) {
+            throw new BadRequestException("QueryObject has following data types mismatch: "
+                    + payloadMismatchDataTypeMessages);
+        }
+        if (json.containsKey(SCHEMAID) && json.containsKey(SCHEMAIDS)) {
+            throw new BadRequestException("Please use schemaIds. For querying a single schema,"
+                    + " please use schemaIds with a single item array as the value");
+        }
+        if (json.containsKey(SCHEMAIDS) && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
+            throw new BadRequestException("When using schemaIds, please use "
+                    + "nestedQuery/queryStringQuery inside a queryObject.query field");
+        }
+        if (json.containsKey(SCHEMAID) && ("".equals(json.getString(SCHEMAID).trim())
+                || json.getValue(SCHEMAID) == null)) {
+            throw new BadRequestException("SchemaId cannot be empty");
+        }
         QueryObject.Builder builder;
         if (json.containsKey(QUERY)
                 && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {

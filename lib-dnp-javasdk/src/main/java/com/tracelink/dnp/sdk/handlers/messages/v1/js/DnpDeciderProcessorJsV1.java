@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
@@ -42,6 +43,11 @@ public class DnpDeciderProcessorJsV1 extends DnpBaseDeciderProcessorV1 implement
     @Override
     public JsEntity getEntity() {
         return messageHandler;
+    }
+
+    @Override
+    public ApplicationEntity<?> getApplicationEntity() {
+        return null;
     }
 
     @Override

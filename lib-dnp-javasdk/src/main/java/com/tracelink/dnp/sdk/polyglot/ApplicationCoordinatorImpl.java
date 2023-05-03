@@ -269,7 +269,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         void processDebugConfigChange(EngineDebugOptions debugOptions) {
             if (debugOptions.isDebugEnabled()) {
                 debugPool = createDebugPool(debugOptions);
-                debugHandlers = debugOptions.getDebugHandlers();
+                debugHandlers = debugOptions.getHandlers();
             } else {
                 debugPool = null;
                 debugHandlers = Collections.emptyList();

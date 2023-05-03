@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -24,7 +26,7 @@ import java.util.function.Function;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
-public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
+public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder, ApplicationEntityProvider {
     private static final String ON_START_FUNC = "onStart";
     private static final String ON_CONFIG_FUNC = "onConfigChange";
     private static final String ON_FINISH_FUNC = "onFinish";
@@ -81,6 +83,11 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
     public JsEntity getEntity() {
         return jsModule;
+    }
+
+    @Override
+    public ApplicationEntity<?> getApplicationEntity() {
+        return entity;
     }
 
     @Override

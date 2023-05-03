@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1
 import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
@@ -41,6 +42,11 @@ public class DnpNotificationProcessorJsV1 extends DnpBaseNotificationProcessorV1
     @Override
     public JsEntity getEntity() {
         return messageHandler;
+    }
+
+    @Override
+    public ApplicationEntity<?> getApplicationEntity() {
+        return null;
     }
 
     @Override

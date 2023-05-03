@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -36,7 +38,7 @@ import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 
 public class DnpEventProcessorJs
         extends DnpBaseEventProcessor<GenericTLObject, GenericTLObject>
-        implements TLEventProcessor {
+        implements TLEventProcessor, ApplicationEntityProvider {
 
     private static final long EVENT_HANDLER_TIMEOUT = 45000;
     private static final String HANDLER_FUNC = "handleEvent";
@@ -77,6 +79,11 @@ public class DnpEventProcessorJs
 
     public JsEntity getEntity() {
         return handler;
+    }
+
+    @Override
+    public ApplicationEntity<?> getApplicationEntity() {
+        return entity;
     }
 
     /**

@@ -35,6 +35,7 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
+    public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
@@ -47,6 +48,10 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
+    public static final String NAME = "name";
+    public static final String ATTRIBUTES = "attributes";
+    public static final String TYPE_DEF = "typedef";
+    public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,

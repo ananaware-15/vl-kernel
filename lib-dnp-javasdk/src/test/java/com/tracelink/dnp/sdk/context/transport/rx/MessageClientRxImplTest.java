@@ -126,7 +126,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -889,6 +891,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertFalse(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -909,6 +912,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
+        assertFalse(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -977,6 +981,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -994,6 +999,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -1011,6 +1017,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test
@@ -1058,6 +1065,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
+        assertTrue(payload.getData().getIsRecurring());
     }
 
     @Test

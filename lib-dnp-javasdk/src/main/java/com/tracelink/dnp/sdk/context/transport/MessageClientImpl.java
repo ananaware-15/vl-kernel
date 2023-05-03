@@ -196,7 +196,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute) {
         return ScheduledRxUtils.tryFromCompletable(
-                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0,
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null,
                         new MessageOptions()));
     }
 
@@ -215,7 +215,7 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     public Try<Void> submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute,
                                         MessageOptions messageOptions) {
         return ScheduledRxUtils.tryFromCompletable(
-                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, messageOptions));
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null, messageOptions));
     }
 
     /**
